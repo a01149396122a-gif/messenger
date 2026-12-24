@@ -8,6 +8,7 @@ import '../../design/app_motion.dart';
 import '../../data/app_lock_service.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
+import '../../data/chat_lists_prefs.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/design.dart';
@@ -213,6 +214,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       unawaited(_flushAfterReconnect());
     });
     _load();
+    // شرائح الفلتر من تفضيلات المستخدم (شاشة «القوائم» بتعدّلها).
+    unawaited(ChatListsPrefs.instance.load());
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
@@ -2513,30 +2516,46 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ),
               ),
             ),
-          // شرائح الفلتر: الكل / غير مقروءة / المجموعات.
+          // شرائح الفلتر: «الكل» + الشرائح اللي المستخدم سايبها من الإعدادات.
+          //
+          // المصدر `ChatListsPrefs`: إطفاء شريحة أو تغيير ترتيبها من شاشة
+          // «القوائم» بيبان هنا فورًا، والقايمة بتفضل شغالة على نفس الفلتر
+          // لو الشريحة لسه ظاهرة.
           if (!_searching && !_showArchived)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
-              child: Wrap(
-                spacing: context.spacing.sm,
-                runSpacing: context.spacing.xs,
-                children: <Widget>[
-                  _hitChip(context,
-                      label: 'الكل',
-                      selected: _listFilter == ChatListFilter.all,
-                      onTap: () =>
-                          setState(() => _listFilter = ChatListFilter.all)),
-                  _hitChip(context,
-                      label: 'غير مقروءة',
-                      selected: _listFilter == ChatListFilter.unread,
-                      onTap: () =>
-                          setState(() => _listFilter = ChatListFilter.unread)),
-                  _hitChip(context,
-                      label: 'المجموعات',
-                      selected: _listFilter == ChatListFilter.groups,
-                      onTap: () =>
-                          setState(() => _listFilter = ChatListFilter.groups)),
-                ],
+              child: ValueListenableBuilder<List<ChatListChip>>(
+                valueListenable: ChatListsPrefs.instance.chips,
+                builder: (BuildContext context,
+                    List<ChatListChip> visibleChips, Widget? _) {
+                  // لو الفلتر الحالي على شريحة اتشالت، بنرجع لـ«الكل» بدل ما
+                  // القايمة تفضل مفلترة على شريحة مش موجودة على الشاشة.
+                  if (_listFilter != ChatListFilter.all &&
+                      !visibleChips.contains(_chipFor(_listFilter))) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && _listFilter != ChatListFilter.all) {
+                        setState(() => _listFilter = ChatListFilter.all);
+                      }
+                    });
+                  }
+                  return Wrap(
+                    spacing: context.spacing.sm,
+                    runSpacing: context.spacing.xs,
+                    children: <Widget>[
+                      _hitChip(context,
+                          label: 'الكل',
+                          selected: _listFilter == ChatListFilter.all,
+                          onTap: () =>
+                              setState(() => _listFilter = ChatListFilter.all)),
+                      for (final ChatListChip chip in visibleChips)
+                        _hitChip(context,
+                            label: chip.label,
+                            selected: _listFilter == _filterFor(chip),
+                            onTap: () =>
+                                setState(() => _listFilter = _filterFor(chip))),
+                    ],
+                  );
+                },
               ),
             ),
           // القايمة بس هي اللي بتتبني مع كل حرف في البحث، مش الهيدر
@@ -2933,3 +2952,16 @@ class _UnreadPill extends StatelessWidget {
 
 /// فلتر قائمة المحادثات (الشرائح فوق القايمة).
 enum ChatListFilter { all, unread, groups }
+
+/// ربط شريحة الإعدادات بفلتر القايمة: نفس المعنى، اسمين لطبقتين.
+ChatListFilter _filterFor(ChatListChip chip) => switch (chip) {
+      ChatListChip.unread => ChatListFilter.unread,
+      ChatListChip.groups => ChatListFilter.groups,
+    };
+
+/// العكس — عشان نعرف الفلتر الحالي لسه له شريحة ظاهرة ولا لأ.
+ChatListChip _chipFor(ChatListFilter filter) => switch (filter) {
+      ChatListFilter.unread => ChatListChip.unread,
+      ChatListFilter.groups => ChatListChip.groups,
+      ChatListFilter.all => ChatListChip.unread,
+    };
