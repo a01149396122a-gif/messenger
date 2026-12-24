@@ -47,13 +47,13 @@ class ChatWallpaperLayer extends StatelessWidget {
           fit: StackFit.expand,
           children: <Widget>[
             ColoredBox(color: chat.chatBackground),
-            // 8% في الفاتح و4% في الغامق، زي مواصفة النقش.
+            // الغامق: أبيض خالص (بدون أي صبغة خضرا) بشفافية 0.06 —
+            // من مواصفة المستخدم. الفاتح زي ما هو.
             DoodleWallpaper(
-              color: chat.incomingText.withValues(
-                alpha: Theme.of(context).brightness == Brightness.dark
-                    ? Sizes.doodleAlphaDark
-                    : Sizes.doodleAlphaLight,
-              ),
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFFFFFFF)
+                      .withValues(alpha: Sizes.doodleAlphaDark)
+                  : chat.incomingText.withValues(alpha: Sizes.doodleAlphaLight),
             ),
           ],
         );

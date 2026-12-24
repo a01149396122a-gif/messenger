@@ -97,6 +97,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     this.metaOut,
     this.metaIn,
     this.dateChip,
+    this.dateChipText,
     this.bubbleOutText,
     this.bar,
     this.field,
@@ -139,8 +140,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// وقت الرسالة على الفقاعة الواردة.
   final Color? metaIn;
 
-  /// خلفية شارة التاريخ. واتساب بيغمّقها عن الفقاعة الواردة (#182229).
+  /// خلفية شارة التاريخ. واتساب بيغمّقها عن الفقاعة الواردة (#181F23).
   final Color? dateChip;
+
+  /// لون نص شارة التاريخ (#8A969C في الغامق). `null` = [textSecondary].
+  final Color? dateChipText;
 
   /// لون نص الفقاعة الصادرة لما تبقى فاتحة (باليت ذهبي: فقاعة كريمي).
   /// `null` = نفس [textPrimary].
@@ -199,7 +203,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     bg: Color(0xFF0B1014),
     surface: Color(0xFF0B1014),
     elevated: Color(0xFF1F272A),
-    bubbleOut: Color(0xFF134D37),
+    bubbleOut: Color(0xFF144D37),
     bubbleIn: Color(0xFF1F272A),
     // أخضر واتساب ٢٠٢٦: #21C063 (مقاس من زرار المايك في لقطة المستخدم).
     // كان #00A884 — تركوازي قديم.
@@ -221,8 +225,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // JPEG (الحد الحاد بيغمّق)، فالقيمة النضيفة أقرب لـ#8FAEA2. قبل كده
     // كان #A6C4BE — أفتح وأخضر من اللي واتساب بيرسمه.
     metaOut: Color(0xFF8FAEA2),
-    metaIn: Color(0xFF8696A0),
-    dateChip: Color(0xFF182229),
+    metaIn: Color(0xFF8A969C),
+    dateChip: Color(0xFF181F23),
+    dateChipText: Color(0xFF8A969C),
     // شريط الكتابة **شفاف**: في واتساب الشريط ده هو خلفية الشات نفسها
     // (النقشة بتبان وراه)، والكبسولة لوحدها #1F272A. قبل كده كان شريط
     // مصمت #202C33 + حقل أبيض ١٠٪ فكان بيطلع #374248.
@@ -397,7 +402,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       statusDelivered: tickSent,
       statusRead: tickRead,
       dateChipBg: dateChip ?? elevated,
-      dateChipText: textSecondary,
+      dateChipText: dateChipText ?? textSecondary,
       quoteInBg: _quoteOverlay,
       quoteInBar: accent,
       quoteInSender: accent,
@@ -461,6 +466,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? metaOut,
     Color? metaIn,
     Color? dateChip,
+    Color? dateChipText,
     Color? badge,
     Color? link,
     Color? wallpaper,
@@ -490,6 +496,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
         metaOut: metaOut ?? this.metaOut,
         metaIn: metaIn ?? this.metaIn,
         dateChip: dateChip ?? this.dateChip,
+        dateChipText: dateChipText ?? this.dateChipText,
         badge: badge ?? this.badge,
         link: link ?? this.link,
         wallpaper: wallpaper ?? this.wallpaper,
@@ -523,6 +530,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       metaOut: Color.lerp(metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
       metaIn: Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
       dateChip: Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
+      dateChipText: Color.lerp(dateChipText ?? textSecondary,
+          other.dateChipText ?? other.textSecondary, t),
       badge: Color.lerp(badge ?? accent, other.badge ?? other.accent, t),
       link: Color.lerp(link ?? tickRead, other.link ?? other.tickRead, t),
       wallpaper: Color.lerp(wallpaper ?? bg, other.wallpaper ?? other.bg, t),

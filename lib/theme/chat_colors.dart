@@ -440,7 +440,7 @@ abstract final class ChatTypography {
   /// 10:11 و10:48.
   /// مقاس من سكرين شوت المستخدم: ارتفاع سطر الوقت ٣٣px على كثافة ٣x
   /// = ١١dp شاملة الصاعد والنازل. كان 11.5.
-  static const double timeSize = 11;
+  static const double timeSize = 10.5;
 
   /// نزول الوقت تحت خط أساس آخر سطر في الفقاعة.
   /// مقاس من لقطة المستخدم: 2dp. التنفيذ سالب جوه الـStack، فالفقاعة
@@ -449,7 +449,7 @@ abstract final class ChatTypography {
   static const FontFeature tabular = FontFeature.tabularFigures();
 
   /// شيب التاريخ.
-  static const double dateSize = 12.5;
+  static const double dateSize = 12;
 
   /// اسم المرسل في الجروب.
   static const double senderSize = 13;
