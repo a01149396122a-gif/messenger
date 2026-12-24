@@ -195,8 +195,78 @@ void main() {
 
     test('السيرفر بيطبّق الافتراضي وقت إنشاء المحادثة', () {
       final String sql = _sql('patch_132_default_disappearing.sql');
-      expect(sql.contains('default_disappearing_seconds'), isTrue);
-      expect(sql.contains('disappearing_seconds'), isTrue);
+      // تريجر على الإدخال في chats — مش على الواجهة.
+      expect(sql.contains('function public.tg_chat_default_disappearing'),
+          isTrue);
+      expect(
+          RegExp(r'create trigger chats_default_disappearing[\s\S]*?before insert on public\.chats')
+              .hasMatch(sql),
+          isTrue,
+          reason: 'التريجر لازم يكون before insert على chats');
+      expect(sql.contains('where ps.user_id = new.created_by'), isTrue,
+          reason: 'الافتراضي بيتقرا من صاحب المحادثة');
+      // المسارين اللي بيعملوا محادثة جديدة لازم يسيحوا العمود فاضي،
+      // وإلا التريجر مش هيلاقي 0 ومش هيطبّق الافتراضي.
+      final String schema = _sql('000a_schema.sql');
+      for (final String fn in <String>[
+        'create_direct_chat',
+        'create_group_chat'
+      ]) {
+        final RegExpMatch? m = RegExp(
+                r'function public\.' + fn + r'\([\s\S]*?\$\$;')
+            .firstMatch(schema);
+        expect(m, isNotNull, reason: 'الدالة $fn موجودة');
+        final String body = m!.group(0)!;
+        final int insertAt = body.indexOf('insert into public.chats');
+        expect(insertAt, greaterThan(-1), reason: '$fn بتعمل صف في chats');
+        final String insert = body.substring(insertAt);
+        expect(insert.contains('disappearing_seconds'), isFalse,
+            reason: '$fn مش بتبعت disappearing_seconds — الافتراضي بيتطبق');
+      }
+    });
+
+    test('خيارات الشاشة = قيم قيد السيرفر بالحرف', () {
+      final String sql = _sql('patch_132_default_disappearing.sql');
+      final RegExpMatch? m = RegExp(
+              r'check \(default_disappearing_seconds in \(([^)]*)\)\)')
+          .firstMatch(sql);
+      expect(m, isNotNull, reason: 'قيد القيم موجود');
+      final Set<int> server = m!
+          .group(1)!
+          .split(',')
+          .map((String v) => int.parse(v.trim()))
+          .toSet();
+      expect(kDefaultDisappearingChoices.keys.toSet(), server,
+          reason: 'أي قيمة في الشاشة مش موجودة على السيرفر = حفظ بيفشل');
+    });
+  });
+
+  group('صلاحيات الحفظ على privacy_settings', () {
+    /// كل مفتاح في toMap بيتكتب بالسيرفر، فلازم يكون له UPDATE grant على
+    /// مستوى العمود — الجدول اتعمله `revoke all` والصلاحيات بالعمود بس.
+    /// العمود الجديد مش بيورث صلاحية، وده اللي ضيّع «المدة الافتراضية»:
+    /// الصف كان بيبان والحفظ بيرجع permission denied.
+    test('كل عمود بيكتبه التطبيق له grant update', () {
+      final Set<String> granted = <String>{};
+      final RegExp grant = RegExp(
+          r'grant update\s*\(([^)]*)\)\s*on public\.privacy_settings',
+          caseSensitive: false);
+      for (final FileSystemEntity f
+          in Directory('supabase').listSync(recursive: true)) {
+        if (f is! File || !f.path.endsWith('.sql')) continue;
+        for (final RegExpMatch m in grant.allMatches(f.readAsStringSync())) {
+          granted.addAll(m
+              .group(1)!
+              .split(',')
+              .map((String c) => c.trim().toLowerCase()));
+        }
+      }
+      final List<String> written =
+          const PrivacySettings().toMap().keys.toList();
+      final List<String> missing =
+          written.where((String k) => !granted.contains(k)).toList();
+      expect(missing, isEmpty,
+          reason: 'أعمدة بيكتبها التطبيق ومفيش عليها grant update: $missing');
     });
   });
 

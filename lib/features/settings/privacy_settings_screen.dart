@@ -17,6 +17,17 @@ import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 import 'privacy_contacts_screen.dart';
 
+/// خيارات «الرسائل المختفية الافتراضية» — مصدر واحد للتسمية والقايمة.
+///
+/// القيم لازم تطابق قيد السيرفر (`privacy_default_disappearing_values` في
+/// patch_132) وإلا الحفظ بيرجع خطأ. `privacy_effects_test` بيتأكد من ده.
+const Map<int, String> kDefaultDisappearingChoices = <int, String>{
+  0: 'مقفولة',
+  86400: '٢٤ ساعة',
+  604800: '٧ أيام',
+  7776000: '٩٠ يوم',
+};
+
 /// الخصوصية لوحدها: كل بند بيتحفظ على السيرفر لحظة ما تغيّره.
 ///
 /// ليه على السيرفر؟ لأن الواجهة لوحدها مش خصوصية: أي حد عنده توكن الحساب
@@ -84,13 +95,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   }
 
   /// تسمية المدة الافتراضية في صف الخصوصية.
-  String get _defaultDisappearingLabel => switch (
-          _privacy.defaultDisappearingSeconds) {
-        86400 => '٢٤ ساعة',
-        604800 => '٧ أيام',
-        7776000 => '٩٠ يوم',
-        _ => 'مقفولة',
-      };
+  String get _defaultDisappearingLabel =>
+      kDefaultDisappearingChoices[_privacy.defaultDisappearingSeconds] ??
+      kDefaultDisappearingChoices[0]!;
 
   /// اختيار المدة الافتراضية: بتتطبق على أي محادثة جديدة.
   Future<void> _pickDefaultDisappearing() async {
@@ -116,12 +123,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     .copyWith(fontSize: DisappearingTokens.titleSize),
               ),
             ),
-            for (final entry in const <int, String>{
-              0: 'مقفولة',
-              86400: '٢٤ ساعة',
-              604800: '٧ أيام',
-              7776000: '٩٠ يوم',
-            }.entries)
+            for (final entry in kDefaultDisappearingChoices.entries)
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: DisappearingTokens.sheetPad,
