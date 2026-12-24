@@ -35,6 +35,8 @@ import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/models/chat_wallpaper.dart';
+import '../../data/image_compressor.dart';
+import '../../data/image_thumbnail.dart';
 import '../../data/media_service.dart';
 import 'camera_capture.dart';
 import 'manual_media_box.dart';
@@ -5680,6 +5682,57 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// رفع مصغّرة الصورة اللي اتولدت بالتوازي مع الأصل.
+  ///
+  /// مفيش استثناء بيطلع من هنا: المصغّرة تحسين، وفشلها مش سبب يفشّل الإرسال.
+  Future<String?> _uploadImageThumb(Future<CompressedImage?> work) async {
+    try {
+      final CompressedImage? thumb = await work;
+      if (thumb == null) return null;
+      final PickedMedia picked = thumb.file != null
+          ? PickedMedia(
+              file: thumb.file!,
+              name: thumb.name,
+              mime: thumb.mime,
+              size: thumb.size,
+              isImage: true,
+            )
+          : PickedMedia.fromBytes(
+              bytes: thumb.bytes!,
+              name: thumb.name,
+              mime: thumb.mime,
+              isImage: true,
+            );
+      return await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: picked,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// نسخة محلية من المصغّرة للطابور (الإرسال وإنت offline).
+  Future<String?> _stashThumb(Future<CompressedImage?> work) async {
+    try {
+      final CompressedImage? thumb = await work;
+      final File? file = thumb?.file;
+      if (file == null) return null;
+      final dir = Directory(
+        '${(await getApplicationSupportDirectory()).path}/outbox_media/${widget.me.id}',
+      );
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final target = File(
+        '${dir.path}/thumb_${DateTime.now().millisecondsSinceEpoch}.webp',
+      );
+      await file.copy(target.path);
+      return target.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// فيديو مشي في الطابور: الفيديو والمصغرة بيتحفظوا على الجهاز، والمسار
   /// المحلي للمصغرة بيمشي في الـ metadata لحد ما تترفع مع الفيديو.
   Future<void> _queueVideo({
@@ -5881,6 +5934,17 @@ class _ChatScreenState extends State<ChatScreen>
     // إعادة المحاولة بتعيد نفس الملف بنفس التعليق: الشبكة تقطع في النص
     // فالمستخدم ما يبقاش مضطر يختار الملف ويكتب التعليق من الأول.
     _beginUpload(label, () => _sendMedia(media, caption: caption));
+    // المصغّرة بتتولد بالتوازي مع رفع الأصل، والصور بس. أي فشل فيها بيرجّع
+    // null والإرسال بيكمل زي ما هو.
+    final Future<CompressedImage?> thumbWork = media.isImage
+        ? ImageThumbnail.generate(
+            file: media.localFile,
+            bytes: media.bytes,
+            name: media.name,
+            mime: media.mime,
+            originalSize: media.size,
+          )
+        : Future<CompressedImage?>.value();
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -5888,6 +5952,9 @@ class _ChatScreenState extends State<ChatScreen>
         media: media,
         onProgress: _onUploadProgress,
       );
+      final String? thumbPath = media.isImage
+          ? await _uploadImageThumb(thumbWork)
+          : null;
       final typed = caption?.trim() ?? '';
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
@@ -5897,6 +5964,8 @@ class _ChatScreenState extends State<ChatScreen>
         type: media.isImage ? 'image' : 'file',
         metadata: <String, dynamic>{
           ...media.toMetadata(path),
+          // المصغّرة: المعرض والقايمة بيعرضوا دي من غير ما ينزّلوا الأصل.
+          if (thumbPath != null) 'thumb': thumbPath,
           ...?_replyMetadata(replyTo),
         },
         replyTo: replyTo,
@@ -5935,6 +6004,7 @@ class _ChatScreenState extends State<ChatScreen>
         _toast('مفيش نت — جرّب تبعت الملف تاني لما الشبكة ترجع.');
       } else if (isOfflineError(e)) {
         _dismissUpload();
+        final String? thumbLocal = await _stashThumb(thumbWork);
         await _queueMedia(
           file: media.localFile!,
           name: media.name,
@@ -5944,7 +6014,12 @@ class _ChatScreenState extends State<ChatScreen>
           text: _typedOrName(caption, media),
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
-          extra: _replyMetadata(replyTo),
+          extra: <String, dynamic>{
+            ...?_replyMetadata(replyTo),
+            // الطابور بيرفع المصغّرة مع الأصل لما النت يرجع (نفس مسار
+            // الفيديو: thumb_local → thumb).
+            if (thumbLocal != null) 'thumb_local': thumbLocal,
+          },
         );
       } else {
         // فشل عابر (سيرفر/شبكة): الشريط بيفضل بزرار إعادة المحاولة بدل

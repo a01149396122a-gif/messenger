@@ -189,9 +189,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     bg: Color(0xFF0B141A),
     surface: Color(0xFF121B22),
     elevated: Color(0xFF1F2C34),
-    // المقيس فعلًا: #144D37 بشفافية 0.85 فوق #0B141A = #134433.
-    // #005C4B مستحيل حسابيًا (قناة R عندها 11 قبل المزج، مستحيل توصل 92).
-    bubbleOut: Color(0xFF134433),
+    // #005C4B هو أخضر الفقاعة الصادرة في واتساب الداكن. اتقاس من لقطة
+    // المستخدم على جهازه: (0,87,71) بعد ضغط JPEG — أقرب قيمة لـ#005C4B.
+    // اللي كان قبل كده (#134433) محسوب من #144D37 بشفافية 0.85، وده أغمق
+    // من اللي واتساب بيعرضه فعلًا.
+    bubbleOut: Color(0xFF005C4B),
     bubbleIn: Color(0xFF202C33),
     accent: Color(0xFF00A884),
     accentSoft: Color(0x2800A884),

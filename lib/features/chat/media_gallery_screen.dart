@@ -561,13 +561,14 @@ class _GalleryTabState extends State<_GalleryTab>
     final message = _items[index];
     if (widget.kind == GalleryKind.link) return _linkTile(context, message);
     final selected = widget.selectedIds.contains(message.id);
-    final thumbPath = message.isVideo
-        ? (message.thumbnailPath ?? message.attachmentPath)
-        : message.attachmentPath;
+    // المصغّرة لو موجودة، وإلا مسار الملف نفسه. الصورة بقى ليها مصغّرة
+    // وقت الإرسال، فبلاطتها بتعرض المصغّرة (بضعة كيلوبايت) والأصل مش
+    // بيتنزّل غير لما المستخدم يفتحها.
+    final String? thumbPath =
+        message.thumbnailPath ?? message.attachmentPath;
     // المصغّرة الحقيقية بس هي اللي بتتنزّل من غير دوس (بضعة كيلوبايت).
-    // الفيديو عنده ملف مصغّرة منفصل، فده استثناء مقصود. الصورة مالهاش
-    // مصغّرة في التطبيق، فمسار البلاطة هو الملف الأصلي (٢ ميجا مثلًا) —
-    // تنزيله من غير دوس يخالف القاعدة، فبيفضل مستني الدوس.
+    // لو مفيش مصغّرة (صور قديمة قبل ما نتولّدها وقت الإرسال)، مسار البلاطة
+    // هو الملف الأصلي — تنزيله من غير دوس يخالف القاعدة، فبيفضل مستني الدوس.
     final bool realThumb = thumbPath != message.attachmentPath;
     return GestureDetector(
       key: ValueKey<String>('media-tile-${message.id}'),

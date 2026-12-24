@@ -50,6 +50,22 @@ ChatMessage _imageWithThumb(String id, int seq) => ChatMessage(
       },
     );
 
+ChatMessage _imageNoThumb(String id, int seq) => ChatMessage(
+      id: id,
+      chatId: 'chat-1',
+      seq: seq,
+      senderId: 'friend',
+      content: 'صورة',
+      type: 'image',
+      createdAt: DateTime(2026, 12, 24, 10),
+      metadata: <String, dynamic>{
+        'path': 'chat-media/chat-1/me/$id.jpg',
+        'name': '$id.jpg',
+        'mime': 'image/jpeg',
+        'size': 2 * 1024 * 1024,
+      },
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -112,12 +128,28 @@ void main() {
         reason: 'المصغّرة بتتنزّل من غير دوس عشان الشبكة تبان صور');
   });
 
-  testWidgets('صورة في المعرض: البلاطة بتستنى الدوس (مفيش مصغّرة حقيقية)',
+  testWidgets('صورة ليها مصغّرة: البلاطة بتعرض المصغّرة وتتنزّل من غير دوس',
       (tester) async {
     await AutoDownloadSettings.instance
         .setNetworks(MediaKind.images, <MediaNetwork>{});
 
     await openGallery(tester, <ChatMessage>[_imageWithThumb('img-1', 1)]);
+
+    final List<CachedMediaImage> images =
+        tester.widgetList<CachedMediaImage>(find.byType(CachedMediaImage)).toList();
+    expect(images, isNotEmpty);
+    final CachedMediaImage tile =
+        images.firstWhere((CachedMediaImage w) => w.path.contains('-thumb.jpg'));
+    expect(tile.alwaysLoad, isTrue,
+        reason: 'المصغّرة بتتنزّل من غير دوس — الأصل هو اللي مستني الدوس');
+  });
+
+  testWidgets('صورة قديمة من غير مصغّرة: البلاطة بتستنى الدوس',
+      (tester) async {
+    await AutoDownloadSettings.instance
+        .setNetworks(MediaKind.images, <MediaNetwork>{});
+
+    await openGallery(tester, <ChatMessage>[_imageNoThumb('img-1', 1)]);
 
     final List<CachedMediaImage> images =
         tester.widgetList<CachedMediaImage>(find.byType(CachedMediaImage)).toList();
