@@ -262,6 +262,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                   // ونفس الحجم — الشاشة الواحدة ما يبقاش فيها تلات أشكال.
                   Tooltip(
                     message: 'إرسال',
+                    // الاسم كان بيتحسب مرتين (تلميح + semantics) فقارئ الشاشة
+                    // كان بيسمع «إرسال إرسال».
+                    excludeFromSemantics: true,
                     child: ChatCircleAction(
                       onPressed: _sending ? null : _send,
                       semanticLabel: 'إرسال',

@@ -78,8 +78,13 @@ class MessageActionsOverlay extends StatelessWidget {
       40,
       math.min(tapTarget, (size.width - Space.u8 * 2) / slots),
     );
+    // أقصى ارتفاع مسموح للكبسولة لازم يوقف تحت الهيدر، مش عند حد الشاشة:
+    // قبل كده الحد كان size.height - pillHeight، فالكبسولة كانت تطلع فوق
+    // الهيدر وتغطي اسم المحادثة.
+    final double topReserve =
+        MediaQuery.paddingOf(context).top + barHeight + pillHeight;
     final double pillBottom = (size.height - anchor.dy + pillGap)
-        .clamp(0.0, size.height - pillHeight);
+        .clamp(0.0, math.max(0.0, size.height - topReserve));
 
     return Material(
       type: MaterialType.transparency,

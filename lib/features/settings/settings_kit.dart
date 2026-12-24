@@ -113,6 +113,7 @@ class SettingsKitTile extends StatelessWidget {
     this.titleColor,
     this.iconColor,
     this.showChevron = true,
+    this.subtitleLtr = false,
   });
 
   final IconData icon;
@@ -123,6 +124,14 @@ class SettingsKitTile extends StatelessWidget {
   final Color? titleColor;
   final Color? iconColor;
   final bool showChevron;
+
+  /// السطر الثاني بيتعرض في اتجاه LTR.
+  ///
+  /// للسطور اللي أساسها محرف محايد زي «@» قبل اسم لاتيني: جوه جملة عربية
+  /// المحرف المحايد بياخد اتجاه الجملة، فالـ«@» كان بيقف في آخر الاسم
+  /// («user@» بدل «@user»). عزل بـDirectionality أنضف من Unicode isolates
+  /// اللي بتلوّث النسخ وقارئ الشاشة.
+  final bool subtitleLtr;
 
   @override
   Widget build(BuildContext context) {
@@ -167,14 +176,20 @@ class SettingsKitTile extends StatelessWidget {
                     ),
                   ),
                   if (subtitleText != null)
-                    Text(
-                      subtitleText,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.typography.subtitle.copyWith(
-                        color: c.textSecondary,
-                        height: _subtitleLineHeight,
-                        leadingDistribution: TextLeadingDistribution.even,
+                    Directionality(
+                      textDirection: subtitleLtr
+                          ? TextDirection.ltr
+                          : Directionality.of(context),
+                      child: Text(
+                        subtitleText,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: subtitleLtr ? TextAlign.right : null,
+                        style: context.typography.subtitle.copyWith(
+                          color: c.textSecondary,
+                          height: _subtitleLineHeight,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                 ],

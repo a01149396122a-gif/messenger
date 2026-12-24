@@ -924,7 +924,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           case ChatListFilter.favourites:
             return !ChatFavouritesStore.instance.contains(c.id);
           case ChatListFilter.groups:
-            return !c.isGroup;
+            // «الرسائل المحفوظة» جروب بعضو واحد (أنا)، فكانت بتعدّي الفلتر
+            // وتظهر كأنها مجموعة. مش مجموعة للمستخدم.
+            return !c.isGroup || SavedChat.isSaved(c, widget.me.id);
         }
       });
 
@@ -1893,7 +1895,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ChatFavouritesStore.instance.contains(c.id))
             .length;
       case ChatListChip.groups:
-        return chats.where((ChatSummary c) => c.isGroup).length;
+        // نفس نطاق الفلتر بالظبط: المحفوظات مش مجموعة، والمؤرشف مش في
+        // القايمة. قبل كده العدّاد كان بيحسب الاتنين والنتيجة كانت واحد.
+        return chats
+            .where((ChatSummary c) =>
+                c.isGroup && !SavedChat.isSaved(c, widget.me.id))
+            .length;
     }
   }
 
@@ -2445,7 +2452,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // (سكرين شوت المستخدم: الشارة دايرة خضرا بالأرقام تحت الوقت).
       trailing: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        // التاريخ تحت الوقت بنفس محاذاته. كان end يعني أقصى الشمال في RTL،
+        // فكان «أمس» بيتلزق في حرف الشاشة بعيد عن الوقت والاسم.
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           // سطر الوقت: أيقونة المؤقّت (لو المحادثة عليها رسايل مختفية)
           // وأيقونة الكتم جنب الوقت — زي واتساب. الاتنين بيتحطوا **قبل**
@@ -3055,6 +3064,61 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               TextButton(
                 onPressed: () => setState(() => _showArchived = false),
                 child: const Text('ارجع للمحادثات'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // فلتر فاضي (غير مقروءة / المفضلة / المجموعات): كان بيرجّع Center فاضي
+    // والشاشة تبقى بيضا من غير أي كلمة. بنفس مستوى رسالة البحث.
+    if (visible.isEmpty && !_searching && !_showArchived &&
+        _listFilter != ChatListFilter.all) {
+      final (IconData icon, String title, String hint) = switch (_listFilter) {
+        ChatListFilter.unread => (
+            Icons.mark_chat_unread_outlined,
+            'مفيش حاجة غير مقروءة',
+            'كل رسايلك اتقريت. أول ما تيجي رسالة جديدة هتلاقيها هنا.',
+          ),
+        ChatListFilter.favourites => (
+            Icons.star_border_rounded,
+            'مفيش محادثات في المفضلة',
+            'دوس مطوّل على أي محادثة وضيفها للمفضلة عشان تلاقيها بسرعة.',
+          ),
+        ChatListFilter.groups => (
+            Icons.groups_outlined,
+            'مفيش مجموعات',
+            'لما تعمل مجموعة أو حد يضيفك في واحدة هتظهر هنا.',
+          ),
+        ChatListFilter.all => (
+            Icons.chat_bubble_outline_rounded,
+            'مفيش محادثات',
+            '',
+          ),
+      };
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: Sizes.iconXxl, color: context.colors.textDisabled),
+              SizedBox(height: context.spacing.sm),
+              Text(title, style: texts.titleMedium),
+              if (hint.isNotEmpty) ...<Widget>[
+                SizedBox(height: context.spacing.sm),
+                Text(
+                  hint,
+                  textAlign: TextAlign.center,
+                  style: texts.bodyMedium
+                      ?.copyWith(color: context.colors.textSecondary),
+                ),
+              ],
+              SizedBox(height: context.spacing.md),
+              TextButton(
+                onPressed: () => setState(() => _listFilter = ChatListFilter.all),
+                child: const Text('ارجع للكل'),
               ),
             ],
           ),

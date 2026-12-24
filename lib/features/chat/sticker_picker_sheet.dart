@@ -1206,6 +1206,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       // ويسيب فراغ كبير فوق العنوان.
       child: Align(
         alignment: Alignment.bottomCenter,
+        // من غير heightFactor الـAlign بيتمدد لأقصى ارتفاع مسموح في الشيت
+        // (٩٠٪ من الشاشة)، والمحتوى بيقعد في قاعه — فالباقي بيبقى أسود فاضي
+        // والضغط «برة» واقع على الشيت نفسه مش على الحاجز.
+        heightFactor: 1,
         child: Container(
           decoration: BoxDecoration(
             color: context.colors.card,

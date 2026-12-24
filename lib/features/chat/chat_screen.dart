@@ -4615,6 +4615,18 @@ class _ChatScreenState extends State<ChatScreen>
   /// رمادي صغير. سطر تحت كل صورة بيبقى زحمة، فالرسالة اللي التوفير فيها
   /// عادي بتبان زي أي صورة.
   /// فيديو محتواه مجرد اسم الملف (يعني مفيش تعليق كتبه المستخدم).
+  /// هل الرسالة المرفقة معاها تعليق كتبه المستخدم فعلًا؟
+  ///
+  /// الفقاعة كانت بتشيل النص بالكامل لأي ميديا، فتعليق الصورة كان بيضيع
+  /// من الشات. بنعرض النص لو موجود ومش مجرد اسم الملف الافتراضي.
+  bool _hasUserCaption(ChatMessage message) {
+    final String text = message.content.trim();
+    if (text.isEmpty) return false;
+    final String? name = message.attachmentName;
+    if (name != null && text == name.trim()) return false;
+    return true;
+  }
+
   bool _isVideoNameOnly(ChatMessage message) {
     if (!message.isVideo) return false;
     final String text = message.content.trim();
@@ -4667,6 +4679,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (_mediaChecked.contains(message.id)) return;
     final String? path = message.attachmentPath;
     if (path == null || path.isEmpty) return;
+    // على الويب مفيش كاش قرص أصلاً: MediaCache بيعتمد على dart:io وده بيرمي
+    // في المتصفح، فالاستثناء كان بيطلع لبرّه ويترجم لـ«مش قادر أحمّل الملف»
+    // على كل صورة. الفقاعة في المتصفح بترسم من اللينك الموقّع مباشرة.
+    if (kIsWeb) return;
     _mediaChecked.add(message.id);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -6504,7 +6520,18 @@ class _ChatScreenState extends State<ChatScreen>
               ),
               if (mine) ...<Widget>[
                 const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)
-                _tick(message),
+                // ميديا فشلت في العرض: علامة فشل بدل التك. الرسالة نفسها
+                // متحفوظة على السيرفر فالتك كان بيطلع ✓ وتقول للمستخدم إن
+                // كل حاجة تمام وهي مش قادرة تعرض الملف.
+                if (_manualMedia[message.id]?.failure != null)
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: TickMark.width,
+                    color: context.colors.danger,
+                    semanticLabel: 'الميديا مش ظاهرة',
+                  )
+                else
+                  _tick(message),
               ],
             ],
           ),
@@ -6607,10 +6634,11 @@ class _ChatScreenState extends State<ChatScreen>
         core,
         if (hasReactions)
           PositionedDirectional(
-            // الشريحة بتتدلّى 27dp تحت حرف الفقاعة (70px مقاسة) و8dp جوه
-            // حرفها (21px)، وهامش الفقاعة السفلي بقى 27dp عشان ما تداخلش
-            // الرسالة اللي بعدها.
-            bottom: 0,
+            // الشريحة بتقعد على حد الفقاعة السفلي: نصها جوه ونصها برّه،
+            // زي واتساب. قبل كده كانت bottom: 0 يعني قاعها عند قاع الفقاعة،
+            // فكانت بتقع كلها جوه الهامش السفلي وتبان متعلّقة تحت الفقاعة
+            // وبرّا حرفها.
+            bottom: -ChatReactionChips.diameter / 2,
             end: _reactionChipInset + (mine ? 15 : 12),
             child: ChatReactionChips(
               counts: _reactions[message.id]!.counts,
@@ -6925,7 +6953,8 @@ class _ChatScreenState extends State<ChatScreen>
                 if (message.isVoice) _voiceBubble(message, mine: mine),
                 // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
                 // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
-                if (!isMedia && !_isVideoNameOnly(message)) ...<Widget>[
+                if ((!isMedia || _hasUserCaption(message)) &&
+                    !_isVideoNameOnly(message)) ...<Widget>[
                   _messageText(message, mine: mine),
                   // كارت معاينة اللينك تحت النص (لينك واحد بس، ومفيش حاجة لو
                   // مفيش معاينة).

@@ -251,6 +251,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     icon: Icons.alternate_email_rounded,
                     title: 'اسم المستخدم',
                     subtitle: _username.isEmpty ? null : '@$_username',
+                    subtitleLtr: true,
                     value: _cooldownLabel,
                     onTap: _busy ? null : _editUsername,
                   ),
