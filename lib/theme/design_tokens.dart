@@ -986,7 +986,10 @@ abstract final class Sizes {
   static const double doodleAlphaLight = 0.08;
   // 0.0275: نص المواصفة (0.055) كان ضعف سطوع واتساب الحقيقي — القياس
   // على الخلفية الفاضية طلّع مدى ١٢ درجة بدل ~٦، فاتنصّف.
-  static const double doodleAlphaDark = 0.02;
+  /// شفافية النقشة على الوضع الداكن. كانت 0.02 فكانت بتختفي تماماً على
+  /// #0B1014. مقاسة من لقطة المستخدم: الخلفية (13,18,22) وخط النقشة
+  /// (33,41,44) → (33-11)/(255-11) ≈ 0.09.
+  static const double doodleAlphaDark = 0.09;
   static const double doodleAlphaCustom = 0.065;
 
   /// أفاتار هيدر المحادثة.
