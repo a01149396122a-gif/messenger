@@ -147,7 +147,7 @@ void main() {
       (t) async {
     await _pump(t);
     expect(find.byType(TextField), findsNothing);
-    await t.tap(find.text('ابحث'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     await t.enterText(find.byType(TextField), 'سارة');
@@ -162,7 +162,7 @@ void main() {
 
   testWidgets('الكتابة بتفلتر بالتطبيع العربي (ة/ه)', (t) async {
     await _pump(t);
-    await t.tap(find.text('ابحث'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     // «ساره» بالهاء لازم تلاقي «سارة» بالتاء المربوطة.
     await t.enterText(find.byType(TextField), 'ساره');
@@ -174,7 +174,7 @@ void main() {
 
   testWidgets('الحالة الفاضية بتظهر بس لما مفيش نتايج', (t) async {
     await _pump(t);
-    await t.tap(find.text('ابحث'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
@@ -186,7 +186,7 @@ void main() {
 
   testWidgets('زر مسح النص بيرجّع القايمة كاملة', (t) async {
     await _pump(t);
-    await t.tap(find.text('ابحث'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
@@ -244,7 +244,7 @@ void main() {
       'c2': <ChatMessage>[m],
     });
     await _pump(t, repo: repo);
-    await t.tap(find.text('ابحث'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'الفاتورة');
     await t.pumpAndSettle(const Duration(milliseconds: 600));
