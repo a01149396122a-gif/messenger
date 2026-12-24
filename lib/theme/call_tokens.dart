@@ -98,6 +98,18 @@ abstract final class CallTokens {
   static const double historyRowMinHeight = 66;
   static const double historyAvatar = 54;
   static const double historyIconSize = 24;
+
+  /// نجمة «المفضلة» في صف السجل — أصغر من أيقونة الصف عمدًا (من الـAPK).
+  static const double historyStarSize = 20;
+
+  /// لوحة الأرقام: رقم المفتاح وحروفه، والمسافة اللي بتوازن مفتاح الاتصال
+  /// في الصف الأخير (٣ أعمدة: فراغ + اتصال + فراغ مساوي).
+  static const double dialerDigitSize = 30;
+  static const double dialerLettersSize = 11;
+  static const double dialerBalanceGap = 64;
+
+  /// قطر دايرة مفتاح الاتصال الأخضر.
+  static const double dialerKeyCircle = 64;
   static const double historyRowMarginH = 8;
 
   /// نصوص صف المكالمة: الاسم 17sp وسطر الوقت/النوع 15sp، من غير lineHeight

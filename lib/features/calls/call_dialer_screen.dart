@@ -226,7 +226,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
         children: <Widget>[
           // المسح: بيبان بس لما فيه رقم، وبيفضل في مكانه عشان الصف ما يتزحلقش.
           SizedBox(
-            width: 64,
+            width: CallTokens.dialerBalanceGap,
             child: _number.isEmpty
                 ? null
                 : IconButton(
@@ -237,7 +237,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   ),
           ),
           _CallKey(busy: _busy, onTap: _call),
-          const SizedBox(width: 64),
+          const SizedBox(width: CallTokens.dialerBalanceGap),
         ],
       ),
     );
@@ -271,7 +271,7 @@ class _DialKey extends StatelessWidget {
           Text(
             digit,
             style: TextStyle(
-              fontSize: 30,
+              fontSize: CallTokens.dialerDigitSize,
               fontWeight: FontWeight.w400,
               color: c.textPrimary,
             ),
@@ -280,7 +280,7 @@ class _DialKey extends StatelessWidget {
             Text(
               letters,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: CallTokens.dialerLettersSize,
                 letterSpacing: 1.5,
                 color: c.textSecondary,
               ),
@@ -310,8 +310,8 @@ class _CallKey extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: busy ? null : onTap,
           child: SizedBox(
-            width: 64,
-            height: 64,
+            width: CallTokens.dialerKeyCircle,
+            height: CallTokens.dialerKeyCircle,
             child: Icon(
               Icons.call_rounded,
               size: CallTokens.callIconSize,

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';
 import 'package:messenger/features/calls/call_screen.dart' show formatCallDuration;
 import 'package:messenger/design/numerals.dart';
@@ -120,6 +121,9 @@ Future<void> _shoot(WidgetTester tester, GlobalKey key, String name) async {
 }
 
 void main() {
+  // نجمة المفضلة في صف السجل بتقرا مخزن محلي — لازم mock قبل أي pump.
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   final now = DateTime.now();
   final repo = _FakeCallRepository(
     <CallSession>[

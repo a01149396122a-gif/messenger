@@ -497,7 +497,7 @@ class _CallRow extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
                   isFavourite ? Icons.star_rounded : Icons.star_outline_rounded,
-                  size: 20,
+                  size: CallTokens.historyStarSize,
                 ),
                 color: isFavourite
                     ? context.colors.accentGold
