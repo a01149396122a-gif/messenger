@@ -218,13 +218,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textMuted: Color(0xFF667781),
     reactionBg: Color(0xFF1F2C34),
     tickRead: Color(0xFF53BDEB),
-    tickSent: Color(0xFF8FAEA2),
+    tickSent: Color(0xFFA1B8AF),
     scrim: Color(0x99000000),
     doodle: true,
     // الوقت فوق الأخضر: مقاس من سكرين شوت المستخدم = #85B6B3 بعد ضغط
     // JPEG (الحد الحاد بيغمّق)، فالقيمة النضيفة أقرب لـ#8FAEA2. قبل كده
     // كان #A6C4BE — أفتح وأخضر من اللي واتساب بيرسمه.
-    metaOut: Color(0xFF8FAEA2),
+    metaOut: Color(0xFFA1B8AF),
     metaIn: Color(0xFF8A969C),
     dateChip: Color(0xFF181F23),
     dateChipText: Color(0xFF8A969C),
