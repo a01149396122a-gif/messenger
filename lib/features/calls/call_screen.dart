@@ -931,7 +931,13 @@ class _CircleButton extends StatelessWidget {
       border = CallTokens.callGoldBorder;
     }
 
-    return Column(
+    // الاسم تحت الدايرة جزء من الزرار: قبل كده كان للنظر بس، والدوس عليه
+    // مكانش بيعمل حاجة — مساحة ميتة تحت كل زرار مكالمة. الدايرة جواها
+    // InkWell بيعمل الـripple، والـGestureDetector ده بيمسك الاسم.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         // ضغطة أزرار المكالمة أعمق من الأزرار العادية: 0.92 (صف ٣٥).
@@ -986,6 +992,7 @@ class _CircleButton extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
