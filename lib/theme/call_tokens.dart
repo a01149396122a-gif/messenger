@@ -26,6 +26,13 @@ abstract final class CallTokens {
   static const Color callStatusText = Color(0xFFD3DFDB);
   static const Color callTextDisabled = Color(0xFF849994);
 
+  /// أخضر زرار المكالمة الصوتية في هيدر المحادثة.
+  ///
+  /// مقاس من لقطة المستخدم 341612 (1080×255): الوضع (7,210,102) على ٣٢
+  /// بكسل متطابقة. ده أخضر مختلف عن أخضر المايك (#21C063): واتساب
+  /// بيستخدم أخضر أفتح لزرار المكالمة، والأيقونة اللي جنبه (فيديو) أبيض.
+  static const Color callActionGreen = Color(0xFF07D266);
+
   /// لون أيقونة الشخص في الأفاتار الافتراضي (مفيش صورة).
   static const Color callPersonIcon = Color(0xFF25D3B0);
 

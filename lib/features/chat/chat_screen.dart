@@ -77,6 +77,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/call_tokens.dart';
 import '../../theme/disappearing_tokens.dart';
 import '../../theme/tokens.dart';
 import '../permissions/permission_prompt.dart';
@@ -8087,9 +8088,9 @@ class _ChatScreenState extends State<ChatScreen>
           name: widget.chat.titleFor(widget.me.id),
           path: path,
           radius: ChatHeaderMetrics.avatar / 2,
-          // كان `false` ثابت: نقطة «متصل» على أفاتار الهيدر ماكانتش بتترسم
-          // أبداً، مع إن الهيدر بيتبني تاني مع كل حدث حضور.
-          online: _headerOnline,
+          // واتساب بيرسم نقطة «متصل» في قايمة المحادثات بس، مش في هيدر
+          // الشات — رجعت `false` عن قصد بعد ما جربت ربطها بالحضور.
+          online: false,
           onlineColor: c.online,
           onlineBorderColor: c.topBarBg,
         ),
@@ -8246,12 +8247,15 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// أزرار الناحية التانية من الهيدر، بترتيب RTL: فيديو، تليفون، بحث، قائمة.
   List<AppHeaderAction> _conversationActions(AppChatColors c) {
-    final bool compact = _compactHeader(context);
     return <AppHeaderAction>[
-      if (!compact && !widget.chat.isGroup)
+      // زرار المكالمة بيظهر على كل المقاسات: كان بيتشال تحت 380dp،
+      // فمابانش خالص على 360dp (جهاز المستخدم) — وده اللي سأل عليه.
+      if (!widget.chat.isGroup)
         AppHeaderAction(
           icon: Icons.call,
           tooltip: 'مكالمة صوتية',
+          // واتساب بيرسم الهاندست أخضر وأيقونة الفيديو أبيض.
+          color: CallTokens.callActionGreen,
           onPressed: _startVoiceCall,
         ),
       // البحث مش في الهيدر: واتساب بيحطّه في قائمة ⋮ (وهي موجودة تحت)،
