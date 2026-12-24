@@ -1,0 +1,133 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'admin_models.dart';
+
+/// كل عمليات لوحة تحكم المالك — RPC واحد لكل إجراء.
+///
+/// السيرفر هو الحكم: كل دالة في `patch_141` بتتحقق من `is_app_staff()`
+/// أو `is_app_owner()` بنفسها، والتطبيق ما بياخدش أي صلاحية على الجداول.
+/// الشاشة بتستدعي الواجهة دي بس، فالتست بيحقن نسخة مزيفة وبيتحقق إن كل
+/// زرار بيوصل للسيرفر فعلًا.
+abstract class AdminRepository {
+  /// هل المستخدم الحالي من الإدارة؟
+  ///
+  /// `false` لو الدالة لسه ما اتنشرتش أو الاستعلام فشل — الصف في
+  /// الإعدادات بيختفي والشاشة ما بتفتحش، وده مش خطأ.
+  Future<bool> isAdmin();
+
+  /// بحث بالاسم/اليوزرنيم/الإيميل. `query` فاضي = أحدث المستخدمين.
+  Future<List<AdminUser>> searchUsers(String query, {int limit = 50});
+
+  Future<AdminUserDetail?> userDetail(String userId);
+
+  /// حظر / تعليق / إرجاع نشط. الحظر والتعليق بيمسحوا الجلسات على السيرفر.
+  Future<void> setUserState(
+    String userId,
+    AdminUserState state, {
+    String? reason,
+  });
+
+  /// مسح جلسات المستخدم (كل الأجهزة) — بيرجّع عدد الجلسات الممسوحة.
+  Future<int> clearSessions(String userId);
+
+  Future<AdminStats> stats();
+
+  Future<AdminRemoteConfig> loadConfig();
+
+  /// تعديل جزئي (`قسم.مفتاح`) وترجيع الحالة الرسمية بعد الحفظ.
+  Future<AdminRemoteConfig> saveConfig(Map<String, Object?> patch);
+}
+
+class SupabaseAdminRepository implements AdminRepository {
+  SupabaseAdminRepository({SupabaseClient? client})
+      : _client = client ?? Supabase.instance.client;
+
+  final SupabaseClient _client;
+
+  @override
+  Future<bool> isAdmin() async {
+    try {
+      final Object? result = await _client.rpc('is_app_staff');
+      return result == true;
+    } catch (_) {
+      // الدالة مش منشورة أو مفيش جلسة: مش أدمن.
+      return false;
+    }
+  }
+
+  @override
+  Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async {
+    final Object? rows = await _client.rpc(
+      'admin_users_search',
+      params: <String, Object?>{
+        'p_query': query.trim().isEmpty ? null : query.trim(),
+        'p_limit': limit,
+      },
+    );
+    if (rows is! List) return const <AdminUser>[];
+    return rows
+        .map(AdminUser.fromJson)
+        .whereType<AdminUser>()
+        .toList(growable: false);
+  }
+
+  @override
+  Future<AdminUserDetail?> userDetail(String userId) async {
+    final Object? rows = await _client.rpc(
+      'admin_user_detail',
+      params: <String, Object?>{'p_user': userId},
+    );
+    if (rows is! List || rows.isEmpty) return null;
+    return AdminUserDetail.fromJson(rows.first);
+  }
+
+  @override
+  Future<void> setUserState(
+    String userId,
+    AdminUserState state, {
+    String? reason,
+  }) async {
+    await _client.rpc('admin_set_user_state', params: <String, Object?>{
+      'p_user': userId,
+      'p_state': state.wire,
+      'p_reason': reason == null || reason.trim().isEmpty ? null : reason.trim(),
+    });
+  }
+
+  @override
+  Future<int> clearSessions(String userId) async {
+    final Object? result = await _client.rpc(
+      'admin_clear_user_sessions',
+      params: <String, Object?>{'p_user': userId},
+    );
+    if (result is int) return result;
+    if (result is num) return result.toInt();
+    return 0;
+  }
+
+  @override
+  Future<AdminStats> stats() async {
+    final Object? rows = await _client.rpc('admin_stats');
+    if (rows is! List || rows.isEmpty) return const AdminStats();
+    return AdminStats.fromJson(rows.first);
+  }
+
+  @override
+  Future<AdminRemoteConfig> loadConfig() async {
+    final Object? rows = await _client.rpc('admin_remote_config_get');
+    if (rows is! List || rows.isEmpty) {
+      return const AdminRemoteConfig(version: 0);
+    }
+    return AdminRemoteConfig.fromJson(rows.first);
+  }
+
+  @override
+  Future<AdminRemoteConfig> saveConfig(Map<String, Object?> patch) async {
+    await _client.rpc(
+      'admin_remote_config_set',
+      params: <String, Object?>{'p_patch': patch},
+    );
+    // الحالة الرسمية بعد الحفظ: رقم النسخة اللي التطبيق هيقارنه.
+    return loadConfig();
+  }
+}
