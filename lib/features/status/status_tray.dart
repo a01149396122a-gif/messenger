@@ -535,10 +535,12 @@ class _MineTile extends StatelessWidget {
 
     return SizedBox(
       width: _tileWidth,
-      // من غير حالة نشطة: أي لمسة على العنصر تفتح شاشة النشر.
+      // من غير حالة نشطة: أي لمسة تفتح شاشة النشر. ومع حالة نشطة: أي لمسة
+      // تفتح حالتي. كان `onTap: null` وقت وجود حالة، فاسم «حالتي» تحت
+      // الحلقة كان منطقة ميتة (الحلقة بس هي اللي بتفتح).
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: active ? null : onAdd,
+        onTap: active ? onOpen : onAdd,
         child: Column(
           children: <Widget>[
             SizedBox(
@@ -684,7 +686,16 @@ class _PersonTile extends StatelessWidget {
 
     return SizedBox(
       width: _tileWidth,
-      child: Column(
+      // الخانة كلها هدف لمس — زي `@id/status_tile_layout` في الـAPK، وهو
+      // الـFrameLayout اللي بيستقبل الدوس/الضغط المطول على الخانة بحالها.
+      // قبل كده الجيستشر كان على الحلقة بس، فاسم الشخص (النص تحت الحلقة)
+      // كان منطقة ميتة: دوس عليه مكنش بيفتح العارض ولا الضغط المطول بيفتح
+      // المنيو، بينما خانة «حالتي» كانت شغالة — سلوك متضارب في نفس الشريط.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Column(
         children: <Widget>[
           SizedBox(
             width: Sizes.avatarLg,
@@ -695,10 +706,7 @@ class _PersonTile extends StatelessWidget {
                 Semantics(
                   button: true,
                   label: 'حالة $name',
-                  child: GestureDetector(
-                    onTap: onTap,
-                    onLongPress: onLongPress,
-                    child: StatusRing(
+                  child: StatusRing(
                       initial: group.author.initial,
                       seed: name,
                       avatarUrl: group.author.avatarUrl,
@@ -713,7 +721,6 @@ class _PersonTile extends StatelessWidget {
                       style: style,
                       segmentCount: group.items.length,
                     ),
-                  ),
                 ),
                 if (style == StatusRingStyle.muted)
                   PositionedDirectional(
@@ -758,6 +765,7 @@ class _PersonTile extends StatelessWidget {
               ),
           ),
         ],
+        ),
       ),
     );
   }
