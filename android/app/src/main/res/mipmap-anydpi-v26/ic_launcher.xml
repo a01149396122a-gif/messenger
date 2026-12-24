@@ -6,7 +6,7 @@
      الخلفية لون من values/colors.xml، والمونوكروم (Android 13+) بيتلوّن من
      النظام وبيرسم نفس الطيارة. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@android:color/transparent" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
     <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
