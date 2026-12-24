@@ -346,7 +346,7 @@ void main() {
       );
       // مقاس الميتا اتقاس من واتساب العربي: 11–13sp، واتختار 13 عشان
       // يفضل مقروء على الفقاعة الخضرا.
-      expect(time.style?.fontSize, 13);
+      expect(time.style?.fontSize, ChatTypography.timeSize);
       expect(time.style?.fontFeatures, contains(ChatTypography.tabular));
     });
   });
