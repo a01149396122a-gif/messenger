@@ -3186,6 +3186,9 @@ class _UnreadPill extends StatelessWidget {
         minHeight: context.sizes.unreadBadgeMin,
       ),
       alignment: Alignment.center,
+      // هامش ٤dp من ناحية البداية قبل الشارة (من الـAPK). كان ناقص،
+      // فالشارة كانت بتلزق في الأفاتار.
+      margin: const EdgeInsetsDirectional.only(start: Space.u4),
       decoration: BoxDecoration(
         color: muted
             ? context.colors.unreadBadgeMutedBg

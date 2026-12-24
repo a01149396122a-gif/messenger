@@ -122,7 +122,10 @@ Future<void> _pump(WidgetTester tester) async {
 
 /// وقت الصف: أول نص شكله وقت (ساعة أو «أمس» أو تاريخ) في الشجرة.
 TextStyle? _timeStyle(WidgetTester tester) {
-  final re = RegExp(r'^([٠-٩0-9]{1,2}:[٠-٩0-9]{2}|أمس|[٠-٩0-9]{1,2}/[٠-٩0-9]{1,2})$');
+  // الوقت بقى بيجي مع علامة ص/م زي واتساب («٧:١٦ ص»)، فالنمط بيقبلها.
+  final re = RegExp(
+    r'^([٠-٩0-9]{1,2}:[٠-٩0-9]{2}(\s*[صم])?|أمس|[٠-٩0-9]{1,2}/[٠-٩0-9]{1,2})$',
+  );
   for (final e in find.byType(Text).evaluate()) {
     final t = e.widget as Text;
     if (t.data != null && re.hasMatch(t.data!)) return t.style;
