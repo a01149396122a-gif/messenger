@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/haptics/app_haptics.dart';
+import 'call_sound_prefs.dart';
 
 /// نغمة الرنين والاهتزاز وقت الرنين.
 ///
@@ -24,7 +25,10 @@ class CallRinger {
   Future<void> start({bool outgoing = false}) async {
     if (_starting || isRinging) return;
     _starting = true;
+    // «صامت» في إعدادات نغمة الرنين: بنكمّل الاهتزاز بس من غير صوت.
+    final ringtone = await CallSoundPrefs.instance.load();
     try {
+      if (ringtone == CallRingtone.silent) return;
       final player = AudioPlayer();
       await player.setAsset('assets/sounds/ring.wav');
       await player.setLoopMode(LoopMode.one);

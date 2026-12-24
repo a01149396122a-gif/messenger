@@ -70,6 +70,19 @@ abstract final class CallTokens {
   /// والأزرار `gravity=bottom` جواهم (`0x7f0701e5` = 58dp للمقبض المنزلق).
   static const double callIncomingRowHeight = 180;
 
+  // ---------------- لوحة الأرقام (`layout/0x7f0e1941.xml`) ----------------
+  // `keypad_display`: 30sp، سطر واحد، `lineSpacingExtra=3sp`، وزن 300،
+  // `ellipsize=start`، وهوامش فوق `0x7f071410` (4dp) وتحت `0x7f071420` (8dp).
+  // الشبكة: `GridLayout` 4 صفوف × 3 أعمدة، كل زرار `DialpadButton` ارتفاعه
+  // **88dp** بعرض 0dp + `columnWeight=1` (أثلاث متساوية).
+  static const double dialpadDisplaySize = 30;
+  static const double dialpadDisplayLineSpacing = 3;
+  static const double dialpadDisplayPadTop = 4;
+  static const double dialpadDisplayPadBottom = 8;
+  static const double dialpadKeyHeight = 88;
+  static const int dialpadRows = 4;
+  static const int dialpadCols = 3;
+
   /// لون الفاصل: مشتق من [callTextDisabled] بشفافية (لون الـAPK مش مستخرج).
   static const Color callHeaderDividerColor = Color(0x33849994);
   static const double callFooterGap = 20;

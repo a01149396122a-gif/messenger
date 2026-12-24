@@ -7,6 +7,8 @@ import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart';
+import 'call_dialer_screen.dart';
+import 'favourites_store.dart';
 import 'call_diagnostics_screen.dart';
 import 'call_kit_service.dart';
 import 'call_models.dart';
@@ -60,11 +62,35 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   bool _hasMore = false;
   bool _loadingMore = false;
   CallHistoryFilter _filter = CallHistoryFilter.all;
+  Set<String> _favourites = <String>{};
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadFavourites());
+  }
+
+  Future<void> _loadFavourites() async {
+    final list = await CallFavouritesStore.instance.load();
+    if (!mounted) return;
+    setState(() => _favourites =
+        list.map((FavouriteCall f) => f.peerId).toSet());
+  }
+
+  Future<void> _toggleFavourite(CallSession call) async {
+    final peerId = call.peerOf(_mine);
+    final name = _names[peerId] ?? widget.peerName ?? '';
+    final added = await CallFavouritesStore.instance.toggle(FavouriteCall(
+      peerId: peerId,
+      chatId: call.chatId,
+      name: name,
+    ));
+    await _loadFavourites();
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(added ? 'اتضاف للمفضلة' : 'اتشال من المفضلة'),
+    ));
   }
 
   /// إعدادات النظام اللي المكالمات محتاجاها (أندرويد 14+: شاشة القفل).
@@ -211,6 +237,13 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'لوحة الأرقام',
+        onPressed: () => Navigator.of(context).push(
+          AppPageRoute<void>(builder: (_) => const CallDialerScreen()),
+        ),
+        child: const Icon(Icons.dialpad_rounded),
+      ),
       body: DesktopSettingsBody(
         child: Column(
           children: <Widget>[
@@ -311,6 +344,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       mine: _mine,
                       peerName: peerName,
                       onCallBack: callBack,
+                      isFavourite: _favourites.contains(call.peerOf(_mine)),
+                      onToggleFavourite: () => _toggleFavourite(call),
                       // الصف كله بيتصل تاني، مش أيقونة صغيرة بس: قبل كده
                       // اللمس على الصف مكانش بيعمل حاجة خالص.
                       onTap: callBack,
@@ -348,9 +383,15 @@ class _CallRow extends StatelessWidget {
     required this.peerName,
     this.onCallBack,
     this.onTap,
+    this.isFavourite = false,
+    this.onToggleFavourite,
   });
 
   final CallSession call;
+
+  /// هل جهة الاتصال دي في المفضلة (النجمة مليانة).
+  final bool isFavourite;
+  final VoidCallback? onToggleFavourite;
   final String mine;
   final String peerName;
   final VoidCallback? onCallBack;
@@ -449,6 +490,19 @@ class _CallRow extends StatelessWidget {
                     color: context.colors.textSecondary,
                   ),
                 ),
+              ),
+            if (onToggleFavourite != null)
+              IconButton(
+                tooltip: isFavourite ? 'شيل من المفضلة' : 'ضيف للمفضلة',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isFavourite ? Icons.star_rounded : Icons.star_outline_rounded,
+                  size: 20,
+                ),
+                color: isFavourite
+                    ? context.colors.accentGold
+                    : context.colors.textSecondary,
+                onPressed: onToggleFavourite,
               ),
             if (onCallBack != null)
               IconButton(
