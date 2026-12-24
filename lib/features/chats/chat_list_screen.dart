@@ -1800,25 +1800,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
-  /// «قراءة الكل»: بيعلّم كل محادثة فيها غير مقروء مقروءة.
-  ///
-  /// النداء لكل محادثة على حدة لأن الريبو مالوش علامة جماعية
-  /// (`markRead(chatId, seq)`)، والفشل على واحدة ما يوقفش الباقي.
-  Future<void> _markAllRead() async {
-    final List<ChatSummary> unread = (_chats ?? const <ChatSummary>[])
-        .where((ChatSummary c) => _unreadOf(c) > 0 && c.seq > 0)
-        .toList();
-    if (unread.isEmpty) return;
-    for (final ChatSummary chat in unread) {
-      try {
-        await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
-      } on Object catch (e) {
-        debugPrint('markAllRead failed for ${chat.id}: $e');
-      }
-    }
-    if (mounted) await _load(silent: true);
-  }
-
   /// [Sizes.sheetHandleWidth]/[Sizes.sheetHandleHeight]، استدارة ٢٤، خلفية
   /// معتمة بتحترم الكيبورد) وصفوف مسطّحة بفاصل شعري واحد.
   void _showNewChatSheet() {
