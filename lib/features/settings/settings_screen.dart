@@ -20,6 +20,7 @@ import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'app_lock_settings_screen.dart';
 import 'accessibility_settings_screen.dart';
+import '../calls/call_settings_screen.dart';
 import 'controls_settings_screen.dart';
 import 'lists_settings_screen.dart';
 import 'appearance_screen.dart';
@@ -581,6 +582,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: 'النغمة والاهتزاز والمعاينة',
               onTap: () =>
                   _open(const NotificationsSettingsScreen())),
+          SettingsTile(
+              icon: Icons.call_outlined,
+              title: 'المكالمات',
+              subtitle: 'النغمة والاهتزاز والصلاحيات',
+              onTap: () => _open(const CallSettingsScreen())),
           SettingsTile(
               icon: Icons.data_usage_rounded,
               title: 'البيانات والتخزين',

@@ -7,6 +7,8 @@ import 'package:messenger/core/haptics/app_haptics.dart';
 import 'package:messenger/core/settings/app_settings_store.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/chat_presence_channel.dart';
+import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/data/privacy_presence_cache.dart';
 import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/data/notification_service.dart';
 import 'package:messenger/data/supabase_chat_repository.dart';
@@ -46,7 +48,8 @@ void main() {
       expect(store.cacheMaxMb.value, 250);
       expect(store.dynamicNotifications.value, isTrue);
       expect(store.hidePreview.value, isFalse);
-      expect(store.presenceVisible.value, isTrue);
+      // مشتق من إعداد الخصوصية، والافتراضي «مخبّي» لحد ما الإعدادات توصل.
+      expect(store.presenceVisible.value, isFalse);
       expect(store.typingBroadcast.value, isTrue);
       expect(store.readReceipts.value, isTrue);
     });
@@ -245,10 +248,29 @@ void main() {
       );
     });
 
-    test('privacy.presence_visible: القناة ما بتعلنش الحضور', () {
+    test('privacy.presence_visible: القناة بتقرا نفس قرار الخصوصية', () {
+      // المصدر الوحيد هو إعداد «آخر ظهور» — مش مفتاح محلي تاني.
+      PrivacyPresenceCache.instance.updateFrom(const PrivacySettings(
+        lastSeen: PrivacyScope.everyone,
+        profilePhoto: PrivacyScope.everyone,
+        about: PrivacyScope.everyone,
+        status: PrivacyScope.everyone,
+        readReceipts: true,
+        mediaAutoDownload: <MediaNetwork>{MediaNetwork.wifi},
+      ));
       expect(ChatPresenceChannel.presenceAnnounceAllowed(), isTrue);
-      store.presenceVisible.value = false;
-      expect(ChatPresenceChannel.presenceAnnounceAllowed(), isFalse);
+
+      PrivacyPresenceCache.instance.updateFrom(const PrivacySettings(
+        lastSeen: PrivacyScope.nobody,
+        profilePhoto: PrivacyScope.everyone,
+        about: PrivacyScope.everyone,
+        status: PrivacyScope.everyone,
+        readReceipts: true,
+        mediaAutoDownload: <MediaNetwork>{MediaNetwork.wifi},
+      ));
+      expect(ChatPresenceChannel.presenceAnnounceAllowed(), isFalse,
+          reason: '«آخر ظهور = محدش» بيقفل إعلان الحضور كمان');
+      PrivacyPresenceCache.instance.reset();
     });
 
     test('privacy.typing_broadcast: إشارة «بيكتب» ما بتتبعتش', () {

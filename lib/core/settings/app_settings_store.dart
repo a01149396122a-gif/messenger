@@ -142,7 +142,11 @@ class AppSettingsStore {
   static const CallNotificationStyle defaultCallNotificationStyle =
       CallNotificationStyle.fullScreen;
 
-  static const bool defaultPresenceVisible = true;
+  /// الافتراضي **مخبّي** لحد ما إعدادات الخصوصية توصل من السيرفر.
+  ///
+  /// الاتجاه الآمن: لو التحميل اتأخر أو فشل، مانعلنش حضورنا بدل ما نعلنه
+  /// والمستخدم مختار «محدش».
+  static const bool defaultPresenceVisible = false;
   static const bool defaultTypingBroadcast = true;
   static const bool defaultReadReceipts = true;
 
@@ -247,8 +251,9 @@ class AppSettingsStore {
       dynamicNotifications.value =
           prefs.getBool(keyDynamicNotifications) ?? defaultDynamicNotifications;
       hidePreview.value = _readHidePreview(prefs);
-      presenceVisible.value =
-          prefs.getBool(keyPresenceVisible) ?? defaultPresenceVisible;
+      // presenceVisible مابقاش بيتقرا من التخزين: بيتحدد من إعداد الخصوصية
+      // (PrivacyPresenceCache). بيفضل على الافتراضي الآمن (مخبّي) لحد ما
+      // الإعدادات توصل.
       typingBroadcast.value =
           prefs.getBool(keyTypingBroadcast) ?? defaultTypingBroadcast;
       readReceipts.value =
@@ -324,6 +329,10 @@ class AppSettingsStore {
     await _saveBool(keyHidePreview, value);
   }
 
+  /// مرآة داخلية بس — مش إعداد بيتحفظ للمستخدم.
+  ///
+  /// شاشة الخصوصية هي اللي بتتحكم في الظهور، والـ`PrivacyPresenceCache` هو
+  /// اللي بينادي هنا. سايبين الـsetter عشان أي كود قديم/تست يفضل شغال.
   Future<void> setPresenceVisible(bool value) async {
     presenceVisible.value = value;
     await _saveBool(keyPresenceVisible, value);

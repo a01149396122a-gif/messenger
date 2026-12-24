@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/settings/app_settings_store.dart';
 import 'models/privacy_settings.dart';
 
 /// آخر إعداد «آخر ظهور» بتاعي، محفوظ محليًا.
@@ -23,13 +24,23 @@ class PrivacyPresenceCache {
       ValueNotifier<PrivacyScope?>(null);
 
   /// بيتنادى من أي مكان بيحمّل أو بيحفظ إعدادات الخصوصية.
+  ///
+  /// **المصدر الوحيد للظهور:** بيحدّث [AppSettingsStore.presenceVisible]
+  /// كمان، فاللي بيسأل «هل نعلن حضورنا؟» (زي `ChatPresenceChannel`) بياخد
+  /// نفس قرار شاشة الخصوصية، مش إعداد تاني.
   void updateFrom(PrivacySettings settings) {
     myLastSeen.value = settings.lastSeen;
+    AppSettingsStore.instance.presenceVisible.value =
+        settings.lastSeen != PrivacyScope.nobody;
   }
 
   /// أنا مخبّي آخر ظهوري → مش من حقي أشوف آخر ظهور حد تاني.
   bool get hidesOthersPresence => myLastSeen.value == PrivacyScope.nobody;
 
-  /// للاختبارات: ترجع للحالة «مش معروف».
-  void reset() => myLastSeen.value = null;
+  /// للاختبارات: ترجع للحالة «مش معروف» (والظهور بيرجع للافتراضي الآمن).
+  void reset() {
+    myLastSeen.value = null;
+    AppSettingsStore.instance.presenceVisible.value =
+        AppSettingsStore.defaultPresenceVisible;
+  }
 }

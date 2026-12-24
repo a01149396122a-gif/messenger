@@ -89,9 +89,10 @@ void main() {
         reason: 'لما القيمة متاحة، الشاشة بتعرضها');
   });
 
-  test('قناة الحضور بتقرا نفس إعداد الظهور', () {
-    // القرار اللي القناة بتاخده عند الإرسال والعرض — من نفس المفتاح.
-    expect(AppSettingsStore.instance.presenceVisible.value, isTrue);
+  test('قبل تحميل الخصوصية: الظهور مقفول (الاتجاه الآمن)', () {
+    PrivacyPresenceCache.instance.reset();
+    expect(AppSettingsStore.instance.presenceVisible.value, isFalse,
+        reason: 'مش بنعلن حضورنا واحنا مش عارفين إعداد المستخدم');
   });
 
   test('التبادل: مخبّي آخر ظهوري = مش شايف آخر ظهور حد تاني', () {

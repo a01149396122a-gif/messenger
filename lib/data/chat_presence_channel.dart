@@ -50,8 +50,10 @@ class ChatPresenceChannel implements ChatPresence {
   /// «كام جهاز مفتوح».
   final String? key;
 
-  /// هل نعلن حضورنا ونعرض حضور غيرنا؟ (`privacy.presence_visible`)
+  /// هل نعلن حضورنا ونعرض حضور غيرنا؟
   ///
+  /// القرار بييجي من `privacy_settings.last_seen` عبر
+  /// `PrivacyPresenceCache` (المصدر الوحيد) — مفيش مفتاح محلي تاني.
   /// دالة ساكنة عشان الاختبار يتحقق من نفس القرار اللي القناة بتاخده من غير
   /// ما يحتاج سيرفر Supabase.
   @visibleForTesting
