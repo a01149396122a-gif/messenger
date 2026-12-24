@@ -2036,22 +2036,28 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // صورة المحادثة زي صف القايمة: صورة حقيقية، أو حرفين للجروب،
           // أو أيقونة شخص. من غير Hero: القايمة تحت ممكن تكون بتعرض نفس
           // المحادثة، والـtag المكرر بيرمي.
+          // نفس أفاتار صف القايمة بالظبط: `RsAvatarSize.list` = 48dp
+          // (`Sizes.listAvatar` من الـAPK). قبل كده كان `UserAvatar` لوحده
+          // بـ`Sizes.avatarMd / 2` = ٥٢، فنتايج البحث كانت أفاتاراتها أكبر
+          // من صفوف القايمة اللي فوقها في نفس اللستة.
           leading: ExcludeSemantics(
-            child: UserAvatar(
-              uid: chat != null && !chat.isGroup
-                  ? chat.otherUid(widget.me.id)
-                  : null,
-              chatId: chat != null && chat.isGroup ? chat.id : null,
-              isGroup: chat?.isGroup ?? false,
+            child: RsAvatar.child(
+              size: RsAvatarSize.list,
               name: name.isEmpty ? 'محادثة' : name,
-              path: chat == null
-                  ? null
-                  : (chat.isGroup
-                      ? chat.photoUrl
-                      : chat.otherAvatar(widget.me.id)),
-              // نفس مقاس أفاتار صفوف القايمة (52) — نتايج البحث بتظهر
-              // تحت الصفوف في نفس اللستة، فاختلاف المقاس بيبان.
-              radius: Sizes.avatarMd / 2,
+              customChild: UserAvatar(
+                uid: chat != null && !chat.isGroup
+                    ? chat.otherUid(widget.me.id)
+                    : null,
+                chatId: chat != null && chat.isGroup ? chat.id : null,
+                isGroup: chat?.isGroup ?? false,
+                name: name.isEmpty ? 'محادثة' : name,
+                path: chat == null
+                    ? null
+                    : (chat.isGroup
+                        ? chat.photoUrl
+                        : chat.otherAvatar(widget.me.id)),
+                radius: Sizes.listAvatar / 2,
+              ),
             ),
           ),
           title: Text(
