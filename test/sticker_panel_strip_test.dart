@@ -92,15 +92,19 @@ void main() {
     final fav = tester
         .getCenter(find.byKey(const ValueKey<String>('sticker_tab_favorites')))
         .dx;
-    final rec = tester
-        .getCenter(find.byKey(const ValueKey<String>('sticker_tab_recents')))
+    final emoji = tester
+        .getCenter(find.byKey(const ValueKey<String>('sticker_tab_emoji')))
+        .dx;
+    final manage = tester
+        .getCenter(find.byKey(const ValueKey<String>('sticker_tab_manage')))
         .dx;
     final pack = tester
         .getCenter(find.byKey(const ValueKey<String>('pack_tab_pack-a')))
         .dx;
-    // في RTL: الشريط بيمشي من اليمين للشمال، فالنجمة على شمال أيقونة
-    // الحزمة.
-    expect(fav, lessThan(pack));
-    expect(rec, lessThan(fav));
+    // في RTL الشريط بيمشي من اليمين للشمال: الحزم يمين، وبعدهم إيموجي،
+    // والنجمة آخر حاجة على الشمال.
+    expect(emoji, lessThan(pack));
+    expect(manage, lessThan(emoji));
+    expect(fav, lessThan(manage));
   });
 }

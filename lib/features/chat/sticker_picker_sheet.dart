@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
@@ -12,6 +14,7 @@ import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import 'widgets/message_actions_overlay.dart';
 import 'sticker_long_press_sheet.dart';
 import 'sticker_pack_preview_screen.dart';
 import '../../theme/tokens.dart';
@@ -95,6 +98,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   /// فشل قراءة الباكتات: بيتعرض سطر أحمر تحت الشبكة بدل شيت فاضي ساكت.
   String? _error;
+
+  /// بحث محلي في الملصقات المحمّلة: بيطابق إيموجي الملصق أو اسم حزمته.
+  bool _searching = false;
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
 
   /// الحزمة اللي بيتنفذ عليها الحذف دلوقتي — بتمنع ضغطة تانية وقت النداء.
   String? _removing;
@@ -357,6 +365,24 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// عناصر التاب الحالي. المفضلة بتتحوّل لملصقات من الحزم المحمّلة، فأي
   /// ملصق حزمته اتشالت مش هيبان (والصف بيفضل في الجدول لو رجعت).
   List<StickerItem> _itemsForTab(List<StickerPack> packs) {
+    final items = _itemsForTabUnfiltered(packs);
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return items;
+    // البحث محلي في المحمّل بس: إيموجي الملصق أو اسم الحزمة اللي هو منها.
+    final packNameOf = <String, String>{
+      for (final pack in packs)
+        for (final sticker in pack.stickers)
+          sticker.id: pack.name.toLowerCase(),
+    };
+    return <StickerItem>[
+      for (final sticker in items)
+        if (sticker.emojis.toLowerCase().contains(query) ||
+            (packNameOf[sticker.id] ?? '').contains(query))
+          sticker,
+    ];
+  }
+
+  List<StickerItem> _itemsForTabUnfiltered(List<StickerPack> packs) {
     if (_tab == _recentsTab) return _recentItems;
     if (_tab == _favoritesTab) {
       final byId = <String, StickerItem>{
@@ -393,21 +419,76 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
       // العنوان وسطر الترخيص بيلفّوا/يتقصّوا بدل ما يدفعوا زرار الاستيراد
       // برّه الشاشة على 320 بتكبير نص كبير.
-      child: Row(
+      child: _searching
+          ? Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey<String>('sticker_search_field'),
+                    controller: _searchController,
+                    autofocus: true,
+                    onChanged: (value) => setState(() => _query = value),
+                    style: context.typography.body.copyWith(
+                      fontSize: 14,
+                      color: context.colors.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'بحث في الملصقات',
+                      prefixIcon: const Icon(Icons.search, size: Sizes.iconSm),
+                      suffixIcon: IconButton(
+                        tooltip: 'قفل البحث',
+                        icon: const Icon(Icons.close, size: Sizes.iconSm),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searching = false;
+                            _query = '';
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Row(
         children: <Widget>[
-          Text('الملصقات', style: context.texts.labelMedium!),
-          SizedBox(width: context.spacing.sm),
-          // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji (MIT).
-          Flexible(
-            child: Text(
-              'Fluent Emoji · MIT',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.labelSmall!
-                  .copyWith(color: context.colors.textSecondary),
+          // العنوان والترخيص في Expanded: على ٣٢٠ مع زرار البحث والاستيراد
+          // الصف كان بيفيض ٤٠ بكسل.
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                Flexible(
+                  child: Text(
+                    'الملصقات',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.labelMedium!,
+                  ),
+                ),
+                SizedBox(width: context.spacing.sm),
+                // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji
+                // (MIT).
+                Flexible(
+                  child: Text(
+                    'Fluent Emoji · MIT',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.labelSmall!
+                        .copyWith(color: context.colors.textSecondary),
+                  ),
+                ),
+              ],
             ),
           ),
-          const Spacer(),
+          IconButton(
+            key: const ValueKey<String>('sticker_search_button'),
+            tooltip: 'بحث في الملصقات',
+            onPressed: () => setState(() => _searching = true),
+            icon: const Icon(Icons.search, size: Sizes.iconSm),
+            visualDensity: VisualDensity.compact,
+          ),
           TextButton.icon(
             onPressed: _importing ? null : _import,
             icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
@@ -485,12 +566,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             ),
           ),
           _stripIcon(
-            key: const ValueKey<String>('sticker_tab_favorites'),
-            icon: Icons.star_border,
-            selectedIcon: Icons.star,
-            tooltip: 'المفضلة',
-            selected: _tab == _favoritesTab,
-            onTap: () => setState(() => _tab = _favoritesTab),
+            key: const ValueKey<String>('sticker_tab_emoji'),
+            icon: Icons.emoji_emotions_outlined,
+            tooltip: 'إيموجي',
+            selected: false,
+            onTap: _pickEmoji,
           ),
           _stripIcon(
             key: const ValueKey<String>('sticker_tab_recents'),
@@ -498,6 +578,21 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             tooltip: 'الأخيرة',
             selected: _tab == _recentsTab,
             onTap: () => setState(() => _tab = _recentsTab),
+          ),
+          _stripIcon(
+            key: const ValueKey<String>('sticker_tab_manage'),
+            icon: Icons.settings_outlined,
+            tooltip: 'إدارة',
+            selected: false,
+            onTap: _openManage,
+          ),
+          _stripIcon(
+            key: const ValueKey<String>('sticker_tab_favorites'),
+            icon: Icons.star_border,
+            selectedIcon: Icons.star,
+            tooltip: 'المفضلة',
+            selected: _tab == _favoritesTab,
+            onTap: () => setState(() => _tab = _favoritesTab),
           ),
         ],
       ),
@@ -510,7 +605,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final imagePath = pack.trayPath ??
         (pack.stickers.isNotEmpty ? pack.stickers.first.path : null);
     final tap = InkWell(
-      onTap: () => setState(() => _tab = index),
+      onTap: () => setState(() {
+        _tab = index;
+        _query = '';
+        _searchController.clear();
+      }),
       borderRadius: BorderRadius.circular(Radii.r8),
       child: Container(
         key: ValueKey<String>('pack_tab_${pack.id}'),
@@ -576,6 +675,100 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         selected ? (selectedIcon ?? icon) : icon,
         size: Sizes.iconMd,
         color: selected ? context.colors.primary : context.colors.textSecondary,
+      ),
+    );
+  }
+
+  /// تاب «إيموجي»: بيفتح منتقي الإيموجي اللي في التطبيق، والاختيار
+  /// بيرجع للمحادثة كإيموجي (مش ملصق) وبيتحط في مربع الكتابة.
+  Future<void> _pickEmoji() async {
+    final emoji = await showReactionEmojiPicker(context);
+    if (emoji == null || !mounted) return;
+    Navigator.of(context).pop(emoji);
+  }
+
+  /// تاب «إدارة» (فريم `g_296`): كل الحزم بعدد ملصقاتها، حذف الحزم
+  /// اللي من عندنا، وزرارَي الاستيراد. كل صف بيعمل حاجة فعلية.
+  Future<void> _openManage() async {
+    final packs = _packs ?? const <StickerPack>[];
+    await showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u16, Space.u16, Space.u8),
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    'إدارة الملصقات',
+                    style: sheetContext.typography.listTitle.copyWith(
+                      fontSize: 16,
+                      color: sheetContext.colors.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_import());
+                    },
+                    icon: const Icon(Icons.add_photo_alternate_outlined,
+                        size: Sizes.iconSm),
+                    label: const Text('استيراد'),
+                  ),
+                  IconButton(
+                    tooltip: 'حزمة واتساب (.wastickers)',
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_importWastickers());
+                    },
+                    icon: const Icon(Icons.folder_zip_outlined,
+                        size: Sizes.iconSm),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: packs.length,
+                itemBuilder: (context, index) {
+                  final pack = packs[index];
+                  final canDelete = pack.id != BuiltinStickers.packId;
+                  return ListTile(
+                    key: ValueKey<String>('manage_pack_${pack.id}'),
+                    leading: Icon(
+                      Icons.emoji_emotions_outlined,
+                      size: Sizes.iconMd,
+                      color: sheetContext.colors.textSecondary,
+                    ),
+                    title: Text(pack.name),
+                    subtitle: Text('${pack.stickers.length} ملصق'),
+                    trailing: canDelete
+                        ? IconButton(
+                            tooltip: 'حذف الحزمة',
+                            icon: const Icon(Icons.delete_outline,
+                                size: Sizes.iconMd),
+                            color: sheetContext.colors.danger,
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await _removePack(pack);
+                            },
+                          )
+                        : null,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: Space.u8),
+          ],
+        ),
       ),
     );
   }

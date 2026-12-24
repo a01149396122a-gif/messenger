@@ -368,7 +368,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // القائمة فيها «رد على الرسالة» على الأقل.
-      expect(find.text('رد على الرسالة'), findsOneWidget);
+      // الأكشن بقى أيقونة بتلميح، مش بند نصّي (شريط الأكشن الجديد).
+      expect(find.byTooltip('رد على الرسالة'), findsOneWidget);
     });
   });
 }

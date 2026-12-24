@@ -5625,12 +5625,32 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _openStickerPicker() async {
-    final picked = await showAppSheet<StickerItem>(
+    // اللوحة بترجّع StickerItem (ملصق) أو String (إيموجي من تاب الإيموجي).
+    final picked = await showAppSheet<Object>(
       context: context,
       isScrollControlled: true,
       builder: (_) => StickerPickerSheet(store: _stickers),
     );
     if (picked == null || !mounted) return;
+    if (picked is String) {
+      // إيموجي: بيتحط في مربع الكتابة مكان المؤشر، مش بيتبعت لوحده.
+      final text = _input.text;
+      final selection = _input.selection;
+      final at = selection.isValid ? selection.start : text.length;
+      final next = text.replaceRange(
+        at < 0 ? text.length : at,
+        selection.isValid ? selection.end : text.length,
+        picked,
+      );
+      _input.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(
+          offset: (at < 0 ? text.length : at) + picked.length,
+        ),
+      );
+      return;
+    }
+    if (picked is! StickerItem) return;
     await _sendSticker(picked, BuiltinStickers.packIdForPath(picked.path));
   }
 
