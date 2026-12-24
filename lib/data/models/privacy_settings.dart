@@ -76,6 +76,8 @@ class PrivacySettings {
     this.profilePhoto = PrivacyScope.everyone,
     this.about = PrivacyScope.everyone,
     this.status = PrivacyScope.everyone,
+    this.groupsAdd = PrivacyScope.everyone,
+    this.hasGroupsAdd = false,
     this.readReceipts = true,
     this.defaultDisappearingSeconds = 0,
     this.mediaAutoDownload = const <MediaNetwork>{...MediaNetwork.values},
@@ -88,6 +90,18 @@ class PrivacySettings {
   final PrivacyScope profilePhoto;
   final PrivacyScope about;
   final PrivacyScope status;
+
+  /// مين يقدر يضيفني لمجموعة: الكل / أصحابي / محدش.
+  ///
+  /// السيرفر هو اللي بينفّذ (`can_add_to_group` في patch_135) — العميل
+  /// بيحفظ الاختيار ويعرضه بس.
+  final PrivacyScope groupsAdd;
+
+  /// هل السيرفر بيرجّع عمود `groups_add` فعلًا؟
+  ///
+  /// `false` معناها إن SQL بتاع الإعداد ده لسه مااتطبّقش — والشاشة بتخفي
+  /// الصف بدل ما تعرض صف بيفشل لما المستخدم يغيّره.
+  final bool hasGroupsAdd;
 
   /// false = علامة "تمت القراءة" مش بتتبعت للطرف التاني.
   final bool readReceipts;
@@ -115,6 +129,8 @@ class PrivacySettings {
       profilePhoto: privacyScopeFromDb(map['profile_photo']),
       about: privacyScopeFromDb(map['about']),
       status: privacyScopeFromDb(map['status']),
+      groupsAdd: privacyScopeFromDb(map['groups_add']),
+      hasGroupsAdd: map.containsKey('groups_add'),
       readReceipts: (map['read_receipts'] as bool?) ?? true,
       defaultDisappearingSeconds:
           (map['default_disappearing_seconds'] as num?)?.toInt() ?? 0,
@@ -129,6 +145,7 @@ class PrivacySettings {
         'profile_photo': privacyScopeToDb(profilePhoto),
         'about': privacyScopeToDb(about),
         'status': privacyScopeToDb(status),
+        'groups_add': privacyScopeToDb(groupsAdd),
         'read_receipts': readReceipts,
         'default_disappearing_seconds': defaultDisappearingSeconds,
         'media_auto_download':
@@ -140,6 +157,8 @@ class PrivacySettings {
     PrivacyScope? profilePhoto,
     PrivacyScope? about,
     PrivacyScope? status,
+    PrivacyScope? groupsAdd,
+    bool? hasGroupsAdd,
     bool? readReceipts,
     int? defaultDisappearingSeconds,
     Set<MediaNetwork>? mediaAutoDownload,
@@ -149,6 +168,8 @@ class PrivacySettings {
         profilePhoto: profilePhoto ?? this.profilePhoto,
         about: about ?? this.about,
         status: status ?? this.status,
+        groupsAdd: groupsAdd ?? this.groupsAdd,
+        hasGroupsAdd: hasGroupsAdd ?? this.hasGroupsAdd,
         readReceipts: readReceipts ?? this.readReceipts,
         defaultDisappearingSeconds:
             defaultDisappearingSeconds ?? this.defaultDisappearingSeconds,

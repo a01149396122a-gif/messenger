@@ -357,6 +357,27 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                                     _privacy.copyWith(status: scope),
                               ),
                             ),
+                            // «مين يقدر يضيفني للمجموعات» — السيرفر بينفّذها
+                            // (`can_add_to_group` في patch_135)، والصف هنا
+                            // بيحفظ الاختيار ويعرضه.
+                            // الصف بيظهر بس لو العمود موجود على السيرفر؛
+                            // قبل تطبيق patch_135 بيتخفي بدل ما يفشل عند الحفظ.
+                            if (_privacy.hasGroupsAdd)
+                              SettingsKitTile(
+                                icon: Icons.group_add_outlined,
+                                title: 'مين يقدر يضيفني للمجموعات',
+                                subtitle:
+                                    privacyScopeLabel(_privacy.groupsAdd),
+                                onTap: () => _pick(
+                                  field: 'groups_add',
+                                  title: 'مين يقدر يضيفك لمجموعة؟',
+                                  subtitle: 'الناس اللي مسموح لهم يضيفوك '
+                                      'لجروبات من غير ما يسألوك.',
+                                  current: _privacy.groupsAdd,
+                                  apply: (scope) =>
+                                      _privacy.copyWith(groupsAdd: scope),
+                                ),
+                              ),
                           ],
                         ),
                         const SettingsKitLabel('الرسايل'),

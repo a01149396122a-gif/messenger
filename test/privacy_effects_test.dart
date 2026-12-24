@@ -33,10 +33,14 @@ Widget _app(Widget child) => MaterialApp(
 
 PrivacySettings _settings({
   PrivacyScope lastSeen = PrivacyScope.everyone,
+  PrivacyScope groupsAdd = PrivacyScope.everyone,
+  bool hasGroupsAdd = true,
   bool readReceipts = true,
 }) =>
     PrivacySettings(
       lastSeen: lastSeen,
+      groupsAdd: groupsAdd,
+      hasGroupsAdd: hasGroupsAdd,
       profilePhoto: PrivacyScope.everyone,
       about: PrivacyScope.everyone,
       status: PrivacyScope.everyone,
@@ -251,6 +255,83 @@ void main() {
         expect(sql.contains("'$field'"), isTrue,
             reason: 'الحقل «$field» داخل بوابة can_see_profile_field');
       }
+    });
+  });
+
+  group('مين يقدر يضيفني للمجموعات', () {
+    test('الافتراضي «الكل» — السلوك القديم مايتغيّرش', () {
+      const PrivacySettings settings = PrivacySettings();
+      expect(settings.groupsAdd, PrivacyScope.everyone);
+      expect(settings.toMap()['groups_add'], 'everyone');
+      final PrivacySettings back = PrivacySettings.fromMap(settings.toMap());
+      expect(back.groupsAdd, PrivacyScope.everyone);
+      expect(back.hasGroupsAdd, isTrue);
+    });
+
+    test('غياب العمود = hasGroupsAdd false (الصف يتخفي)', () {
+      final PrivacySettings old = PrivacySettings.fromMap(<String, dynamic>{
+        'last_seen': 'contacts',
+        'read_receipts': true,
+      });
+      expect(old.hasGroupsAdd, isFalse);
+      expect(old.groupsAdd, PrivacyScope.everyone);
+      // copyWith بيحافظ على العلم — الحفظ الجزئي مش بيرجّع الصف يظهر بالغلط.
+      expect(old.copyWith(groupsAdd: PrivacyScope.nobody).hasGroupsAdd, isFalse);
+    });
+
+    testWidgets('من غير عمود groups_add الصف مخفي', (tester) async {
+      tester.view.physicalSize = const Size(412, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings(hasGroupsAdd: false);
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+      expect(find.text('مين يقدر يضيفني للمجموعات'), findsNothing);
+    });
+
+    testWidgets('اختيار «محدش» بيتحفظ على السيرفر كـ groups_add=nobody',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings();
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+          find.text('مين يقدر يضيفني للمجموعات'), 200,
+          scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مين يقدر يضيفني للمجموعات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('محدش').last);
+      await tester.pumpAndSettle();
+
+      expect(repo.privacy.groupsAdd, PrivacyScope.nobody);
+      expect(repo.savedPrivacyFields, contains('groups_add'));
+    });
+
+    test('السيرفر بيمنع/يسمح من نفس الدالة في المكانين', () {
+      final String sql = _sql('patch_135_privacy_groups_add.sql');
+      // العمود والقيد والافتراضي
+      expect(sql.contains("add column if not exists groups_add"), isTrue);
+      expect(sql.contains("default 'everyone'"), isTrue);
+      expect(sql.contains("check (groups_add in ('everyone', 'contacts', 'nobody'))"),
+          isTrue);
+      // دالة القرار وبالفروع التلاتة
+      expect(sql.contains('function public.can_add_to_group'), isTrue);
+      expect(sql.contains("when 'everyone' then true"), isTrue);
+      expect(sql.contains("when 'contacts' then exists"), isTrue);
+      expect(sql.contains('else false'), isTrue);
+      // المكانين اللي بيضيفوا أعضاء لازم يمروا عليها
+      final int gates = 'can_add_to_group('.allMatches(sql).length;
+      expect(gates, greaterThanOrEqualTo(3),
+          reason: 'التعريف + add_chat_member + create_group_chat');
+      expect(sql.contains('function public.add_chat_member'), isTrue);
+      expect(sql.contains('function public.create_group_chat'), isTrue);
     });
   });
 }
