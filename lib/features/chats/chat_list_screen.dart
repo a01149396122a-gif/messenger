@@ -112,6 +112,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// فلتر القايمة: الكل / غير مقروءة / المجموعات (شرائح فوق القايمة).
   ChatListFilter _listFilter = ChatListFilter.all;
 
+  /// وضع التحديد المتعدد: معرّفات المحادثات المختارة. فاضي = مفيش تحديد.
+  final Set<String> _selectedIds = <String>{};
+
+  bool get _selecting => _selectedIds.isNotEmpty;
+
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
 
@@ -754,7 +759,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<void> _muteChat(ChatSummary chat, Duration? period,
-      {bool forever = false}) async {
+      {bool forever = false, bool quiet = false}) async {
     final until =
         forever ? _foreverUntil : (period == null ? null : DateTime.now().add(period));
     final previous = _flags[chat.id];
@@ -774,7 +779,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       NotificationService.instance.setMutedChats(
         _flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       _toast(until == null
           ? 'اتشال الكتم'
           : (forever ? 'اتكتمت دائماً' : 'اتكتمت'));
@@ -899,7 +904,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// أرشفة/رجوع. المؤرشفة بتختفي من القايمة الرئيسية وبتظهر في شاشة
   /// الأرشيف، والرسايل بتوصل عادي — الأرشفة تنظيم مش كتم.
-  Future<void> _setArchived(ChatSummary chat, bool archived) async {
+  Future<void> _setArchived(ChatSummary chat, bool archived,
+      {bool quiet = false}) async {
     final previous = _flags[chat.id];
     try {
       setState(() {
@@ -914,7 +920,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         };
       });
       await widget.repository.setChatArchived(chat.id, archived);
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       _toast(archived ? 'اتأرشفت' : 'رجعت للقايمة');
     } catch (e) {
       if (!mounted) return;
@@ -2115,7 +2121,163 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// سوايب الصف: يمين = أرشفة، شمال = كتم ٨ ساعات. الصف المثبّت مايتسحبش،
   /// والسوايب بيرجّع الصف مكانه بعد ما ينفّذ (مش dismiss).
+  /// شريط التحديد المتعدد: عدد المحدد + إغلاق + الإجراءات الجماعية.
+  ///
+  /// «⋮» بيفتح شيت المحادثة المفردة لما يكون فيه صف واحد محدَّد بس — عشان
+  /// خيارات زي «ثبّت» و«امسح المحادثة عندي» و«اخرج من المجموعة» تفضل
+  /// موجودة بعد ما الضغطة المطولة بقت بتحدد.
+  PreferredSizeWidget _selectionHeader(BuildContext context, AppPalette palette) {
+    final chats = _selectedChats();
+    return AppHeader(
+      backgroundColor: palette.bg,
+      title: '${Ar.number(_selectedIds.length)} محددة',
+      scale: MediaQuery.textScalerOf(context).scale(1),
+      titleStyle:
+          WaHeaderText.title.copyWith(color: context.colors.textPrimary),
+      titleBottomPadding: WaHeaderText.bottomPadding,
+      leading: IconButton(
+        tooltip: 'إلغاء التحديد',
+        icon: const Icon(Icons.close_rounded),
+        onPressed: _clearSelection,
+      ),
+      actions: <AppHeaderAction>[
+        AppHeaderAction(
+          icon: Icons.done_all_rounded,
+          tooltip: 'تحديد كمقروء',
+          onPressed: () => unawaited(_bulkMarkRead(chats)),
+        ),
+        AppHeaderAction(
+          icon: _showArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+          tooltip: _showArchived ? 'رجّعها للقايمة' : 'أرشفة',
+          onPressed: () => unawaited(_bulkArchive(chats)),
+        ),
+        AppHeaderAction(
+          icon: Icons.notifications_off_outlined,
+          tooltip: 'كتم',
+          onPressed: () => unawaited(_bulkMute(chats)),
+        ),
+        AppHeaderAction(
+          icon: Icons.delete_outline_rounded,
+          tooltip: 'حذف',
+          onPressed: () => unawaited(_bulkDelete(chats)),
+        ),
+        if (chats.length == 1)
+          AppHeaderAction(
+            icon: Icons.more_vert,
+            tooltip: 'خيارات المحادثة',
+            onPressed: () => unawaited(_showChatActions(chats.first)),
+          ),
+      ],
+    );
+  }
+
+  List<ChatSummary> _selectedChats() => <ChatSummary>[
+        for (final chat in _chats ?? const <ChatSummary>[])
+          if (_selectedIds.contains(chat.id)) chat,
+      ];
+
+  void _toggleSelect(ChatSummary chat) {
+    setState(() {
+      if (!_selectedIds.remove(chat.id)) _selectedIds.add(chat.id);
+    });
+  }
+
+  void _clearSelection() {
+    if (_selectedIds.isEmpty) return;
+    setState(_selectedIds.clear);
+  }
+
+  /// قراءة: نفس نداء الصف الواحد لكل محادثة عليها غير مقروء.
+  Future<void> _bulkMarkRead(List<ChatSummary> chats) async {
+    var done = 0;
+    for (final chat in chats) {
+      if (_unreadOf(chat) <= 0) continue;
+      try {
+        await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+        done++;
+      } catch (_) {
+        // محادثة فشلت ما توقفش الباقي.
+      }
+    }
+    if (!mounted) return;
+    _clearSelection();
+    _toast(done == 0 ? 'مفيش حاجة غير مقروءة' : 'اتعلّمت مقروءة');
+    await _load(silent: true);
+  }
+
+  /// أرشفة: بيخرجوا من القايمة الرئيسية ويروحوا للأرشيف.
+  Future<void> _bulkArchive(List<ChatSummary> chats) async {
+    final target = !_showArchived;
+    for (final chat in chats) {
+      await _setArchived(chat, target, quiet: true);
+    }
+    if (!mounted) return;
+    _clearSelection();
+    // الشكل اتغيّر في السطر خلاص (الرايات اتحدّثت)، فمفيش إعادة تحميل
+    // بترجّع الصفوف تاني.
+    _toast(target
+        ? '${Ar.number(chats.length)} محادثة اتأرشفت'
+        : '${Ar.number(chats.length)} محادثة رجعت للقايمة');
+  }
+
+  /// كتم جماعي: ٨ ساعات — نفس مدة السحب، و«دائماً» لسه من شيت المحادثة.
+  Future<void> _bulkMute(List<ChatSummary> chats) async {
+    for (final chat in chats) {
+      await _muteChat(chat, const Duration(hours: 8), // design-lint: ok (مدة كتم)
+          quiet: true);
+    }
+    if (!mounted) return;
+    _clearSelection();
+    _toast('${Ar.number(chats.length)} محادثة اتكتمت');
+  }
+
+  /// حذف جماعي: تأكيد واحد للكل، وبعدين مسح عندي لكل محادثة.
+  Future<void> _bulkDelete(List<ChatSummary> chats) async {
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(chats.length == 1
+            ? 'تمسح المحادثة؟'
+            : 'تمسح ${Ar.number(chats.length)} محادثات؟'),
+        content: const Text(
+            'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'امسح',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    for (final chat in chats) {
+      try {
+        await widget.repository.clearChat(chat.id);
+        if (chat.seq > 0) {
+          try {
+            await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+          } catch (_) {
+            // الشارة هتختفي مع أول فتحة.
+          }
+        }
+      } catch (_) {
+        // محادثة فشلت ما توقفش الباقي.
+      }
+    }
+    if (!mounted) return;
+    _clearSelection();
+    _toast('اتمسحت');
+    await _load(silent: true);
+  }
+
   Widget _swipeable(ChatSummary chat, Widget row) {
+    // وضع التحديد: مفيش سحب. السحب كان هيأرشف صف وانت بتحدد صفوف.
+    if (_selecting) return row;
     final pinned = _flags[chat.id]?.pinnedAt != null;
     return Dismissible(
       key: ValueKey<String>('swipe-${chat.id}'),
@@ -2205,13 +2367,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الصف من المكتبة: نفس اللمسة، ونفس الضغطة المطولة، ونفس الشارة —
     // بس الشكل من مكان واحد.
     return _swipeable(chat, RsListTile(
-      onTap: () => _open(chat),
-      // الضغطة المطولة بتفتح خيارات المحادثة من غير ما تفتحها.
-      onLongPress: () => _showChatActions(chat),
+      // في وضع التحديد: الدوسة بتزوّد/تشيل من التحديد بدل ما تفتح الشات.
+      onTap: () => _selecting ? _toggleSelect(chat) : _open(chat),
+      // الضغطة المطولة بتبدأ التحديد المتعدد (زي واتساب أندرويد).
+      // خيارات المحادثة المفردة بقت في ⋮ اللي في شريط التحديد.
+      onLongPress: () => _toggleSelect(chat),
       // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
-      backgroundColor: _flashChatIds.contains(chat.id)
-          ? context.colors.unreadHighlightBg
-          : null,
+      // المختار في وضع التحديد ليه لون التحديد، وهو الأهم.
+      backgroundColor: _selectedIds.contains(chat.id)
+          ? context.colors.primary.withValues(alpha: 0.16)
+          : (_flashChatIds.contains(chat.id)
+              ? context.colors.unreadHighlightBg
+              : null),
       // شارة غير المقروء جنب الأفاتار (بداية الصف في RTL) زي واتساب،
       // مش على الطرف التاني تحت الوقت.
       leading: unread > 0
@@ -2339,7 +2506,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return Scaffold(
       backgroundColor: palette.bg,
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
-      appBar: AppHeader(
+      appBar: _selecting
+          ? _selectionHeader(context, palette)
+          : AppHeader(
         backgroundColor: palette.bg,
         title: _showArchived
             ? 'المؤرشفة'
@@ -2402,7 +2571,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // تاني: لا صفوف ولا فقاعات).
       // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
       // ذهبية، وتوهج ذهبي.
-      floatingActionButton: _tab != 0 ? null : Tooltip(
+      floatingActionButton: (_tab != 0 || _selecting) ? null : Tooltip(
         message: 'محادثة جديدة',
         child: Semantics(
           button: true,
@@ -2485,43 +2654,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             },
           ),
           // فريم ٠٠٢: البحث شريط تحت الهيدر، مش أيقونة في الهيدر.
-          if (!_searching && !_showArchived) _searchBarRow(),
+          //
+          // كان فيه شريطين: واحد من `_searchBarRow` (اللي التستات بتدوس
+          // عليه بمفتاح `chat_search_bar`) وواحد تاني مكتوب هنا بالإيد.
+          // المستخدم كان بيشوف شريطين بحث فوق بعض. المكرر اتشال.
+          // وفي وضع التحديد الشريط والشرائح بيتشالوا: انت بتختار صفوف.
+          if (!_searching && !_showArchived && !_selecting) _searchBarRow(),
           // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
           const OfflineStrip(),
-          // شريط البحث الكامل تحت الهيدر (فريم ٠٠٢) — مكان البحث، مش أيقونة.
-          if (!_searching && !_showArchived && _tab == 0)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
-              child: Material(
-                color: context.colors.card,
-                borderRadius: BorderRadiusDirectional.circular(
-                    context.radii.pill),
-                child: InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: _toggleSearch,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(Icons.search,
-                            size: 20,
-                            color: context.colors.textSecondary),
-                        const SizedBox(width: Space.u12),
-                        Text('ابحث',
-                            style: context.texts.bodyMedium?.copyWith(
-                                color: context.colors.textSecondary)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           // شرائح الفلتر: «الكل» + الشرائح اللي المستخدم سايبها من الإعدادات.
           //
           // المصدر `ChatListsPrefs`: إطفاء شريحة أو تغيير ترتيبها من شاشة
           // «القوائم» بيبان هنا فورًا، والقايمة بتفضل شغالة على نفس الفلتر
           // لو الشريحة لسه ظاهرة.
-          if (!_searching && !_showArchived)
+          if (!_searching && !_showArchived && !_selecting)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
               child: ValueListenableBuilder<List<ChatListChip>>(

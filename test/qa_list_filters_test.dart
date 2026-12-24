@@ -96,6 +96,16 @@ Future<FakeRepository> _pump(WidgetTester tester,
   return repo;
 }
 
+
+/// فتح شيت خيارات المحادثة: الضغطة المطولة بقت بتبدأ تحديد متعدد،
+/// فالشيت المفرد بقى ورا ⋮ اللي في شريط التحديد (مع صف واحد).
+Future<void> _openChatSheet(WidgetTester tester, String name) async {
+  await tester.longPress(find.text(name));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -140,8 +150,7 @@ void main() {
       (WidgetTester tester) async {
     await _pump(tester);
     expect(find.text('المؤرشفة'), findsNothing, reason: 'مفيش مؤرشف لسه');
-    await tester.longPress(find.text('منى'));
-    await tester.pumpAndSettle();
+    await _openChatSheet(tester, 'منى');
     await tester.tap(find.text('أرشفة'));
     await tester.pumpAndSettle();
     expect(find.text('المؤرشفة'), findsOneWidget,

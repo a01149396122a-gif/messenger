@@ -92,6 +92,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
   /// مش معناها إن مفيش حد على التطبيق.
   Map<String, ContactMatch> _matches = <String, ContactMatch>{};
   bool _syncing = false;
+
+  /// وضع التحديد المتعدد: الضغط المطوّل على صف بيدخل عليه، والدوسة بعد
+  /// كده بتزوّد/تشيل من الاختيار.
+  final Set<String> _selected = <String>{};
+  bool get _selecting => _selected.isNotEmpty;
   bool _matchesLoading = false;
 
   /// مزامنة تلقائية مع دفتر الجهاز — بتحصل بس لو المفتاح مفتوح **و**
@@ -428,6 +433,53 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
   }
 
+  /// دوسة على صف: في وضع التحديد بتزوّد/تشيل، وغير كده بتفتح الشيت.
+  void _tapContact(AppContact contact) {
+    if (_selecting) {
+      _toggleSelected(contact);
+      return;
+    }
+    _openContact(contact);
+  }
+
+  void _toggleSelected(AppContact contact) {
+    setState(() {
+      if (!_selected.remove(contact.id)) _selected.add(contact.id);
+    });
+  }
+
+  /// حذف المحدد بعد تأكيد. الحذف من دفتر التطبيق بس — دفتر الجهاز ما
+  /// بيتلمسش.
+  Future<void> _deleteSelected() async {
+    final int count = _selected.length;
+    if (count == 0) return;
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('حذف $count جهة؟'),
+        content: const Text('بيتشالوا من دفتر التطبيق بس، مش من دفتر تليفونك.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final List<String> ids = _selected.toList();
+    for (final String id in ids) {
+      await _store.remove(id);
+    }
+    if (!mounted) return;
+    setState(_selected.clear);
+    await _load();
+  }
+
   /// شيت جهة الاتصال: رسالة / مكالمة / تعديل / حذف.
   ///
   /// «رسالة» بتظهر بس لما يبقى فيه طريق فعلي لفتح المحادثة (شاشة أو
@@ -507,8 +559,20 @@ class _ContactsScreenState extends State<ContactsScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: SettingsAppBar(
-        'جهات الاتصال',
+        _selecting ? '${_selected.length} محددة' : 'جهات الاتصال',
         actions: <Widget>[
+          if (_selecting) ...<Widget>[
+            IconButton(
+              tooltip: 'حذف المحدد',
+              onPressed: _deleteSelected,
+              icon: const Icon(Icons.delete_outline),
+            ),
+            IconButton(
+              tooltip: 'إلغاء التحديد',
+              onPressed: () => setState(_selected.clear),
+              icon: const Icon(Icons.close),
+            ),
+          ],
           IconButton(
             tooltip: 'مزامنة دفتر الجهاز',
             onPressed: _openSyncSheet,
@@ -599,7 +663,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                       _ContactRow(
                                         contact: onApp[i],
                                         onApp: true,
-                                        onTap: () => _openContact(onApp[i]),
+                                        selected: _selected.contains(onApp[i].id),
+                                        onTap: () => _tapContact(onApp[i]),
+                                        onLongPress: () =>
+                                            _toggleSelected(onApp[i]),
                                       ),
                                       if (i != onApp.length - 1)
                                         const Divider(height: 1),
@@ -613,7 +680,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                   for (int i = 0; i < others.length; i++) ...<Widget>[
                                     _ContactRow(
                                       contact: others[i],
-                                      onTap: () => _openContact(others[i]),
+                                      selected: _selected.contains(others[i].id),
+                                      onTap: () => _tapContact(others[i]),
+                                      onLongPress: () =>
+                                          _toggleSelected(others[i]),
                                     ),
                                     if (i != others.length - 1)
                                       const Divider(height: 1),
@@ -677,25 +747,40 @@ class _ContactRow extends StatelessWidget {
   const _ContactRow({
     required this.contact,
     required this.onTap,
+    this.onLongPress,
     this.onApp = false,
+    this.selected = false,
   });
 
   final AppContact contact;
 
   /// عنده حساب على رسايل؟ الشارة بتوضّح ده في الصف.
   final bool onApp;
+
+  /// في وضع التحديد ومختار؟
+  final bool selected;
+  final VoidCallback? onLongPress;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
+        // الصف المختار بيتلوّن بلون التحديد، وعليه علامة اختيار على الشمال.
+        color: selected ? context.colors.selectedRowBg : null,
         constraints: const BoxConstraints(minHeight: ContactsTokens.rowMinHeight),
         padding: const EdgeInsetsDirectional.fromSTEB(
           ContactsTokens.rowPadH, 0, ContactsTokens.rowPadH, 0),
         child: Row(
           children: <Widget>[
+            if (selected)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: Space.u8),
+                child: Icon(Icons.check_circle,
+                    size: Sizes.iconSm, color: context.colors.primary),
+              ),
             _Avatar(contact: contact),
             const SizedBox(width: Space.u12),
             Expanded(

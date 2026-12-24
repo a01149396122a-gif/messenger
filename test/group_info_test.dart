@@ -33,7 +33,8 @@ void main() {
     expect(find.byType(TabBar), findsOneWidget);
     expect(find.text('٢ أعضاء'), findsOneWidget);
     // الأدوار ظاهرة تحت كل عضو.
-    expect(find.textContaining('مالك'), findsWidgets);
+    // الأدوار بقت شارة «مشرف مجموعة»/«مالك المجموعة».
+    expect(find.textContaining('مالك المجموعة'), findsWidgets);
     // أزرار الإدارة موجودة للأدمن.
     expect(find.text('أضف عضو'), findsOneWidget);
     // أنا المالك الوحيد في groupChat() → صف الخروج في الإعدادات معطّل

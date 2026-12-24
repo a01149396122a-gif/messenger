@@ -107,6 +107,51 @@ void main() {
     expect(find.byKey(const Key('contact_invite')), findsNothing);
   });
 
+  testWidgets('التحديد المتعدد: ضغط مطوّل + حذف المحدد', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final ContactsStore store = ContactsStore();
+    for (final AppContact c in <AppContact>[
+      const AppContact(id: 'a1', name: 'سارة', phone: '+201000000011'),
+      const AppContact(id: 'a2', name: 'منى', phone: '+201000000012'),
+      const AppContact(id: 'a3', name: 'خالد', phone: '+201000000013'),
+    ]) {
+      await store.add(c);
+    }
+    await pump(tester, store);
+    // ضغط مطوّل بيدخل وضع التحديد.
+    await tester.longPress(find.text('منى'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 محددة'), findsOneWidget);
+    // دوسة تانية بتزوّد.
+    await tester.tap(find.text('خالد'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 محددة'), findsOneWidget);
+    // حذف المحدد بعد تأكيد.
+    await tester.tap(find.byTooltip('حذف المحدد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+    await tester.pumpAndSettle();
+    final List<AppContact> left = await ContactsStore().load();
+    expect(left.map((AppContact c) => c.name), <String>['سارة']);
+    expect(find.text('منى'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('إلغاء التحديد بيرجّع القايمة عادي', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final ContactsStore store = ContactsStore();
+    await store.add(
+        const AppContact(id: 'a1', name: 'سارة', phone: '+201000000011'));
+    await pump(tester, store);
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 محددة'), findsOneWidget);
+    await tester.tap(find.byTooltip('إلغاء التحديد'));
+    await tester.pumpAndSettle();
+    expect(find.text('جهات الاتصال'), findsOneWidget);
+    expect((await ContactsStore().load()), hasLength(1));
+  });
+
   testWidgets('SHOT الدفتر: ٦ جهات — واحد من غير اسم وواحد عنده about',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});

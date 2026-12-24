@@ -73,6 +73,16 @@ Future<FakeRepository> _pump(WidgetTester tester) async {
   return repo;
 }
 
+
+/// فتح شيت خيارات المحادثة: الضغطة المطولة بقت بتبدأ تحديد متعدد،
+/// فالشيت المفرد بقى ورا ⋮ اللي في شريط التحديد (مع صف واحد).
+Future<void> _openChatSheet(WidgetTester tester, String name) async {
+  await tester.longPress(find.text(name));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -131,8 +141,7 @@ void main() {
       (WidgetTester tester) async {
     await _pump(tester);
     // «سارة» عليها رسايل غير مقروءة فبيظهر «تحديد كمقروء».
-    await tester.longPress(find.text('سارة'));
-    await tester.pumpAndSettle();
+    await _openChatSheet(tester, 'سارة');
     for (final String label in <String>[
       'تحديد كمقروء',
       'اكتم ٨ ساعات',
@@ -146,8 +155,7 @@ void main() {
 
   testWidgets('R3 الصف: التثبيت بينفّذ فعل حقيقي', (WidgetTester tester) async {
     final repo = await _pump(tester);
-    await tester.longPress(find.text('منى'));
-    await tester.pumpAndSettle();
+    await _openChatSheet(tester, 'منى');
     await tester.tap(find.text('ثبّت المحادثة'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('setChatPin')), isTrue,
@@ -158,8 +166,7 @@ void main() {
 
   testWidgets('R4 الصف: الكتم بينفّذ فعل حقيقي', (WidgetTester tester) async {
     final repo = await _pump(tester);
-    await tester.longPress(find.text('منى'));
-    await tester.pumpAndSettle();
+    await _openChatSheet(tester, 'منى');
     await tester.tap(find.text('اكتم ٨ ساعات'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.contains('Mute') || c.contains('mute')),
@@ -168,8 +175,7 @@ void main() {
 
   testWidgets('R5 الصف: الأرشفة بتشيله من القايمة', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.longPress(find.text('منى'));
-    await tester.pumpAndSettle();
+    await _openChatSheet(tester, 'منى');
     await tester.tap(find.text('أرشفة'));
     await tester.pumpAndSettle();
     expect(find.text('منى'), findsNothing, reason: 'اتأرشف وخرج من القايمة');
@@ -212,8 +218,7 @@ void main() {
 
   testWidgets('R7 مسح المحادثة بينفّذ clearChat', (WidgetTester tester) async {
     final repo = await _pump(tester);
-    await tester.longPress(find.text('منى'));
-    await tester.pumpAndSettle();
+    await _openChatSheet(tester, 'منى');
     await tester.tap(find.text('امسح المحادثة عندي'));
     await tester.pumpAndSettle();
     // فيه تأكيد قبل المسح.

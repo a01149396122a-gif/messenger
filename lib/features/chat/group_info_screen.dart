@@ -100,6 +100,37 @@ String atHandle(String username) => '\u2066@$username\u2069';
 ///   (`participants_title`) → أعلى `16dp` وأسفل `12dp`.
 /// - الكارت: `InfoCard` ستايل `0x7f1502b0` → حشو رأسي `4dp`
 ///   (`0x7f070874`).
+/// شارة «مشرف مجموعة» — مقاسة من فريم `g_118` على 360dp:
+/// ٦٥×١٥dp، نص ١١sp، خلفية خضرا غامقة (≈#143B29) ونص أخضر فاتح.
+class GroupAdminBadge extends StatelessWidget {
+  const GroupAdminBadge({super.key, required this.role});
+
+  final ChatRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey<String>('group_admin_badge'),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: GroupInfoMetrics.badgeHorizontalPadding,
+        vertical: GroupInfoMetrics.badgeVerticalPadding,
+      ),
+      decoration: BoxDecoration(
+        color: context.colors.primary.withValues(alpha: Opacities.a16),
+        borderRadius: BorderRadius.circular(Radii.r4),
+      ),
+      child: Text(
+        role == ChatRole.owner ? 'مالك المجموعة' : 'مشرف مجموعة',
+        style: context.typography.caption.copyWith(
+          fontSize: GroupInfoMetrics.badgeTextSize,
+          fontWeight: FontWeight.w600,
+          color: context.colors.primary,
+        ),
+      ),
+    );
+  }
+}
+
 abstract final class GroupInfoMetrics {
   static const double rowHeight = 68;
   static const double rowStartPadding = Space.u16;
@@ -116,6 +147,11 @@ abstract final class GroupInfoMetrics {
   static const double sectionTop = Space.u16;
   static const double sectionBottom = Space.u12;
   static const double cardVerticalPadding = Space.u4;
+
+  /// شارة «مشرف مجموعة» (فريم `g_118`).
+  static const double badgeTextSize = 11;
+  static const double badgeHorizontalPadding = Space.u6;
+  static const double badgeVerticalPadding = Space.u2;
 }
 
 /// صف معلومات المجموعة: أيقونة في دايرة 40، عنوان 17sp، شرح 14sp.
@@ -1413,6 +1449,10 @@ class GroupMemberRow extends StatelessWidget {
   String get _name =>
       member.displayName.isEmpty ? member.username : member.displayName;
 
+  /// المالك والأدمن بيهمّهم نفس الشارة في واتساب.
+  bool get _isAdminRole =>
+      member.role == ChatRole.admin || member.role == ChatRole.owner;
+
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
@@ -1449,8 +1489,13 @@ class GroupMemberRow extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: Space.u2),
                     child: Text(
-                      '${atHandle(member.username)} · '
-                      '${roleToArabic(member.role)}${isMe ? ' · انت' : ''}',
+                      // الأدمن/المالك دورهم بيبان في الشارة، فالسطر بيفضل
+                      // اليوزرنيم (و«انت» لو أنا).
+                      _isAdminRole
+                          ? '${atHandle(member.username)}${isMe ? ' · انت' : ''}'
+                          : '${atHandle(member.username)} · '
+                              '${roleToArabic(member.role)}'
+                              '${isMe ? ' · انت' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.typography.subtitle.copyWith(
@@ -1462,6 +1507,12 @@ class GroupMemberRow extends StatelessWidget {
                 ],
               ),
             ),
+            // شارة «مشرف مجموعة» — نفس مكانها في فريم `g_118`: في آخر
+            // الصف على الشمال، على نفس سطر الاسم.
+            if (_isAdminRole) ...<Widget>[
+              const SizedBox(width: Space.u8),
+              GroupAdminBadge(role: member.role),
+            ],
             if (canManage) ...<Widget>[
               const SizedBox(width: Space.u4),
               PopupMenuButton<String>(

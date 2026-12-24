@@ -102,6 +102,16 @@ Future<FakeRepository> _pump(WidgetTester tester, {FakeRepository? repo}) async 
   return r;
 }
 
+
+/// فتح شيت خيارات المحادثة: الضغطة المطولة بقت بتبدأ تحديد متعدد،
+/// فالشيت المفرد بقى ورا ⋮ اللي في شريط التحديد (مع صف واحد).
+Future<void> _openChatSheet(WidgetTester tester, String name) async {
+  await tester.longPress(find.text(name));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -209,8 +219,7 @@ void main() {
 
   testWidgets('الضغط المطول بيفتح منيو المحادثة', (t) async {
     await _pump(t);
-    await t.longPress(find.text('منى'));
-    await t.pumpAndSettle();
+    await _openChatSheet(t, 'منى');
     // البند الحقيقي في منيو المحادثة (مش «كتم» المجردة).
     expect(find.text('اكتم ٨ ساعات'), findsOneWidget);
     expect(t.takeException(), isNull);

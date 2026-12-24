@@ -136,12 +136,15 @@ void main() {
     expect(name.style?.fontSize, 17,
         reason: 'اسم العضو 17sp (0x7f1502e4 → 0x7f15011c)');
 
-    // سطر الحالة: «@username · الدور».
+    // سطر الحالة: «@username» (الدور بقى شارة، مش كلمة).
     final subtitle = tester.widget<Text>(
-      find.textContaining('مالك').first,
+      find.textContaining('@').first,
     );
     expect(subtitle.style?.fontSize, 14,
         reason: 'حالة العضو 14sp (0x7f1502e3)');
+    // شارة المشرف: 11sp زي فريم g_118.
+    final badge = tester.widget<Text>(find.text('مشرف مجموعة').first);
+    expect(badge.style?.fontSize, 11);
   });
 
   testWidgets('أرقام APK: صف الأوامر 68 وعنوان القسم 14 بحشو 16/12',
