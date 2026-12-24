@@ -25,7 +25,6 @@ import '../calls/call_history_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
-import '../../data/kept_messages.dart';
 import 'read_cursor.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/cache_save_guard.dart';
@@ -91,7 +90,6 @@ import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
 import 'media_viewer.dart';
-import 'message_details_screen.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
@@ -2464,9 +2462,9 @@ class _ChatScreenState extends State<ChatScreen>
     // «احتفظ بالرسالة» بيمنع الشيل: الرسالة المحفوظة بتفضل حتى لو
     // `expiresAt` عدّى — ده اللي بيخلي الزرار حقيقي مش زينة.
     _bySeq.removeWhere((_, m) =>
-        m.isExpiredAt(now) && !KeptMessages.instance.contains(m.id));
+        m.isExpiredAt(now));
     _outgoing.removeWhere((m) =>
-        m.isExpiredAt(now) && !KeptMessages.instance.contains(m.id));
+        m.isExpiredAt(now));
     if (_bySeq.length == before) return;
     setState(() {});
     _scheduleCacheSave();
@@ -2895,7 +2893,7 @@ class _ChatScreenState extends State<ChatScreen>
     // بيتنفّذ على كل بناء (≈ كل إشارة واردة) مش على تغيير في الرسايل بس.
     return _bySeq.values
         .where((m) =>
-            !m.isExpiredAt(now) || KeptMessages.instance.contains(m.id))
+            !m.isExpiredAt(now))
         .toList();
   }
 
@@ -3946,29 +3944,7 @@ class _ChatScreenState extends State<ChatScreen>
         _deleteForMe(message);
       case MessageContextAction.idReport:
         unawaited(_reportMessage(message));
-      case MessageContextAction.idDetails:
-        unawaited(_openMessageDetails(message));
     }
-  }
-
-  /// تفاصيل الرسالة: الشاشة بتاخد اسم المرسل من الشات نفسه (المصدر الحقيقي)
-  /// وحالة التسليم المحسوبة عنده، مش من guess جوه الشاشة.
-  Future<void> _openMessageDetails(ChatMessage message) async {
-    final mine = message.senderId == widget.me.id;
-    final name = mine
-        ? (widget.me.displayName.isEmpty
-            ? widget.me.username
-            : widget.me.displayName)
-        : message.senderId;
-    await Navigator.of(context).push<void>(
-      AppPageRoute<void>(
-        builder: (_) => MessageDetailsScreen(
-          message: message,
-          senderName: name,
-          deliveryLabel: mine ? 'اتبعتت' : 'واصلة',
-        ),
-      ),
-    );
   }
 
   Future<void> _copyMessageText(ChatMessage message) async {
@@ -4213,45 +4189,6 @@ class _ChatScreenState extends State<ChatScreen>
     return text == name || (lastPath.isNotEmpty && text == lastPath);
   }
 
-  Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
-    if (!message.isImage) return null;
-    final meta = message.metadata;
-    final size = (meta?['size'] as num?)?.toInt() ?? 0;
-    final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
-    final text = imageSizeNote(
-      size: size,
-      originalSize: original,
-      // عزل اتجاهي لكل قياس: «٢.٦ م.ب بدل ٢٠٢٦ م.ب · وفّرت ٨٩٪» كانت بتطلع
-      // مقطّعة ومرتّبة غلط لأن الأرقام والوحدات والنقطة والفاصلة كلهم
-      // محايدين جوه جملة عربية. FSI…PDI (U+2068/U+2069) بيعزل كل قياس
-      // لوحده ويحلّ اتجاهه من أول حرف قوي فيه، فالسطر بيتقرا صح.
-      format: (int bytes) => '\u2068${AppSettings.formatBytes(bytes)}\u2069',
-    );
-    if (text == null) return null;
-    final c = AppChatColors.of(context);
-    return Padding(
-      // حشوة أفقية 8: النص كان بيلمس حدود الفقاعة على الشاشات الضيقة.
-      padding: const EdgeInsetsDirectional.only(
-        start: Space.u8,
-        end: Space.u8,
-        top: Space.u4,
-        bottom: Space.u2,
-      ),
-      child: Text(
-        text,
-        // سطرين بحد أقصى: النص الطويل كان بيعمل ٢–٣ سطور ويكسر الفقاعة.
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        // اتجاه صريح: السطر عربي بالكامل، ومش عايزينه يورث اتجاه غلط.
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.start,
-        style: TextStyle(
-          fontSize: ChatTypography.timeSize, // design-lint: ok
-          color: c.secondaryText,
-        ),
-      ),
-    );
-  }
 
   /// فقاعة الصورة: الرسم في [ChatImageBubble]، وهنا بس حراس المحتوى
   /// وحالة «مفيش مسار».

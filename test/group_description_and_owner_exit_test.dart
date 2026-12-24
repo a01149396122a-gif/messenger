@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/features/chat/group_info_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+/// إصلاحين من فحص السلوك:
+/// ١) صف وصف المجموعة للعضو العادي: كان سهم ‹ وضغطة ميتة.
+/// ٢) المالك الوحيد: صف الخروج كان مخفي بدل ما يتعطّل ويشرح.
+
+const AppUser _meUser = AppUser(
+  id: 'me',
+  username: 'abdullah',
+  displayName: 'عبدالله',
+  onboarded: true,
+);
+
+ChatMemberInfo _m(String id, ChatRole role, String name) => ChatMemberInfo(
+      userId: id,
+      role: role,
+      username: id,
+      displayName: name,
+    );
+
+ChatSummary _group({
+  ChatRole myRole = ChatRole.member,
+  List<ChatMemberInfo>? members,
+}) =>
+    ChatSummary(
+      id: 'group-1',
+      type: ChatType.group,
+      title: 'شلة الشغل',
+      myRole: myRole,
+      seq: 12,
+      members: members ??
+          <ChatMemberInfo>[
+            _m('owner', ChatRole.owner, 'سارة'),
+            _m('me', myRole, 'عبدالله'),
+            _m('omar', ChatRole.member, 'عمر'),
+          ],
+    );
+
+Widget _app(Widget home) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: home,
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  Future<FakeRepository> open(
+    WidgetTester tester,
+    ChatSummary chat, {
+    String? description,
+  }) async {
+    final repo = FakeRepository(chats: <ChatSummary>[chat]);
+    if (description != null) repo.descriptions['group-1'] = description;
+    await tester.pumpWidget(_app(GroupInfoScreen(
+      repository: repo,
+      chat: chat,
+      me: _meUser,
+    )));
+    await tester.pumpAndSettle();
+    return repo;
+  }
+
+  Finder descriptionRow() => find.ancestor(
+        of: find.text('وصف المجموعة'),
+        matching: find.byType(GroupRow),
+      );
+
+  testWidgets('عضو عادي + وصف موجود: بيقراه في حوار ومفيش تعديل',
+      (tester) async {
+    final repo = await open(tester, _group(), description: 'شغل المكتب');
+
+    final row = descriptionRow();
+    expect(row, findsOneWidget);
+    // السهم موجود لأنه بيفتح حاجة فعلًا.
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('وصف المجموعة'));
+    await tester.pumpAndSettle();
+
+    // حوار قراءة: النص كامل، ومفيش حقل كتابة ولا زرار حفظ.
+    expect(find.text('شغل المكتب'), findsWidgets);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('حفظ'), findsNothing);
+    expect(find.text('تمام'), findsOneWidget);
+    expect(repo.calls.where((c) => c.startsWith('setChatDescription')), isEmpty);
+
+    await tester.tap(find.text('تمام'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('عضو عادي + مفيش وصف: مفيش سهم ومفيش ضغطة', (tester) async {
+    final repo = await open(tester, _group());
+
+    final row = descriptionRow();
+    expect(row, findsOneWidget);
+    // السهم اتشال: الصف مش بيفتح حاجة.
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+      findsNothing,
+    );
+
+    final callsBefore = repo.calls.length;
+    await tester.tap(find.text('وصف المجموعة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(repo.calls.length, callsBefore);
+  });
+
+  testWidgets('مالك وحيد: صف الخروج ظاهر معطّل ومفسّر', (tester) async {
+    final chat = _group(
+      myRole: ChatRole.owner,
+      members: <ChatMemberInfo>[
+        _m('me', ChatRole.owner, 'عبدالله'),
+        _m('omar', ChatRole.member, 'عمر'),
+      ],
+    );
+    final repo = await open(tester, chat);
+
+    expect(find.text('خروج من المجموعة'), findsOneWidget);
+    expect(find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'), findsOneWidget);
+
+    await tester.tap(find.text('خروج من المجموعة'));
+    await tester.pumpAndSettle();
+    // معطّل: مفيش حوار تأكيد ومفيش نداء خروج.
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(repo.calls.where((c) => c.startsWith('leaveChat')), isEmpty);
+  });
+
+  testWidgets('مالك مش وحيد: الخروج شغال والشرح عادي', (tester) async {
+    final chat = _group(
+      myRole: ChatRole.admin,
+      members: <ChatMemberInfo>[
+        _m('owner', ChatRole.owner, 'سارة'),
+        _m('me', ChatRole.admin, 'عبدالله'),
+      ],
+    );
+    final repo = await open(tester, chat);
+
+    expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
+    await tester.tap(find.text('خروج من المجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اخرج'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('leaveChat:group-1'));
+  });
+}

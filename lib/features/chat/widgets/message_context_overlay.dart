@@ -36,9 +36,6 @@ class MessageContextAction {
   /// النافذة وبس.
   static const String idDeleteForMe = 'deleteMe';
 
-  /// «تفاصيل الرسالة»: مين بعت، امتى، النوع والحجم، والحالة.
-  static const String idDetails = 'details';
-
   /// إبلاغ عن رسالة حد تاني. مابتظهرش على رسايلي أنا (مفيش معنى أبلّغ عن
   /// نفسي)، ولا على رسالة متحذوفة.
   static const String idReport = 'report';
@@ -126,11 +123,6 @@ class MessageContextAction {
           label: 'تحويل',
           icon: Icons.forward_outlined,
         ),
-      const MessageContextAction(
-        id: idDetails,
-        label: 'تفاصيل الرسالة',
-        icon: Icons.info_outline,
-      ),
       if (canEdit)
         const MessageContextAction(
           id: idEdit,

@@ -676,7 +676,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                         (_isAdmin
                             ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
                             : 'مفيش وصف للمجموعة دي'),
-                    onTap: _isAdmin && !_busy ? _editDescription : null,
+                    // العضو العادي بيقرا الوصف (زي واتساب)، والأدمن بيعدّله.
+                    // ولو مفيش وصف خالص، الصف بيتعرض للعضو من غير سهم ومن
+                    // غير ضغطة: السهم اللي مش بيعمل حاجة كان أسوأ من مفيش سهم.
+                    onTap: _isAdmin
+                        ? (_busy ? null : _editDescription)
+                        : (_hasDescription && !_busy ? _readDescription : null),
+                    showChevron: _isAdmin || _hasDescription,
                   ),
                 ]),
               if (_chat.isGroup) _actions(canLeave: canLeave),
@@ -734,16 +740,41 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 : 'باسم المستخدم بتاعه',
             onTap: _busy || _isFull ? null : _addMember,
           ),
-        if (canLeave)
-          GroupRow(
-            icon: Icons.logout_rounded,
-            title: 'خروج من المجموعة',
-            subtitle: 'هتفضل تقدر ترجع لو حد ضافك',
-            color: context.colors.danger,
-            showChevron: false,
-            onTap: _busy ? null : _leaveGroup,
-          ),
+        // المالك الوحيد: الصف بيتعرض معطّل وبيشرح السبب. كان بيختفي
+        // خالص، والمستخدم ما كانش يعرف ليه مفيش خروج ولا إيه اللي ناقص.
+        GroupRow(
+          icon: Icons.logout_rounded,
+          title: 'خروج من المجموعة',
+          subtitle: canLeave
+              ? 'هتفضل تقدر ترجع لو حد ضافك'
+              : 'انت الأدمن الوحيد — عيّن أدمن تاني الأول',
+          color: canLeave ? context.colors.danger : context.colors.textDisabled,
+          showChevron: false,
+          onTap: canLeave && !_busy ? _leaveGroup : null,
+        ),
       ],
+    );
+  }
+
+  /// فيه وصف فعلي؟ (null و'' الاتنين = مفيش).
+  bool get _hasDescription => (_description ?? '').trim().isNotEmpty;
+
+  /// قراءة الوصف للعضو العادي: شيت قراءة بس، مفيش أي وسيلة تعديل.
+  Future<void> _readDescription() async {
+    final text = _description;
+    if (text == null || text.trim().isEmpty) return;
+    await showAppDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('وصف المجموعة'),
+        content: SingleChildScrollView(child: Text(text)),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
     );
   }
 
