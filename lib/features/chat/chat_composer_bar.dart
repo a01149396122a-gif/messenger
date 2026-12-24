@@ -190,7 +190,8 @@ class ChatComposerBar extends StatelessWidget {
             Expanded(
               child: Container(
                 constraints: BoxConstraints(
-                  minHeight: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
+                  // 48dp من الـAPK (dimen الحقل)، مش مقاس زرار الإرسال.
+                  minHeight: _scaled(context, Space.u48, maxFactor: 1.2),
                 ),
                 decoration: BoxDecoration(
                   // مفيش حد رفيع حوالين الكبسولة: الفرق بين inputFieldBg

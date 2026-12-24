@@ -125,7 +125,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     metaIn: Color(0xFF8696A0),
     dateChip: Color(0xFF182229),
     bar: Color(0xFF202C33),
-    field: Color(0xFF2A3942),
+    // حقل الكتابة: أبيض 10% فوق خلفية الشات (#1AFFFFFF) من colors-night
+    // 0x7f060631 — مش رمادي مصمت.
+    field: Color(0x1AFFFFFF),
   );
 
   /// واتساب OLED — أسود صافي للشاشات اللي بتوفر طاقة.

@@ -5753,7 +5753,7 @@ class _ChatScreenState extends State<ChatScreen>
     ChatMessage message, {
     bool firstInGroup = true,
     bool lastInGroup = true,
-    double gapBefore = Sizes.messageGapDifferentSender,
+    bool sameSenderGap = false,
   }) {
     final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
@@ -5866,10 +5866,14 @@ class _ChatScreenState extends State<ChatScreen>
           // اللي بتتبني تاني مش الشاشة كلها.
           builder: (context, highlightedId, _) => Container(
             key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
+            // هوامش الفقاعة من الـAPK: الوارد 19 بداية / 12 نهاية، والصادر
+            // 12 / 15. والصف 8 فوق و4 تحت — الـ8 بتيجي فوق مع فجوة المجموعة
+            // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
             margin: EdgeInsetsDirectional.only(
-              start: context.spacing.md,
-              end: context.spacing.md,
-              top: gapBefore,
+              start: mine ? 12 : 19,
+              end: mine ? 15 : 12,
+              top: sameSenderGap ? 2 : 8,
+              bottom: 4,
             ),
             // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
             // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
@@ -5914,13 +5918,14 @@ class _ChatScreenState extends State<ChatScreen>
               child: Padding(
                 padding: barePhoto
                     ? EdgeInsets.zero
-                    : const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
-                        // مفيش مساحة محجوزة للذيل: الذيل بيترسم بره الصندوق،
-                        // فالنص بياخد عرض الفقاعة كامل.
-                        start: 4, // design-lint: ok (حشوة الفقاعة 4)
-                        end: 4, // design-lint: ok (حشوة الفقاعة 4)
-                        top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
-                        bottom: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+                    : EdgeInsetsDirectional.only( // design-lint: ok (حشوة النص من الـAPK)
+                        // من layout الرسالة في الـAPK: النص 8 بداية، 5 تحت،
+                        // و0/4 نهاية (الوارد 0 والصادر 4). مفيش مساحة
+                        // محجوزة للذيل — بيترسم بره الصندوق.
+                        start: 8, // design-lint: ok (padding_start من الـAPK)
+                        end: mine ? 4 : 0, // design-lint: ok (padding_end من الـAPK)
+                        top: 6, // design-lint: ok (بدل paddingTop 8 للصف)
+                        bottom: 5, // design-lint: ok (padding_bottom من الـAPK)
                       ),
                 child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -7526,11 +7531,7 @@ class _ChatScreenState extends State<ChatScreen>
                                 firstInGroup: showDay || !sameSender,
                                 lastInGroup: newer == null ||
                                     newer.senderId != message.senderId,
-                                gapBefore: showDay
-                                    ? 0
-                                    : (sameSender
-                                        ? Sizes.messageGapSameSender
-                                        : Sizes.messageGapDifferentSender),
+                                sameSenderGap: !showDay && sameSender,
                               ),
                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                               // مقروءة، يعني فوق أول رسالة جديدة.
