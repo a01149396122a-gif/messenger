@@ -71,4 +71,25 @@ void main() {
     expect(tester.getRect(divider).top - statusBottom, greaterThan(10),
         reason: 'الفاصل تحت نص الحالة بمسافة الهيدر');
   });
+
+  testWidgets('الواردة: حاويتين ١٨٠dp والزرار تحت', (WidgetTester tester) async {
+    await _pump(
+      tester,
+      const CallUiState(
+        phase: CallPhase.incoming,
+        peerName: 'سارة',
+        note: 'مكالمة صوتية واردة',
+      ),
+    );
+    expect(CallTokens.callIncomingRowHeight, 180,
+        reason: 'APK: 0x7f0e01b6 حاويات الرد 180dp');
+    final Rect accept = tester.getRect(find.byIcon(Icons.call_rounded));
+    final Rect decline = tester.getRect(find.byIcon(Icons.call_end_rounded));
+    // نص الشاشة لكل حاوية: 8dp هامش + 198dp نص، والزرار في نص الحاوية.
+    expect(412 - accept.center.dx, closeTo(8 + 99, 3),
+        reason: 'قبول في نص النص اليمين');
+    expect(decline.center.dx, closeTo(8 + 99, 3), reason: 'رفض في نص النص الشمال');
+    // الزرار ملزوق في قاع الحاوية، مش متوسّطها.
+    expect((accept.bottom - decline.bottom).abs(), lessThan(1));
+  });
 }

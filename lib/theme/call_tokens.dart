@@ -65,6 +65,11 @@ abstract final class CallTokens {
   static const double callRowMarginTop = 8;
   static const double callHeaderDivider = 0.5;
 
+  /// شاشة المكالمة الواردة (`0x7f0e01b6`): حاويتين `CallResponseLayout`
+  /// بعرض 0dp + weight 1 (نص الشاشة لكل واحدة) وارتفاع **180dp**،
+  /// والأزرار `gravity=bottom` جواهم (`0x7f0701e5` = 58dp للمقبض المنزلق).
+  static const double callIncomingRowHeight = 180;
+
   /// لون الفاصل: مشتق من [callTextDisabled] بشفافية (لون الـAPK مش مستخرج).
   static const Color callHeaderDividerColor = Color(0x33849994);
   static const double callFooterGap = 20;

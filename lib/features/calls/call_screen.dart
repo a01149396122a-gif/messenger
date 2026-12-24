@@ -796,29 +796,40 @@ class _Buttons extends StatelessWidget {
     switch (state.phase) {
       case CallPhase.incoming:
         // RTL: «قبول» عند start (اليمين) و«رفض» عند end.
-        return Row(
-          children: <Widget>[
-            Expanded(
-              child: _CircleButton(
-                icon: Icons.call_rounded,
-                label: 'قبول',
-                color: c.success,
-                foreground: c.onSuccess,
-                solid: true,
-                onTap: onAccept,
+        // APK (`0x7f0e01b6`): حاويتين بعرض النص (0dp + weight 1) وارتفاع
+        // 180dp، والزرار `gravity=bottom` جوّه كل واحدة — مش صف في النص.
+        return SizedBox(
+          height: CallTokens.callIncomingRowHeight,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: _CircleButton(
+                    icon: Icons.call_rounded,
+                    label: 'قبول',
+                    color: c.success,
+                    foreground: c.onSuccess,
+                    solid: true,
+                    onTap: onAccept,
+                  ),
+                ),
               ),
-            ),
-            Expanded(
-              child: _CircleButton(
-                icon: Icons.call_end_rounded,
-                label: 'رفض',
-                color: CallTokens.callEndFill,
-                foreground: CallTokens.callOnEnd,
-                solid: true,
-                onTap: onDecline,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: _CircleButton(
+                    icon: Icons.call_end_rounded,
+                    label: 'رفض',
+                    color: CallTokens.callEndFill,
+                    foreground: CallTokens.callOnEnd,
+                    solid: true,
+                    onTap: onDecline,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       case CallPhase.outgoing:
       case CallPhase.connecting:
