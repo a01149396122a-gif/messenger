@@ -62,6 +62,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool _busy = false;
   bool _avatarBusy = false;
+  bool _clearingCache = false;
 
   /// حجم الكاش (للعرض في الإعدادات): على الموبايل ملفات الميديا على
   /// القرص، وعلى الويب كاش المتصفح اللي الـservice worker بيملاه.
@@ -105,12 +106,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
     if (ok != true) return;
-    await MediaCache.instance.clear();
-    await _loadCacheSize();
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('اتمسح')));
+    // المسح بيمسك التخزين، ولو التخزين ما ردّش (أو الكاش كبير) الزرار كان
+    // بيفضل ساكت للأبد: مفيش مؤشر، مفيش نتيجة، والمستخدم مش عارف حصل حاجة
+    // ولا لأ. بقى فيه حالة «بيمسح…» + سقف انتظار + نتيجة صريحة في الحالتين.
+    setState(() => _clearingCache = true);
+    var cleared = false;
+    try {
+      await MediaCache.instance
+          .clear()
+          // design-lint: ok (سقف انتظار لعملية تخزين، مش حركة)
+          .timeout(const Duration(seconds: 10));
+      await _loadCacheSize();
+      cleared = true;
+    } catch (_) {
+      cleared = false;
+    } finally {
+      if (mounted) setState(() => _clearingCache = false);
     }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(cleared ? 'اتمسح' : 'مش قادر أمسح الكاش دلوقتي'),
+      ),
+    );
+    await _loadCacheSize();
   }
   // الرقم مربوط ولا لأ — بيتقري من السيرفر (my_phone_linked) لأن
   // profiles.phone_hash بقى دايماً null بعد patch_019.
@@ -914,9 +933,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ? 'كاش الصور والرسايل الصوتية وملفات التطبيق'
                       : 'كاش الصور والرسايل الصوتية',
                 ),
-                subtitle: Text(_cacheLabel),
+                subtitle: Text(_clearingCache ? 'بيمسح…' : _cacheLabel),
                 trailing: const Icon(Icons.delete_outline, size: 20),
-                onTap: _busy ? null : _clearCache,
+                onTap: (_busy || _clearingCache) ? null : _clearCache,
               ),
               ListTile(
                 leading: _rowIcon(context, Icons.verified_user_outlined),
