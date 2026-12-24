@@ -239,55 +239,70 @@ class ChatComposerBar extends StatelessWidget {
                       // جديد يتضاف بعد الإرسال.
                       child: Focus(
                         onKeyEvent: onKeyEvent,
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          onChanged: onChanged,
-                          minLines: 1,
-                          // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
-                          // جوّه بدل ما الكومبوزر ياكل الشاشة.
-                          // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
-                          // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
-                          maxLines: 6,
-                          textAlign: TextAlign.right,
-                          // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
-                          // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
-                          textInputAction: enterSends
-                              ? TextInputAction.done
-                              : TextInputAction.newline,
-                          onSubmitted: enterSends ? (_) => onSend() : null,
-                          style: TextStyle(
-                            fontSize:
-                                ChatTypography.messageSize, // design-lint: ok
-                            height: ChatTypography.messageHeight,
-                            color: c.incomingText,
-                          ),
-                          decoration: InputDecoration(
-                            // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
-                            // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف
-                            // من كلمة مقطوعة.
-                            hintText:
-                                MediaQuery.textScalerOf(context).scale(1) >
-                                    Layout.textScaleCompactThreshold
-                                ? null
-                                : 'مراسلة',
-                            hintMaxLines: 1,
-                            hintStyle: TextStyle(
-                              fontSize:
-                                  ChatTypography.messageSize +
-                                  1, // design-lint: ok
-                              height: ChatTypography.messageHeight,
-                              color: c.secondaryText,
-                            ),
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: Space.u13,
-                            ),
-                          ),
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: controller,
+                          // اتجاه الحقل من أول حرف قوي في اللي المستخدم
+                          // كتبه، مش من لغة الواجهة: إنجليزي جوه واجهة
+                          // عربية كان بيتحاذى يمين وعلامات الترقيم بتتقلب.
+                          // الحقل مش بيتبني تاني من الأب مع كل حرف،
+                          // فالـbuilder ده اللي بيسمع الكونترولر.
+                          builder: (context, value, _) {
+                            final TextDirection dir = _typedDirection(
+                              value.text,
+                              Directionality.of(context),
+                            );
+                            return TextField(
+                              controller: controller,
+                              focusNode: focusNode,
+                              onChanged: onChanged,
+                              minLines: 1,
+                              // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
+                              // جوّه بدل ما الكومبوزر ياكل الشاشة.
+                              // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
+                              // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
+                              maxLines: 6,
+                              textAlign: TextAlign.start,
+                              textDirection: dir,
+                              // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
+                              // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
+                              textInputAction: enterSends
+                                  ? TextInputAction.done
+                                  : TextInputAction.newline,
+                              onSubmitted: enterSends ? (_) => onSend() : null,
+                              style: TextStyle(
+                                fontSize:
+                                    ChatTypography.messageSize, // design-lint: ok
+                                height: ChatTypography.messageHeight,
+                                color: c.incomingText,
+                              ),
+                              decoration: InputDecoration(
+                                // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
+                                // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف
+                                // من كلمة مقطوعة.
+                                hintText:
+                                    MediaQuery.textScalerOf(context).scale(1) >
+                                        Layout.textScaleCompactThreshold
+                                    ? null
+                                    : 'مراسلة',
+                                hintMaxLines: 1,
+                                hintStyle: TextStyle(
+                                  fontSize:
+                                      ChatTypography.messageSize +
+                                      1, // design-lint: ok
+                                  height: ChatTypography.messageHeight,
+                                  color: c.secondaryText,
+                                ),
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: Space.u13,
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -801,3 +816,24 @@ double _scaled(BuildContext context, double value, {double maxFactor = 2}) =>
     MediaQuery.textScalerOf(context)
         .scale(value)
         .clamp(value, value * maxFactor);
+
+/// أول حرف «قوي» في النص هو اللي بيحدد اتجاه الحقل — نفس اللي واتساب
+/// بيعمله. الأرقام والإيموجي وعلامات الترقيم محايدة في خوارزمية الـbidi،
+/// فمش بتحدد اتجاه؛ حقل فاضي أو كله محايد بيرجع لاتجاه الواجهة.
+final RegExp _firstStrongChar = RegExp(
+  // RTL: عبري، عربي، سرياني، والصور التقديمية بتاعتهم.
+  '[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]'
+  // LTR: لاتيني (بالإضافات) ويوناني وكيريلي.
+  '|[A-Za-z\u00C0-\u024F\u0370-\u04FF]',
+);
+
+TextDirection _typedDirection(String text, TextDirection fallback) {
+  final Match? first = _firstStrongChar.firstMatch(text);
+  if (first == null) return fallback;
+  final int rune = first[0]!.runes.first;
+  final bool rtl =
+      (rune >= 0x0590 && rune <= 0x08FF) ||
+      (rune >= 0xFB1D && rune <= 0xFDFF) ||
+      (rune >= 0xFE70 && rune <= 0xFEFF);
+  return rtl ? TextDirection.rtl : TextDirection.ltr;
+}

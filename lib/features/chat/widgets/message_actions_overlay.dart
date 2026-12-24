@@ -136,11 +136,16 @@ class MessageActionsOverlay extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            bottom: pillBottom,
-            left: 0,
-            right: 0,
-            child: Center(
+          // الكبسولة بتتعلّق على نقطة الضغط أفقيًا (anchor.dx) وبتتقصّ
+          // جوه الشاشة عند الحرف. قبل كده كانت left: 0 / right: 0 + Center،
+          // فكانت بتطلع في نص الشاشة دايمًا وبتغطي رسالة تانية غير اللي
+          // المستخدم ضغط عليها.
+          Positioned.fill(
+            child: CustomSingleChildLayout(
+              delegate: _ReactionPillLayout(
+                anchor: anchor,
+                bottom: pillBottom,
+              ),
               child: _ReactionPill(
                 palette: palette,
                 onReact: onReact,
@@ -362,4 +367,39 @@ class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
       ),
     );
   }
+}
+
+/// بتثبّت الكبسولة أفقيًا على نقطة الضغط: مركزها على `anchor.dx`، وبتتقصّ
+/// جوه الشاشة لما الضغط يبقى عند الحرف عشان ما تخرجش بره.
+///
+/// الشريط العلوي و⋮ مالهمش علاقة بالحساب ده — الكبسولة بس.
+class _ReactionPillLayout extends SingleChildLayoutDelegate {
+  const _ReactionPillLayout({required this.anchor, required this.bottom});
+
+  /// نقطة الضغط على الرسالة (global).
+  final Offset anchor;
+
+  /// بُعد قاع الكبسولة عن قاع الشاشة.
+  final double bottom;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    // نص الكبسولة على نقطة الضغط، وبعدين قصّ عند الحرفين.
+    final double maxLeft = math.max(0.0, size.width - childSize.width);
+    final double left = (anchor.dx - childSize.width / 2).clamp(0.0, maxLeft);
+    final double maxTop = math.max(0.0, size.height - childSize.height);
+    final double top = (size.height - bottom - childSize.height).clamp(
+      0.0,
+      maxTop,
+    );
+    return Offset(left, top);
+  }
+
+  @override
+  bool shouldRelayout(_ReactionPillLayout oldDelegate) =>
+      oldDelegate.anchor != anchor || oldDelegate.bottom != bottom;
 }

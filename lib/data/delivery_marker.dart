@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'chat_repository.dart';
+import 'models/chat_summary.dart';
 import 'user_realtime.dart';
 
 /// «الرسالة وصلت لجهازي» — بلاغ التسليم من ناحية المستقبِل.
@@ -46,6 +47,10 @@ class DeliveryMarker {
     _reconnectSub = UserRealtime.instance.reconnected.listen((_) {
       // الشبكة رجعت: أي بلاغ فشل قبل كده لسه في _pending، بنعيده فورًا.
       if (_pending.isNotEmpty) _schedule();
+      // والإشارات اللي وصلت والتطبيق في الخلفية/الشبكة مقطوعة ضاعت خلاص —
+      // القناة مابتبعتش اللي فات. من غير الـcatch-up ده العلامة ✓✓ كانت
+      // بتفضل مكانها لحد ما المحادثة تتفتح (markNow من الشاشة).
+      unawaited(_catchUp());
     });
   }
 
@@ -76,6 +81,43 @@ class DeliveryMarker {
     if (seq <= (_reported[chatId] ?? 0)) return;
     if (seq > (_pending[chatId] ?? 0)) _pending[chatId] = seq;
     _schedule();
+  }
+
+  /// هل فيه catch-up شغال دلوقتي؟ (إعادة الاتصال بتيجي متكررة)
+  bool _catchingUp = false;
+
+  /// بيعوّض الإشارات اللي ضاعت والشبكة مقطوعة.
+  ///
+  /// القناة realtime مابتبعتش اللي فات، فالمستقبِل اللي كان أوفلاين مش
+  /// عارف إن فيه رسايل جديدة عليه. هنا بنقرا آخر حالة كل محادثة من
+  /// المستودع، وأي محادثة آخر رسالة فيها من حد تاني ولسه مابلّغناش عنها
+  /// بنبلّغ بأعلى seq فيها — نفس اللي كان بيحصل لما الشات يتفتح.
+  ///
+  /// محدود بأول [catchUpChats] محادثة: دي الأحدث، والباقي بياخد بلاغه
+  /// لما يتفتح. الفشل مش قاتل — إعادة الاتصال الجاية بتحاول تاني.
+  static const int catchUpChats = 20;
+
+  Future<void> _catchUp() async {
+    final ChatRepository? repo = _repository;
+    final String? uid = _uid;
+    if (repo == null || uid == null || _catchingUp) return;
+    _catchingUp = true;
+    try {
+      final List<ChatSummary> chats =
+          await repo.loadChats(limit: catchUpChats);
+      for (final ChatSummary chat in chats) {
+        // الحساب اتغيّر أو الخدمة وقفت وإحنا بنلف: الأرقام دي مش بتاعته.
+        if (_uid != uid) return;
+        // آخر رسالة منيّ أنا: مفيش حاجة أبلّغ عنها.
+        if (chat.lastSenderId == null || chat.lastSenderId == uid) continue;
+        if (chat.seq <= (_reported[chat.id] ?? 0)) continue;
+        await markNow(chat.id, chat.seq);
+      }
+    } catch (_) {
+      // الشبكة لسه مش مستقرة: البلاغ الجاي (أو إعادة الاتصال الجاية) بيغطي.
+    } finally {
+      _catchingUp = false;
+    }
   }
 
   /// بلاغ فوري لمحادثة مفتوحة (بعد catch-up أو فتح الشات مثلًا).

@@ -17,33 +17,6 @@ import '../../theme/tokens.dart';
 
 /// نص الفقاعة كـ[TextSpan] بيختار الخط لكل مقطع بنفسه.
 ///
-/// السبب: NotoNaskhArabic (خط الشات) عنده حروف لاتينية في الـcmap بتاعه،
-/// فمحرّك النصوص بيلاقي الحرف اللاتيني جواه وما بيوصلش لـ
-/// `fontFamilyFallback` خالص — والنتيجة لاتيني بشكل سيريف (شكل Naskh).
-/// هنا بنقسّم النص: اللاتيني والأرقام بخط الواجهة (Cairo)، والعربي بخط
-/// الشات. نفس الـspan بيتقاس بالـTextPainter وبيترسم، فالقياس والرسم
-/// متطابقين.
-TextSpan chatTextSpan(String text, TextStyle style) {
-  const TextStyle latin = TextStyle(
-    fontFamily: AppFonts.family,
-    fontFamilyFallback: AppFonts.chatFallback,
-  );
-  final RegExp latinRun =
-      RegExp(r'[A-Za-z0-9\u0020-\u0040\u005B-\u0060\u007B-\u007E]+');
-  final List<InlineSpan> spans = <InlineSpan>[];
-  int last = 0;
-  for (final RegExpMatch m in latinRun.allMatches(text)) {
-    if (m.start > last) {
-      spans.add(TextSpan(text: text.substring(last, m.start)));
-    }
-    spans.add(TextSpan(text: m.group(0), style: latin));
-    last = m.end;
-  }
-  if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
-  if (spans.isEmpty) return TextSpan(text: text, style: style);
-  return TextSpan(style: style, children: spans);
-}
-
 class ChatTextBubble extends StatelessWidget {
   const ChatTextBubble({
     super.key,
@@ -126,6 +99,13 @@ class ChatTextBubble extends StatelessWidget {
     final int? maxLines = long && !expanded ? _collapsedLines : null;
     final TextOverflow? overflow =
         long && !expanded ? TextOverflow.ellipsis : null;
+    // اتجاه النص من أول حرف قوي فيه، مش من لغة الواجهة: رسالة إنجليزي جوه
+    // واجهة عربية كانت بتتحاذى يمين وعلامات الترقيم بتتقلب، ورسالة عربي
+    // جوه واجهة إنجليزي كانت بتتحاذى شمال. واتساب بيحدد الاتجاه من النص.
+    final TextDirection dir = _bubbleDirection(
+      text,
+      Directionality.of(context),
+    );
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double avail = constraints.maxWidth;
@@ -153,7 +133,9 @@ class ChatTextBubble extends StatelessWidget {
         _Metrics measureAt(double width) {
           final TextPainter tp = TextPainter(
             text: chatTextSpan(text, measureStyle),
-            textDirection: TextDirection.rtl,
+            // نفس اتجاه الرسم: القياس باتجاه تاني بيطلّع عرض سطر مختلف
+            // (لفّ وترتيب علامات) فالفقاعة كانت تتقاس غلط.
+            textDirection: dir,
             maxLines: maxLines,
             textAlign: TextAlign.start,
             textScaler: scaler,
@@ -189,7 +171,9 @@ class ChatTextBubble extends StatelessWidget {
                   chatTextSpan(text, style),
                   maxLines: maxLines,
                   overflow: overflow,
+                  // start بتتحل على اتجاه النص نفسه، مش على اتجاه الواجهة.
                   textAlign: TextAlign.start,
+                  textDirection: dir,
                 ),
               ),
               // الوقت بينزل 2dp تحت خط أساس آخر سطر (مقاس من لقطة
@@ -311,28 +295,32 @@ class ChatReplyQuote extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Text(
-                            name,
+                          Text.rich(
+                            chatTextSpan(
+                              name,
+                              TextStyle(
+                                fontSize: ChatTypography.quoteSenderSize, // design-lint: ok
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                                color: mine ? c.quoteOutSender : c.quoteInSender,
+                              ),
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: ChatTypography.quoteSenderSize, // design-lint: ok
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                              color: mine ? c.quoteOutSender : c.quoteInSender,
-                            ),
                           ),
                           const SizedBox(height: Space.u2),
-                          Text(
-                            text,
+                          Text.rich(
+                            chatTextSpan(
+                              text,
+                              TextStyle(
+                                fontSize: ChatTypography.quoteBodySize, // design-lint: ok
+                                height: 1.3,
+                                color: mine ? c.quoteOutBody : c.quoteInBody,
+                              ),
+                            ),
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: ChatTypography.quoteBodySize, // design-lint: ok
-                              height: 1.3,
-                              color: mine ? c.quoteOutBody : c.quoteInBody,
-                            ),
                           ),
                         ],
                       ),
@@ -346,6 +334,63 @@ class ChatReplyQuote extends StatelessWidget {
       ),
     );
   }
+}
+
+/// نص بخطين: العربي بخط الشات (Naskh) واللاتيني بخط الواجهة (Cairo).
+///
+/// Naskh عنده جليفات لاتيني، فالـfallback ما بيشتغلش أبدًا: الحرف موجود
+/// في الخط الأول، فاللاتيني بيطلع بجليف سيريف وسط واجهة Cairo. فبنقسّم
+/// النص مقاطع حسب نوع الحرف، وكل مقطع بياخد عيلته.
+///
+/// ده للودجتس اللي بتاخد النص جاهز (اسم المرسل والاقتباس): نص الرسالة نفسه
+/// بيترسم بخط الشات زي ما هو.
+TextSpan chatTextSpan(String text, TextStyle style) {
+  final String rtlFamily = AppFonts.chatFontOverride ?? AppFonts.chatFamily;
+  final List<InlineSpan> runs = <InlineSpan>[];
+  final StringBuffer buffer = StringBuffer();
+  TextDirection? current;
+
+  void flush() {
+    if (buffer.isEmpty) return;
+    runs.add(
+      TextSpan(
+        text: buffer.toString(),
+        style: current == TextDirection.ltr
+            ? style.copyWith(fontFamily: AppFonts.family)
+            : null,
+      ),
+    );
+    buffer.clear();
+  }
+
+  for (final int rune in text.runes) {
+    final TextDirection? dir = _strongDirectionOf(rune);
+    if (dir != null && dir != current) {
+      flush();
+      current = dir;
+    }
+    buffer.writeCharCode(rune);
+  }
+  flush();
+
+  return TextSpan(style: style.copyWith(fontFamily: rtlFamily), children: runs);
+}
+
+/// اتجاه الحرف الواحد: RTL لحروف عبري/عربي/سرياني، LTR للاتيني/اليوناني/
+/// الكيريلي، وnull لأي حرف محايد (أرقام، إيموجي، ترقيم).
+TextDirection? _strongDirectionOf(int rune) {
+  if ((rune >= 0x0590 && rune <= 0x08FF) ||
+      (rune >= 0xFB1D && rune <= 0xFDFF) ||
+      (rune >= 0xFE70 && rune <= 0xFEFF)) {
+    return TextDirection.rtl;
+  }
+  if ((rune >= 0x41 && rune <= 0x5A) ||
+      (rune >= 0x61 && rune <= 0x7A) ||
+      (rune >= 0x00C0 && rune <= 0x024F) ||
+      (rune >= 0x0370 && rune <= 0x04FF)) {
+    return TextDirection.ltr;
+  }
+  return null;
 }
 
 /// شرائح التفاعلات المعلّقة على طرف الفقاعة.
@@ -454,4 +499,25 @@ class ChatReactionChips extends StatelessWidget {
       ),
     );
   }
+}
+
+/// أول حرف «قوي» في النص هو اللي بيحدد اتجاه الفقاعة — نفس اللي واتساب
+/// بيعمله. الأرقام والإيموجي وعلامات الترقيم محايدة في خوارزمية الـbidi،
+/// فمش بتحدد اتجاه؛ نص كله محايد بيرجع لاتجاه الواجهة.
+final RegExp _firstStrongChar = RegExp(
+  // RTL: عبري، عربي، سرياني، والصور التقديمية بتاعتهم.
+  '[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]'
+  // LTR: لاتيني (بالإضافات) ويوناني وكيريلي.
+  '|[A-Za-z\u00C0-\u024F\u0370-\u04FF]',
+);
+
+TextDirection _bubbleDirection(String text, TextDirection fallback) {
+  final Match? first = _firstStrongChar.firstMatch(text);
+  if (first == null) return fallback;
+  final int rune = first[0]!.runes.first;
+  final bool rtl =
+      (rune >= 0x0590 && rune <= 0x08FF) ||
+      (rune >= 0xFB1D && rune <= 0xFDFF) ||
+      (rune >= 0xFE70 && rune <= 0xFEFF);
+  return rtl ? TextDirection.rtl : TextDirection.ltr;
 }

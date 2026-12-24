@@ -7321,12 +7321,17 @@ class _ChatScreenState extends State<ChatScreen>
                 if (showName)
                   Padding(
                     padding: const EdgeInsets.only(bottom: Space.u3),
-                    child: Text(
-                      widget.chat.nameOf(message.senderId),
-                      style: TextStyle(
-                        fontSize: ChatTypography.senderSize, // design-lint: ok
-                        fontWeight: FontWeight.w600,
-                        color: _senderColor(c, message.senderId),
+                    child: Text.rich(
+                      // اللاتيني في الاسم بخط الواجهة (Cairo) والعربي بخط
+                      // الشات: الاسم بيورّث Naskh من ثيم الشاشة، وNaskh
+                      // عنده جليفات لاتيني فالاسم الإنجليزي بيطلع سيريف.
+                      chatTextSpan(
+                        widget.chat.nameOf(message.senderId),
+                        TextStyle(
+                          fontSize: ChatTypography.senderSize, // design-lint: ok
+                          fontWeight: FontWeight.w600,
+                          color: _senderColor(c, message.senderId),
+                        ),
                       ),
                     ),
                   ),
