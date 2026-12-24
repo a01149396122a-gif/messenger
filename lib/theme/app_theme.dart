@@ -371,8 +371,9 @@ class AppTheme {
     AppDesign? design,
     AppPalette? palette,
   }) {
-    final baseColors =
-        (design ?? activeDesign.value).colorsFor(brightness);
+    // أساس الأدوار الدلالية (نجاح/تحذير/ميديا) اللي الباليتة مش بتعرّفها.
+    // ألوان الواجهة كلها بتيجي من الباليتة بعد كده.
+    final baseColors = brightness == Brightness.dark ? emeraldDark : emeraldLight;
     final p = palette ?? PaletteStore.current.value;
     return baseColors.copyWith(
       surface: p.surface,

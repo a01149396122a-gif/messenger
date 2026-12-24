@@ -190,8 +190,8 @@ void main() {
 
     test('ux.reduce_motion: تبديل الثيم ما بيرجّعش الحركة', () async {
       await store.setReduceMotion(true);
-      // نفس اللي `ThemePresetService.apply` بيعمله: نسخة تصميم جديدة.
-      activeDesign.value = appDesigns['ocean']!.copyWith(motionEnabled: true);
+      // نسخة تصميم جديدة (زي ما شاشة المظهر بتعمل لما الحركة تتفتح).
+      activeDesign.value = defaultDesign.copyWith(motionEnabled: true);
       expect(motionLocked, isTrue);
     });
 

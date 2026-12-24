@@ -1,36 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/design/app_design.dart';
+import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/design_tokens.dart';
 
 /// تغيير قيمة واحدة في الإعداد لازم يبان في الشكل، من غير أي خطأ.
 void main() {
-  test('تغيير لون واحد في الإعداد بيغيّر الثيم والفقاعات', () {
-    final base = appDesigns['emerald']!;
-    const tweak = Color(0xFF112233);
-    final tweaked = base.copyWith(
-      light: base.light.copyWith(primary: tweak),
-    );
+  test('ألوان الثيم بتيجي من الباليتة، مش من التصميم', () {
+    // القرار: `AppDesign` بقى تخطيط وحركة بس — مفيش ألوان فيه. المصدر
+    // الوحيد لألوان الواجهة هو `AppPalette` عن طريق `PaletteStore`.
+    final ThemeData waDark =
+        AppTheme.build(brightness: Brightness.dark, palette: AppPalette.waDark);
+    final ThemeData oceanish =
+        AppTheme.build(brightness: Brightness.dark, palette: AppPalette.imperialOled);
 
-    final theme = AppTheme.build(
-      brightness: Brightness.light,
-      design: tweaked,
-    );
-
-    expect(theme.colorScheme.primary, tweak);
-    expect(theme.extension<AppColors>()!.primary, tweak);
-    expect(theme.extension<AppChatColors>()!.sendBtnBg, tweak);
-    // والبريست الأصلي ما اتغيرش (الإعداد قيمة مش حالة عامة).
-    expect(base.light.primary, AppTheme.emeraldLight.primary);
+    expect(waDark.colorScheme.primary, AppPalette.waDark.accent);
+    expect(waDark.extension<AppColors>()!.primary, AppPalette.waDark.accent);
+    expect(waDark.scaffoldBackgroundColor, AppPalette.waDark.surface);
+    expect(oceanish.colorScheme.primary, AppPalette.imperialOled.accent,
+        reason: 'تغيير الباليتة لازم يغيّر الثيم فعلًا');
+    expect(oceanish.scaffoldBackgroundColor, AppPalette.imperialOled.surface);
   });
 
   test('تقفيل الحركة من الإعداد بيخلي كل المدد صفر', () {
-    final base = appDesigns['emerald']!;
     final theme = AppTheme.build(
       brightness: Brightness.dark,
-      design: base.copyWith(motionEnabled: false),
+      design: defaultDesign.copyWith(motionEnabled: false),
     );
     final motion = theme.extension<AppMotion>()!;
     expect(motion.fast, Duration.zero);

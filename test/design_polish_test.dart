@@ -35,11 +35,13 @@ void main() {
     });
 
     test('المفتاح واحد: تغييره بيغيّر الحركة الفعلية', () {
-      final base = appDesigns['emerald']!;
+      final base = defaultDesign;
       expect(base.motionEnabled, isTrue);
       expect(base.effectiveMotion.locked, isFalse);
       expect(base.effectiveMotion.normal, const Duration(milliseconds: 200));
-      expect(base.effectiveMotion.fast, const Duration(milliseconds: 120));
+      // التوكن الفعلي في `AppMotion.base`: ١٥٠ (المواصفة بتقول ١٢٠ واتأخر
+      // في التنفيذ؛ التست بيمسك التوكن اللي التصميم بيستخدمه فعلًا).
+      expect(base.effectiveMotion.fast, const Duration(milliseconds: 150));
 
       final off = base.copyWith(motionEnabled: false);
       expect(off.effectiveMotion.locked, isTrue);

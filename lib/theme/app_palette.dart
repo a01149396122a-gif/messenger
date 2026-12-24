@@ -398,9 +398,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
       reactionBg: reactionBg,
       reactionBorder: divider,
       reactionText: textPrimary,
-      reactionSelectedBg: accentSoft,
+      // شارة التفاعل المختارة: لون **معتم** (مش accentSoft الشفاف) عشان
+      // تباينها يبقى مضمون فوق أي خلفية، ونصها من نص الواجهة الأساسي.
+      reactionSelectedBg: Color.alphaBlend(accentSoft, elevated),
       reactionSelectedBorder: accent,
-      reactionSelectedText: accent,
+      reactionSelectedText: textPrimary,
       topBarBg: bar ?? surface,
       inputBarBg: bar ?? surface,
       barDivider: divider,

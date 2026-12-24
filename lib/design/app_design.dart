@@ -73,8 +73,6 @@ class AppDesign {
   const AppDesign({
     required this.id,
     required this.branding,
-    required this.light,
-    required this.dark,
     required this.typography,
     required this.spacing,
     required this.radii,
@@ -88,15 +86,8 @@ class AppDesign {
   final String id;
   final AppBranding branding;
 
-  /// لوحة الوضع النهاري.
-  final AppColors light;
-
-  /// لوحة الوضع الغامق.
-  final AppColors dark;
-
-  /// اللوحة المناسبة لوضع الإضاءة.
-  AppColors colorsFor(Brightness brightness) =>
-      brightness == Brightness.dark ? dark : light;
+  // الألوان مش هنا: الباليتة (`AppPalette` + `PaletteStore`) هي المصدر
+  // الوحيد. التصميم بيحمل التخطيط والحركة بس.
   final AppTypography typography;
   final AppSpacing spacing;
   final AppRadii radii;
@@ -122,8 +113,6 @@ class AppDesign {
   AppDesign copyWith({
     String? id,
     AppBranding? branding,
-    AppColors? light,
-    AppColors? dark,
     AppTypography? typography,
     AppSpacing? spacing,
     AppRadii? radii,
@@ -136,8 +125,6 @@ class AppDesign {
     return AppDesign(
       id: id ?? this.id,
       branding: branding ?? this.branding,
-      light: light ?? this.light,
-      dark: dark ?? this.dark,
       typography: typography ?? this.typography,
       spacing: spacing ?? this.spacing,
       radii: radii ?? this.radii,
@@ -210,41 +197,32 @@ const List<ChatWallpaper> appWallpaperPresetsDark = <ChatWallpaper>[
     ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#0B0E11'),
 ];
 
-/// كل البريستات المتاحة. المصمم بيضيف بريست جديد هنا بس.
-final Map<String, AppDesign> appDesigns = <String, AppDesign>{
-  'emerald': AppDesign(
-    id: 'emerald',
-    branding: appBranding,
-    light: AppTheme.emeraldLight,
-    dark: AppTheme.emeraldDark,
-    typography: AppTypography.standard(),
-    spacing: AppSpacing.base,
-    radii: AppRadii.base,
-    shadows: AppShadows.fromColor(AppTheme.emeraldLight.shadowColor,
-        isDark: false, accentGold: AppTheme.emeraldLight.accentGold),
-    sizes: AppSizes.base,
-    motion: AppMotion.base,
-    images: appImageSettings,
+/// التصميم الواحد للتطبيق.
+///
+/// كان فيه بريستين (`emerald`/`ocean`) الفرق الوحيد بينهم الألوان — ولما
+/// الألوان بقت من الباليتة (`AppPalette`) مبقاش ليهم معنى، فبقى تصميم
+/// واحد. اللي بيتغيّر من الإعدادات هو الباليتة، مش التصميم.
+final AppDesign defaultDesign = AppDesign(
+  id: 'default',
+  branding: appBranding,
+  typography: AppTypography.standard(),
+  spacing: AppSpacing.base,
+  radii: AppRadii.base,
+  // ظل محايد: الظلال مش لون باليتة، والسمة بتعيد بناء الظل من ألوانها
+  // لو احتاجت.
+  shadows: AppShadows.fromColor(
+    const Color(0xFF000000),
+    isDark: true,
+    accentGold: const Color(0xFFD4AF37),
   ),
-  'ocean': AppDesign(
-    id: 'ocean',
-    branding: appBranding,
-    light: AppTheme.oceanLight,
-    dark: AppTheme.oceanDark,
-    typography: AppTypography.standard(),
-    spacing: AppSpacing.base,
-    radii: AppRadii.base,
-    shadows: AppShadows.fromColor(AppTheme.oceanLight.shadowColor,
-        isDark: false, accentGold: AppTheme.oceanLight.accentGold),
-    sizes: AppSizes.base,
-    motion: AppMotion.base,
-    images: appImageSettings,
-  ),
-};
+  sizes: AppSizes.base,
+  motion: AppMotion.base,
+  images: appImageSettings,
+);
 
-/// التصميم الشغّال دلوقتي. تغييره من هنا بيغيّر التطبيق كله.
+/// التصميم الشغّال دلوقتي (الحركة بتتغيّر من `setMotionEnabled`).
 final ValueNotifier<AppDesign> activeDesign =
-    ValueNotifier<AppDesign>(appDesigns['emerald']!);
+    ValueNotifier<AppDesign>(defaultDesign);
 
 /// الحركة الشغّالة دلوقتي (من غير ما تحتاج تبص جوه الثيم).
 AppMotion get activeMotion => activeDesign.value.effectiveMotion;
