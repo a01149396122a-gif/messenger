@@ -56,10 +56,15 @@ class NewGroupScreen extends StatefulWidget {
     required this.repository,
     required this.me,
     this.contactsLoader,
+    this.initialMembers = const <ChatMemberInfo>[],
   });
 
   final ChatRepository repository;
   final AppUser me;
+
+  /// أعضاء بيبدأوا مختارين — «إنشاء مجموعة مشابهة» من معلومات المجموعة
+  /// بيفتح الشاشة بيهم بدل ما المستخدم يعيد اختيارهم واحد واحد.
+  final List<ChatMemberInfo> initialMembers;
 
   /// خطّاف للاختبارات: قراءة دفتر التليفونات بتحتاج بلجن أصلي.
   final GroupContactsLoader? contactsLoader;
@@ -90,6 +95,16 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
   @override
   void initState() {
     super.initState();
+    // «مجموعة مشابهة»: الأعضاء الحاليين بيبدأوا مختارين (من غيري أنا).
+    for (final member in widget.initialMembers) {
+      if (member.userId == widget.me.id) continue;
+      _picked.add(ContactMatch(
+        userId: member.userId,
+        username: member.username,
+        displayName: member.displayName,
+        contactName: member.displayName,
+      ));
+    }
     _loadContacts();
   }
 

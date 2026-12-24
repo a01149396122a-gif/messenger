@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -97,7 +98,24 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final chat = _group();
-    final repo = FakeRepository(chats: <ChatSummary>[chat]);
+    // ٦ صور في المحادثة عشان تاب الوسائط يعرض شبكة مصغرات فعلية.
+    final images = <ChatMessage>[
+      for (var i = 0; i < 6; i++)
+        ChatMessage(
+          id: 'img-$i',
+          chatId: 'group-1',
+          seq: 10 + i,
+          senderId: 'owner',
+          content: 'صورة',
+          type: 'image',
+          createdAt: DateTime(2026, 12, 20, 20, i),
+          metadata: <String, dynamic>{'path': 'https://example.invalid/$i.jpg'},
+        ),
+    ];
+    final repo = FakeRepository(
+      chats: <ChatSummary>[chat],
+      messages: <String, List<ChatMessage>>{'group-1': images},
+    );
     repo.descriptions['group-1'] = 'اجتماع كل يوم حد الساعة ٦';
     final base = AppTheme.dark();
     await tester.pumpWidget(MaterialApp(
@@ -123,8 +141,10 @@ void main() {
       );
       if (finder.evaluate().isNotEmpty) {
         await tester.tap(finder.first);
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.pump(const Duration(milliseconds: 400));
+        // أثر الدوسة (ripple) لازم يخف قبل اللقطة.
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
       }
     }
     await expectLater(

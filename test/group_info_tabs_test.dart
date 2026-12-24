@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -143,6 +144,38 @@ void main() {
     await openTab(tester, 'الإعدادات');
     expect(find.text('مغادرة المجموعة'), findsOneWidget);
     expect(find.text('وسائط وروابط ومستندات'), findsNothing);
+  });
+
+  testWidgets('تاب الوسائط: شبكة مصغرات من رسايل المحادثة', (tester) async {
+    final chat = _group();
+    final images = <ChatMessage>[
+      for (var i = 0; i < 5; i++)
+        ChatMessage(
+          id: 'img-$i',
+          chatId: 'group-1',
+          seq: 10 + i,
+          senderId: 'owner',
+          content: 'صورة',
+          type: 'image',
+          createdAt: DateTime(2026, 12, 20, 20, i),
+          metadata: <String, dynamic>{'path': 'https://example.invalid/$i.jpg'},
+        ),
+    ];
+    final repo = FakeRepository(
+      chats: <ChatSummary>[chat],
+      messages: <String, List<ChatMessage>>{'group-1': images},
+    );
+    await tester.pumpWidget(_app(GroupInfoScreen(
+      repository: repo,
+      chat: chat,
+      me: _meUser,
+    )));
+    await tester.pumpAndSettle();
+
+    await openTab(tester, 'الوسائط');
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.byType(Image), findsNWidgets(5));
+    expect(find.text('٥ عنصر'), findsOneWidget);
   });
 
   testWidgets('الهيدر: صورة ٨٦ + الاسم + «مجموعة · ٣ من الأعضاء» + لينك الوصف',

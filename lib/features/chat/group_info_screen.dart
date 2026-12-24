@@ -15,7 +15,9 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
+import 'group_name_screen.dart';
 import 'group_photo.dart';
+import 'new_group_screen.dart';
 import 'report_sheet.dart';
 import 'search_messages_sheet.dart';
 import 'media_gallery_screen.dart';
@@ -314,6 +316,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// مدة اختفاء الرسايل زي ما هي على المحادثة دلوقتي.
   late int _disappearing = _chat.disappearingSeconds;
 
+  /// مصغرات تاب الوسائط: أول صفحة من معرض الصور + العدد الكلي.
+  List<ChatMessage> _mediaItems = const <ChatMessage>[];
+  int _mediaTotal = 0;
+  bool _mediaLoading = true;
+
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
@@ -339,6 +346,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     super.initState();
     unawaited(_refreshChat());
     if (_chat.isGroup) unawaited(_loadDescription());
+    unawaited(_loadMediaPreview());
   }
 
   /// بيقرا المحادثة من نفس المصدر اللي الهيدر بيقرا منه، فالشاشة بتعرض
@@ -643,7 +651,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ));
     // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
-      appBar: const SettingsAppBar('معلومات المجموعة'),
+      appBar: SettingsAppBar(
+        'معلومات المجموعة',
+        actions: <Widget>[_moreMenu()],
+      ),
       body: DefaultTabController(
         length: GroupTabsMetrics.tabCount,
         child: NestedScrollView(
@@ -804,20 +815,31 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// بس (`CallService.startCall` بترفض calleeId فاضي/نفسي)، فدايرة اتصال
   /// في مجموعة كانت هتبقى زرار ميّت.
   Widget _circles() {
+    // الترتيب من اليمين للشمال: بحث ← الوسائط ← إضافة (فريم `g_022`).
+    // واتساب بيحط «اتصال» في التالتة؛ إحنا بنحط «إضافة عضو» لأن مفيش
+    // مكالمات جماعية، والترتيب نفسه زي الفريم.
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
-        _CircleAction(
-          icon: Icons.photo_library_outlined,
-          label: 'الوسائط',
-          onTap: _openMedia,
-        ),
-        const SizedBox(width: GroupTabsMetrics.circleGap),
         _CircleAction(
           icon: Icons.search,
           label: 'بحث',
           onTap: _openSearch,
         ),
+        const SizedBox(width: GroupTabsMetrics.circleGap),
+        _CircleAction(
+          icon: Icons.photo_library_outlined,
+          label: 'الوسائط',
+          onTap: _openMedia,
+        ),
+        if (_isAdmin) ...<Widget>[
+          const SizedBox(width: GroupTabsMetrics.circleGap),
+          _CircleAction(
+            icon: Icons.person_add_alt_1,
+            label: 'إضافة',
+            onTap: _busy || _isFull ? null : _addMember,
+          ),
+        ],
       ],
     );
   }
@@ -952,7 +974,29 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// تاب الوسائط: مدخل معرض الوسائط (صور/فيديو/ملفات/روابط/صوت).
+  /// أول صفحة من معرض الصور — نفس النداء اللي شاشة المعرض بتستخدمه.
+  Future<void> _loadMediaPreview() async {
+    try {
+      final page = await widget.repository.loadGallery(
+        chatId: _chat.id,
+        kind: GalleryKind.image,
+        offset: 0,
+        limit: 24,
+      );
+      if (!mounted) return;
+      setState(() {
+        _mediaItems = page.items;
+        _mediaTotal = page.total;
+        _mediaLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _mediaLoading = false);
+    }
+  }
+
+  /// تاب الوسائط: صف المعرض + شبكة مصغرات فعلية من رسايل المحادثة،
+  /// زي واتساب — مش صف واحد وشاشة فاضية.
   Widget _mediaTab() {
     return ListView(
       padding: EdgeInsets.only(bottom: context.spacing.xxl),
@@ -961,11 +1005,68 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           GroupRow(
             icon: Icons.photo_library_outlined,
             title: 'وسائط وروابط ومستندات',
-            subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
+            subtitle: _mediaTotal > 0
+                ? '${Ar.number(_mediaTotal)} عنصر'
+                : 'صور وفيديو وملفات وروابط ورسايل صوتية',
             onTap: _openMedia,
           ),
         ]),
+        if (_mediaLoading)
+          const Padding(
+            padding: EdgeInsets.all(Space.u24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_mediaItems.isNotEmpty)
+          _mediaGrid(),
       ],
+    );
+  }
+
+  Widget _mediaGrid() {
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u4,
+      ),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: _mediaItems.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          mainAxisSpacing: Space.u4,
+          crossAxisSpacing: Space.u4,
+        ),
+        itemBuilder: (context, index) {
+          final item = _mediaItems[index];
+          final url = item.thumbnailPath ?? item.attachmentPath;
+          return InkWell(
+            onTap: _openMedia,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(Radii.r4),
+              child: ColoredBox(
+                color: context.colors.card,
+                child: url == null
+                    ? Icon(
+                        Icons.image_outlined,
+                        size: Sizes.iconMd,
+                        color: context.colors.textSecondary,
+                      )
+                    : Image.network(
+                        url,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Icon(
+                          Icons.image_outlined,
+                          size: Sizes.iconMd,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -1136,6 +1237,75 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             child: const Text('تمام'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// `⋮` في الهيدر (فريم `g_200`): تعديل الاسم، تعديل الوصف، إنشاء
+  /// مجموعة مشابهة. «نقل الدردشة» مش موجودة عن قصد: مفيش تصدير/نقل
+  /// محادثة في التطبيق، فالصف كان هيبقى ميّت.
+  Widget _moreMenu() {
+    return PopupMenuButton<String>(
+      key: const Key('group-info-more'),
+      tooltip: 'المزيد',
+      // القايمة بتفتح تحت الزرار (زي الفريم)، مش فوقه على الهيدر.
+      position: PopupMenuPosition.under,
+      icon: Icon(Icons.more_vert, color: context.colors.textPrimary),
+      onSelected: (value) {
+        switch (value) {
+          case 'name':
+            unawaited(_renameGroup());
+          case 'desc':
+            unawaited(_editDescription());
+          case 'similar':
+            unawaited(_createSimilarGroup());
+        }
+      },
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        if (_chat.isGroup && _isAdmin)
+          const PopupMenuItem<String>(
+            value: 'name',
+            child: Text('تعديل الاسم'),
+          ),
+        if (_chat.isGroup && _isAdmin)
+          const PopupMenuItem<String>(
+            value: 'desc',
+            child: Text('تعديل الوصف'),
+          ),
+        if (_chat.isGroup)
+          const PopupMenuItem<String>(
+            value: 'similar',
+            child: Text('إنشاء مجموعة مشابهة'),
+          ),
+      ],
+    );
+  }
+
+  /// تعديل الاسم — شاشة كاملة زي واتساب (`g_074`).
+  Future<void> _renameGroup() async {
+    if (_busy) return;
+    final name = await Navigator.of(context).push(
+      GroupNameScreen.route(
+        repository: widget.repository,
+        chatId: _chat.id,
+        currentName: _chat.titleFor(widget.me.id),
+      ),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() => _chat = _chat.copyWith(title: name));
+    _toast('اتغير');
+  }
+
+  /// إنشاء مجموعة مشابهة: نفس الأعضاء بيبدأوا مختارين في شاشة المجموعة
+  /// الجديدة، والمستخدم بيغيّر الاسم/الأعضاء زي ما يحب.
+  Future<void> _createSimilarGroup() async {
+    await Navigator.of(context).push<ChatSummary>(
+      appVerticalPageRoute<ChatSummary>(
+        (_) => NewGroupScreen(
+          repository: widget.repository,
+          me: widget.me,
+          initialMembers: _members,
+        ),
       ),
     );
   }
@@ -1362,12 +1532,12 @@ class _CircleAction extends StatelessWidget {
   const _CircleAction({
     required this.icon,
     required this.label,
-    required this.onTap,
+    this.onTap,
   });
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
