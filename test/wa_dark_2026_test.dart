@@ -40,8 +40,8 @@ void main() {
       expect(p.badge, const Color(0xFF21C063));
     });
 
-    test('الوقت فوق الأخضر #8FAEA2 وفوق الرمادي رمادي', () {
-      expect(p.metaOut, const Color(0xFF8FAEA2));
+    test('الوقت فوق الأخضر #A1B8AF وفوق الرمادي #8A969C', () {
+      expect(p.metaOut, const Color(0xFFA1B8AF));
       // فوق الرمادي: أغمق من النص العادي، عشان ما ينافسش الرسالة.
       expect(p.metaIn, isNotNull);
     });
