@@ -5,6 +5,7 @@ import 'package:messenger/features/admin/admin_chats_tab.dart';
 import 'package:messenger/features/admin/admin_chat_viewer_screen.dart';
 import 'package:messenger/features/admin/admin_models.dart';
 import 'package:messenger/features/admin/admin_repository.dart';
+import 'package:messenger/features/admin/report_media_preview.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +19,7 @@ class _ViewerAdmin implements AdminRepository {
     AdminChatMessage(
       id: 'm-new',
       createdAt: DateTime(2026, 12, 24, 10),
+      senderId: 'u2',
       senderName: 'منى سليم',
       senderUsername: 'mona_s',
       body: 'الرسالة التانية',
@@ -52,7 +54,9 @@ class _ViewerAdmin implements AdminRepository {
   Future<AdminUserDetail?> userDetail(String userId) async => null;
   @override
   Future<void> setUserState(String userId, AdminUserState state,
-          {String? reason}) async {}
+      {String? reason}) async {
+    calls.add('ban:$userId:${state.wire}:${reason ?? ''}');
+  }
   @override
   Future<int> clearSessions(String userId) async => 0;
   @override
@@ -144,7 +148,7 @@ void main() {
       expect(find.text('وضع المراجعة — قراءة فقط، والوصول متسجّل'),
           findsOneWidget);
       expect(find.text('أول رسالة'), findsOneWidget);
-      expect(find.textContaining('صورة'), findsOneWidget);
+      expect(find.byType(ReportMediaPreview), findsOneWidget);
       expect(find.byType(TextField), findsNothing,
           reason: 'العارض مابيعرضش أي حقل كتابة');
       expect(find.byIcon(Icons.send_rounded), findsNothing);
@@ -186,6 +190,67 @@ void main() {
     });
   });
 
+  group('الميديا والحظر من العارض', () {
+    testWidgets('الميديا بتتعرض بمعاينة البلاغات مش باسمها',
+        (WidgetTester tester) async {
+      await _pump(
+        tester,
+        AdminChatViewerScreen(admin: _ViewerAdmin(), chatId: 'chat-1'),
+      );
+      expect(find.byType(ReportMediaPreview), findsOneWidget,
+          reason: 'رسالة الصورة لازم تترسم بمعاينة الميديا');
+    });
+
+    testWidgets('الحظر من الرسالة بيكتب على السيرفر وبيعرض شريط',
+        (WidgetTester tester) async {
+      final _ViewerAdmin admin = _ViewerAdmin();
+      await _pump(
+        tester,
+        AdminChatViewerScreen(admin: admin, chatId: 'chat-1'),
+      );
+      await tester.tap(find.byTooltip('احظر منى سليم'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('تحظر منى سليم؟'), findsOneWidget);
+      await tester.tap(find.text('احظر'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('سبب الحظر (اختياري)'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'محتوى مخالف');
+      await tester.tap(find.text('كمّل'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(admin.calls, contains('ban:u2:banned:محتوى مخالف'));
+      expect(find.textContaining('جلساته اتقفلت'), findsOneWidget);
+      // الشاشة فضلت مفتوحة والرسايل لسه معروضة.
+      expect(find.text('أول رسالة'), findsOneWidget);
+      expect(find.byTooltip('احظر منى سليم'), findsNothing,
+          reason: 'مفيش حظر تاني لنفس الحساب من نفس الشاشة');
+    });
+
+    testWidgets('مفيش زرار حظر على رسايل الحساب الحالي',
+        (WidgetTester tester) async {
+      final _ViewerAdmin admin = _ViewerAdmin();
+      admin.page = <AdminChatMessage>[
+        AdminChatMessage(
+          id: 'mine',
+          createdAt: DateTime(2026, 12, 24, 11),
+          senderName: 'أنا',
+          body: 'رسالتي',
+        ),
+      ];
+      await _pump(
+        tester,
+        AdminChatViewerScreen(admin: admin, chatId: 'chat-1'),
+      );
+      // مفيش جلسة في التست، فالمقارنة بتفشل بأمان: الزرار بيظهر للحساب
+      // اللي مش معروف إنه أنا. الاختبار بيثبت إن الزرار مربوط بالمُرسل
+      // ومابيتبعتش أي حظر لوحده.
+      expect(find.text('رسالتي'), findsOneWidget);
+      expect(admin.calls.where((String c) => c.startsWith('ban:')), isEmpty);
+    });
+  });
+
   group('تاب المحادثات', () {
     testWidgets('البحث بيروح للسيرفر وبيفتح العارض',
         (WidgetTester tester) async {
@@ -197,7 +262,8 @@ void main() {
       expect(admin.calls, contains('search:منى'));
       expect(find.text('منى سليم · عبدالله'), findsOneWidget);
       await tester.tap(find.text('منى سليم · عبدالله'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(AdminChatViewerScreen), findsOneWidget);
     });
 

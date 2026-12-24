@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/models/content_report.dart';
+import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
@@ -9,16 +12,18 @@ import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
+import 'report_media_preview.dart';
 
-/// عارض محادثة للمراجعة — **قراءة فقط**.
+/// عارض محادثة للمراجعة — **قراءة فقط** + إجراء حظر على الرسالة.
 ///
-/// مفيش حقل كتابة ولا إرسال ولا تعديل في الشاشة دي، والـRPC اللي بيغذّيها
-/// (`admin_chat_messages`) قراءة بس ومسجّل: كل فتح بيتكتب في
-/// `admin_access_log` من السيرفر نفسه.
+/// القراءة من `admin_chat_messages` (patch_146) اللي بيسجّل كل فتح في
+/// `admin_access_log`. مفيش حقل كتابة ولا إرسال ولا تعديل: الإجراء الوحيد
+/// هو حظر صاحب الرسالة، وبيستخدم نفس `admin_set_user_state` بتاعة تفاصيل
+/// المستخدم (يعني نفس الحارس والتحقق على السيرفر).
 ///
-/// الميديا بتتعرض بمسارها ونوعها وطولها (صورة/فيديو/صوت/ملصق) — الشاشة
-/// دي مش بتنزّل الملفات ولا بتفتحها، عشان المراجعة ما تحتاجش تحميل محتوى
-/// المستخدم على الجهاز.
+/// الميديا بتتعرض بنفس ودجت معاينة البلاغات (`ReportMediaPreview`): صورة،
+/// فيديو بمصغّرة وزرار تشغيل، صوت بمدة، وملصق — عشان المراجع يشوف المحتوى
+/// نفسه مش اسمه.
 class AdminChatViewerScreen extends StatefulWidget {
   const AdminChatViewerScreen({
     super.key,
@@ -40,6 +45,11 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
   String? _error;
   bool _loadingMore = false;
   bool _done = false;
+  bool _busy = false;
+
+  /// آخر حساب اتحظر من الشاشة دي — بيتعرض شريط تأكيد تحته.
+  String _bannedName = '';
+  String? _bannedSenderId;
 
   @override
   void initState() {
@@ -86,6 +96,93 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
     }
   }
 
+  void _toast(String message) {
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// حسابي أنا — مفيش زرار حظر على رسايلي، والسيرفر بيرفضها أصلًا.
+  String? get _myId {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// بلاغ مصطنع من الرسالة — بس عشان `ReportMediaPreview` يعرض الميديا
+  /// بنفس شكل شاشة البلاغات (نفس المصغّرات والمشغّل).
+  ContentReport _asReport(AdminChatMessage message) => ContentReport(
+        id: message.id,
+        targetKind: 'message',
+        reason: '',
+        createdAt: message.createdAt,
+        targetUserId: message.senderId,
+        targetName: message.senderName,
+        messageType: message.type,
+        mediaPath: message.mediaPath,
+        mediaBucket: message.mediaBucket,
+        mediaMime: message.mediaMime,
+        mediaThumbPath: message.thumbPath,
+        mediaDurationMs: message.durationMs ?? 0,
+        isSticker: message.isSticker,
+        mediaState: message.isDeleted ? 'deleted' : null,
+        mediaCaption: message.body,
+      );
+
+  Future<void> _ban(AdminChatMessage message) async {
+    final String? senderId = message.senderId;
+    if (senderId == null || senderId.isEmpty || _busy) return;
+
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('تحظر ${message.senderName}؟'),
+        content: const Text(
+            'الحظر بيمنع الإرسال وإنشاء المحادثات ورفع الميديا، وبيطلّع '
+            'المستخدم من كل أجهزته.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'احظر',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    final String? reason = await showAppDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => const _BanReasonDialog(),
+    );
+    if (reason == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await widget.admin.setUserState(
+        senderId,
+        AdminUserState.banned,
+        reason: reason,
+      );
+      if (!mounted) return;
+      setState(() {
+        _bannedName = message.senderName;
+        _bannedSenderId = senderId;
+      });
+      _toast('اتحظر على السيرفر');
+    } catch (_) {
+      if (!mounted) return;
+      _toast('الحظر ماحصلش — جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<AdminChatMessage>? items = _items;
@@ -96,6 +193,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
         child: Column(
           children: <Widget>[
             _banner(context),
+            if (_bannedName.isNotEmpty) _bannedBar(context),
             Expanded(
               child: items == null
                   ? (_error == null
@@ -167,6 +265,36 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
     );
   }
 
+  Widget _bannedBar(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u8,
+        Space.u16,
+        Space.u8,
+      ),
+      color: context.colors.danger.withValues(alpha: Opacities.a16),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.block_rounded,
+            size: Sizes.iconMd,
+            color: context.colors.danger,
+          ),
+          const SizedBox(width: Space.u8),
+          Expanded(
+            child: Text(
+              'اتحظر $_bannedName — جلساته اتقفلت',
+              style: context.texts.bodySmall
+                  ?.copyWith(color: context.colors.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _footer(BuildContext context) {
     if (_done) {
       return Padding(
@@ -191,6 +319,11 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
   }
 
   Widget _row(BuildContext context, AdminChatMessage message) {
+    final bool canBan = message.senderId != null &&
+        message.senderId!.isNotEmpty &&
+        message.senderId != _myId &&
+        message.senderId != _bannedSenderId &&
+        !_busy;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         Space.u16,
@@ -214,10 +347,21 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                 ),
               ),
               Text(
-                '${Ar.date(message.createdAt)} · ${Ar.clock12(message.createdAt)}',
+                '${Ar.date(message.createdAt)} · '
+                '${Ar.clock12(message.createdAt)}',
                 style: context.texts.bodySmall
                     ?.copyWith(color: context.colors.textSecondary),
               ),
+              if (canBan)
+                IconButton(
+                  tooltip: 'احظر ${message.senderName}',
+                  onPressed: () => unawaited(_ban(message)),
+                  icon: Icon(
+                    Icons.block_rounded,
+                    size: Sizes.iconSm,
+                    color: settingsDanger(context),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: Space.u4),
@@ -227,40 +371,66 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
               style: context.texts.bodyMedium
                   ?.copyWith(color: context.colors.textSecondary),
             )
-          else if (message.body.trim().isNotEmpty)
-            Text(message.body, style: context.texts.bodyMedium),
-          if (message.hasMedia) ...<Widget>[
-            const SizedBox(height: Space.u4),
-            Row(
-              children: <Widget>[
-                Icon(
-                  switch (message.mediaLabel) {
-                    'صورة' => Icons.image_outlined,
-                    'فيديو' => Icons.videocam_outlined,
-                    'رسالة صوتية' => Icons.mic_none_rounded,
-                    'ملصق' => Icons.emoji_emotions_outlined,
-                    _ => Icons.attach_file_rounded,
-                  },
-                  size: Sizes.iconSm,
-                  color: context.colors.textSecondary,
-                ),
-                const SizedBox(width: Space.u4),
-                Expanded(
-                  child: Text(
-                    message.durationMs == null
-                        ? '${message.mediaLabel} · ${message.mediaPath}'
-                        : '${message.mediaLabel} · ${Ar.duration(Duration(milliseconds: message.durationMs!))}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.texts.bodySmall
-                        ?.copyWith(color: context.colors.textSecondary),
-                  ),
-                ),
-              ],
-            ),
+          else ...<Widget>[
+            if (message.body.trim().isNotEmpty && !message.hasMedia)
+              Text(message.body, style: context.texts.bodyMedium),
+            if (message.hasMedia)
+              ReportMediaPreview(
+                report: _asReport(message),
+                onNotice: _toast,
+              ),
           ],
         ],
       ),
+    );
+  }
+}
+
+/// حوار سبب الحظر — الـcontroller ملك الحوار عشان مايتستخدمش بعد التخلص منه.
+class _BanReasonDialog extends StatefulWidget {
+  const _BanReasonDialog();
+
+  @override
+  State<_BanReasonDialog> createState() => _BanReasonDialogState();
+}
+
+class _BanReasonDialogState extends State<_BanReasonDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('سبب الحظر (اختياري)'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 200,
+        buildCounter: (BuildContext context,
+                {required int currentLength,
+                required bool isFocused,
+                required int? maxLength}) =>
+            null,
+        decoration: settingsFieldDecoration(
+          context,
+          hintText: 'بيتسجّل مع القرار',
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('كمّل'),
+        ),
+      ],
     );
   }
 }

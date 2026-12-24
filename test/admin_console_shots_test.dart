@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/content_report.dart';
+import 'package:messenger/features/admin/admin_chat_viewer_screen.dart';
 import 'package:messenger/features/admin/admin_console_screen.dart';
 import 'package:messenger/features/admin/admin_models.dart';
 import 'package:messenger/features/admin/admin_repository.dart';
@@ -204,6 +205,107 @@ class _ShotsReports implements ReportsRepository {
   Future<void> setStatus(String reportId, ReportStatus status) async {}
 }
 
+
+class _ViewerAdmin implements AdminRepository {
+  @override
+  Future<String> myRole() async => 'owner';
+
+  @override
+  Future<bool> isAdmin() async => true;
+
+  @override
+  Future<List<AdminChatHit>> searchChats(String query, {int limit = 30}) async =>
+      const <AdminChatHit>[];
+
+  @override
+  Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
+      const <AdminAccessEntry>[];
+
+  @override
+  Future<List<AdminChatMessage>> chatMessages(
+    String chatId, {
+    DateTime? before,
+    int limit = 50,
+  }) async =>
+      <AdminChatMessage>[
+        AdminChatMessage(
+          id: 'm4',
+          createdAt: DateTime(2026, 12, 24, 1, 48),
+          senderId: 'u2',
+          senderName: 'منى سليم',
+          senderUsername: 'mona_s',
+          body: 'وهو كلام عادي في المحادثة',
+        ),
+        AdminChatMessage(
+          id: 'm3',
+          createdAt: DateTime(2026, 12, 24, 1, 46),
+          senderId: 'u3',
+          senderName: 'كريم فتحي',
+          senderUsername: 'karim_f',
+          type: 'voice',
+          mediaPath: 'u3/voice-1.m4a',
+          mediaBucket: 'chat-media',
+          mediaMime: 'audio/m4a',
+          durationMs: 14000,
+        ),
+        AdminChatMessage(
+          id: 'm2',
+          createdAt: DateTime(2026, 12, 24, 1, 44),
+          senderId: 'u2',
+          senderName: 'منى سليم',
+          senderUsername: 'mona_s',
+          type: 'image',
+          mediaPath: 'u2/photo-1.jpg',
+          mediaBucket: 'chat-media',
+          mediaMime: 'image/jpeg',
+          thumbPath: 'u2/photo-1-thumb.jpg',
+          body: 'شوف الصورة دي',
+        ),
+        AdminChatMessage(
+          id: 'm1',
+          createdAt: DateTime(2026, 12, 24, 1, 40),
+          senderId: 'u3',
+          senderName: 'كريم فتحي',
+          senderUsername: 'karim_f',
+          body: 'رسالة اتمسحت',
+          deletedAt: DateTime(2026, 12, 24, 1, 41),
+        ),
+      ];
+
+  @override
+  Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async =>
+      const <AdminUser>[];
+
+  @override
+  Future<AdminUserDetail?> userDetail(String userId) async => null;
+
+  @override
+  Future<void> setUserState(String userId, AdminUserState state,
+          {String? reason}) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<int> clearSessions(String userId) async => 0;
+
+  @override
+  Future<AdminStats> stats() async => const AdminStats(
+        users: 0,
+        chats: 0,
+        messages: 0,
+        pendingReports: 0,
+        banned: 0,
+        suspended: 0,
+      );
+
+  @override
+  Future<AdminRemoteConfig> loadConfig() async =>
+      const AdminRemoteConfig(version: 1);
+
+  @override
+  Future<AdminRemoteConfig> saveConfig(Map<String, Object?> patch) async =>
+      loadConfig();
+}
+
 Future<GlobalKey> _pump(WidgetTester tester, Widget home) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(412, 915);
@@ -333,5 +435,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await _capture(tester, boundary, 'stats_412_dark');
+  });
+
+  testWidgets('لقطة: عارض المحادثة للمراجعة', (WidgetTester tester) async {
+    await _shot(
+      tester,
+      'chat_viewer_412_dark',
+      AdminChatViewerScreen(
+        admin: _ViewerAdmin(),
+        chatId: 'c1',
+        title: 'منى سليم',
+      ),
+    );
   });
 }
