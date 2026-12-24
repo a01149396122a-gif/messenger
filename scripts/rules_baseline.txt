@@ -3,13 +3,11 @@
 # الأسرار ممنوعة هنا: لازم تتصفّح من الكود، مش تتعفي.
 raw_color|lib/design/app_motion.dart|1|barrierColor: barrierColor ?? const Color(0x8A000000),
 raw_color|lib/features/auth/sign_in_screen.dart|2|: Colors.transparent,
-raw_color|lib/features/chat/chat_screen.dart|1|: Colors.transparent,
 raw_color|lib/features/chat/chat_screen.dart|1|barrierColor: Colors.transparent,
 raw_color|lib/features/chat/chat_screen.dart|1|color: Colors.transparent,
 raw_color|lib/features/chat/media_viewer.dart|1|backgroundColor: Colors.transparent,
 raw_color|lib/features/chat/media_viewer.dart|1|colors: <Color>[c.mediaScrimSoft, Colors.transparent],
 raw_color|lib/features/chat/video_player_screen.dart|1|colors: <Color>[colors.mediaScrimSoft, Colors.transparent],
-raw_color|lib/features/chat/widgets/message_context_overlay.dart|1|backgroundColor: Colors.transparent,
 raw_color|lib/features/chats/add_person_sheet.dart|1|backgroundColor: Colors.transparent,
 raw_color|lib/features/chats/chat_list_screen.dart|1|backgroundColor: Colors.transparent,
 raw_color|lib/features/lock/app_lock_gate.dart|1|color: Colors.transparent,

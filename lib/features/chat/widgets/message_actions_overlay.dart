@@ -1,0 +1,340 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../theme/chat_colors.dart';
+import '../../../theme/tokens.dart';
+import 'message_context_overlay.dart' show MessageContextAction;
+
+/// شريط أكشن الرسالة زي واتساب: شريط ثابت فوق الشاشة (أيقونات بس) + كبسولة
+/// تفاعل عايمة فوق الرسالة. مفيش كارت ولا sheet.
+///
+/// **أرقام الشريط من الـAPK:** شريط واتساب هو `WDSToolbar`
+/// (`res/layout/APKTOOL_RENAMED_0x7f0e1779.xml`) وارتفاعه **64dp**:
+/// `?attr/APKTOOL_RENAMED_0x7f04000e` في ستايل `APKTOOL_RENAMED_0x7f1505ef`
+/// → `dimen APKTOOL_RENAMED_0x7f070994 = 64.0dp`.
+///
+/// **الكبسولة:** `ReactionsBubbleLayout` في
+/// `res/layout/APKTOOL_RENAMED_0x7f0e18ab.xml` بخلفية
+/// `reaction_bubble_background_dark` — **مرسومة في الكود، مفيش أرقام في
+/// الـXML**. المقاسات تحت (48dp ارتفاع / 24dp نصف قطر / 28sp إيموجي /
+/// 8dp فرق عن نقطة الضغط) مقاساتنا من لقطة واتساب، مش من الـAPK.
+class MessageActionsOverlay extends StatelessWidget {
+  const MessageActionsOverlay({
+    super.key,
+    required this.anchor,
+    required this.barActions,
+    required this.palette,
+    required this.onAction,
+    required this.onReact,
+    required this.onOverflow,
+    required this.onMoreEmoji,
+  });
+
+  /// نقطة الضغط على الرسالة (global). الكبسولة بتطلع فوقها.
+  final Offset anchor;
+
+  /// بنود الشريط بترتيبها (RTL: أول واحد = أقصى اليمين).
+  final List<MessageContextAction> barActions;
+
+  final List<String> palette;
+  final void Function(MessageContextAction action) onAction;
+  final void Function(String emoji) onReact;
+  final VoidCallback onOverflow;
+
+  /// زر «+» في الكبسولة: بيفتح منتقي الإيموجي الكامل (زي واتساب).
+  final VoidCallback onMoreEmoji;
+
+  /// ارتفاع شريط الأكشن من الـAPK (`0x7f070994`).
+  static const double barHeight = 64;
+
+  /// أيقونة 24dp جوه هدف لمس 48dp — مقاس Material القياسي، مش من الـAPK.
+  static const double iconSize = 24;
+  static const double tapTarget = 48;
+
+  /// الكبسولة (مش من الـAPK — الـlayout مرسوم في الكود).
+  static const double pillHeight = 48;
+  static const double pillRadius = 24;
+  static const double emojiSize = 28;
+  static const double pillGap = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final Size size = MediaQuery.sizeOf(context);
+    // الشريط على شاشة ضيقة (320dp مع تكبير خط): الأهداف بتضيق عشان مفيش
+    // أيقونة تطلع بره الشاشة، وحدها الأدنى 40dp (أقل من كده مش هدف لمس سليم).
+    final int slots = barActions.length + 1;
+    final double target = math.max(
+      40,
+      math.min(tapTarget, (size.width - Space.u8 * 2) / slots),
+    );
+    final double pillBottom = (size.height - anchor.dy + pillGap)
+        .clamp(0.0, size.height - pillHeight);
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: GestureDetector(
+              onTap: () {},
+              child: Container(
+                color: AppChatColors.of(context).topBarBg,
+                child: SafeArea(
+                  bottom: false,
+                  child: SizedBox(
+                    height: barHeight,
+                    child: Row(
+                      children: <Widget>[
+                        for (final MessageContextAction action in barActions)
+                          _BarIcon(
+                            action: action,
+                            target: target,
+                            onTap: () => onAction(action),
+                          ),
+                        const Spacer(),
+                        _BarIcon(
+                          action: const MessageContextAction(
+                            id: 'overflow',
+                            label: 'المزيد',
+                            icon: Icons.more_vert,
+                          ),
+                          target: target,
+                          onTap: onOverflow,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: pillBottom,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: _ReactionPill(
+                palette: palette,
+                onReact: onReact,
+                onMore: onMoreEmoji,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BarIcon extends StatelessWidget {
+  const _BarIcon({
+    required this.action,
+    required this.onTap,
+    this.target = MessageActionsOverlay.tapTarget,
+  });
+
+  final MessageContextAction action;
+  final VoidCallback onTap;
+  final double target;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppChatColors c = AppChatColors.of(context);
+    return SizedBox(
+      width: target,
+      height: target,
+      child: IconButton(
+        tooltip: action.label,
+        onPressed: onTap,
+        padding: EdgeInsets.zero,
+        iconSize: MessageActionsOverlay.iconSize,
+        icon: Icon(
+          action.icon,
+          color: action.isDestructive ? context.colors.danger : c.topBarIcon,
+        ),
+      ),
+    );
+  }
+}
+
+class _ReactionPill extends StatelessWidget {
+  const _ReactionPill({
+    required this.palette,
+    required this.onReact,
+    required this.onMore,
+  });
+
+  final List<String> palette;
+  final void Function(String emoji) onReact;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MessageActionsOverlay.pillHeight,
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.u8),
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadiusDirectional.circular(
+          MessageActionsOverlay.pillRadius,
+        ),
+        boxShadow: context.shadows.floating,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final String emoji in palette)
+            InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => onReact(emoji),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u4,
+                ),
+                child: Text(
+                  emoji,
+                  style: const TextStyle(
+                    fontSize: MessageActionsOverlay.emojiSize,
+                  ),
+                ),
+              ),
+            ),
+          // «+» في آخر الصف = أقصى الشمال في RTL، زي واتساب.
+          InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onMore,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u8,
+              ),
+              child: Icon(
+                Icons.add,
+                size: MessageActionsOverlay.iconSize,
+                color: AppChatColors.of(context).topBarIcon,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// منتقي إيموجي بسيط: بحث + شبكة. بيرجّع الإيموجي المختار أو null.
+///
+/// واتساب بيستخدم منتقي إيموجي كامل؛ مفيش منتقي عندنا، فده أقل حاجة شغالة:
+/// بحث بالكلمة العربية والإنجليزية.
+Future<String?> showReactionEmojiPicker(BuildContext context) {
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: context.colors.card,
+    builder: (BuildContext sheetContext) => const _EmojiPickerSheet(),
+  );
+}
+
+class _EmojiPickerSheet extends StatefulWidget {
+  const _EmojiPickerSheet();
+
+  @override
+  State<_EmojiPickerSheet> createState() => _EmojiPickerSheetState();
+}
+
+class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
+  String _query = '';
+
+  /// إيموجي + كلمات البحث بتاعته (عربي وإنجليزي).
+  static const List<(String, String)> _all = <(String, String)>[
+    ('❤️', 'قلب حب love heart'),
+    ('👍', 'تمام موافق like thumbs'),
+    ('👎', 'رفض dislike'),
+    ('😂', 'ضحك laugh joy'),
+    ('🤣', 'ضحك كتير rofl'),
+    ('😮', 'متفاجئ wow surprise'),
+    ('😢', 'زعل حزين sad cry'),
+    ('😭', 'عياط بكاء sob'),
+    ('🙏', 'شكرا دعاء thanks pray'),
+    ('😍', 'حب اعجاب love eyes'),
+    ('😘', 'بوسة kiss'),
+    ('😊', 'ابتسامة smile'),
+    ('😁', 'ضحكة grin'),
+    ('😉', 'غمزة wink'),
+    ('😎', 'نضارة cool'),
+    ('🤔', 'تفكير think'),
+    ('😅', 'مكسوف sweat'),
+    ('😡', 'غضب angry'),
+    ('🔥', 'نار fire'),
+    ('💯', 'مية hundred'),
+    ('👏', 'تصفيق clap'),
+    ('💪', 'قوة strong'),
+    ('🎉', 'حفلة احتفال party'),
+    ('✅', 'صح تمام check'),
+    ('❌', 'غلط خطأ wrong'),
+    ('⭐', 'نجمة star'),
+    ('🌹', 'وردة rose'),
+    ('☕', 'قهوة coffee'),
+    ('🍵', 'شاي tea'),
+    ('🍽️', 'أكل food'),
+    ('⚽', 'كورة football'),
+    ('🎵', 'موسيقى music'),
+    ('📷', 'كاميرا camera'),
+    ('💔', 'قلب مكسور heartbreak'),
+    ('😴', 'نوم sleep'),
+    ('🤝', 'اتفاق handshake'),
+    ('👌', 'تمام ok'),
+    ('🫡', 'تحية salute'),
+    ('😇', 'ملاك angel'),
+    ('🤯', 'مصدوم mind blown'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final String q = _query.trim().toLowerCase();
+    final List<String> shown = <String>[
+      for (final (String emoji, String keys) in _all)
+        if (q.isEmpty || keys.contains(q)) emoji,
+    ];
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(Space.u16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              onChanged: (String v) => setState(() => _query = v),
+              decoration: const InputDecoration(
+                hintText: 'دوّر على إيموجي',
+                isDense: true,
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+            const SizedBox(height: Space.u12),
+            SizedBox(
+              height: 240,
+              child: shown.isEmpty
+                  ? const Center(child: Text('مفيش إيموجي بالاسم ده'))
+                  : GridView.count(
+                      crossAxisCount: 8,
+                      children: <Widget>[
+                        for (final String emoji in shown)
+                          InkWell(
+                            onTap: () => Navigator.of(context).pop(emoji),
+                            child: Center(
+                              child: Text(
+                                emoji,
+                                style: const TextStyle(fontSize: 24),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
