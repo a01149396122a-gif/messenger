@@ -35,12 +35,16 @@ PrivacySettings _settings({
   PrivacyScope lastSeen = PrivacyScope.everyone,
   PrivacyScope groupsAdd = PrivacyScope.everyone,
   bool hasGroupsAdd = true,
+  int defaultDisappearingSeconds = 0,
+  bool hasDefaultDisappearing = true,
   bool readReceipts = true,
 }) =>
     PrivacySettings(
       lastSeen: lastSeen,
       groupsAdd: groupsAdd,
       hasGroupsAdd: hasGroupsAdd,
+      defaultDisappearingSeconds: defaultDisappearingSeconds,
+      hasDefaultDisappearing: hasDefaultDisappearing,
       profilePhoto: PrivacyScope.everyone,
       about: PrivacyScope.everyone,
       status: PrivacyScope.everyone,
@@ -223,6 +227,48 @@ void main() {
         expect(insert.contains('disappearing_seconds'), isFalse,
             reason: '$fn مش بتبعت disappearing_seconds — الافتراضي بيتطبق');
       }
+    });
+
+    test('غياب العمود = hasDefaultDisappearing false (الصف يتخفي)', () {
+      final PrivacySettings old = PrivacySettings.fromMap(<String, dynamic>{
+        'last_seen': 'everyone',
+        'groups_add': 'everyone',
+      });
+      expect(old.hasDefaultDisappearing, isFalse);
+      expect(old.defaultDisappearingSeconds, 0);
+      expect(
+          old.copyWith(defaultDisappearingSeconds: 604800).hasDefaultDisappearing,
+          isFalse);
+      // والعمود لما يرجع في الرد العلم بيبقى true.
+      final PrivacySettings fresh = PrivacySettings.fromMap(<String, dynamic>{
+        'default_disappearing_seconds': 604800,
+      });
+      expect(fresh.hasDefaultDisappearing, isTrue);
+      expect(fresh.defaultDisappearingSeconds, 604800);
+    });
+
+    testWidgets('من غير عمود المدة الافتراضية الصف مخفي', (tester) async {
+      tester.view.physicalSize = const Size(412, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings(hasDefaultDisappearing: false);
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+      expect(find.text('الرسائل المختفية الافتراضية'), findsNothing);
+    });
+
+    testWidgets('من غير عمود groups_add الصف بتاعه مخفي والتاني ظاهر',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings(hasGroupsAdd: false, hasDefaultDisappearing: true);
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+      expect(find.text('مين يقدر يضيفني للمجموعات'), findsNothing);
+      expect(find.text('الرسائل المختفية الافتراضية'), findsOneWidget);
     });
 
     test('خيارات الشاشة = قيم قيد السيرفر بالحرف', () {

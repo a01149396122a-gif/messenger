@@ -80,6 +80,7 @@ class PrivacySettings {
     this.hasGroupsAdd = false,
     this.readReceipts = true,
     this.defaultDisappearingSeconds = 0,
+    this.hasDefaultDisappearing = false,
     this.mediaAutoDownload = const <MediaNetwork>{...MediaNetwork.values},
   });
 
@@ -112,6 +113,12 @@ class PrivacySettings {
   /// بتتطبق وقت إنشاء المحادثة، والمحادثات الموجودة مابتتأثرش.
   final int defaultDisappearingSeconds;
 
+  /// هل السيرفر بيرجّع عمود `default_disappearing_seconds` فعلًا؟
+  ///
+  /// `false` معناها إن patch_132 لسه مااتطبّقش — والشاشة بتخفي الصف بدل
+  /// ما تعرض صف بيفشل عند الحفظ.
+  final bool hasDefaultDisappearing;
+
   /// الشبكات اللي الميديا بتتنزّل عليها لوحدها.
   final Set<MediaNetwork> mediaAutoDownload;
 
@@ -134,6 +141,7 @@ class PrivacySettings {
       readReceipts: (map['read_receipts'] as bool?) ?? true,
       defaultDisappearingSeconds:
           (map['default_disappearing_seconds'] as num?)?.toInt() ?? 0,
+      hasDefaultDisappearing: map.containsKey('default_disappearing_seconds'),
       mediaAutoDownload: rawNetworks == null
           ? const <MediaNetwork>{...MediaNetwork.values}
           : networks,
@@ -161,6 +169,7 @@ class PrivacySettings {
     bool? hasGroupsAdd,
     bool? readReceipts,
     int? defaultDisappearingSeconds,
+    bool? hasDefaultDisappearing,
     Set<MediaNetwork>? mediaAutoDownload,
   }) =>
       PrivacySettings(
@@ -173,6 +182,8 @@ class PrivacySettings {
         readReceipts: readReceipts ?? this.readReceipts,
         defaultDisappearingSeconds:
             defaultDisappearingSeconds ?? this.defaultDisappearingSeconds,
+        hasDefaultDisappearing:
+            hasDefaultDisappearing ?? this.hasDefaultDisappearing,
         mediaAutoDownload: mediaAutoDownload ?? this.mediaAutoDownload,
       );
 

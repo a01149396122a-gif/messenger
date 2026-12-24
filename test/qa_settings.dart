@@ -40,12 +40,15 @@ const AppUser _me = AppUser(
 
 FakeRepository _repo() {
   final repo = FakeRepository(me: _me);
+  // السيرفر بيرجّع الأعمدة دي (patch_132/135) — من غيرها الصفوف بتتخفي.
   repo.privacy = const PrivacySettings(
     lastSeen: PrivacyScope.everyone,
     profilePhoto: PrivacyScope.contacts,
     about: PrivacyScope.everyone,
     status: PrivacyScope.contacts,
     readReceipts: true,
+    hasGroupsAdd: true,
+    hasDefaultDisappearing: true,
     mediaAutoDownload: <MediaNetwork>{MediaNetwork.wifi},
   );
   return repo;

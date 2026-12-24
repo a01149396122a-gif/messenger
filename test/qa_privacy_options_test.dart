@@ -131,6 +131,7 @@ void main() {
         entry.key,
         initial: const PrivacySettings(
           defaultDisappearingSeconds: 86400,
+          hasDefaultDisappearing: true,
         ),
       );
       expect(repo.privacy.defaultDisappearingSeconds, entry.value,

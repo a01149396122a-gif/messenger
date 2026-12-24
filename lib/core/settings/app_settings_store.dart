@@ -22,8 +22,9 @@ enum VoiceBitrateMode { economy, high }
 /// الجلسة دي بس (مش بيرمي استثناء على الشاشة).
 ///
 /// كل مفتاح هنا ليه مستهلك حقيقي، ما عدا اللي مكتوب في تعليقه إنه لسه
-/// من غير مستهلك (مفاتيح الصوت التلاتة: التسجيل والسماعة والتشغيل التلقائي
-/// بتاعة `lib/features/chat/voice/`).
+/// من غير مستهلك: مفاتيح الصوت التلاتة (التسجيل والسماعة والتشغيل التلقائي
+/// بتاعة `lib/features/chat/voice/`)، و`hidePreview` (المرآة القديمة
+/// لـ`AppSettings.notificationPreview`).
 class AppSettingsStore {
   AppSettingsStore._();
 
@@ -192,8 +193,11 @@ class AppSettingsStore {
   final ValueNotifier<bool> dynamicNotifications =
       ValueNotifier<bool>(defaultDynamicNotifications);
 
-  /// مستهلك: `NotificationService.visibleBody` عن طريق
-  /// `AppSettings.notificationPreview`.
+  /// **لسه من غير مستهلك ولا واجهة.** المفتاح اللي الإشعارات بتقراه فعلًا
+  /// هو `AppSettings.notificationPreview` (شاشة الإشعارات بتكتب فيه مباشرة
+  /// و`NotificationService.visibleBody` بيقراه). المفتاح ده مرآة قديمة
+  /// مابيقراهاش حد — سايبه لأنه محفوظ على أجهزة المستخدمين، ولو اتمسح
+  /// بيتحوّل لـ«اختيار ضايع» من غير ترحيل.
   final ValueNotifier<bool> hidePreview =
       ValueNotifier<bool>(defaultHidePreview);
 

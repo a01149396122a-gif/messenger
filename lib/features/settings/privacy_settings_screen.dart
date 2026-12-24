@@ -422,12 +422,16 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                                     .setTypingBroadcast,
                               ),
                             ),
-                            SettingsKitTile(
-                              icon: Icons.timer_outlined,
-                              title: 'الرسائل المختفية الافتراضية',
-                              subtitle: _defaultDisappearingLabel,
-                              onTap: _saving ? null : _pickDefaultDisappearing,
-                            ),
+                            // زي صف المجموعات: لو العمود مش موجود على
+                            // السيرفر (patch_132 مااتطبّقش) الصف بيتخفي بدل
+                            // ما يفشل عند الحفظ.
+                            if (_privacy.hasDefaultDisappearing)
+                              SettingsKitTile(
+                                icon: Icons.timer_outlined,
+                                title: 'الرسائل المختفية الافتراضية',
+                                subtitle: _defaultDisappearingLabel,
+                                onTap: _saving ? null : _pickDefaultDisappearing,
+                              ),
                             SettingsKitTile(
                               icon: Icons.person_add_alt_outlined,
                               title: 'جهات الاتصال',
