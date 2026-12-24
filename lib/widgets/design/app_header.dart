@@ -506,16 +506,41 @@ class _SearchBar extends StatelessWidget {
         ),
         SizedBox(width: Space.u4),
         Expanded(
-          child: AppField(
-            controller: search.controller,
-            hintText: search.hintText,
-            leadingIcon: Icons.search,
-            // حقل البحث في واتساب مالهوش حلقة تركيز سميكة.
-            focusRing: false,
-            autofocus: search.autofocus,
-            onChanged: search.onChanged,
-            onSubmitted: search.onSubmitted,
-            semanticLabel: search.hintText,
+          // زر المسح بيظهر بس لما يكون فيه نص، وبيعمل نفس اللي بيعمله
+          // المستخدم لو مسح بإيده: تفريغ الحقل + إعادة الفلترة.
+          child: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: search.controller,
+            builder: (BuildContext context, TextEditingValue value, Widget? _) {
+              return AppField(
+                controller: search.controller,
+                hintText: search.hintText,
+                leadingIcon: Icons.search,
+                // حقل البحث في واتساب مالهوش حلقة تركيز سميكة.
+                focusRing: false,
+                autofocus: search.autofocus,
+                onChanged: search.onChanged,
+                onSubmitted: search.onSubmitted,
+                semanticLabel: search.hintText,
+                trailing: value.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.cancel),
+                        iconSize: Sizes.iconSm,
+                        tooltip: 'مسح البحث',
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: Space.u32,
+                          minHeight: Space.u32,
+                        ),
+                        color: context.colors.textSecondary,
+                        onPressed: () {
+                          search.controller.clear();
+                          search.onChanged?.call('');
+                        },
+                      ),
+              );
+            },
           ),
         ),
         SizedBox(width: Space.u4),
