@@ -1026,6 +1026,20 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// «جرّب تاني» في حالة الفشل: بنقفل القناة القديمة ونعيد التحميل من
+  /// الأول. الهيكل بيرجع مكانه لحد ما أول صفحة توصل، والخطأ بيتشال عشان
+  /// المستخدم يشوف إن الزرار عمل حاجة.
+  void _retryLoad() {
+    _sub?.cancel();
+    setState(() {
+      _error = null;
+      _firstPageArrived = false;
+      _bySeq.clear();
+      _fresh.clear();
+    });
+    unawaited(_boot());
+  }
+
   Future<void> _boot() async {
     final bootStarted = DateTime.now();
     unawaited(_refreshCeilings());
@@ -7487,6 +7501,14 @@ class _ChatScreenState extends State<ChatScreen>
                       // بتاخد ثواني، وكانت بتظهر غلط والمحادثة فيها رسايل.
                       if (!_firstPageArrived || !_settled)
                         const _ChatSkeleton()
+                      // فشل التحميل ومفيش رسايل: رسالة الفراغ بتقول
+                      // للمستخدم إن المحادثة جديدة، وده كذب — لازم يقول
+                      // إن فيه خطأ ويديله طريق يرجع يحاول.
+                      else if (_error != null)
+                        _ChatErrorState(
+                          message: _error!,
+                          onRetry: _retryLoad,
+                        )
                       else
                         Center(
                           child: Column(
@@ -8201,4 +8223,48 @@ class _TickPainter extends CustomPainter {
   @override
   bool shouldRepaint(_TickPainter old) =>
       old.color != color || old.count != count || old.dpr != dpr;
+}
+
+/// جسم شاشة المحادثة لما التحميل يفشل ومفيش رسايل معروضة.
+///
+/// من غيرها الشاشة كانت بتعرض «مفيش رسايل لسه — ابدأ الكلام» تحت شريط
+/// الخطأ، فالرسالتين بيتناقضوا والمستخدم مش عارف المحادثة فاضية ولا
+/// الشبكة وقعت. الأيقونة والنص بلون التحذير، والزرار بيعيد التحميل.
+class _ChatErrorState extends StatelessWidget {
+  const _ChatErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.u24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.cloud_off_outlined,
+              size: Sizes.iconXxl,
+              color: colors.textSecondary,
+            ),
+            SizedBox(height: context.spacing.sm),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.textSecondary),
+            ),
+            SizedBox(height: context.spacing.md),
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(foregroundColor: colors.primary),
+              child: const Text('جرّب تاني'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

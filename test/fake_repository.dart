@@ -57,9 +57,14 @@ class FakeRepository implements ChatRepository {
   bool phoneLinked = false;
   int _seq = 100;
 
+  /// لو اتحط، فتح المحادثة بيرمي بيه (حالة «فشل التحميل» في اللقطات).
+  Object? loadChatError;
+
   @override
   Future<ChatSummary?> loadChat(String chatId) async {
     calls.add('loadChat:$chatId');
+    final err = loadChatError;
+    if (err != null) throw err;
     for (final chat in _chats) {
       if (chat.id == chatId) return chat;
     }
@@ -155,6 +160,10 @@ class FakeRepository implements ChatRepository {
   bool isChatChannelSubscribed(String chatId) => channelSubscribed;
 
   @override
+  /// لو اتحط، بث الرسايل بيرمي بيه (حالة فشل التحميل في اللقطات).
+  Object? watchMessagesError;
+
+  @override
   Stream<List<ChatMessage>> watchMessages(
     String chatId, {
     int limit = 30,
@@ -162,6 +171,8 @@ class FakeRepository implements ChatRepository {
     int afterRevision = 0,
   }) {
     calls.add('watchMessages');
+    final err = watchMessagesError;
+    if (err != null) return Stream<List<ChatMessage>>.error(err);
     lastWatchAfterSeq = afterSeq;
     lastWatchAfterRevision = afterRevision;
     // الاختبار اللي محتاج يبعت رسالة جديدة واللستة مفتوحة بيحط controller
@@ -174,8 +185,14 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// لو اتحط، جلب الصفحة الأولى بيرمي بيه (حالة فشل التحميل).
+  Object? refreshRecentError;
+
+  @override
   Future<List<ChatMessage>> refreshRecent({required String chatId, int count = 50}) async {
     calls.add('refreshRecent');
+    final err = refreshRecentError;
+    if (err != null) throw err;
     return _messages[chatId] ?? <ChatMessage>[];
   }
 
