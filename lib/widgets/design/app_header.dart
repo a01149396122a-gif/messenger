@@ -289,7 +289,11 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                             ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.end,
+                              // من غير سطر حالة، الاسم لازم يتمركز رأسياً مع
+                              // الصورة الشخصية — كان بيتحاذى تحت فبيطلع فوقها.
+                              mainAxisAlignment: subtitle == null
+                                  ? MainAxisAlignment.center
+                                  : MainAxisAlignment.end,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Row(

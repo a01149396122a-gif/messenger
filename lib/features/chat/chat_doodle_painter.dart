@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show SchedulerPhase;
 
 import '../../data/media_cache.dart';
 import '../../theme/tokens.dart';
+import 'doodle_icons.g.dart';
 
 /// نقش خلفية المحادثة على طريقة واتساب.
 ///
@@ -160,31 +161,35 @@ class DoodleTile {
     return (x % 10000) / 10000;
   }
 
+  /// رسم أيقونة Lucide كمسار stroke.
+  ///
+  /// الأيقونات مسارات حقيقية مش خط أيقونات، فسُمك الخط بيتحكم فيه رقم واحد
+  /// ([strokeDp]) وبيقسم على معامل التكبير عشان الأيقونة الكبيرة والصغيرة
+  /// يطلعوا بنفس السُمك البصري — ده اللي Material Icons مكانش بيسمح بيه.
   static void _glyph(
     Canvas canvas,
-    IconData icon,
+    Path path,
     double x,
     double y,
     double sizeDp,
     double angle,
-    Paint paint,
+    Color color,
+    double strokeDp,
   ) {
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontFamily: AppFonts.iconFamily, // design-lint: ok (عيلة أيقونات ماتيريال من التوكن)
-          package: icon.fontPackage,
-          fontSize: sizeDp,
-          color: paint.color,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final double scale = sizeDp / kDoodleIconViewBox;
     canvas.save();
     canvas.translate(x, y);
     canvas.rotate(angle);
-    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+    canvas.scale(scale);
+    canvas.translate(-kDoodleIconViewBox / 2, -kDoodleIconViewBox / 2);
+    final Paint p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeDp / scale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+    canvas.drawPath(path, p);
     canvas.restore();
   }
 
@@ -241,32 +246,7 @@ class DoodleTile {
       ..strokeJoin = StrokeJoin.round;
     final Paint solid = Paint()..color = color;
 
-    const List<IconData> motifs = <IconData>[
-      Icons.photo_camera_outlined,
-      Icons.mail_outline_rounded,
-      Icons.public_rounded,
-      Icons.local_cafe_outlined,
-      Icons.edit_outlined,
-      Icons.headphones_outlined,
-      Icons.card_giftcard_outlined,
-      Icons.music_note_outlined,
-      Icons.eco_outlined,
-      Icons.shopping_bag_outlined,
-      Icons.cake_outlined,
-      Icons.brush_outlined,
-      Icons.local_florist_outlined,
-      Icons.umbrella_outlined,
-      Icons.bolt_outlined,
-      Icons.sports_basketball_outlined,
-      Icons.icecream_outlined,
-      Icons.attach_file_rounded,
-      Icons.north_east_rounded,
-      Icons.phone_outlined,
-      Icons.videocam_outlined,
-      Icons.alarm_outlined,
-      Icons.calculate_outlined,
-      Icons.star_border_rounded,
-    ];
+    final List<Path> motifs = kDoodleIconPaths;
 
     // 1) الرسومات الكبيرة على شبكة متزحزحة مهزوزة.
     const double cell = Sizes.doodleCell;
@@ -284,7 +264,7 @@ class DoodleTile {
         final double glyph =
             Sizes.doodleGlyphMin + _rand(seed + 11) * Sizes.doodleGlyphRange;
         final double angle = (_rand(seed + 17) - 0.5) * 1.57; // ±45°
-        final IconData icon =
+        final Path icon =
             motifs[(_rand(seed) * motifs.length).floor() % motifs.length];
         // الرسمة اللي على الحرف بتترسم كمان على الناحية التانية، فالبلاطة
         // تتكرر من غير قطع.
@@ -299,7 +279,8 @@ class DoodleTile {
           if (p.dx < -40 || p.dx > t + 40 || p.dy < -40 || p.dy > t + 40) {
             continue;
           }
-          _glyph(canvas, icon, p.dx, p.dy, glyph, angle, solid);
+          _glyph(canvas, icon, p.dx, p.dy, glyph, angle, solid.color,
+              Sizes.doodleStroke);
         }
       }
     }

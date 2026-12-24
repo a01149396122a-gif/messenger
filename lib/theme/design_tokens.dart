@@ -965,13 +965,16 @@ abstract final class Sizes {
   static const double tickIconState = 12;
 
   /// أصغر حجم لرسمة في نقش خلفية المحادثة (الرسومات كبيرة ومقروءة).
-  static const double doodleGlyphMin = 25;
+  /// سُمك خط أيقونات النقشة بالـdp. مسارات Lucide بتقسّمه على معامل
+  /// التكبير، فالأيقونة الكبيرة والصغيرة بيطلعوا بنفس السُمك البصري.
+  static const double doodleStroke = 2.0;
+  static const double doodleGlyphMin = 26;
 
   /// مدى تغيّر حجم الرسمة (من الأصغر لفوق).
-  static const double doodleGlyphRange = 11;
+  static const double doodleGlyphRange = 10;
 
   /// مسافة شبكة الرسومات الكبيرة.
-  static const double doodleCell = 33;
+  static const double doodleCell = 34;
 
   /// مسافة شبكة اللمسات الصغيرة (نقط ونجوم) اللي بتملا الفراغات.
   static const double doodleAccentCell = 19;
@@ -989,7 +992,7 @@ abstract final class Sizes {
   /// شفافية النقشة على الوضع الداكن. كانت 0.02 فكانت بتختفي تماماً على
   /// #0B1014. مقاسة من لقطة المستخدم: الخلفية (13,18,22) وخط النقشة
   /// (33,41,44) → (33-11)/(255-11) ≈ 0.09.
-  static const double doodleAlphaDark = 0.075;
+  static const double doodleAlphaDark = 0.085;
   static const double doodleAlphaCustom = 0.065;
 
   /// أفاتار هيدر المحادثة.
