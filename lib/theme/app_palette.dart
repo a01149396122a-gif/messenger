@@ -226,7 +226,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // كان #A6C4BE — أفتح وأخضر من اللي واتساب بيرسمه.
     metaOut: Color(0xFFA1B8AF),
     metaIn: Color(0xFF8A969C),
-    dateChip: Color(0xFF181F23),
+    dateChip: Color(0xFF13181C),
     dateChipText: Color(0xFF8A969C),
 
     // شريط الكتابة **شفاف**: في واتساب الشريط ده هو خلفية الشات نفسها
