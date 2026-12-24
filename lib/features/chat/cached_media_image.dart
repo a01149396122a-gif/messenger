@@ -220,6 +220,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     return (source: got.file, fromNetwork: got.fromNetwork);
   }
 
+  /// إعادة المحاولة أو التنزيل اليدوي.
+  ///
+  /// جسم `setState` لازم يرجّع `void`: `setState(() => _future = _load())`
+  /// بيرجّع الـFuture، والـframework بيرمي عليه في وضع التطوير قبل ما يعلّم
+  /// الودجت إنه محتاج بناء — فالزرار بيبان ميّت (الطلب بيمشي والشاشة ما
+  /// بتتحدّثش).
+  void _reload({bool manual = false}) {
+    setState(() {
+      _future = _load(manual: manual);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -227,7 +239,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _future = _load();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online || !_loadFailed || !mounted) return;
-      setState(() => _future = _load());
+      _reload();
     });
   }
 
@@ -270,7 +282,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
           if (builder != null) {
             return builder(
               context,
-              () => setState(() => _future = _load(manual: true)),
+              () => _reload(manual: true),
             );
           }
           return SizedBox(
@@ -285,7 +297,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               style: TextButton.styleFrom(
                 foregroundColor: context.colors.bubbleIncomingText,
               ),
-              onPressed: () => setState(() => _future = _load(manual: true)),
+              onPressed: () => _reload(manual: true),
             )),
           );
         }
@@ -406,7 +418,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 // منرجعش نعرض مربع مكسور، بنسأل الكاش من الأول مرة واحدة.
                 _shown = null;
                 if (mounted) {
-                  setState(() => _future = _load());
+                  _reload();
                 }
               }
               return broken(context, error, stack);
@@ -430,13 +442,13 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       // الشاشة مسؤولة عن الشكل، وإحنا بنضمن إن الدوس يعيد المحاولة.
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() => _future = _load(manual: true)),
+        onTap: () => _reload(manual: true),
         child: builder(context, reason),
       );
     }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _future = _load(manual: true)),
+      onTap: () => _reload(manual: true),
       child: Stack(
         alignment: Alignment.center,
         children: <Widget>[

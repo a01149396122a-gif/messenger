@@ -4400,6 +4400,9 @@ class _ChatScreenState extends State<ChatScreen>
     return '${Ar.digits((bytes / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 
+  /// حجم للرسالة: من غير «.٠» في الآخر («٤٨ م.ب» مش «٤٨.٠ م.ب»).
+  String _sizeLabel(int bytes) => _humanSize(bytes).replaceAll('.٠', '');
+
   ChatMessage? _byId(String id) {
     for (final m in _bySeq.values) {
       if (m.id == id) return m;
@@ -4714,7 +4717,11 @@ class _ChatScreenState extends State<ChatScreen>
     return ManualMediaBox(
       kindLabel: message.isImage
           ? 'صورة'
-          : (message.isVideo ? 'فيديو' : 'رسالة صوتية'),
+          : message.isVideo
+              ? 'فيديو'
+              : message.isVoice
+                  ? 'رسالة صوتية'
+                  : 'ملف',
       sizeLabel: size > 0 ? ' · ${_humanSize(size)}' : '',
       progress: state.progress,
       failure: state.failure,
@@ -5936,6 +5943,15 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _sendMedia(PickedMedia media, {String? caption}) async {
     if (_sendingMedia) return;
+    // سقف الحجم قبل الرفع: قبل كده المستخدم كان بيستنى الرفع كله وبعدين
+    // يشوف «فشل» من غير سبب مفهوم.
+    final int limit =
+        MediaService.limitFor(mime: media.mime, isVideo: media.isVideo);
+    if (media.size > limit) {
+      _toast('الملف ${_sizeLabel(media.size)} — الحد ${_sizeLabel(limit)}. '
+          'مش هينفع يتبعت.');
+      return;
+    }
     final replyTo = _replyingTo?.id;
     final label = media.isImage ? 'الصورة' : 'الملف';
     setState(() => _sendingMedia = true);

@@ -88,7 +88,7 @@ class ImageThumbnail {
       }
       final File? source = file;
       if (source == null || !await source.exists()) return null;
-      final ({int width, int height})? dims = await _dimensionsOf(source);
+      final ({int width, int height})? dims = await dimensionsOf(source);
       if (dims == null) return null;
       // تصغير بس: صورة أصغر من [maxEdge] بتفضل بمقاسها.
       final ({int width, int height}) target =
@@ -134,8 +134,10 @@ class ImageThumbnail {
     }
   }
 
-  /// مقاس الأصل بالبكسل، مع تصحيح اتجاه EXIF (٥–٨ بيقلبوا العرض والطول).
-  static Future<({int width, int height})?> _dimensionsOf(File file) async {
+  /// مقاس الصورة بالبكسل من الهيدر، من غير فك ترميز كامل.
+  ///
+  /// مستخدمة هنا (المصغّرة) وفي قرار «الصورة صغيرة، متلمسهاش» قبل الإرسال.
+  static Future<({int width, int height})?> dimensionsOf(File file) async {
     ui.ImmutableBuffer? buffer;
     ui.ImageDescriptor? descriptor;
     try {

@@ -79,7 +79,7 @@ class ManualMediaBox extends StatelessWidget {
             const SizedBox(height: Space.u6),
             Text(
               failed
-                  ? videoFailureText(failure!)
+                  ? mediaFailureText(failure!)
                   : (downloading
                       ? 'بننزّل… ${Ar.number((progress! * 100).round())}٪'
                       : '$kindLabel$sizeLabel'),
@@ -116,5 +116,20 @@ class ManualMediaBox extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// نص الفشل محايد للنوع: المربع ده بيستخدم للصور والصوت والملفات كمان،
+/// ونص الفيديو («الفيديو محتاج يتنزّل») كان بيطلع على صورة.
+String mediaFailureText(VideoFailureReason reason) {
+  switch (reason) {
+    case VideoFailureReason.offline:
+      return 'مفيش نت — لازم تنزّله الأول';
+    case VideoFailureReason.denied:
+      return 'مش مسموح تشوف الملف ده';
+    case VideoFailureReason.broken:
+      return 'الملف تلف أو مش قابل للفتح';
+    case VideoFailureReason.unknown:
+      return 'مش قادر أحمّل الملف';
   }
 }

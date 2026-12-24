@@ -76,7 +76,7 @@ void main() {
       onDownload: () => taps++,
     )));
 
-    expect(find.text(videoFailureText(VideoFailureReason.offline)),
+    expect(find.text(mediaFailureText(VideoFailureReason.offline)),
         findsOneWidget);
     expect(find.text('حاول تاني'), findsOneWidget);
     expect(find.textContaining('رسالة صوتية'), findsNothing,

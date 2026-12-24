@@ -9,7 +9,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../design/numerals.dart';
 import 'file_signature.dart';
+import 'app_settings.dart';
 import 'image_compressor.dart';
+import 'image_thumbnail.dart';
 import 'image_metadata_stripper.dart';
 import 'media_cache.dart';
 import 'media_storage.dart';
@@ -374,25 +376,74 @@ class MediaService {
     return '$trimmed.$ext';
   }
 
+  /// مقاس الصورة قبل الإرسال: من اللي معانا في [PickedMedia]، وإلا من
+  /// هيدر الملف. بيرجّع null لو مش عارفين — ساعتها بنضغط زي الأول.
+  Future<({int width, int height})?> _sendDims(PickedMedia media) async {
+    final int? width = media.width;
+    final int? height = media.height;
+    if (width != null && height != null && width > 0 && height > 0) {
+      return (width: width, height: height);
+    }
+    final File? file = media.localFile;
+    if (file == null) return null;
+    return ImageThumbnail.dimensionsOf(file);
+  }
+
   /// نسخة مضغوطة من الصورة + الأصل، عشان المستخدم يختار.
   ///
   /// بيرجع الأصل بس لو الضغط مش متاح أو مش مستاهل (صورة صغيرة أصلاً) أو
   /// فشل/اتأخر — الإرسال ما بيقفش بسبب الضغط أبدًا.
+  /// أقصى ضلع للصورة المبعوتة، وجودة WebP بتاعتها.
+  ///
+  /// ١٦٠٠ كفاية لشاشة موبايل ٣x مع تكبير بسيط، وأقل من ١٤٤٠ + ٧٠ اللي كان
+  /// قبل كده في الحجم والوقت. الصور الأصغر من [sendMaxEdge] مش بتتلمس خالص:
+  /// إعادة ترميز صورة ٨٠٠px بتوحّشها من غير توفير محسوس.
+  static const int sendMaxEdge = 1600;
+  static const int sendQuality = 80;
+
   Future<PreparedImage> prepareImageForSend(PickedMedia original) async {
     if (!original.isImage) return PreparedImage(original: original);
+    // «ابعت الصور بالجودة الأصلية»: الضغط بيقف خالص مش بس بيتلغى بعدين.
+    if (AppSettings.instance.imageOriginalQuality.value) {
+      return PreparedImage(original: original);
+    }
     try {
+      // صورة صغيرة أصلاً (تحت أرضية الضغط): مفيش تصغير ومفيش إعادة ترميز،
+      // ومن غير ما نقرا المقاس من القرص.
+      if (original.size <= ImageCompressor.smallFloor) {
+        return PreparedImage(original: original);
+      }
+      // صورة أصغر من الحد: مفيش تصغير ومفيش إعادة ترميز. قراءة المقاس
+      // بمهلة قصيرة: لو مش قادرين نقراه، بنكمّل بالضغط العادي بدل ما
+      // الإرسال يستنى.
+      final ({int width, int height})? dims = await _sendDims(original)
+          .timeout(
+              const Duration(milliseconds: 600), // design-lint: ok (مهلة قراءة المقاس، مش حركة)
+              onTimeout: () => null,
+            );
+      if (dims != null) {
+        final int longest =
+            dims.width > dims.height ? dims.width : dims.height;
+        if (longest > 0 && longest <= sendMaxEdge) {
+          return PreparedImage(original: original);
+        }
+      }
       final compressed = original.localFile != null
           ? await ImageCompressor.compressFile(
               file: original.localFile!,
               name: original.name,
               mime: original.mime,
               size: original.size,
+              maxEdge: sendMaxEdge,
+              quality: sendQuality,
             )
           : (original.bytes != null
               ? await ImageCompressor.compressBytes(
                   bytes: original.bytes!,
                   name: original.name,
                   mime: original.mime,
+                  maxEdge: sendMaxEdge,
+                  quality: sendQuality / 100,
                 )
               : null);
       if (compressed == null) return PreparedImage(original: original);

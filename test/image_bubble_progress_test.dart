@@ -126,7 +126,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await _settle(tester);
 
-    expect(find.text(videoFailureText(VideoFailureReason.offline)),
+    expect(find.text(mediaFailureText(VideoFailureReason.offline)),
         findsOneWidget,
         reason: 'الفشل بيقول سببه، والزرار بيرجّع المحاولة');
     expect(find.text('حاول تاني'), findsOneWidget);
