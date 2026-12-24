@@ -98,6 +98,7 @@ import '../../widgets/design/design.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
+import 'chat_search_bar.dart';
 import 'widgets/message_context_overlay.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
@@ -272,6 +273,17 @@ class _ChatScreenState extends State<ChatScreen>
   /// الرسالة اللي رحنا لها دلوقتي — بتتلوّن لحظة عشان المستخدم يشوفها.
   final ValueNotifier<String?> _highlightedMessageId =
       ValueNotifier<String?>(null);
+
+  /// وضع البحث جوه المحادثة: شريط في الهيدر بسهمين وعدّاد، زي الـAPK.
+  bool _searchMode = false;
+  final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
+  List<ChatMessage> _searchResults = const <ChatMessage>[];
+  int _searchIndex = 0;
+  bool _searchBusy = false;
+  String? _searchType;
+  int? _searchDays;
+  String? _searchSender;
 
   /// أول رسالة ما اتقرتش وأنا بفتح الشات — الفاصل بين المقروء والجديد.
   /// بيتحدد مرة واحدة عند الفتح ويثبت، عشان ما يتحركش تحت إيد المستخدم
@@ -950,6 +962,8 @@ class _ChatScreenState extends State<ChatScreen>
     _dayPillHeld.dispose();
     _composerFocused.dispose();
     _highlightedMessageId.dispose();
+    _searchDebounce?.cancel();
+    _searchCtrl.dispose();
     _typers.dispose();
     super.dispose();
   }
@@ -1611,6 +1625,127 @@ class _ChatScreenState extends State<ChatScreen>
             item.failed ? MessageStatus.failed : MessageStatus.sending,
       ));
     }
+  }
+
+  /// المرسلون اللي ليهم رسايل محمّلة، بالاسم — لفلتر «من أي حد».
+  Map<String, String> get _searchSenders {
+    final Map<String, String> out = <String, String>{};
+    for (final ChatMessage m in _bySeq.values) {
+      if (m.senderId.isEmpty) continue;
+      out.putIfAbsent(
+        m.senderId,
+        () => m.senderId == widget.me.id
+            ? 'انت'
+            : widget.chat.nameOf(m.senderId),
+      );
+    }
+    return out;
+  }
+
+  /// فتح وضع البحث: الهيدر بيبقى شريط بحث وفلاتر تحته.
+  void _enterSearchMode() {
+    setState(() {
+      _searchMode = true;
+      _searchResults = const <ChatMessage>[];
+      _searchIndex = 0;
+      _searchType = null;
+      _searchDays = null;
+      _searchSender = null;
+    });
+  }
+
+  void _exitSearch() {
+    _searchDebounce?.cancel();
+    _searchCtrl.clear();
+    setState(() {
+      _searchMode = false;
+      _searchResults = const <ChatMessage>[];
+      _searchIndex = 0;
+      _searchBusy = false;
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      unawaited(_runSearch(value));
+    });
+  }
+
+  /// بحث: المحلي فورًا، وبعدين السيرفر. النتيجة الأولى بتتنقل لها
+  /// والقايمة بتقف عندها، والسهمين بيمشوا بينها.
+  Future<void> _runSearch(String value) async {
+    final String text = value.trim();
+    final bool noFilters =
+        _searchType == null && _searchDays == null && _searchSender == null;
+    if (text.isEmpty && noFilters) {
+      if (mounted) {
+        setState(() {
+          _searchResults = const <ChatMessage>[];
+          _searchIndex = 0;
+          _searchBusy = false;
+        });
+      }
+      return;
+    }
+    final ChatSearchFilter filter = ChatSearchFilter(
+      type: _searchType,
+      days: _searchDays,
+      senderId: _searchSender,
+    );
+    final List<ChatMessage> local =
+        ChatSearchFilter.apply(_bySeq.values, filter, query: text);
+    if (mounted) {
+      setState(() {
+        _searchResults = local;
+        _searchIndex = 0;
+        _searchBusy = true;
+      });
+    }
+    if (local.isNotEmpty) _jumpToSearchHit(local.first);
+
+    List<ChatMessage> remote = const <ChatMessage>[];
+    try {
+      remote = text.isEmpty
+          ? await widget.repository
+              .chatMediaMessages(chatId: widget.chat.id, limit: 200)
+          : await widget.repository.searchMessages(
+              chatId: widget.chat.id,
+              query: text,
+              // فلتر الوقت بيقصّ من برّه، فبنطلب أكتر.
+              limit: _searchDays == null ? 50 : 200,
+            );
+    } catch (_) {
+      // الخطأ مش مهم لو عندنا نتايج محلية.
+    }
+    if (!mounted) return;
+    final Map<String, ChatMessage> byId = <String, ChatMessage>{
+      for (final ChatMessage m in remote) m.id: m,
+      for (final ChatMessage m in local) m.id: m,
+    };
+    final List<ChatMessage> results =
+        ChatSearchFilter.apply(byId.values, filter, query: text);
+    setState(() {
+      _searchResults = results;
+      _searchIndex = 0;
+      _searchBusy = false;
+    });
+    if (results.isNotEmpty) _jumpToSearchHit(results.first);
+  }
+
+  /// سهم فوق/تحت: ينقل للنتيجة اللي قبلها أو بعدها ويحددها.
+  void _stepSearch(int delta) {
+    if (_searchResults.isEmpty) return;
+    final int next =
+        (_searchIndex + delta).clamp(0, _searchResults.length - 1);
+    if (next == _searchIndex) return;
+    setState(() => _searchIndex = next);
+    _jumpToSearchHit(_searchResults[next]);
+  }
+
+  void _jumpToSearchHit(ChatMessage m) {
+    setState(() => _bySeq[m.seq] = m);
+    unawaited(_jumpToSeq(seq: m.seq, messageId: m.id));
   }
 
   /// بحث في رسايل المحادثة. النتيجة اللي تدوس عليها بتفتح مكانها في الشات،
@@ -7252,7 +7387,7 @@ class _ChatScreenState extends State<ChatScreen>
         AppHeaderAction(
           icon: Icons.search,
           tooltip: 'دوّر في المحادثة',
-          onPressed: _openSearch,
+          onPressed: _enterSearchMode,
         ),
       // زرار القائمة بيفضل ⋮ مهما كانت حالة الكتم. قبل كده كان بيتحول
       // لجرس مكتوم، فكان بيوعد بحاجة تانية غير اللي بيعملها — واتساب
@@ -7330,6 +7465,19 @@ class _ChatScreenState extends State<ChatScreen>
                 valueListenable: _liveOnline,
                 builder: (BuildContext context, Set<String> _live, Widget? ____) {
               final bool showDay = fade > 0 && held && day.isNotEmpty;
+              // البحث: الهيدر كله بيبقى شريط بحث — مش شيت فوق الشات.
+              if (_searchMode) {
+                return ChatSearchBar(
+                  controller: _searchCtrl,
+                  onChanged: _onSearchChanged,
+                  onClose: _exitSearch,
+                  onUp: () => _stepSearch(-1),
+                  onDown: () => _stepSearch(1),
+                  busy: _searchBusy,
+                  counter: searchCounter(_searchIndex, _searchResults.length),
+                  hasResults: _searchResults.isNotEmpty,
+                );
+              }
               return AppHeader(
         // خلفية الهيدر = ورق الشات نفسه (من الـAPK: ?0x7f0409bc)، عشان
         // الشريط يبان جزء من الورق مش طبقة فوقه.
@@ -7516,6 +7664,26 @@ class _ChatScreenState extends State<ChatScreen>
         children: [
           // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
           const OfflineStrip(),
+          if (_searchMode)
+            ChatSearchFilters(
+              type: _searchType,
+              days: _searchDays,
+              senderId: _searchSender,
+              senders: _searchSenders,
+              onType: (String? v) {
+                setState(() => _searchType = v);
+                unawaited(_runSearch(_searchCtrl.text));
+              },
+              onDays: (int? v) {
+                setState(() => _searchDays = v);
+                unawaited(_runSearch(_searchCtrl.text));
+              },
+              onSender: (String? v) {
+                setState(() => _searchSender = v);
+                unawaited(_runSearch(_searchCtrl.text));
+              },
+              onShowAll: _openSearch,
+            ),
           if (_error != null)
             Container(
               width: double.infinity,

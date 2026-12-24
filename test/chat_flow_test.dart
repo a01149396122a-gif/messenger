@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -128,9 +129,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls.any((c) => c.startsWith('searchMessages:كلمة')), isTrue);
-    // النص موجود في نتيجة البحث (وممكن يكون ظاهر كمان في الشات اللي وراها)
+    // البحث بقى شريط في الهيدر: العدّاد بيقول «١ من ١» والرسالة المطابقة
+    // ظاهرة في مكانها. (قبل كده كان شيت بقايمة نتايج.)
+    expect(find.text('${Ar.number(1)} من ${Ar.number(1)}'), findsOneWidget);
     expect(find.textContaining('كلمة سر'), findsAtLeastNWidgets(1));
-    expect(find.textContaining('حاجة تانية'), findsOneWidget);
+    // مؤقت التحديد بيقعد شوية بعد القفزة — بنفرّغه قبل نهاية التست.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('مسح المحادثة بينادي clear_chat وبيعلّم مقروء', (tester) async {

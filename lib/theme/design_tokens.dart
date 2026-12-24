@@ -903,6 +903,14 @@ abstract final class Sizes {
   /// قطر أفاتار المكالمة (شاشة ١٢ في المواصفة).
   static const double callAvatarSize = 120;
 
+  /// شريط البحث جوه المحادثة — من `layout/0x7f0e0734.xml` في الـAPK:
+  /// حقل `search_src_text` ارتفاع 36dp وحشو نص 8dp، وسهمَي التنقّل
+  /// `search_up`/`search_down` حشو 16dp، والمؤشر الدائري 32dp.
+  static const double searchFieldHeight = 36;
+  static const double searchTextPadding = 8;
+  static const double searchIconPadding = 16;
+  static const double searchSpinner = 32;
+
   /// ارتفاع شريط التقدم في عارض الحالة (شاشة ١١ في المواصفة).
   static const double progressBarHeight = 3;
   static const double unreadBadgeMin = 22;
