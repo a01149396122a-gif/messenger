@@ -845,9 +845,15 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// الحقول اللي اتبعتت في آخر حفظ للخصوصية (للتدقيق).
+  final Set<String> savedPrivacyFields = <String>{};
+
   Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only}) async {
     calls.add('savePrivacySettings');
     final values = settings.toMap();
+    savedPrivacyFields
+      ..clear()
+      ..addAll(only ?? values.keys);
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     privacy = PrivacySettings.fromMap({...privacy.toMap(), ...values});
   }

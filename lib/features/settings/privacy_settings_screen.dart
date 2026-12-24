@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design/app_motion.dart';
 
+import '../../core/settings/app_settings_store.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/privacy_settings.dart';
@@ -378,6 +379,25 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                                             readReceipts: value),
                                         'read_receipts',
                                       ),
+                            ),
+                            // مؤشر الكتابة: مفتاح محلي بمستهلك حقيقي
+                            // (`SupabaseChatRepository.typingBroadcastAllowed`)،
+                            // وكان من غير صف في الشاشة — الإعداد موجود
+                            // ومفيش طريقة تتحكم فيه.
+                            ValueListenableBuilder<bool>(
+                              valueListenable:
+                                  AppSettingsStore.instance.typingBroadcast,
+                              builder: (BuildContext context, bool value, _) =>
+                                  SettingsKitSwitch(
+                                icon: Icons.keyboard_alt_outlined,
+                                title: 'مؤشر «بيكتب…»',
+                                subtitle: value
+                                    ? 'الطرف التاني بيشوف إنك بتكتب'
+                                    : 'مفيش إشارة كتابة بتتبعت',
+                                value: value,
+                                onChanged: AppSettingsStore.instance
+                                    .setTypingBroadcast,
+                              ),
                             ),
                             SettingsKitTile(
                               icon: Icons.timer_outlined,

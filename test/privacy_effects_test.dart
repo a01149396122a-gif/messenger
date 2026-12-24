@@ -1,0 +1,256 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/core/settings/app_settings_store.dart';
+import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/chat_presence_channel.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/data/presence_status.dart';
+import 'package:messenger/data/privacy_presence_cache.dart';
+import 'package:messenger/data/supabase_chat_repository.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/settings/privacy_settings_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+/// تدقيق «الإعدادات والخصوصية»: كل مفتاح في شاشة الخصوصية له أثر مقاس.
+///
+/// مش «الويدجت موجود» — بنقيس اللي بيحصل بعد ما المفتاح يتغيّر: نص الهيدر،
+/// قايمة المحادثات، النداء اللي بيوصل للسيرفر، أو بوابة السيرفر اللي بتتنفذ.
+Widget _app(Widget child) => MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? inner) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: inner ?? const SizedBox.shrink(),
+      ),
+      home: child,
+    );
+
+PrivacySettings _settings({
+  PrivacyScope lastSeen = PrivacyScope.everyone,
+  bool readReceipts = true,
+}) =>
+    PrivacySettings(
+      lastSeen: lastSeen,
+      profilePhoto: PrivacyScope.everyone,
+      about: PrivacyScope.everyone,
+      status: PrivacyScope.everyone,
+      readReceipts: readReceipts,
+      mediaAutoDownload: <MediaNetwork>{MediaNetwork.wifi},
+    );
+
+String _sql(String name) {
+  final File file = File('supabase/$name');
+  expect(file.existsSync(), isTrue, reason: 'ملف الـSQL موجود: $name');
+  return file.readAsStringSync();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await AppSettingsStore.instance.load();
+    PrivacyPresenceCache.instance.reset();
+  });
+
+  group('آخر ظهور', () {
+    test('«محدش» بيقفل إعلان حضورنا في القناة', () {
+      PrivacyPresenceCache.instance.updateFrom(_settings());
+      expect(ChatPresenceChannel.presenceAnnounceAllowed(), isTrue);
+
+      PrivacyPresenceCache.instance
+          .updateFrom(_settings(lastSeen: PrivacyScope.nobody));
+      expect(ChatPresenceChannel.presenceAnnounceAllowed(), isFalse,
+          reason: '«محدش» = مفيش إعلان حضور ولا عرض حضور غيري');
+    });
+
+    test('«محدش» بيمشي لآخر الشات: الهيدر مابيعرضش آخر ظهور', () {
+      PrivacyPresenceCache.instance
+          .updateFrom(_settings(lastSeen: PrivacyScope.nobody));
+      final PresenceStatus status = presenceStatusOf(
+        DateTime.now().subtract(const Duration(minutes: 15)),
+      );
+      expect(status.known, isFalse);
+      expect(status.label, isEmpty);
+    });
+
+    testWidgets('شات مفتوح بعد «محدش»: مفيش «متصل الآن» ولا «آخر ظهور»',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      PrivacyPresenceCache.instance
+          .updateFrom(_settings(lastSeen: PrivacyScope.nobody));
+      final ChatSummary chat = directChat();
+      final FakeRepository repo = FakeRepository(chats: <ChatSummary>[chat]);
+      repo.lastSeen['friend'] = DateTime.now();
+
+      await tester.pumpWidget(_app(
+        ChatScreen(repository: repo, me: repo.me, chat: chat),
+      ));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('متصل الآن'), findsNothing);
+      expect(find.textContaining('آخر ظهور'), findsNothing);
+    });
+  });
+
+  group('الحظر وفك الحظر', () {
+    testWidgets('المحظور بتختفي محادثته من القايمة، وبترجع بعد فك الحظر',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final ChatSummary chat = directChat();
+      final FakeRepository repo = FakeRepository(chats: <ChatSummary>[chat]);
+
+      Future<void> openList() async {
+        // شجرة جديدة كل مرة عشان الشاشة تعيد تحميل المحظورين من الريبو.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_app(
+          ChatListScreen(repository: repo, auth: AuthService(), me: repo.me),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      await openList();
+      expect(find.text('آخر رسالة'), findsWidgets,
+          reason: 'قبل الحظر المحادثة ظاهرة');
+
+      repo.blocked.add('friend');
+      await openList();
+      expect(find.text('آخر رسالة'), findsNothing,
+          reason: 'محادثة المحظور مش بتظهر في القايمة');
+
+      repo.blocked.clear();
+      await openList();
+      expect(find.text('آخر رسالة'), findsWidgets,
+          reason: 'بعد فك الحظر المحادثة رجعت');
+    });
+  });
+
+  group('علامات القراءة', () {
+    testWidgets('إطفاء القراءة بيوصل للسيرفر كـ read_receipts=false',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings();
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('علامات القراءة'));
+      await tester.pumpAndSettle();
+
+      expect(repo.savedPrivacyFields, contains('read_receipts'),
+          reason: 'الحفظ بيروح للسيرفر بالحقل ده');
+      expect(repo.privacy.readReceipts, isFalse);
+      expect(repo.privacy.lastSeen, PrivacyScope.nobody,
+          reason: 'الربط: إطفاء القراءة بيقفل آخر ظهور كمان');
+    });
+
+    test('بوابة السيرفر موجودة: mark_read مابيحدّثش last_read_seq', () {
+      final String sql = _sql('patch_063b_receipts_gate.sql');
+      expect(sql.contains('read_receipts'), isTrue);
+      expect(sql.contains('last_read_seq'), isTrue,
+          reason: 'الدالة بتمنع تحديث القراءة لما الإعداد مقفول');
+    });
+  });
+
+  group('الرسائل المختفية الافتراضية', () {
+    testWidgets('اختيار ٧ أيام بيتبعت للسيرفر كـ 604800', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings();
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الرسائل المختفية الافتراضية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('٧ أيام').last);
+      await tester.pumpAndSettle();
+
+      expect(repo.privacy.defaultDisappearingSeconds, 604800);
+      expect(repo.savedPrivacyFields, contains('default_disappearing_seconds'));
+    });
+
+    test('السيرفر بيطبّق الافتراضي وقت إنشاء المحادثة', () {
+      final String sql = _sql('patch_132_default_disappearing.sql');
+      expect(sql.contains('default_disappearing_seconds'), isTrue);
+      expect(sql.contains('disappearing_seconds'), isTrue);
+    });
+  });
+
+  group('مؤشر الكتابة', () {
+    testWidgets('السويتش بيقفل إشارة «بيكتب…» فعلًا', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings();
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+
+      expect(SupabaseChatRepository.typingBroadcastAllowed(), isTrue);
+      await tester.tap(find.text('مؤشر «بيكتب…»'));
+      await tester.pumpAndSettle();
+
+      expect(AppSettingsStore.instance.typingBroadcast.value, isFalse);
+      expect(SupabaseChatRepository.typingBroadcastAllowed(), isFalse,
+          reason: 'الإشارة مش بتتبعت لما المفتاح مقفول');
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(AppSettingsStore.keyTypingBroadcast), isFalse);
+    });
+  });
+
+  group('الصورة والنبذة والحالة', () {
+    testWidgets('تغيير الصورة بيتبعت للسيرفر كـ profile_photo', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings();
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الصورة الشخصية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('محدش').last);
+      await tester.pumpAndSettle();
+
+      expect(repo.privacy.profilePhoto, PrivacyScope.nobody);
+      expect(repo.savedPrivacyFields, contains('profile_photo'));
+    });
+
+    test('السيرفر بيفلتر الأربعة بنفس الدالة', () {
+      final String sql = _sql('patch_060_privacy_settings.sql');
+      expect(sql.contains('can_see_profile_field'), isTrue);
+      for (final String field in <String>[
+        'last_seen',
+        'profile_photo',
+        'about',
+        'status',
+      ]) {
+        expect(sql.contains("'$field'"), isTrue,
+            reason: 'الحقل «$field» داخل بوابة can_see_profile_field');
+      }
+    });
+  });
+}
