@@ -298,6 +298,9 @@ class _ChatScreenState extends State<ChatScreen>
   int? _searchDays;
   String? _searchSender;
 
+  /// يوم بعينه (فلتر «تاريخ»): الرسايل بتتقصّ على اليوم ده بس.
+  DateTime? _searchDay;
+
   /// أول رسالة ما اتقرتش وأنا بفتح الشات — الفاصل بين المقروء والجديد.
   /// بيتحدد مرة واحدة عند الفتح ويثبت، عشان ما يتحركش تحت إيد المستخدم
   /// وهو بيقرأ.
@@ -1677,6 +1680,7 @@ class _ChatScreenState extends State<ChatScreen>
       _searchType = null;
       _searchDays = null;
       _searchSender = null;
+      _searchDay = null;
     });
   }
 
@@ -1702,8 +1706,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// والقايمة بتقف عندها، والسهمين بيمشوا بينها.
   Future<void> _runSearch(String value) async {
     final String text = value.trim();
-    final bool noFilters =
-        _searchType == null && _searchDays == null && _searchSender == null;
+    final bool noFilters = _searchType == null &&
+        _searchDays == null &&
+        _searchSender == null &&
+        _searchDay == null;
     if (text.isEmpty && noFilters) {
       if (mounted) {
         setState(() {
@@ -1714,10 +1720,11 @@ class _ChatScreenState extends State<ChatScreen>
       }
       return;
     }
-    final ChatSearchFilter filter = ChatSearchFilter(
+    final ChatSearchFilter filter = ChatSearchDayFilter(
       type: _searchType,
       days: _searchDays,
       senderId: _searchSender,
+      day: _searchDay,
     );
     final List<ChatMessage> local =
         ChatSearchFilter.apply(_bySeq.values, filter, query: text);
@@ -1767,6 +1774,63 @@ class _ChatScreenState extends State<ChatScreen>
     if (next == _searchIndex) return;
     setState(() => _searchIndex = next);
     _jumpToSearchHit(_searchResults[next]);
+  }
+
+  /// شيبس «تاريخ»: يوم بعينه. الفلاتر التانية بتقيس فترة نسبية، وده بيسأل
+  /// على يوم بالتقويم. الشيبس بيفضل ظاهر حتى وهو مش مختار، وبيتعلم عليه
+  /// وبيمسح من نفسه لما يتختار.
+  Widget _searchDayChip() {
+    final DateTime? day = _searchDay;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        0,
+        Space.u16,
+        Space.u8,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: day == null
+            ? ChoiceChip(
+                avatar: const Icon(Icons.event_outlined, size: Sizes.iconSm),
+                label: const Text('تاريخ'),
+                selected: false,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => unawaited(_pickSearchDay()),
+              )
+            // اليوم المختار: شيبس بيتقفل من نفسه (×) عشان المسح يبقى واضح،
+            // والدوسة على النص بتفتح التقويم تاني.
+            : InputChip(
+                label: Text(Ar.dayMonth(day)),
+                selected: true,
+                visualDensity: VisualDensity.compact,
+                onPressed: () => unawaited(_pickSearchDay()),
+                onDeleted: _clearSearchDay,
+                deleteIcon: const Icon(Icons.close, size: Sizes.iconSm),
+                deleteButtonTooltipMessage: 'شيل اليوم',
+              ),
+      ),
+    );
+  }
+
+  Future<void> _pickSearchDay() async {
+    final DateTime now = DateTime.now();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _searchDay ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: now,
+      helpText: 'دوّر في يوم معيّن',
+    );
+    // إلغاء الحوار مش مسح لليوم المختار قبل كده.
+    if (picked == null || !mounted) return;
+    setState(() => _searchDay = DateTime(picked.year, picked.month, picked.day));
+    unawaited(_runSearch(_searchCtrl.text));
+  }
+
+  void _clearSearchDay() {
+    setState(() => _searchDay = null);
+    unawaited(_runSearch(_searchCtrl.text));
   }
 
   void _jumpToSearchHit(ChatMessage m) {
@@ -7968,6 +8032,7 @@ class _ChatScreenState extends State<ChatScreen>
               },
               onShowAll: _openSearch,
             ),
+          if (_searchMode) _searchDayChip(),
           if (_error != null)
             Container(
               width: double.infinity,
@@ -8766,5 +8831,32 @@ class _ChatErrorState extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// فلتر بحث المحادثة + يوم بعينه.
+///
+/// الفلتر المشترك ([ChatSearchFilter]) بيعرف النوع والمرسل وفترة نسبية
+/// (آخر يوم/أسبوع/شهر). «تاريخ» بيسأل على يوم بالتقويم، والفرق مش رقم أيام:
+/// «آخر ٣٠ يوم» بيسيب كل حاجة بعد الحد، واليوم المختار بيسيب يوم واحد بس.
+class ChatSearchDayFilter extends ChatSearchFilter {
+  const ChatSearchDayFilter({
+    super.type,
+    super.days,
+    super.senderId,
+    this.day,
+  });
+
+  final DateTime? day;
+
+  @override
+  bool matches(ChatMessage m, {DateTime? now}) {
+    if (!super.matches(m, now: now)) return false;
+    final DateTime? target = day;
+    if (target == null) return true;
+    final DateTime local = m.createdAt.toLocal();
+    return local.year == target.year &&
+        local.month == target.month &&
+        local.day == target.day;
   }
 }

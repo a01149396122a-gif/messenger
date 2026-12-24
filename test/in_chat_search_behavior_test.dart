@@ -1,0 +1,382 @@
+// بحث المحادثة المتقدم: كل فلتر بيقلّل النتائج فعلًا، والتنقل بين النتائج
+// بيغيّر الرسالة اللي على الشاشة (مش شيبس بترسم بس).
+//
+// الفلاتر نفسها في `chat_search_bar.dart` (شيبس مشتركة)، واللي بيتقاس هنا
+// هو الشات الحقيقي: الضغط على الشيبس بيعيد البحث، والعدّاد بيتغيّر، والسهمين
+// بينقلوا الفقاعة المحددة.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/design/numerals.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/chat_search_bar.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+ChatMessage _m(
+  String id,
+  int seq,
+  String from,
+  String text,
+  String type,
+  Duration ago, {
+  Map<String, dynamic>? metadata,
+}) =>
+    ChatMessage(
+      id: id,
+      chatId: 'chat-1',
+      seq: seq,
+      senderId: from,
+      content: text,
+      type: type,
+      createdAt: DateTime.now().subtract(ago),
+      metadata: metadata,
+    );
+
+Map<String, dynamic> _media(String name, String mime) => <String, dynamic>{
+      'path': 'chat-media/chat-1/me/$name',
+      'name': name,
+      'mime': mime,
+      'size': 1024,
+    };
+
+/// الرسايل كلها فيها «الشغل» أو لأ — عشان الفلترة تتقاس على مجموعة معروفة.
+List<ChatMessage> _fixture() => <ChatMessage>[
+      _m('t1', 1, 'friend', 'اهلا بيك في الشغل', 'text', const Duration(days: 40)),
+      _m('t2', 2, 'me', 'الاجتماع بكرة', 'text', const Duration(days: 20)),
+      _m('im', 3, 'friend', 'صورة من الرحلة', 'image', const Duration(days: 3),
+          metadata: _media('a.jpg', 'image/jpeg')),
+      _m('vid', 4, 'me', 'فيديو الشغل', 'file', const Duration(days: 2),
+          metadata: _media('v.mp4', 'video/mp4')),
+      _m('voice', 5, 'friend', 'رسالة صوتية', 'voice', const Duration(hours: 5),
+          metadata: _media('a.m4a', 'audio/mp4')),
+      _m('doc', 6, 'me', 'عقد الشغل', 'file', const Duration(hours: 3),
+          metadata: _media('d.pdf', 'application/pdf')),
+      _m('link', 7, 'friend', 'لينك الشغل https://example.com/x', 'text',
+          const Duration(hours: 2)),
+      _m('today', 8, 'me', 'الشغل النهاردة', 'text', const Duration(hours: 1)),
+    ];
+
+/// مش pumpAndSettle: فقاعات الصور/الفيديو بتعمل شيمر بيلف للأبد في الاختبار.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 14; i++) {
+    await tester.pump(const Duration(milliseconds: 40));
+  }
+}
+
+/// سكون قصير: التحديد بيفضل شغّال ٦٠٠ مللي بس بعد القفزة.
+Future<void> _settleShort(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 30));
+  }
+}
+
+/// يقفل البحث وينضّف مؤقتاته قبل ما الاختبار يخلص.
+Future<void> _finish(WidgetTester tester) async {
+  final Finder close = find.byTooltip('إغلاق البحث');
+  if (close.evaluate().isNotEmpty) {
+    await tester.tap(close.first);
+    await _settle(tester);
+  }
+  await tester.pump(const Duration(seconds: 7));
+  await _settle(tester);
+}
+
+Future<FakeRepository> _openChat(WidgetTester tester) async {
+  final repo = FakeRepository(
+    chats: <ChatSummary>[directChat()],
+    messages: <String, List<ChatMessage>>{'chat-1': _fixture()},
+  );
+  tester.view.physicalSize = const Size(412, 915);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.dark(),
+    builder: (BuildContext context, Widget? child) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: child ?? const SizedBox.shrink(),
+    ),
+    home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
+  ));
+  await _settle(tester);
+  // سنيك-بار «مفيش نت» وتلميح التسجيل بيقعدوا فوق الكومبوزر.
+  await tester.pump(const Duration(seconds: 6));
+  await _settle(tester);
+  final Finder hint = find.text('فهمت');
+  if (hint.evaluate().isNotEmpty) {
+    await tester.tap(hint.first);
+    await _settle(tester);
+  }
+  return repo;
+}
+
+Finder get _searchField => find.descendant(
+      of: find.byType(ChatSearchBar),
+      matching: find.byType(TextField),
+    );
+
+/// «٣ من ١٧» من شريط البحث، أو «مفيش نتايج».
+String _counter(WidgetTester tester) {
+  final Iterable<Element> all = find
+      .descendant(of: find.byType(ChatSearchBar), matching: find.byType(Text))
+      .evaluate();
+  for (final Element e in all) {
+    final String? data = (e.widget as Text).data;
+    if (data != null && (data.contains('من ') || data.contains('نتايج'))) {
+      return data;
+    }
+  }
+  return 'none';
+}
+
+/// الفقاعة اللي عليها حلقة التحديد، ونصّها (لو ليها نص).
+List<String> _highlighted(WidgetTester tester) {
+  final Finder rings = find.byWidgetPredicate((Widget w) =>
+      w is Container &&
+      w.decoration is BoxDecoration &&
+      ((w.decoration! as BoxDecoration).boxShadow?.isNotEmpty ?? false));
+  final List<String> out = <String>[];
+  for (final Element e in rings.evaluate()) {
+    final List<String> texts = <String>[];
+    void walk(Element el) {
+      el.visitChildren(walk);
+      final Widget w = el.widget;
+      if (w is Text && (w.data ?? '').isNotEmpty) texts.add(w.data!);
+    }
+
+    walk(e);
+    out.add(texts.join('|'));
+  }
+  return out;
+}
+
+bool _highlightedContains(WidgetTester tester, String needle) =>
+    _highlighted(tester).any((String t) => t.contains(needle));
+
+Future<void> _openSearch(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('دوّر في المحادثة').first);
+  await _settle(tester);
+}
+
+Future<void> _query(WidgetTester tester, String text) async {
+  await tester.enterText(_searchField, text);
+  // الشريط بيستنى ٣٥٠ مللي قبل ما يبحث، والتحديد بيفضل ٦٠٠ مللي بعده —
+  // فمينفعش نستنى كتير ولا هنلاقي الحلقة.
+  await tester.pump(const Duration(milliseconds: 400));
+  await _settleShort(tester);
+}
+
+Future<void> _tapChip(WidgetTester tester, String label) async {
+  final Finder chip = find.widgetWithText(ChoiceChip, label);
+  expect(chip, findsWidgets, reason: 'شيبس «$label» مش موجود');
+  await tester.tap(chip.first);
+  await _settle(tester);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  testWidgets('فلتر النوع بيقلّل النتائج فعلًا', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+    expect(_counter(tester), '١ من ٥',
+        reason: '«الشغل» في ٥ رسايل: تلات نصوص، فيديو، ومستند');
+
+    await _tapChip(tester, 'نص');
+    expect(_counter(tester), '١ من ٣', reason: 'النص بس: القديمة واللينك والنهاردة');
+
+    await _tapChip(tester, 'فيديو');
+    expect(_counter(tester), '١ من ١', reason: 'فيديو واحد');
+
+    await _tapChip(tester, 'صور');
+    expect(_counter(tester), 'مفيش نتايج',
+        reason: 'الصورة موجودة بس نصها مش فيه «الشغل»');
+
+    await _tapChip(tester, 'صوت');
+    expect(_counter(tester), 'مفيش نتايج');
+
+    await _tapChip(tester, 'ملفات');
+    expect(_counter(tester), '١ من ١', reason: 'المستند مش فيديو');
+
+    await _tapChip(tester, 'روابط');
+    expect(_counter(tester), '١ من ١', reason: 'رسالة فيها لينك واحدة');
+
+    await _tapChip(tester, 'الكل');
+    expect(_counter(tester), '١ من ٥', reason: '«الكل» بترجّع كل حاجة');
+    await _finish(tester);
+  });
+
+  testWidgets('فلتر المرسل بيختار رسايل شخص واحد', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+
+    await _tapChip(tester, 'انت');
+    expect(_counter(tester), '١ من ٣',
+        reason: 'رسايل «انت» اللي فيها «الشغل»: الفيديو والمستند والنهاردة');
+
+    await _tapChip(tester, 'سارة');
+    expect(_counter(tester), '١ من ٢', reason: 'رسايل سارة: القديمة واللينك');
+
+    await _tapChip(tester, 'من أي حد');
+    expect(_counter(tester), '١ من ٥');
+    await _finish(tester);
+  });
+
+  testWidgets('فلتر الوقت بيقصّ الرسايل القديمة', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+
+    final DateTime now = DateTime.now();
+    int since(Duration d) => _fixture()
+        .where((ChatMessage m) =>
+            m.content.contains('الشغل') &&
+            !m.createdAt.toLocal().isBefore(now.subtract(d)))
+        .length;
+
+    await _tapChip(tester, 'اليوم');
+    expect(_counter(tester), '١ من ${Ar.number(since(const Duration(days: 1)))}',
+        reason: '«اليوم» = آخر ٢٤ ساعة');
+
+    await _tapChip(tester, '٧ أيام');
+    expect(_counter(tester), '١ من ${Ar.number(since(const Duration(days: 7)))}',
+        reason: 'الفيديو (يومين) داخل');
+
+    await _tapChip(tester, '٣٠ يوم');
+    expect(_counter(tester), '١ من ${Ar.number(since(const Duration(days: 30)))}',
+        reason: 'رسالة الأربعين يوم لسه برّه');
+
+    await _tapChip(tester, 'أي وقت');
+    expect(_counter(tester), '١ من ٥');
+    await _finish(tester);
+  });
+
+  testWidgets('يوم محدد بالتقويم: رسايل اليوم ده بس', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+
+    final Finder dateChip = find.widgetWithText(ChoiceChip, 'تاريخ');
+    expect(dateChip, findsOneWidget, reason: 'فلتر «تاريخ» مش موجود');
+    await tester.tap(dateChip);
+    await _settle(tester);
+
+    // التقويم بيفتح على النهاردة؛ بنأكد من غير ما نغيّر اليوم.
+    final Finder confirm = find.byType(TextButton);
+    expect(confirm, findsWidgets, reason: 'حوار التاريخ مفتحش');
+    await tester.tap(confirm.last);
+    await _settle(tester);
+
+    final DateTime today = DateTime.now();
+    final int onDay = _fixture()
+        .where((ChatMessage m) {
+          final DateTime local = m.createdAt.toLocal();
+          return m.content.contains('الشغل') &&
+              local.year == today.year &&
+              local.month == today.month &&
+              local.day == today.day;
+        })
+        .length;
+    expect(_counter(tester), '١ من ${Ar.number(onDay)}',
+        reason: 'رسايل النهاردة بس (فلتر يوم بالتقويم)');
+    expect(find.widgetWithText(InputChip, 'تاريخ'), findsNothing,
+        reason: 'بعد الاختيار الشيبس بيبقى فيه اليوم مش كلمة «تاريخ»');
+
+    // × بيمسح الفلتر ويرجّع كل النتايج.
+    await tester.tap(find.byTooltip('شيل اليوم'));
+    await _settle(tester);
+    expect(_counter(tester), '١ من ٥');
+    expect(find.widgetWithText(ChoiceChip, 'تاريخ'), findsOneWidget);
+    await _finish(tester);
+  });
+
+  testWidgets('السهمين بينقلوا بين النتايج والفقاعة المحددة بتتغيّر',
+      (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+    expect(_counter(tester), '١ من ٥');
+    final List<String> first = _highlighted(tester);
+    expect(first.any((String t) => t.contains('الشغل النهاردة')), isTrue,
+        reason: 'أول نتيجة (الأحدث) هي اللي بتتحدد');
+
+    await tester.tap(find.byTooltip('النتيجة اللي تحت').first);
+    await _settleShort(tester);
+    expect(_counter(tester), '٢ من ٥');
+    final List<String> second = _highlighted(tester);
+    expect(second, isNot(equals(first)),
+        reason: 'السهم نزّل التحديد على رسالة تانية');
+    expect(second.any((String t) => t.contains('لينك الشغل')), isTrue,
+        reason: 'التانية في الترتيب هي اللينك');
+
+    await tester.tap(find.byTooltip('النتيجة اللي تحت').first);
+    await _settleShort(tester);
+    expect(_counter(tester), '٣ من ٥');
+    expect(_highlighted(tester), isNot(equals(second)),
+        reason: 'التحديد مشي من الرسالة اللي قبلها');
+
+    await tester.tap(find.byTooltip('النتيجة اللي تحت').first);
+    await _settleShort(tester);
+    expect(_counter(tester), '٤ من ٥');
+
+    await tester.tap(find.byTooltip('النتيجة اللي فوق').first);
+    await _settleShort(tester);
+    expect(_counter(tester), '٣ من ٥', reason: 'السهم التاني بيرجع لورا');
+    await _finish(tester);
+  });
+
+  group('ChatSearchDayFilter', () {
+    ChatMessage at(String id, DateTime when) => ChatMessage(
+          id: id,
+          chatId: 'c',
+          seq: 1,
+          senderId: 's',
+          content: 'نص',
+          type: 'text',
+          createdAt: when,
+        );
+
+    test('بيسيب يوم واحد بالتقويم، مش آخر كام يوم', () {
+      final DateTime day = DateTime(2026, 12, 20, 9);
+      const ChatSearchDayFilter filter = ChatSearchDayFilter(day: null);
+      expect(filter.matches(at('a', day)), isTrue,
+          reason: 'من غير يوم محدد مفيش قص');
+
+      final ChatSearchDayFilter one =
+          ChatSearchDayFilter(day: DateTime(2026, 12, 20));
+      expect(one.matches(at('a', DateTime(2026, 12, 20, 23, 59))), isTrue);
+      expect(one.matches(at('b', DateTime(2026, 12, 21, 0, 1))), isFalse,
+          reason: 'اليوم اللي بعده برّه');
+      expect(one.matches(at('c', DateTime(2026, 12, 19, 23, 59))), isFalse,
+          reason: 'اليوم اللي قبله برّه');
+    });
+
+    test('النوع والمرسل لسه شغالين مع اليوم', () {
+      final ChatSearchDayFilter filter = ChatSearchDayFilter(
+        type: 'image',
+        senderId: 'friend',
+        day: DateTime(2026, 12, 20),
+      );
+      final ChatMessage img = ChatMessage(
+        id: 'i',
+        chatId: 'c',
+        seq: 2,
+        senderId: 'friend',
+        content: 'صورة',
+        type: 'image',
+        createdAt: DateTime(2026, 12, 20, 10),
+        metadata: <String, dynamic>{'mime': 'image/jpeg', 'path': 'p'},
+      );
+      expect(filter.matches(img), isTrue);
+      expect(filter.matches(at('t', DateTime(2026, 12, 20, 10))), isFalse,
+          reason: 'نص مش صورة');
+    });
+  });
+}
