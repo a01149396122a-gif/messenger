@@ -1665,6 +1665,32 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<bool> chatCanTransferOwnership(String chatId) async {
+    try {
+      final value = await _db.rpc(
+        'chat_can_transfer_ownership',
+        params: {'p_chat': chatId},
+      );
+      return value == true;
+    } on PostgrestException catch (error) {
+      // PGRST202 / 42883 = الدالة لسه مش موجودة (patch_144 ما اتطبّقش).
+      if (error.code == 'PGRST202' || error.code == '42883') return false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> transferChatOwnership({
+    required String chatId,
+    required String uid,
+  }) async {
+    await _db.rpc('transfer_chat_ownership', params: {
+      'p_chat': chatId,
+      'p_user': uid,
+    });
+  }
+
+  @override
   Future<void> setChatAddPermission(String chatId, String mode) async {
     // اسم الباراميترين بالحرف (`p_chat` / `p_mode`).
     await _db.rpc('set_chat_add_permission', params: {

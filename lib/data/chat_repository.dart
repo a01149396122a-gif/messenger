@@ -396,6 +396,19 @@ abstract class ChatRepository {
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
 
+  /// هل تسليم الملكية متاح على السيرفر؟ (patch_144)
+  ///
+  /// false = الدالة مش موجودة (الترحيل ما اتطبّقش) أو أنا مش مالك، وفي
+  /// الحالتين بند «تسليم ملكية المجموعة» مابيتعرضش.
+  Future<bool> chatCanTransferOwnership(String chatId);
+
+  /// تسليم ملكية المجموعة لعضو تاني (المالك بس). الهدف بيبقى owner
+  /// وأنا بنزل admin.
+  Future<void> transferChatOwnership({
+    required String chatId,
+    required String uid,
+  });
+
   /// مين يقدر يضيف أعضاء في المجموعة: `all` أو `admins` — patch_143.
   /// المشرف/المالك بس اللي يقدر يغيّرها.
   Future<void> setChatAddPermission(String chatId, String mode);

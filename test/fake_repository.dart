@@ -602,6 +602,26 @@ class FakeRepository implements ChatRepository {
 
   /// مين يقدر يبعت في المجموعة (patch_137). بيسجّل النداء وبيحدّث
   /// المحادثة في القايمة، زي السيرفر.
+  /// تسليم الملكية (patch_144). false = السيرفر لسه ما اتراقّاش.
+  bool canTransferOwnership = true;
+  Exception Function()? transferFailure;
+
+  @override
+  Future<bool> chatCanTransferOwnership(String chatId) async {
+    calls.add('chatCanTransferOwnership:$chatId');
+    return canTransferOwnership;
+  }
+
+  @override
+  Future<void> transferChatOwnership({
+    required String chatId,
+    required String uid,
+  }) async {
+    calls.add('transferChatOwnership:$chatId:$uid');
+    final Exception Function()? fail = transferFailure;
+    if (fail != null) throw fail();
+  }
+
   /// مين يقدر يضيف أعضاء (patch_143).
   final Map<String, String> addPermission = <String, String>{};
   Exception Function()? addPermissionFailure;

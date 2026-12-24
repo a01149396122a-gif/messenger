@@ -362,6 +362,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   int _mediaTotal = 0;
   bool _mediaLoading = true;
 
+  /// تسليم الملكية متاح على السيرفر؟ (patch_144) — المالك بس بيسأل.
+  bool _canTransferOwnership = false;
+
   /// رابط الدعوة (patch_142): حالته من السيرفر. `null` = لسه ما اتسألناش،
   /// و`available = false` = الترحيل ما اتطبّقش فالبند مابيتعرضش.
   ChatInviteState? _invite;
@@ -393,6 +396,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     unawaited(_loadFlags());
     if (_chat.isGroup) unawaited(_loadDescription());
     if (_chat.isGroup && _isAdmin) unawaited(_loadInviteState());
+    if (_chat.isGroup && _isOwner) unawaited(_loadTransferAvailability());
     unawaited(_loadMediaPreview());
   }
 
@@ -419,6 +423,19 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفعّلة».
     }
+  }
+
+  /// بيسأل السيرفر إذا كانت دالة تسليم الملكية موجودة (patch_144). أي
+  /// فشل أو «مش مالك» = البند مايظهرش.
+  Future<void> _loadTransferAvailability() async {
+    bool ok;
+    try {
+      ok = await widget.repository.chatCanTransferOwnership(_chat.id);
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    setState(() => _canTransferOwnership = ok);
   }
 
   /// بيقرا وجود ميزة رابط الدعوة + الكود الحيّ. أي فشل = «مش متاح»
@@ -579,6 +596,29 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _memberAction(String action, ChatMemberInfo member) async {
+    if (action == 'transfer') {
+      final sure = await showAppDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('تسلّم الملكية لـ ${_nameOf(member)}؟'),
+          content: const Text('هيبقى هو مالك المجموعة وانت تبقى أدمن. '
+              'ما ينفعش ترجع مالك تاني غير لو هو سلّمها لك.'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('لا'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('سلّمها'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+      await _transferOwnership(member);
+      return;
+    }
     if (action == 'remove') {
       final sure = await showAppDialog<bool>(
         context: context,
@@ -606,6 +646,27 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     // النداء نفسه في دالة مستقلة عشان أي فشل يوصل للمستخدم بنص السيرفر
     // ومعاه «جرّب تاني»، ومفيش حالة صامتة.
     await _runMemberCall(action, member);
+  }
+
+  /// تسليم الملكية: النداء للسيرفر ثم إعادة قراءة المحادثة عشان الأدوار
+  /// تتحدّث من المصدر (أنا بقيت أدمن، وهو بقى المالك).
+  Future<void> _transferOwnership(ChatMemberInfo member) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.repository.transferChatOwnership(
+        chatId: _chat.id,
+        uid: member.userId,
+      );
+      if (!mounted) return;
+      await _refreshChat();
+      if (!mounted) return;
+      _toast('اتسلّمت الملكية لـ ${_nameOf(member)}');
+    } catch (error) {
+      _toast(_errorText(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _runMemberCall(String action, ChatMemberInfo member) async {
@@ -974,6 +1035,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 member: m,
                 isMe: m.userId == widget.me.id,
                 canManage: _canManage(m),
+                canTransfer: _canTransferOwnership &&
+                    _isOwner &&
+                    m.userId != widget.me.id,
                 canPromote: _isOwner,
                 onAction: (action) => _memberAction(action, m),
               ),
@@ -1649,6 +1713,7 @@ class GroupMemberRow extends StatelessWidget {
     required this.canManage,
     required this.canPromote,
     required this.onAction,
+    this.canTransfer = false,
   });
 
   final ChatMemberInfo member;
@@ -1657,6 +1722,10 @@ class GroupMemberRow extends StatelessWidget {
 
   /// الترقية لأدمن للمالك بس — الأدمن ما يقدرش يعمل أدمن تاني.
   final bool canPromote;
+
+  /// «تسليم ملكية المجموعة» — للمالك بس، ولو الدالة موجودة على السيرفر
+  /// (patch_144). عضو مش مالك مايشوفهاش.
+  final bool canTransfer;
   final ValueChanged<String> onAction;
 
   String get _name =>
@@ -1746,6 +1815,11 @@ class GroupMemberRow extends StatelessWidget {
                     const PopupMenuItem<String>(
                       value: 'reader',
                       child: Text('خليه قارئ (يقرأ بس)'),
+                    ),
+                  if (canTransfer)
+                    const PopupMenuItem<String>(
+                      value: 'transfer',
+                      child: Text('تسليم ملكية المجموعة'),
                     ),
                   const PopupMenuItem<String>(
                     value: 'remove',
