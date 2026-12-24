@@ -21,7 +21,7 @@ enum StatusRingStyle {
 
 /// حلقة الحالة + الأفاتار جواها.
 ///
-/// المقاسات ثابتة في كل الحالات (64 صندوق خارجي / 54 أفاتار داخلي) عشان
+/// المقاسات ثابتة في كل الحالات (56 صندوق خارجي / 46 أفاتار داخلي) عشان
 /// الشريط ما يهزش لما حالة تتشاف. الرسم بـ CustomPainter مش بودجات متداخلة.
 class StatusRing extends StatelessWidget {
   const StatusRing({
@@ -106,7 +106,7 @@ class StatusRing extends StatelessWidget {
                       initial: initial,
                       avatarUrl: avatarUrl,
                       avatarImage: avatarImage,
-                      letterSize: size * (20 / 64),
+                      letterSize: size * (20 / 56),
                     ),
               ),
             ),

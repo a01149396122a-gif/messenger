@@ -56,6 +56,22 @@ void main() {
     expect(tile.width, 90);
   });
 
+  testWidgets('ارتفاع خانة الحالة 160dp زي status_tile_layout',
+      (tester) async {
+    await _pump(tester);
+    final tile = tester.getSize(
+      find
+          .ancestor(
+            of: find.text('إضافة حالة'),
+            matching: find.byType(SizedBox),
+          )
+          .first,
+    );
+    // @dimen 0x7f0710a2 = 160dp. التست القديم كان بيتحقق من العرض بس،
+    // فالفرق (كان ~118) عدّى من غير ما حد ياخد باله.
+    expect(tile.height, 160);
+  });
+
   testWidgets('اسم الحالة مسموح له سطرين زي @id/contact_name', (tester) async {
     await _pump(tester);
     final label = tester.widget<Text>(find.text('إضافة حالة'));

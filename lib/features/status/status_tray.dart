@@ -382,7 +382,10 @@ class StatusTrayState extends State<StatusTray> {
     if (_loading && _feed.isEmpty) {
       return _withHeader(
         context,
-        SizedBox(height: Space.u108, child: _StripSkeleton(tokens: t)),
+        SizedBox(
+          height: StatusRingTokens.tileHeight + spacing.md + spacing.sm,
+          child: _StripSkeleton(tokens: t),
+        ),
       );
     }
 
@@ -449,21 +452,11 @@ class StatusTrayState extends State<StatusTray> {
       return personTile(muted[i], StatusRingStyle.muted);
     }
 
-    // ارتفاع الشريط من التوكنز: مسافة فوق + حلقة الحالة + فراغ + سطر
-    //
-    // سطر الاسم بيكبر مع إعداد حجم الخط، فالارتفاع يزيد بنفس الزيادة بدل ما
-    // يفضل ثابت والاسم يتقص (كان بيفضل u108 فبيطلع overflow ٢px على 2.0).
-    // سطر الاسم في الـAPK سطرين (`maxLines="2"` على `@id/contact_name`)،
-    // فالشريط لازم يشيل سطرين + الحشوة فوق/تحت (12/8) + الحلقة 64 + الفراغ 6.
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(statusFont12) * 1.33;
+    // ارتفاع الشريط = ارتفاع الخانة من الـAPK (160dp لـ`status_tile_layout`)
+    // + حشو القايمة فوق/تحت (12/8) — من غير الحشو الخانة بتتصغّر لـ140.
+    // الخانة نفسها `height: StatusRingTokens.tileHeight`، فالمجموع مش تقديري.
     final Widget strip = SizedBox(
-      height: StatusRingTokens.trayPad +
-          StatusRingTokens.size +
-          Space.u6 +
-          lineHeight * 2 +
-          spacing.sm +
-          Space.u4,
+      height: StatusRingTokens.tileHeight + spacing.md + spacing.sm,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsetsDirectional.only(
@@ -482,7 +475,7 @@ class StatusTrayState extends State<StatusTray> {
   }
 }
 
-/// عرض خانة واحدة في الشريط: حلقة ٦٤ + فراغ للاسم.
+/// عرض خانة واحدة في الشريط: حلقة ٥٦ + فراغ للاسم.
 ///
 /// ٦٨ كان ضيّق: «اختبار ويب» و«حالتي» كانوا بيوصلوا لحافة الخانة، والاسم
 /// بيتقص عند الخط الفاصل بين الخانات. ٧٦ بيدي مساحة لاسم عربي عادي،
@@ -535,6 +528,7 @@ class _MineTile extends StatelessWidget {
 
     return SizedBox(
       width: _tileWidth,
+      height: StatusRingTokens.tileHeight,
       // من غير حالة نشطة: أي لمسة تفتح شاشة النشر. ومع حالة نشطة: أي لمسة
       // تفتح حالتي. كان `onTap: null` وقت وجود حالة، فاسم «حالتي» تحت
       // الحلقة كان منطقة ميتة (الحلقة بس هي اللي بتفتح).
@@ -542,12 +536,12 @@ class _MineTile extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: active ? onOpen : onAdd,
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             SizedBox(
-              // نفس قطر حلقة بقية الشريط: الأفاتار ٥٤ جوّه ٦٤. كان
-              // avatarMd (٥٢) فحلقة «حالتي» كانت أصغر من الباقي.
-              width: Sizes.avatarLg,
-              height: Sizes.avatarLg,
+              // نفس قطر حلقة بقية الشريط: ٥٦ (الأفاتار ٤٦ جوّه ٥٦).
+              width: StatusRingTokens.size,
+              height: StatusRingTokens.size,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
@@ -574,8 +568,9 @@ class _MineTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // الشارة على حافة الدايرة (٤٥°) مش فوق محتواها: مركزها على
-                  // نصف قطر الحلقة (٦٤/٢) وقطرها ٢٢، فإزاحة ٦ برة الصندوق.
+                  // الشارة على حافة الدايرة (٤٥°) مش فوق محتواها: قطرها
+                  // المرئي ٢٢ وهدف اللمس ٤٨، فإزاحة ١٤ بتخلّي مركزها ١٠dp
+                  // جوّه من حافة حلقة ٥٦ (نقطة ٤٥° عند ٨.٢dp).
                   // هدف اللمس ٤٨ حتى لو الدايرة المرئية ٢٢: الإزاحة اتظبطت
                   // عشان مركز الدايرة يفضل في نفس المكان بالظبط.
                   PositionedDirectional(
@@ -634,7 +629,7 @@ class _MineTile extends StatelessWidget {
 /// حلقة «حالتي»: أفاتار المستخدم جوه حلقة كاملة زي باقي الشريط.
 ///
 /// كانت بتعرض مصغّر آخر حالة، ومع حالة نصية المصغّر بيطلع كلمتين بخط ٩
-/// جوه دايرة ٥٤ — اللي بيبان للمستخدم كنقطة صغيرة مش أفاتار. والحلقة
+/// جوه دايرة ٤٦ — اللي بيبان للمستخدم كنقطة صغيرة مش أفاتار. والحلقة
 /// بتبان «مش متفرج» لما يكون فيه حالة نشطة.
 class _MineRing extends StatelessWidget {
   const _MineRing({
@@ -686,6 +681,7 @@ class _PersonTile extends StatelessWidget {
 
     return SizedBox(
       width: _tileWidth,
+      height: StatusRingTokens.tileHeight,
       // الخانة كلها هدف لمس — زي `@id/status_tile_layout` في الـAPK، وهو
       // الـFrameLayout اللي بيستقبل الدوس/الضغط المطول على الخانة بحالها.
       // قبل كده الجيستشر كان على الحلقة بس، فاسم الشخص (النص تحت الحلقة)
@@ -695,11 +691,16 @@ class _PersonTile extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         onLongPress: onLongPress,
+        // المحتوى في نص الخانة: الخانة ١٦٠ من الـAPK، والحلقة + الاسم
+        // ~١١٨، فالفرق يتوزّع فوق وتحت بدل ما يفضل كله تحت الاسم.
         child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
           SizedBox(
-            width: Sizes.avatarLg,
-            height: Sizes.avatarLg,
+            // قطر الحلقة من التوكن (٥٦)، مش avatarLg (٦٤): الصندوق ٦٤ كان
+            // بيسيب ٤dp فاضي حوالين الحلقة فيخليها أصغر من خانة «حالتي».
+            width: StatusRingTokens.size,
+            height: StatusRingTokens.size,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[

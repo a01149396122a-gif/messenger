@@ -156,7 +156,10 @@ abstract final class StatusSceneTokens {
   static const double textCardPadding = 24;
   static const double cornerSize = 14;
   static const double cornerStroke = 1.2;
-  static const double progressTopGap = 10;
+  /// الفراغ فوق شريط التقدم في العارض. صفر: الشريط ملزوق في أول
+  /// المحتوى تحت شريط الحالة مباشرةً — كان ١٠dp وده اللي كان بيبان
+  /// كفراغ أعلى الشريط في العارض.
+  static const double progressTopGap = 0;
   static const double headerAvatar = 40;
   static const double headerRingWidth = 2;
   static const double headerHeight = 56;

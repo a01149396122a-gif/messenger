@@ -8,6 +8,7 @@ import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/design_tokens.dart';
+import 'package:messenger/theme/status_tokens.dart';
 
 import 'fake_status_repository.dart';
 
@@ -160,23 +161,24 @@ void main() {
     final addIcon = find.byIcon(Icons.add_rounded);
     expect(addIcon, findsOneWidget);
     final badgeCenter = tester.getCenter(addIcon);
-    // مركز الدايرة = مركز صندوق الأفاتار اللي جواه الشارة (مقاس المواصفة
-    // avatarMd).
+    // مركز الدايرة = مركز صندوق الحلقة اللي جواه الشارة. القطر من توكن
+    // الحلقة (٥٦، من `status_row.xml`/`WhatsAppStatus.kt`) — التست ده كان
+    // بيقيس على avatarLg (٦٤) اللي كان غلط.
     final circleBox = find.ancestor(
       of: addIcon,
       matching: find.byWidgetPredicate(
         (w) =>
             w is SizedBox &&
-            w.width == Sizes.avatarLg &&
-            w.height == Sizes.avatarLg,
+            w.width == StatusRingTokens.size &&
+            w.height == StatusRingTokens.size,
       ),
     );
     expect(circleBox, findsWidgets);
     final mineCenter = tester.getRect(circleBox.first).center;
     final distance = (badgeCenter - mineCenter).distance;
-    // الشارة على حافة الحلقة (نصف قطر avatarMd/2) مش فوق المحتوى ولا برة أوي.
-    expect(distance, greaterThanOrEqualTo(Sizes.avatarLg / 2 - 6));
-    expect(distance, lessThan(Sizes.avatarLg / 2 + 10));
+    // الشارة على حافة الحلقة (نصف قطر ٥٦/٢) مش فوق المحتوى ولا برة أوي.
+    expect(distance, greaterThanOrEqualTo(StatusRingTokens.size / 2 - 6));
+    expect(distance, lessThan(StatusRingTokens.size / 2 + 10));
   });
 
   for (final size in const <Size>[

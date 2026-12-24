@@ -417,4 +417,9 @@ abstract final class StatusRingTokens {
 
   /// حشو الشريط حوالين الحلقة.
   static const double trayPad = 12;
+
+  /// ارتفاع خانة الحالة الواحدة في الشريط — من الـAPK:
+  /// `status_tile_layout` layout_height = @dimen 0x7f0710a2 = 160dp
+  /// (والعرض 90dp من 0x7f0710a6).
+  static const double tileHeight = 160;
 }
