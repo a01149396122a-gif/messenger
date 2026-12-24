@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/haptics/app_haptics.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
@@ -38,6 +39,9 @@ class CallHistoryScreen extends StatefulWidget {
   State<CallHistoryScreen> createState() => _CallHistoryScreenState();
 }
 
+/// فلتر سجل المكالمات — زي شرائح الـAPK: الكل / الفائتة / الصادرة.
+enum CallHistoryFilter { all, missed, outgoing }
+
 class _CallHistoryScreenState extends State<CallHistoryScreen> {
   late final CallRepository _repo = widget.repository ?? CallRepository();
 
@@ -55,6 +59,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   int _offset = 0;
   bool _hasMore = false;
   bool _loadingMore = false;
+  CallHistoryFilter _filter = CallHistoryFilter.all;
 
   @override
   void initState() {
@@ -76,6 +81,60 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   List<CallSession> _filterChat(List<CallSession> calls) => widget.chatId == null
       ? calls
       : calls.where((call) => call.chatId == widget.chatId).toList();
+
+  /// الفلتر بيشتغل على اللي اتحمّل فعلًا، مش على السيرفر: الصفحات بتتجاب
+  /// لوحدها، والفلتر بيقلّب اللي في الإيد. عشان كده «مفيش نتايج للفلتر»
+  /// حالة مختلفة عن «مفيش سجل» — التانية معناها مفيش مكالمات خالص.
+  List<CallSession> _applyFilter(List<CallSession> calls) {
+    switch (_filter) {
+      case CallHistoryFilter.all:
+        return calls;
+      case CallHistoryFilter.missed:
+        return calls
+            .where((call) =>
+                call.status == CallStatus.missed ||
+                call.status == CallStatus.declined ||
+                call.status == CallStatus.failed)
+            .toList();
+      case CallHistoryFilter.outgoing:
+        return calls.where((call) => call.callerId == _mine).toList();
+    }
+  }
+
+  /// chip فلتر واحد — نفس شكل شرائح قائمة الشات بالظبط (pill بحدود هادية،
+  /// والمختار بيتعبّى بلمسة أكسنت خفيفة من غير علامة صح).
+  Widget _filterChip(
+      BuildContext context, CallHistoryFilter value, String label) {
+    final selected = _filter == value;
+    final accent = context.p.accent;
+    return ChoiceChip(
+      showCheckmark: false,
+      side: BorderSide(
+        color: selected ? accent : context.colors.border,
+        width: Sizes.borderWidth,
+      ),
+      backgroundColor: Colors.transparent,
+      selectedColor: accent.withValues(alpha: Opacities.a16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
+      ),
+      label: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        style: context.texts.labelMedium?.copyWith(
+          color: selected ? accent : context.colors.textSecondary,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
+      labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
+      selected: selected,
+      onSelected: (_) {
+        AppHaptics.trigger(AppHaptic.selection);
+        setState(() => _filter = value);
+      },
+    );
+  }
 
   Future<void> _load() async {
     try {
@@ -129,6 +188,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final calls = _calls;
+    final shown = calls == null ? const <CallSession>[] : _applyFilter(calls);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: SettingsAppBar(
@@ -151,7 +211,28 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
         ],
       ),
       body: DesktopSettingsBody(
-        child: calls == null
+        child: Column(
+          children: <Widget>[
+            // شرائح الـAPK: الكل / الفائتة / الصادرة — بتفلتر اللي اتحمّل.
+            if (calls != null && calls.isNotEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u8, Space.u8, Space.u8, Space.u4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: context.spacing.sm,
+                    runSpacing: context.spacing.xs,
+                    children: <Widget>[
+                      _filterChip(context, CallHistoryFilter.all, 'الكل'),
+                      _filterChip(context, CallHistoryFilter.missed, 'الفائتة'),
+                      _filterChip(context, CallHistoryFilter.outgoing, 'الصادرة'),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(
+              child: calls == null
           ? Center(
               child: _failed
                   ? AppEmptyState(
@@ -165,14 +246,34 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                   : const CircularProgressIndicator(),
             )
           : calls.isEmpty
-              ? const AppEmptyState(
+              ? AppEmptyState(
                   icon: Icons.call_outlined,
                   title: 'مفيش مكالمات لسه',
                   description: 'أول مكالمة صوتية بينك وبين حد هتظهر هنا '
                       'بوقتها ومدتها، وتقدر ترد تتصل بضغطة على الصف.',
+                  // الـAPK بيحط إجراء في الحالة الفاضية؛ عندنا أقرب حاجة
+                  // إننا نرجّعه للمحادثات اللي منها يبدأ مكالمة.
+                  actionLabel: 'ارجع للمحادثات',
+                  onAction: () => Navigator.of(context).maybePop(),
+                )
+              : shown.isEmpty
+                  // فلتر من غير نتايج ≠ سجل فاضي: الرسالة بتقول إن الفلتر
+              // اللي مختار هو اللي مفيش فيه حاجة.
+              ? AppEmptyState(
+                  icon: _filter == CallHistoryFilter.missed
+                      ? Icons.call_missed_outlined
+                      : Icons.call_made,
+                  title: _filter == CallHistoryFilter.missed
+                      ? 'مفيش مكالمات فائتة'
+                      : 'مفيش مكالمات صادرة',
+                  description: 'السجل فيه مكالمات، بس مفيش ولا واحدة داخلة '
+                      'في الفلتر ده.',
+                  actionLabel: 'مسح الفلتر',
+                  onAction: () => setState(
+                      () => _filter = CallHistoryFilter.all),
                 )
               : ListView.separated(
-                  itemCount: calls.length + (_hasMore ? 1 : 0),
+                  itemCount: shown.length + (_hasMore ? 1 : 0),
                   separatorBuilder: (_, __) => const Divider(
                     height: CallTokens.historyDividerThickness,
                     thickness: CallTokens.historyDividerThickness,
@@ -195,7 +296,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                         ),
                       );
                     }
-                    final call = calls[index];
+                    final call = shown[index];
                     final peerName =
                         _names[call.peerOf(_mine)] ?? widget.peerName ?? '';
                     void callBack() => VoiceCall.launch(
@@ -215,6 +316,9 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                     );
                   },
                 ),
+            ),
+          ],
+        ),
       ),
     );
   }

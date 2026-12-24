@@ -68,7 +68,11 @@ void main() {
 
   testWidgets('الصف ٦٦dp والأفاتار ٥٤ وحشو ٨', (WidgetTester tester) async {
     await _pump(tester, _one(CallStatus.ended));
-    final Rect row = tester.getRect(find.byType(InkWell).first);
+    // الصف جوه الليستة — مش شريحة الفلتر (الشرائح برّه الليستة).
+    final Rect row = tester.getRect(find
+        .descendant(
+            of: find.byType(ListView), matching: find.byType(InkWell))
+        .first);
     expect(row.height, closeTo(66, 1), reason: 'APK: WDSListItem 66dp');
     // الأفاتار نفسه بيتقيس من التوكن (54dp) وبيتأكد في `CallTokens`.
     expect(CallTokens.historyAvatar, 54, reason: 'APK: حاوية الأفاتار 54dp');
@@ -84,7 +88,8 @@ void main() {
     expect(name.style?.fontSize, 17, reason: 'APK: call_title = 17sp');
     expect(name.style?.height, isNull,
         reason: 'الـAPK مابيحطش lineHeight على عنوان الصف');
-    final Iterable<Text> texts = tester.widgetList<Text>(find.byType(Text));
+    final Iterable<Text> texts = tester.widgetList<Text>(find.descendant(
+        of: find.byType(ListView), matching: find.byType(Text)));
     final Text sub = texts.firstWhere((Text t) =>
         (t.data ?? '').contains('صادرة') || (t.data ?? '').contains('·'));
     expect(sub.style?.fontSize, 15, reason: 'APK: time_label = 15sp');
