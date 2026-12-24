@@ -277,9 +277,13 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
               ),
             ),
           ),
+          // الزر ده مش بيفتح شاشة إعدادات: بيسأل النظام عن إذن «الإشعارات
+          // على الشاشة الكاملة» (أندرويد ١٤+) ويقول النتيجة في سنيكبار.
+          // الأيقونة والتولتيب بقوا يتكلموا عن اللي بيحصل فعلًا بدل ما
+          // يوعدوا بشاشة مش موجودة.
           IconButton(
-            tooltip: 'إعدادات المكالمات',
-            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'شاشة المكالمة على قفل الشاشة',
+            icon: const Icon(Icons.fullscreen_rounded),
             onPressed: _openCallSettings,
           ),
         ],

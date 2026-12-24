@@ -428,6 +428,10 @@ class CallService {
   SupabaseClient get _db => Supabase.instance.client;
   String? get _myUid => _db.auth.currentUser?.id;
 
+  /// هل فيه مستخدم مسجل دخول؟ [startCall] بترجع صامتة من غيره، فالواجهة
+  /// بتحتاج تسأل قبلها عشان تقول للمستخدم السبب بدل ما الزرار يبان ميت.
+  bool get isSignedIn => _myUid != null;
+
   CallSession? _call;
   RTCPeerConnection? _pc;
   RTCDTMFSender? _dtmf;

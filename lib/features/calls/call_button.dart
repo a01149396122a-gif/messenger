@@ -66,6 +66,15 @@ class VoiceCall {
     // مفيش بوابة إذن هنا: الرنين بيتبعت للطرف التاني الأول حتى لو مايك
     // المتصل فيه مشكلة. المايك بيتطلب جوه startCall بعد ما الجلسة تتسجل،
     // ولو فشل بيبان السبب في شاشة المكالمة مع إعادة محاولة أو إلغاء.
+    //
+    // من غير تسجيل دخول مفيش مين يتصل: startCall بترجع صامتة، فالزرار كان
+    // بيبان ميت. بنقول السبب في سطر واحد بدل السكوت.
+    if (!CallService.instance.isSignedIn) {
+      messenger?.showSnackBar(const SnackBar(
+        content: Text('لازم تسجل دخول الأول عشان تعمل مكالمة'),
+      ));
+      return;
+    }
     await CallService.instance.startCall(
       chatId: chatId,
       calleeId: peerId,
