@@ -6488,9 +6488,21 @@ class _ChatScreenState extends State<ChatScreen>
     // واحد لكل ودجت.
     // سقف للخرايطتين: كانت بتكبر مع كل يوم بيتحمّل في الجلسة.
     if (_dayLabels.length >= maxDayKeys && !_dayLabels.containsKey(rowId)) {
-      final String oldest = _dayLabels.keys.first;
-      _dayLabels.remove(oldest);
-      _dayKeys.remove(oldest);
+      // بنشيل فاصل **مش مبني دلوقتي**، مش أقدم واحد اتسجّل: أقدم مفتاح
+      // ممكن يكون فاصل ظاهر على الشاشة، وساعتها بيّلة اليوم في الهيدر
+      // بتفقد اليوم اللي فوق. لو كل الفواصل ظاهرة بنسيب الخرايط تكبر
+      // شوية بدل ما نكسر واحد منهم.
+      String? detached;
+      for (final String key in _dayLabels.keys) {
+        if (_dayKeys[key]?.currentContext == null) {
+          detached = key;
+          break;
+        }
+      }
+      if (detached != null) {
+        _dayLabels.remove(detached);
+        _dayKeys.remove(detached);
+      }
     }
     _dayLabels[rowId] = label;
     return KeyedSubtree(

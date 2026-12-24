@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -63,6 +64,15 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   List<ChatMessage> _results = const <ChatMessage>[];
   bool _busy = false;
   String? _error;
+
+  /// عدد النتايج المطلوبة من السيرفر: بيزيد ٥٠ مع كل «حمّل أكتر».
+  ///
+  /// من غيرها البحث كان بيقف عند أول ٥٠ نتيجة ومفيش طريقة تشوف اللي
+  /// بعدهم (والمستودع مفيهوش offset، فالزيادة في الـlimit هي الطريق).
+  int _limit = 50;
+
+  /// آخر صفحة من السيرفر جابت العدد الكامل؟ يعني فيه احتمال نتايج أكتر.
+  bool _serverHasMore = false;
 
   @override
   void dispose() {
@@ -157,12 +167,14 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
               query: text,
               // فلتر التاريخ بيقصّ من برّه، فبنطلب أكتر عشان ما نرجعش
               // «مفيش نتايج» ونتايج الفترة موجودة بعد أول ٥٠.
-              limit: _days == null ? 50 : 200,
+              limit: _days == null ? _limit : math.max(_limit, 200),
             );
       if (!mounted || _activeQuery != text) return;
       setState(() {
         // الاتنين: دمج النتايج المحلية مع نتايج السيرفر، وبعدها فلترة النوع.
         _results = _merge(local, found).where(_matchesFilters).toList();
+        // صفحة كاملة = فيه احتمال نتايج بعدها.
+        _serverHasMore = found.length >= (_days == null ? _limit : 200);
         _busy = false;
       });
     } catch (e) {
@@ -189,7 +201,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
           m,
     ];
     found.sort((a, b) => b.seq.compareTo(a.seq));
-    return found.take(50).toList();
+    return found.take(_limit).toList();
   }
 
   /// دمج المحلي مع السيرفر: الرسالة الواحدة تظهر مرة واحدة، والأحدث فوق.
@@ -459,6 +471,25 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                       },
                     ),
             ),
+            // الصفحة اللي جت كاملة معناها إن فيه احتمال نتايج بعدها:
+            // زر واحد بيزوّد الـlimit ويعيد السؤال (المستودع مفيهوش
+            // offset، فالزيادة في العدد هي الطريق).
+            if (_serverHasMore && !_busy)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16,
+                  0,
+                  Space.u16,
+                  Space.u12,
+                ),
+                child: TextButton(
+                  onPressed: () {
+                    setState(() => _limit += 50);
+                    unawaited(_run(_activeQuery));
+                  },
+                  child: const Text('حمّل نتايج أكتر'),
+                ),
+              ),
           ],
         ),
       ),
