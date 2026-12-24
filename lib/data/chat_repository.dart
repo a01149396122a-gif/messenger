@@ -396,6 +396,10 @@ abstract class ChatRepository {
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
 
+  /// مين يقدر يضيف أعضاء في المجموعة: `all` أو `admins` — patch_143.
+  /// المشرف/المالك بس اللي يقدر يغيّرها.
+  Future<void> setChatAddPermission(String chatId, String mode);
+
   /// حالة رابط دعوة المجموعة (patch_142).
   ///
   /// [available] = الدوال موجودة على السيرفر. لو الترحيل ما اتطبّقش،

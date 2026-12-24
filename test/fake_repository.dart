@@ -602,7 +602,19 @@ class FakeRepository implements ChatRepository {
 
   /// مين يقدر يبعت في المجموعة (patch_137). بيسجّل النداء وبيحدّث
   /// المحادثة في القايمة، زي السيرفر.
-  /// رابط الدعوة (patch_142). false = السيرفر لسه ما اترقّاش (البند
+  /// مين يقدر يضيف أعضاء (patch_143).
+  final Map<String, String> addPermission = <String, String>{};
+  Exception Function()? addPermissionFailure;
+
+  @override
+  Future<void> setChatAddPermission(String chatId, String mode) async {
+    calls.add('setChatAddPermission:$chatId:$mode');
+    final Exception Function()? fail = addPermissionFailure;
+    if (fail != null) throw fail();
+    addPermission[chatId] = mode;
+  }
+
+  /// رابط الدعوة (patch_142). false = السيرفر لسه ما اتراقّاش (البند
   /// بيختفي)، والخرايط بتحاكي الأكواد الحيّة.
   bool chatInviteAvailable = true;
   final Map<String, String> inviteCodes = <String, String>{};

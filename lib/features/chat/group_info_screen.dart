@@ -1171,6 +1171,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               subtitle: ChatSendPermission.label(_chat.sendPermission),
               onTap: _busy ? null : _pickSendPermission,
             ),
+          // «من يقدر يضيف أعضاء» — patch_143، نفس قاعدة الصف اللي فوقه.
+          if (_chat.isGroup && _chat.hasAddPermission && _isAdmin)
+            GroupRow(
+              key: const ValueKey<String>('group_add_permission_row'),
+              icon: Icons.person_add_alt_outlined,
+              title: 'من يقدر يضيف أعضاء',
+              subtitle: ChatSendPermission.label(_chat.addPermission),
+              onTap: _busy ? null : _pickAddPermission,
+            ),
           GroupRow(
             icon: Icons.timer_outlined,
             title: 'الرسائل ذاتية الاختفاء',
@@ -1219,6 +1228,42 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (left.inHours <= 8) return 'مكتومة ٨ ساعات';
     if (left.inDays <= 7) return 'مكتومة أسبوع';
     return 'مكتومة';
+  }
+
+  /// شيت «من يقدر يضيف أعضاء» (patch_143). نفس منطق «من يقدر يبعت»:
+  /// الحفظ على السيرفر، والفشل بيظهر بسببه والصف ما بيتغيرش.
+  Future<void> _pickAddPermission() async {
+    final current = _chat.addPermission;
+    final picked = await showAppSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final String mode in <String>[
+              ChatSendPermission.all,
+              ChatSendPermission.admins,
+            ])
+              ListTile(
+                key: ValueKey<String>('add_permission_$mode'),
+                title: Text(ChatSendPermission.label(mode)),
+                trailing: mode == current
+                    ? Icon(Icons.check_rounded, color: context.colors.primary)
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(mode),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted || picked == current) return;
+    try {
+      await widget.repository.setChatAddPermission(_chat.id, picked);
+      if (!mounted) return;
+      setState(() => _chat = _chat.copyWith(addPermission: picked));
+    } catch (error) {
+      _toast(_errorText(error));
+    }
   }
 
   /// شيت «من يقدر يبعت»: كل المشاركين / المشرفين فقط.

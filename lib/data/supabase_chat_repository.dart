@@ -1665,6 +1665,15 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatAddPermission(String chatId, String mode) async {
+    // اسم الباراميترين بالحرف (`p_chat` / `p_mode`).
+    await _db.rpc('set_chat_add_permission', params: {
+      'p_chat': chatId,
+      'p_mode': mode,
+    });
+  }
+
+  @override
   Future<ChatInviteState> chatInviteState(String chatId) async {
     try {
       final rows = await _db.rpc('chat_invite_peek', params: {'p_chat': chatId});

@@ -121,6 +121,7 @@ class ChatSummary {
     this.photoUrl,
     this.disappearingSeconds = 0,
     this.sendPermission,
+    this.addPermission,
   });
 
   final String id;
@@ -160,6 +161,16 @@ class ChatSummary {
   /// يعرض إعداد مش موجود أصلًا.
   final String? sendPermission;
 
+  /// مين يقدر يضيف أعضاء للمجموعة: `all` أو `admins` (patch_143).
+  /// `null` = العمود مش على السيرفر، فالصف بيختفي.
+  final String? addPermission;
+
+  /// الإعداد ده متاح على السيرفر؟
+  bool get hasAddPermission => addPermission != null;
+
+  /// كل المشاركين يقدروا يضيفوا؟
+  bool get anyoneCanAdd => addPermission == ChatSendPermission.all;
+
   /// الإعداد ده متاح على السيرفر؟
   bool get hasSendPermission => sendPermission != null;
 
@@ -193,6 +204,7 @@ class ChatSummary {
     String? photoUrl,
     int? disappearingSeconds,
     String? sendPermission,
+    String? addPermission,
   }) => ChatSummary(
         id: id,
         type: type,
@@ -209,6 +221,7 @@ class ChatSummary {
         photoUrl: photoUrl ?? this.photoUrl,
         disappearingSeconds: disappearingSeconds ?? this.disappearingSeconds,
         sendPermission: sendPermission ?? this.sendPermission,
+        addPermission: addPermission ?? this.addPermission,
       );
 
   bool get canWrite => myRole != ChatRole.reader;
@@ -286,6 +299,7 @@ class ChatSummary {
         'unread_count': unreadCount,
         if (photoUrl != null) 'photo_url': photoUrl,
         if (sendPermission != null) 'send_permission': sendPermission,
+        if (addPermission != null) 'add_permission': addPermission,
       };
 
   factory ChatSummary.fromMap(Map<String, dynamic> map) {
@@ -315,6 +329,7 @@ class ChatSummary {
       lastSenderId: map['last_sender_id'] as String?,
       disappearingSeconds: (map['disappearing_seconds'] as num?)?.toInt() ?? 0,
       sendPermission: map['send_permission'] as String?,
+      addPermission: map['add_permission'] as String?,
     );
   }
 }
