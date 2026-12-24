@@ -509,6 +509,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// الرسايل المحفوظة (ids) — بنحمّلها مرة وبنحدّثها محليًا.
   Set<String> _starred = <String>{};
 
+  /// عرفنا المحفوظات ولا لسه؟ الشيل مابيبدأش قبل كده: لو شيلنا قبل ما
+  /// نعرف، الرسالة المحفوظة بتتمسح في أول فريم ومش بترجع.
+  bool _starredLoaded = false;
+
   /// ردود الفعل: message_id → (إمبوجي → عدد + إمبوجي بتاعي).
   Map<String, ReactionSummary> _reactions = <String, ReactionSummary>{};
 
@@ -2050,10 +2054,16 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       final starred = await widget.repository.myStarredMessages();
       if (!mounted) return;
-      setState(() => _starred = starred.map((m) => m.id).toSet());
+      setState(() {
+        _starred = starred.map((m) => m.id).toSet();
+        _starredLoaded = true;
+      });
     } catch (_) {
-      // الترحيل لسه ما اتطبقش — النجمة مش هتظهر، والباقي شغال
+      // الترحيل لسه ما اتطبقش — النجمة مش هتظهر، والباقي شغال.
+      if (mounted) setState(() => _starredLoaded = true);
     }
+    // بعد ما عرفنا المحفوظات: نشيل اللي عدّى وقته من غير المحفوظين.
+    _pruneExpired();
   }
 
   /// نجمة المحفوظات: قلب فوري، وضغطة واحدة شغالة لكل رسالة.
@@ -2680,16 +2690,20 @@ class _ChatScreenState extends State<ChatScreen>
   /// تحميله — وده بالظبط اللي المفروض ما يحصلش.
   void _pruneExpired() {
     if (!mounted) return;
+    // قبل ما نعرف المحفوظات مفيش شيل: الرسالة المحفوظة ما تتبلاش بالغلط.
+    if (!_starredLoaded) return;
     // الوقت الموثوق مش ساعة الجهاز: قفزة في الساعة كانت بتمسح رسايل
     // لسه وقتها من الشات المفتوح.
     final now = WallClock.now();
     final before = _bySeq.length;
     // «احتفظ بالرسالة» بيمنع الشيل: الرسالة المحفوظة بتفضل حتى لو
     // `expiresAt` عدّى — ده اللي بيخلي الزرار حقيقي مش زينة.
-    _bySeq.removeWhere((_, m) =>
-        m.isExpiredAt(now));
-    _outgoing.removeWhere((m) =>
-        m.isExpiredAt(now));
+    //
+    // كان التعليق بيقول كده والكود بيشيل كل حاجة عدّى وقتها، فالمحفوظة
+    // كانت بتتمسح معاهم. الشرط هنا هو اللي بيمنع ده.
+    bool kept(ChatMessage m) => _starred.contains(m.id);
+    _bySeq.removeWhere((_, m) => m.isExpiredAt(now) && !kept(m));
+    _outgoing.removeWhere((m) => m.isExpiredAt(now) && !kept(m));
     if (_bySeq.length == before) return;
     setState(() {});
     _scheduleCacheSave();
