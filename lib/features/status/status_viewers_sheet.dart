@@ -52,6 +52,24 @@ class StatusViewersSheet extends StatefulWidget {
   State<StatusViewersSheet> createState() => _StatusViewersSheetState();
 }
 
+/// ترتيب المشاهدين: الأحدث الأول.
+///
+/// الاستعلام بيرجّع `viewed_at` نازل بالفعل، بس الشاشة ماينفعش تعتمد على
+/// ترتيب جاي من برة: أي مصدر تاني (أو تغيير في الاستعلام) بيخلي القايمة
+/// بترتيب عشوائي، والمشاهد اللي `viewed_at` بتاعه مش مقروء بيرجع
+/// `DateTime.now()` فيطلع فوق كأنه الأحدث. الترتيب هنا بيثبّت الحالتين.
+///
+/// متساوي الوقت بيفضل بترتيب وصوله (الترتيب مش مستقر في `List.sort`،
+/// فبنكسره بالفهرس).
+List<StatusViewer> sortViewersNewestFirst(List<StatusViewer> viewers) {
+  final List<int> order = List<int>.generate(viewers.length, (int i) => i)
+    ..sort((int a, int b) {
+      final int byTime = viewers[b].viewedAt.compareTo(viewers[a].viewedAt);
+      return byTime != 0 ? byTime : a.compareTo(b);
+    });
+  return <StatusViewer>[for (final int i in order) viewers[i]];
+}
+
 class _StatusViewersSheetState extends State<StatusViewersSheet> {
   /// طلب واحد عند فتح الشيت.
   ///
@@ -59,7 +77,7 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
   /// تغيير الحجم، وصول تفاعل جديد) كانت بتضرب طلب شبكة جديد وترجّع حالة
   /// التحميل — القايمة ترمش والطلب يتكرر مع كل حركة.
   late final Future<List<StatusViewer>> _viewersFuture =
-      widget.repository.viewers(widget.statusId);
+      widget.repository.viewers(widget.statusId).then(sortViewersNewestFirst);
 
   @override
   Widget build(BuildContext context) {
@@ -174,7 +192,7 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
                     )
                   else if (snapshot.hasError)
                     // قبل كده فشل الشبكة كان بيوصل هنا كـ«صفر مشاهدين»،
-                    // فصاحب الحالة كان بيقرأ «مفيش مشاهدات لسه» وهو عنده
+                    // فصاحب الحالة كان بيقرأ «لسه محدش شاف» وهو عنده
                     // مشاهدين — الرسالة الغلط دي بتخليه يفتكر إن الحالة
                     // محدش شافها.
                     SliverFillRemaining(
@@ -358,7 +376,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: Space.u16),
           Text(
-            'مفيش مشاهدات لسه',
+            'لسه محدش شاف',
             style: TextStyle(
               fontSize: statusFont16,
               fontWeight: FontWeight.w600,
