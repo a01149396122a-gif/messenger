@@ -271,6 +271,64 @@ void main() {
       expect(find.text('الرسائل المختفية الافتراضية'), findsOneWidget);
     });
 
+    testWidgets('تغيير المدة الافتراضية مابيلمسش المحادثات الموجودة',
+        (tester) async {
+      // واتساب: الافتراضي بيتطبق على المحادثات الجديدة بس. لو الشاشة نادت
+      // setChatDisappearing على محادثة موجودة، ده كسر للقاعدة.
+      tester.view.physicalSize = const Size(412, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final FakeRepository repo = FakeRepository();
+      repo.privacy = _settings();
+      await tester.pumpWidget(_app(PrivacySettingsScreen(repository: repo)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الرسائل المختفية الافتراضية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('٧ أيام').last);
+      await tester.pumpAndSettle();
+
+      expect(repo.savedPrivacyFields, contains('default_disappearing_seconds'));
+      expect(repo.savedPrivacyFields, hasLength(1),
+          reason: 'الحفظ بيخص عمود الإعداد الافتراضي بس');
+      expect(
+          repo.calls.where((String c) => c.startsWith('setChatDisappearing')),
+          isEmpty,
+          reason: 'مفيش أي محادثة موجودة اتغيّر إعدادها');
+    });
+
+    test('السيرفر بيطبّق الافتراضي على الإنشاء بس — مفيش أي كتابة على الموجود',
+        () {
+      // مكان واحد بس في الـSQL كله بيقرا `default_disappearing_seconds`:
+      // تريجر الإدخال (patch_132) + منح الصلاحية (patch_138).
+      final List<String> readers = <String>[];
+      for (final FileSystemEntity f
+          in Directory('supabase').listSync(recursive: true)) {
+        if (f is! File || !f.path.endsWith('.sql')) continue;
+        if (f.readAsStringSync().contains('default_disappearing_seconds')) {
+          readers.add(f.uri.pathSegments.last);
+        }
+      }
+      readers.sort();
+      expect(
+          readers,
+          <String>[
+            'patch_132_default_disappearing.sql',
+            'patch_132_default_disappearing_ROLLBACK.sql',
+            'patch_138_privacy_default_disappearing_grant.sql',
+            'patch_138_privacy_default_disappearing_grant_ROLLBACK.sql',
+          ],
+          reason: 'أي ملف تاني بيلمس الافتراضي = احتمال تطبيقه على محادثات موجودة');
+
+      final String sql = _sql('patch_132_default_disappearing.sql');
+      // تريجر الإدخال بس: مفيش update ولا after update.
+      expect(sql.contains('update public.chats'), isFalse,
+          reason: 'الافتراضي مايتكتبش على صفوف موجودة');
+      expect(sql.contains('after update'), isFalse);
+      expect(sql.contains('after insert'), isFalse);
+    });
+
     test('خيارات الشاشة = قيم قيد السيرفر بالحرف', () {
       final String sql = _sql('patch_132_default_disappearing.sql');
       final RegExpMatch? m = RegExp(
