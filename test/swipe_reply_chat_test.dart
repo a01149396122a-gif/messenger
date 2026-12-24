@@ -114,6 +114,10 @@ void main() {
     await _open(tester);
     await tester.longPress(find.text('أهلاً بيك'));
     await tester.pumpAndSettle();
+    // «تحديد رسايل» مش في الشريط الأفقي: واتساب بيحطّه في ⋮ بتاع
+    // قائمة الرسالة (شوف _barActions).
+    await tester.tap(find.byIcon(Icons.more_vert).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تحديد رسايل'));
     await tester.pumpAndSettle();
     expect(find.textContaining('محدد'), findsOneWidget);

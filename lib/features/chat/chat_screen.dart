@@ -365,6 +365,15 @@ class _ChatScreenState extends State<ChatScreen>
   /// والدوس بيضيف/يشيل، والشريط العلوي بيبقى العدد والأفعال.
   final Set<String> _selection = <String>{};
 
+  /// وضع التحديد **مفتوح** حتى لو مفيش رسالة متحددة.
+  ///
+  /// قبل كده الحالة كانت متستنتجة من `_selection.isNotEmpty`، فبند
+  /// «تحديد رسايل» في قائمة ⋮ ما كانش يقدر يفتح الوضع من غير ما تحدد
+  /// رسالة الأول — يعني البند مالوش معنى. دلوقتي الوضع فلاج مستقل.
+  bool _selectMode = false;
+
+  bool get _selecting => _selectMode || _selection.isNotEmpty;
+
   /// الرسايل الطويلة اللي المستخدم فتحها بـ"اقرأ المزيد".
   final Set<String> _expandedMessages = <String>{};
 
@@ -2507,6 +2516,12 @@ class _ChatScreenState extends State<ChatScreen>
   Future<void> _chatMenu(String action) async {
     try {
       switch (action) {
+        case 'select':
+          setState(() {
+            _selection.clear();
+            _selectMode = true;
+          });
+          return;
         case 'search':
           // شريط البحث في الهيدر، مش الشيت القديم: كان فيه اتنين بحث،
           // واحد في أيقونة الهيدر وواحد في القائمة — والقائمة كانت بتفتح
@@ -4310,6 +4325,7 @@ class _ChatScreenState extends State<ChatScreen>
         setState(() {
           _selection.clear();
           _selection.add(message.id);
+          _selectMode = true;
         });
       case MessageContextAction.idReply:
         setState(() {
@@ -6650,7 +6666,7 @@ class _ChatScreenState extends State<ChatScreen>
         onLongPress: openActions,
         onTap: message.localStatus == MessageStatus.failed
             ? () => _retryOutgoing(message)
-            : _selection.isEmpty
+            : !_selecting
                 ? null
                 : () => setState(() {
                       if (!_selection.remove(message.id)) {
@@ -7995,6 +8011,12 @@ class _ChatScreenState extends State<ChatScreen>
           value: 'search',
           child: Text('بحث في المحادثة'),
         ),
+        // «تحديد رسايل»: واتساب بيحطّه في ⋮، وبيفتح وضع التحديد فاضي من
+        // غير ما تحدد رسالة الأول.
+        const PopupMenuItem<String>(
+          value: 'select',
+          child: Text('تحديد رسايل'),
+        ),
         if (!_flags.muted) ...[
           const PopupMenuItem<String>(
             value: 'mute8',
@@ -8155,7 +8177,10 @@ class _ChatScreenState extends State<ChatScreen>
   Widget _cancelSelectionButton(AppChatColors c) {
     return IconButton(
       tooltip: 'إلغاء التحديد',
-      onPressed: () => setState(_selection.clear),
+      onPressed: () => setState(() {
+        _selection.clear();
+        _selectMode = false;
+      }),
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
         width: _scaled(context, ChatHeaderMetrics.actionTapTarget, maxFactor: 1.2),
@@ -8193,7 +8218,7 @@ class _ChatScreenState extends State<ChatScreen>
   PreferredSizeWidget _header(BuildContext context) {
     final AppChatColors c = AppChatColors.of(context);
     final double top = MediaQuery.paddingOf(context).top;
-    final bool selecting = _selection.isNotEmpty;
+    final bool selecting = _selecting;
     final String title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
     return PreferredSize(
       preferredSize: Size.fromHeight(
