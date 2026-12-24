@@ -88,7 +88,12 @@ class LocalMessageStore {
     writeTimeout = const Duration(seconds: 3); // design-lint: ok (مهلة كتابة)
   }
 
-  Future<List<ChatMessage>> load(String chatId) async {
+  /// [keep] = معرّفات الرسايل المحفوظة: بتفضل في الكاش حتى لو وقتها
+  /// عدّى. اللي مش في [keep] بيتشال زي الأول، فالكاش مش بيتضخّم.
+  Future<List<ChatMessage>> load(
+    String chatId, {
+    Set<String> keep = const <String>{},
+  }) async {
     // المفتاح والنطاق بيتحسبوا قبل الـawait: `getInstance` ممكن تاخد وقت،
     // ولو المستخدم سجّل خروج (أو حساب تاني دخل) في النص، الحساب بعد
     // الـawait كان بيقرا مفتاح حساب تاني — أو بيرجّع كاش حساب تاني.
@@ -108,7 +113,7 @@ class LocalMessageStore {
       //
       // تحت السقف ده بنفك على طول: isolate بيكلّف أكتر من الفك نفسه
       // في الشات القصير، ومش عايزين ندفع تمنه في كل شات صغير.
-      return await _decode(raw);
+      return await _decode(raw, keep);
     } catch (_) {
       return <ChatMessage>[];
     }
@@ -220,11 +225,13 @@ class LocalMessageStore {
   /// (نفس اللي `ChatListCache` بيعمله مع قايمة المحادثات).
   static const int inlineDecodeBytes = 48 * 1024;
 
-  Future<List<ChatMessage>> _decode(String raw) async {
+  Future<List<ChatMessage>> _decode(String raw, Set<String> keep) async {
     // الويب مفيش isolate حقيقي فيه (compute بيشتغل على طول)، والسقف
     // بيمنع دفع تمن spawn في شات صغير.
-    if (kIsWeb || raw.length <= inlineDecodeBytes) return _decodeMessages(raw);
-    return compute(_decodeMessages, raw);
+    if (kIsWeb || raw.length <= inlineDecodeBytes) {
+      return _decodeMessages(raw, keep);
+    }
+    return compute(_decodeMessagesKeep, <Object>[raw, keep]);
   }
 
   Future<String> _encode(List<ChatMessage> messages) async {
@@ -286,7 +293,8 @@ class LocalMessageStore {
 ///
 /// دالة top-level (مش closure) عشان تتبعت لـ`compute`، ومفيش فيها أي
 /// اعتماد على الحالة: النص بيدخل، الليستة بتطلع.
-List<ChatMessage> _decodeMessages(String raw) {
+List<ChatMessage> _decodeMessages(String raw,
+    [Set<String> keep = const <String>{}]) {
   try {
     final decoded = jsonDecode(raw);
     if (decoded is! List) return <ChatMessage>[];
@@ -301,12 +309,19 @@ List<ChatMessage> _decodeMessages(String raw) {
     // السيرفر مسحها أصلًا، وظهورها من الجهاز معناه إن جهاز كان offline
     // وقت الانتهاء.
     final now = WallClock.now();
-    list.removeWhere((m) => m.isExpiredAt(now));
+    // [keep] بتوصل من اللي بيقرا الكاش (الشاشة عارفة المحفوظين). من
+    // غيرها أي رسالة عدّى وقتها بتتشال — والكاش مش بيعرف النجمة لوحده.
+    list.removeWhere((m) => m.isExpiredAt(now) && !keep.contains(m.id));
     return list;
   } catch (_) {
     return <ChatMessage>[];
   }
 }
+
+/// نفس [_decodeMessages] بس بتاخد الليستة كـpayload واحد لـ`compute`
+/// (isolate بياخد باراميتر واحد).
+List<ChatMessage> _decodeMessagesKeep(List<Object> args) =>
+    _decodeMessages(args[0] as String, (args[1] as Set<Object?>).cast<String>().toSet());
 
 /// ترميز كاش الرسايل — ممكن يتنفّذ على isolate تاني.
 String _encodeMessages(List<ChatMessage> messages) =>

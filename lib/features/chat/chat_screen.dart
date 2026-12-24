@@ -659,7 +659,9 @@ class _ChatScreenState extends State<ChatScreen>
     }
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
-    _boot();
+    // المحفوظات قبل التحميل: الكاش والمخزن بيشيلوا اللي عدّى وقته، ولو
+    // شالوا قبل ما نعرف المحفوظين، الرسالة المحفوظة بتضيع ومش بترجع.
+    unawaited(_bootAfterStarred());
     // الرسايل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
     // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
     _disappearingSeconds = widget.chat.disappearingSeconds;
@@ -676,7 +678,7 @@ class _ChatScreenState extends State<ChatScreen>
     });
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
-    unawaited(_loadStarred());
+    // المحفوظات بتتحمّل في [_bootAfterStarred] قبل فتح الشات.
     _reactionSub =
         widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
       _reactionRefresh?.cancel();
@@ -1065,12 +1067,19 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_boot());
   }
 
+  /// بتحمّل المحفوظات الأول وبعدها بتفتح الشات.
+  Future<void> _bootAfterStarred() async {
+    await _loadStarred();
+    if (!mounted) return;
+    await _boot();
+  }
+
   Future<void> _boot() async {
     final bootStarted = DateTime.now();
     unawaited(_refreshCeilings());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
-    final cached = await _store.load(widget.chat.id);
+    final cached = await _store.load(widget.chat.id, keep: _starred);
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
     // الـrevision متخزّن، تدخل فرع «التعديلات بس»، وعمرها ما تعمل
@@ -2091,6 +2100,9 @@ class _ChatScreenState extends State<ChatScreen>
         await widget.repository.starMessage(id);
       }
       if (mounted) _toast(on ? 'اتشالت من المحفوظات' : 'اتحفظت');
+      // شيل النجمة معناه الرسالة بقت زي أي رسالة: لو وقتها عدّى بتتشال
+      // في اللحظة دي، مش تستنى المؤقت (١٥ ثانية) وهي معروضة.
+      if (on) _pruneExpired();
     } catch (e) {
       if (!mounted) return;
       // الرجوع آمن هنا: الشكل ما اتغيّرش من الضغطة دي، فالعكس بيرجّعه
@@ -3180,9 +3192,9 @@ class _ChatScreenState extends State<ChatScreen>
     // مفيش `sort` هنا: `_bySeq` بقى SplayTreeMap، فـ`values` بتطلع مرتّبة
     // بالـseq خلاص. الدالة دي بتتنادى من `build()`، وأي ترتيب هنا كان
     // بيتنفّذ على كل بناء (≈ كل إشارة واردة) مش على تغيير في الرسايل بس.
+    // المحفوظة بتفضل معروضة حتى لو وقتها عدّى (نفس قاعدة الشيل).
     return _bySeq.values
-        .where((m) =>
-            !m.isExpiredAt(now))
+        .where((m) => !m.isExpiredAt(now) || _starred.contains(m.id))
         .toList();
   }
 
