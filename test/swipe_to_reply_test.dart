@@ -6,6 +6,8 @@ import 'package:messenger/widgets/design/swipe_to_reply.dart';
 
 /// اختبار السحب للرد (جدول ٢ صف ٣٨): الفقاعة بتتبع الصباع، والرد بيتنفّذ
 /// بعد الحد بس، وبترجع مكانها في الحالتين.
+///
+/// الواجهة عربي (RTL)، فناحية النهاية = الشمال: السحب المسموح dx سالب.
 
 Widget _app(Widget child) => MaterialApp(
       theme: AppTheme.light(),
@@ -37,11 +39,11 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(bubbleKey)),
     );
-    await gesture.moveBy(const Offset(30, 0));
+    await gesture.moveBy(const Offset(-30, 0));
     await tester.pump();
 
     // بتتبع الصباع، مش واقفة مكانها.
-    expect(tester.getTopLeft(find.byKey(bubbleKey)).dx, greaterThan(start + 10));
+    expect(tester.getTopLeft(find.byKey(bubbleKey)).dx, lessThan(start - 10));
 
     await gesture.up();
     await tester.pumpAndSettle();
@@ -68,7 +70,7 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(bubbleKey)),
     );
-    await gesture.moveBy(const Offset(70, 0));
+    await gesture.moveBy(const Offset(-70, 0));
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
@@ -94,7 +96,7 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(bubbleKey)),
     );
-    await gesture.moveBy(const Offset(400, 0));
+    await gesture.moveBy(const Offset(-400, 0));
     await tester.pump();
 
     final moved = tester.getTopLeft(find.byKey(bubbleKey)).dx - start;
@@ -125,7 +127,7 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(bubbleKey)),
     );
-    await gesture.moveBy(const Offset(70, 0));
+    await gesture.moveBy(const Offset(-70, 0));
     await tester.pump();
     await gesture.up();
     await tester.pump();

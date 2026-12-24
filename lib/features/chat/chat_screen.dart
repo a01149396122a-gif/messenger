@@ -5897,7 +5897,12 @@ class _ChatScreenState extends State<ChatScreen>
           onSecondaryTapDown: (_) => openActions(),
           onSecondaryTap: openActions,
           child: SwipeToReply(
-        enabled: !message.isLocal && !_collapsing.contains(message.id),
+        // مفيش سحب وقت التحديد المتعدد: الصف كله بيتحدد، والسحب كان
+        // بيفتح رد فوق وضع التحديد. ورسالة النظام مالهاش رد أصلًا.
+        enabled: !message.isLocal &&
+            !_collapsing.contains(message.id) &&
+            _selection.isEmpty &&
+            message.type != 'system',
         onReply: () => setState(() => _replyingTo = message),
         child: MaybeCollapseAway(
           collapsing: _collapsing.contains(message.id),

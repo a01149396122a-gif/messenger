@@ -12,6 +12,9 @@ import '../../core/haptics/app_haptics.dart';
 /// ساب بعد العتبة بيتنفّذ الرد مع رد فعل لمسي خفيف، ولو ساب قبلها الفقاعة
 /// بترتد مكانها في 200ms.
 ///
+/// الاتجاه واحد زي واتساب: السحب ناحية نهاية السطر (في العربي: الشمال،
+/// وفي الإنجليزي: اليمين). السحب في الاتجاه التاني مالهوش رد خالص.
+///
 /// الحركة بتشتغل على الفقاعة اللي تحت الصباع بس — مش على القايمة كلها.
 /// عشان كده الإزاحة في [ValueNotifier] مش في `setState`: كل حركة صباع
 /// بتعيد رسم الطبقة اللي بتتحرك بس، مش الشات كله.
@@ -88,6 +91,12 @@ class _SwipeToReplyState extends State<SwipeToReply>
     return raw.isNegative ? -capped : capped;
   }
 
+  /// إشارة الاتجاه المسموح: ناحية نهاية السطر في لغة الواجهة.
+  ///
+  /// RTL: النهاية على الشمال، فالسحب المسموح dx سالب. LTR: العكس.
+  double get _endSign =>
+      Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+
   void _onStart(DragStartDetails details) {
     _return.stop();
     _dragDx.value = 0;
@@ -95,12 +104,22 @@ class _SwipeToReplyState extends State<SwipeToReply>
   }
 
   void _onUpdate(DragUpdateDetails details) {
-    final double next = _rubber(_dragDx.value + details.delta.dx);
-    final bool armed = next.abs() >= threshold;
+    // المسافة ناحية النهاية بس. السحب في الاتجاه التاني بيمسح الإزاحة
+    // وبيرجّع الفقاعة، من غير ما يسلّح الرد — واتساب كده.
+    final double toward = details.delta.dx * _endSign;
+    if (toward <= 0) {
+      if (_dragDx.value != 0 || _armed) {
+        _dragDx.value = 0;
+        _armed = false;
+      }
+      return;
+    }
+    final double next = _rubber(_dragDx.value.abs() + toward);
+    final bool armed = next >= threshold;
     // نقرة لمسية خفيفة أول ما يعدّي الحد، مش مع كل حركة.
     if (armed && !_armed) AppHaptics.trigger(AppHaptic.selection);
     _armed = armed;
-    _dragDx.value = next;
+    _dragDx.value = next * _endSign;
   }
 
   void _onEnd(DragEndDetails details) {
