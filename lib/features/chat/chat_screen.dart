@@ -8462,7 +8462,11 @@ class _ChatScreenState extends State<ChatScreen>
               return ValueListenableBuilder<Set<String>>(
                 valueListenable: _liveOnline,
                 builder: (BuildContext context, Set<String> _live, Widget? ____) {
-              final bool showDay = fade > 0 && held && day.isNotEmpty;
+              // بيّلة اليوم بتظهر طول ما المستخدم بيسكرول وتختفي بعد آخر
+              // حركة (زي واتساب). قبل كده كانت مربوطة بمسافة السكرول،
+              // فلو المستخدم ساب الشات وهو فوق، البيّلة كانت تفضل مكان
+              // اسم المحادثة للأبد — وده اللي كان بيخلي «اسم الشخص يختفي».
+              final bool showDay = held && day.isNotEmpty;
               // البحث: الهيدر كله بيبقى شريط بحث — مش شيت فوق الشات.
               if (_searchMode) {
                 return ChatSearchBar(
@@ -8491,7 +8495,7 @@ class _ChatScreenState extends State<ChatScreen>
         titleWidget: selecting || !showDay
             ? null
             : _headerTitleFade(title, fade, day),
-        subtitle: selecting || (showDay && fade > 0.5) ? null : _headerSubtitle,
+        subtitle: selecting || showDay ? null : _headerSubtitle,
         isOnline: selecting ? false : _headerOnline,
         onBack: () => Navigator.of(context).maybePop(),
         avatarWidget: selecting ? null : _headerAvatar(c),
