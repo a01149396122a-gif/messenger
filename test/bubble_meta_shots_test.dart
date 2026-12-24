@@ -122,6 +122,9 @@ Future<void> _loadFonts() async {
   await load('NotoSansArabic', <String>[
     'assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf',
   ]);
+  await load('NotoNaskhArabic', <String>[
+    'assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf',
+  ]);
 }
 
 /// مدى الحروف الفعلي المرسوم (مش عرض الصندوق): من صناديق التحديد في

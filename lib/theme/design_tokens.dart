@@ -35,16 +35,20 @@ abstract final class AppFonts {
   /// عيلة خط الواجهة (الافتراضي لكل نص في التطبيق).
   static const String family = 'Cairo';
 
-  /// خط نص الرسايل في الشات: Noto Sans Arabic (SIL OFL 1.1) — أقرب خط
-  /// عريض لـRoboto وبيغطي العربي، وده اختيار المستخدم بعد مقارنة الأعراض
-  /// (Cairo 196.8px مقابل Noto Sans Arabic 200.8px على نفس السطر).
-  /// مشحون في assets/fonts/noto_sans_arabic بثلاث أوزان، فالشكل واحد على
-  /// كل جهاز.
-  static const String chatFamily = 'NotoSansArabic';
+  /// خط نص الرسايل والوقت في الشات: Noto Naskh Arabic (SIL OFL 1.1).
+  ///
+  /// ده نفس خط العربي اللي واتساب أندرويد بيرسمه على أجهزة أندرويد
+  /// (خط النظام العربي = Naskh)، ومشحون جوه التطبيق في
+  /// assets/fonts/noto_naskh فالشكل واحد على كل جهاز.
+  ///
+  /// قبل كده كان `NotoSansArabic` — وهو **مش معلَن في pubspec**، فما كانش
+  /// بيتشحن أصلاً وأي نص بيطلبه كان بيرجع لخط الجهاز. وده اللي كان بيخلّي
+  /// النص بخط والوقت بخط تاني.
+  static const String chatFamily = 'NotoNaskhArabic';
 
-  /// الخط القديم لنص الشات (Noto Naskh Arabic) — سايبه مشحون في
-  /// assets/fonts/noto_naskh للرجوع بس، ومش مستخدم في الإنتاج.
-  static const String chatNaskhLegacy = 'NotoNaskhArabic';
+  /// خط بديل (Noto Sans Arabic) — مشحون في assets/fonts/noto_sans_arabic
+  /// للمقارنة بس، ومش مستخدم في الإنتاج.
+  static const String chatSansLegacy = 'NotoSansArabic';
 
   /// عيلة أيقونات ماتيريال: الرسم بالجليف محتاج العيلة صريحة، فبنجيبها من
   /// هنا بدل ما تتكتب في الرسّام.

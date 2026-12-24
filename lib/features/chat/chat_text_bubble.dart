@@ -70,6 +70,10 @@ class ChatTextBubble extends StatelessWidget {
     // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
     // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
     final style = TextStyle(
+      // خط نص الرسالة: نفس خط الوقت بالظبط. قبل كده كان النص بيورّث خط
+      // الواجهة (Cairo) والوقت بس هو اللي بياخد خط الشات — فالفقاعة كانت
+      // بخطين مختلفين في نفس السطر، والشكل مكنش زي واتساب.
+      fontFamily: AppFonts.chatFontOverride ?? AppFonts.chatFamily, // design-lint: ok (خط نص الرسالة من التوكن)
       // المقاس من التوكنز، مش رقم مكتوب هنا: قبل كده كان 16/1.5 مثبّت
       // في الودجت والتوكن بيقول 17/1.37، فأي حد يغيّر التوكن ما كانش
       // بيحصل حاجة.
@@ -99,41 +103,23 @@ class ChatTextBubble extends StatelessWidget {
             DefaultTextStyle.of(context).style.merge(style);
         final TextScaler scaler = MediaQuery.textScalerOf(context);
         final double measuredMeta = metaWidth(context);
-        final double metaH =
-            (metaStyle.fontSize ?? 11) * (metaStyle.height ?? 1.2);
-        // الآلية (نفس واتساب): الوقت بيبقى **دايمًا** في آخر سطر، والنص
-        // بيتلفّ حواليه. الطريقة: بنحط `WidgetSpan` فاضي بعرض الوقت في
-        // آخر النص، فالمحرك بيلفّ الكلام حول المساحة دي — يعني لو آخر كلمة
-        // واخدة السطر لآخره، الكلمة بتنزل سطر جديد والوقت يقعد مكانه.
+        // الآلية (نفس واتساب): الوقت بيقعد **دايمًا** في آخر سطر، والنص
+        // بيتلفّ حوله.
         //
-        // قبل كده كنا بنقيس، ولو الوقت مالاقاش مكان كنا بنرميه في صف لوحده
-        // تحت النص — وده اللي كان بيطوّل كل فقاعة سطر كامل.
-        double full = 0;
-
+        // الطريقة: بناخد مساحة الوقت من عرض اللفّ نفسه. صندوق النص بيبقى
+        // (عرض الفقاعة − مساحة الوقت)، والوقت بيقعد في المساحة اللي
+        // فضلت في آخر سطر. يعني آخر سطر مستحيل يوصل لحرف الفقاعة، فالوقت
+        // بيلاقي مكانه من غير ما ينزل سطر لوحده.
+        //
+        // جرّبنا قبل كده `WidgetSpan` فاضي في آخر النص عشان المحرّك يلفّ
+        // حواليه، بس المحرّك بيكسر السطر **قبل** الـWidgetSpan لما ما
+        // يلاقيش مكان، فالوقت بينزل سطر لوحده والكلام يفضل فوق.
         final double metaSlot = measuredMeta + _metaGap;
-
-        /// النص + مساحة الوقت في آخره. `WidgetSpan` فاضي بعرض الوقت بيخلّي
-        /// المحرك يلفّ الكلام حوله، فالوقت بيقعد في آخر سطر دايماً.
-        ///
-        /// القياس بيتم على النص **من غير** الـWidgetSpan: `TextPainter`
-        /// بيرفض يقيس `WidgetSpan` برّه شجرة الودجت (assert على
-        /// `dimensions`). فالارتفاع الحقيقي بييجي من الودجت نفسه وقت
-        /// الرسم، وإحنا بنحسب العرض بس.
-        InlineSpan buildSpan() => TextSpan(
-              text: text,
-              style: style,
-              children: <InlineSpan>[
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: SizedBox(width: metaSlot, height: metaH),
-                ),
-              ],
-            );
+        double full = 0;
 
         _Metrics measureAt(double width) {
           final TextPainter tp = TextPainter(
             text: TextSpan(text: text, style: measureStyle),
-            // RTL صريح: في RTL عرض آخر سطر هو اللي نحسب بيه، مش left.
             textDirection: TextDirection.rtl,
             maxLines: maxLines,
             textAlign: TextAlign.start,
@@ -149,24 +135,30 @@ class ChatTextBubble extends StatelessWidget {
         }
 
         if (avail.isFinite && avail > 0) {
-          final _Metrics m = measureAt(avail);
-          // العرض = أوسع سطر، أو آخر سطر + مساحة الوقت لو الوقت هو اللي
-          // بيحدد العرض (عشان الفقاعة تحضنه بدل ما تسيبه يطفو).
-          full = math.min(avail, math.max(math.max(m.widest, m.last + metaSlot), minWidth));
+          // أقصى عرض متاح للنص بعد ما نحجز مساحة الوقت.
+          final double room = math.max(0.0, avail - metaSlot);
+          final _Metrics m = measureAt(room);
+          // الفقاعة = النص + مساحة الوقت، وبحد أدنى من اللي فوق النص
+          // (صندوق الاقتباس) وبحد أقصى عرض المتاح.
+          full = math.max(minWidth, math.min(avail, m.widest + metaSlot));
           if (full < 1) full = avail;
         }
         return SizedBox(
           width: full.isFinite ? full : null,
-          // النص هو الطفل غير الموضّع، فالـStack بياخد ارتفاعه منه؛ الوقت
-          // بيتحط فوق المساحة المحجوزة في آخر سطر.
           child: Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
-              Text.rich(
-                buildSpan(),
-                maxLines: maxLines,
-                overflow: overflow,
-                textAlign: TextAlign.start,
+              // النص هو الطفل غير الموضّع، فالـStack بياخد ارتفاعه منه.
+              // حشوة النهاية بتحجز مساحة الوقت من عرض اللفّ.
+              Padding(
+                padding: EdgeInsetsDirectional.only(end: metaSlot),
+                child: Text(
+                  text,
+                  style: style,
+                  maxLines: maxLines,
+                  overflow: overflow,
+                  textAlign: TextAlign.start,
+                ),
               ),
               PositionedDirectional(
                 end: 0,
