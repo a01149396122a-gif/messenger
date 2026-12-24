@@ -97,7 +97,15 @@ class MessageActionsOverlay extends StatelessWidget {
             child: GestureDetector(
               onTap: () {},
               child: Container(
-                color: AppChatColors.of(context).topBarBg,
+                // خلفية الشريط لازم تكون معتمة تمامًا: كان لون
+                // topBarBg بيتحسب لوحده، ولما يطلع شفاف أو نص شفاف هيدر
+                // المحادثة اللي تحت بيتشاف من خلاله، فالاسم والأيقونات
+                // بيتداخلوا ويبقى المستخدم مش عارف بيدوس إيه (واحد دوس
+                // على «حذف من عندك» بالغلط بسبب ده).
+                color: Color.alphaBlend(
+                  AppChatColors.of(context).topBarBg,
+                  Theme.of(context).scaffoldBackgroundColor,
+                ),
                 child: SafeArea(
                   bottom: false,
                   child: SizedBox(
