@@ -199,6 +199,25 @@ class MediaCache {
     return _present[_keyFor(path, bucketId)];
   }
 
+  /// سقف خريطة «موجود في الرام»: مدخل لكل مسار اتشاف في الجلسة.
+  ///
+  /// المدخل نفسه صغير (مسار + File)، بس من غير سقف الخريطة بتكبر مع كل
+  /// صورة في كل شات اتفتح لحد ما التطبيق يتقفل — نمو بلا نهاية في الرام
+  /// على جهاز ضعيف. أول ما نعدّي السقف بنطرد أقدم مسار، واللي بيتطرد
+  /// بيرجع للقرص في أول استخدام (ملف واحد، مش تنزيل).
+  static const int maxPresentEntries = 600;
+
+  void _trimPresent() {
+    while (_present.length > maxPresentEntries) {
+      final String oldest = _present.keys.first;
+      _present.remove(oldest);
+      _touchedAt.remove(oldest);
+    }
+  }
+
+  /// عدد المسارات المحفوظة في الرام — للاختبارات بس.
+  int get debugPresentCount => _present.length;
+
   /// بيمسح الملف من خريطة «موجود» (اتشال أو بقى مش صالح).
   void _forgetPresent(String key) {
     _present.remove(key);
@@ -249,6 +268,7 @@ class MediaCache {
         return null;
       }
       _present[key] = file;
+      _trimPresent();
       _touch(key, file, force: true);
       return file;
     } catch (_) {

@@ -21,6 +21,7 @@ import 'supabase_config.dart';
 import 'theme/app_theme.dart';
 import 'theme/palette_store.dart';
 import 'theme/arabic_material_localizations.dart';
+import 'core/perf/image_cache_budget.dart';
 import 'core/settings/app_settings_store.dart';
 import 'core/settings/notification_alerts.dart';
 
@@ -28,6 +29,8 @@ Future<void> main() async {
   final coldStart = DateTime.now();
   PerfLog.beginBoot(coldStart);
   WidgetsFlutterBinding.ensureInitialized();
+  // سقف كاش الصور في الرام (الافتراضي ١٠٠ ميجا/١٠٠٠ صورة كثير على جهاز ضعيف).
+  applyImageCacheBudget(WidgetsBinding.instance);
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
   WidgetsBinding.instance.addPostFrameCallback((_) {
     PerfLog.record(
