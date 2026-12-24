@@ -453,11 +453,17 @@ class StatusTrayState extends State<StatusTray> {
     //
     // سطر الاسم بيكبر مع إعداد حجم الخط، فالارتفاع يزيد بنفس الزيادة بدل ما
     // يفضل ثابت والاسم يتقص (كان بيفضل u108 فبيطلع overflow ٢px على 2.0).
-    final extra =
-        MediaQuery.textScalerOf(context).scale(Space.u16) - Space.u16;
+    // سطر الاسم في الـAPK سطرين (`maxLines="2"` على `@id/contact_name`)،
+    // فالشريط لازم يشيل سطرين + الحشوة فوق/تحت (12/8) + الحلقة 64 + الفراغ 6.
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(statusFont12) * 1.33;
     final Widget strip = SizedBox(
-      // المواصفة: شريط الحالات u108 (أفاتار 52 + الحلقة + الاسم).
-      height: Space.u108 + extra,
+      height: spacing.md +
+          Sizes.avatarLg +
+          Space.u6 +
+          lineHeight * 2 +
+          spacing.sm +
+          Space.u4,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsetsDirectional.only(
@@ -467,7 +473,8 @@ class StatusTrayState extends State<StatusTray> {
           end: spacing.lg,
         ),
         itemCount: itemCount,
-        separatorBuilder: (_, __) => SizedBox(width: spacing.md),
+        // الفراغ بين الخانات = `layout_marginEnd` بتاع الخانة في الـAPK (6dp).
+        separatorBuilder: (_, __) => const SizedBox(width: Space.u6),
         itemBuilder: (context, index) => tileAt(index),
       ),
     );
@@ -480,7 +487,13 @@ class StatusTrayState extends State<StatusTray> {
 /// ٦٨ كان ضيّق: «اختبار ويب» و«حالتي» كانوا بيوصلوا لحافة الخانة، والاسم
 /// بيتقص عند الخط الفاصل بين الخانات. ٧٦ بيدي مساحة لاسم عربي عادي،
 /// والاسم الأطول بيتصغّر شوية بدل ما يتقص.
-const double _tileWidth = 76;
+/// عرض خانة الحالة — من الـAPK مباشرةً.
+///
+/// `@id/status_tile_layout` في `res/layout/APKTOOL_RENAMED_0x7f0e014e.xml`:
+/// `layout_width = @dimen 0x7f0710a6 = 90dp`، و`layout_height = 160dp`،
+/// و`layout_marginEnd = @dimen 0x7f070fe8 = 6dp`.
+/// كان ٧٦ (اجتهاد لتوفير مساحة اسم عربي) — الفرق ١٤dp كان بيقص الاسم بدري.
+const double _tileWidth = 90;
 
 /// أفاتار العنصر جوّه حلقة الحالة.
 ///
@@ -595,15 +608,12 @@ class _MineTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.u6),
-            // النص بيتصغّر لو أطول من خانة الشريط بدل ما يتقص من حافة
-            // اليمين (كان بيتقطع مع الخط الاحتياطي أو التكبير).
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                active ? 'حالتي' : 'إضافة حالة',
-                maxLines: 1,
-                softWrap: false,
-                textAlign: TextAlign.center,
+            // سطرين وبعدها «…» زي `@id/contact_name` في الـAPK.
+            Text(
+              active ? 'حالتي' : 'إضافة حالة',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
                 // خط التطبيق نفسه (Cairo) بدل TextStyle عريان.
                 style: context.typography.meta.copyWith(
                   fontSize: statusFont12,
@@ -611,7 +621,6 @@ class _MineTile extends StatelessWidget {
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                   color: active ? t.textPrimary : t.textSecondary,
                 ),
-              ),
             ),
           ],
         ),
@@ -729,15 +738,14 @@ class _PersonTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Space.u6),
-          // الاسم كامل: بيتصغّر لو أطول من الخانة بدل ما يتقص بـ«…».
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              name,
-              maxLines: 1,
-              softWrap: false,
-              textDirection: statusTextDirection(name),
-              textAlign: TextAlign.center,
+          // الاسم سطرين وبعدها «…» — زي `@id/contact_name` في الـAPK
+          // (`maxLines="2"` + `ellipsize="end"`)، بدل التصغير لحافة الخانة.
+          Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textDirection: statusTextDirection(name),
+            textAlign: TextAlign.center,
               style: context.typography.meta.copyWith(
                 fontSize: statusFont12,
                 height: 1.33,
@@ -748,7 +756,6 @@ class _PersonTile extends StatelessWidget {
                     ? t.textPrimary
                     : t.textSecondary,
               ),
-            ),
           ),
         ],
       ),
