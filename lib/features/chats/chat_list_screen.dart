@@ -58,6 +58,7 @@ import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
 import '../status/status_page.dart';
 import '../status/status_tray.dart';
+import '../chat/camera_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -2082,6 +2083,40 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// سوايب الصف: يمين = أرشفة، شمال = كتم ٨ ساعات. الصف المثبّت مايتسحبش،
+  /// والسوايب بيرجّع الصف مكانه بعد ما ينفّذ (مش dismiss).
+  Widget _swipeable(ChatSummary chat, Widget row) {
+    final pinned = _flags[chat.id]?.pinnedAt != null;
+    return Dismissible(
+      key: ValueKey<String>('swipe-${chat.id}'),
+      direction: pinned ? DismissDirection.none : DismissDirection.horizontal,
+      // في RTL: السحب لليمين = endToStart، وللشمال = startToEnd.
+      background: Container(
+        color: context.colors.card,
+        alignment: AlignmentDirectional.centerStart,
+        padding: const EdgeInsetsDirectional.fromSTEB(24, 0, 0, 0),
+        child: const Icon(Icons.volume_off_rounded),
+      ),
+      secondaryBackground: Container(
+        color: context.colors.card,
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.fromSTEB(0, 0, 24, 0),
+        child: const Icon(Icons.archive_outlined),
+      ),
+      confirmDismiss: (DismissDirection direction) async {
+        if (direction == DismissDirection.endToStart) {
+          // سحب لليمين = أرشفة.
+          await _setArchived(chat, true);
+        } else {
+          // سحب للشمال = كتم ٨ ساعات.
+          await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم)
+        }
+        return false;
+      },
+      child: row,
+    );
+  }
+
   Widget _buildTile(ChatSummary chat) {
     ChatListScreen.debugRowBuilds++;
     final texts = context.texts;
@@ -2139,7 +2174,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     // الصف من المكتبة: نفس اللمسة، ونفس الضغطة المطولة، ونفس الشارة —
     // بس الشكل من مكان واحد.
-    return RsListTile(
+    return _swipeable(chat, RsListTile(
       onTap: () => _open(chat),
       // الضغطة المطولة بتفتح خيارات المحادثة من غير ما تفتحها.
       onLongPress: () => _showChatActions(chat),
@@ -2215,7 +2250,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ),
       ],
-    );
+    ));
   }
 
   /// شريط البحث اللي تحت الهيدر (فريم ٠٠٢): كبسولة بلون حقل الكتابة،
@@ -2282,7 +2317,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ? 'التحديثات'
                 : _tab == 2
                     ? 'المكالمات'
-                    : appBranding.appName,
+                    : 'رسائلي',
         // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
         // البار بيكبر مع تكبير نص النظام (نفس اللي شاشات تانية بتعمله)،
         // وإلا حقل البحث على ٣٢٠×١.٣ بيفيض ٤px في الفريم الانتقالي.
@@ -2301,7 +2336,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 },
               )
             : null,
-        // الهيدر: بحث + ⋮ بس. الباقي جوّه القايمة.
+        // الهيدر: كاميرا + ⋮ بس (فريم ٠٠٢). البحث بقى شريط تحت الهيدر.
         actions: <AppHeaderAction>[
           // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
           if (_tab == 0 && (_showArchived || _archivedCount > 0))
@@ -2311,6 +2346,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   : Icons.archive_outlined,
               tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
               onPressed: () => setState(() => _showArchived = !_showArchived),
+            ),
+          if (_tab == 0)
+            AppHeaderAction(
+              icon: Icons.photo_camera_outlined,
+              tooltip: 'الكاميرا',
+              onPressed: () => Navigator.of(context).push(
+                AppPageRoute<void>(
+                  builder: (_) => CameraScreen(
+                    repository: widget.repository,
+                    me: widget.me,
+                  ),
+                ),
+              ),
             ),
           AppHeaderAction(
             key: _overflowKey,
@@ -2411,6 +2459,34 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           if (!_searching && !_showArchived) _searchBarRow(),
           // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
           const OfflineStrip(),
+          // شريط البحث الكامل تحت الهيدر (فريم ٠٠٢) — مكان البحث، مش أيقونة.
+          if (!_searching && !_showArchived && _tab == 0)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
+              child: Material(
+                color: context.colors.card,
+                borderRadius: BorderRadiusDirectional.circular(
+                    context.radii.pill),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: _toggleSearch,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(Icons.search,
+                            size: 20,
+                            color: context.colors.textSecondary),
+                        const SizedBox(width: Space.u12),
+                        Text('ابحث',
+                            style: context.texts.bodyMedium?.copyWith(
+                                color: context.colors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // شرائح الفلتر: الكل / غير مقروءة / المجموعات.
           if (!_searching && !_showArchived)
             Padding(

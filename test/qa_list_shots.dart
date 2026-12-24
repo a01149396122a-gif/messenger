@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/features/chat/camera_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,9 +90,37 @@ void main() {
     await _shot(tester, 'list');
   });
 
+  testWidgets('shot: الكاميرا', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontFamily: 'Cairo'),
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
+      home: CameraScreen(
+        repository: FakeRepository(me: _me, chats: <ChatSummary>[
+          _direct(id: 'c1', uid: 'sara', name: 'سارة', preview: 'تمام'),
+          _direct(id: 'c2', uid: 'mona', name: 'منى', preview: 'ابعتلي'),
+        ]),
+        me: _me,
+        capture: () async => null,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'camera');
+  });
+
   testWidgets('shot: البحث', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('دوّر'));
+    await tester.tap(find.text('ابحث'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'ساره');
     await tester.pumpAndSettle();

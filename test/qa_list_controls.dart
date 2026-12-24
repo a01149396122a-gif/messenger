@@ -78,7 +78,7 @@ void main() {
 
   testWidgets('H1 الهيدر: البحث بيفتح حقل وبيقفل', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('دوّر'));
+    await tester.tap(find.text('ابحث'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     await tester.tap(find.byTooltip('إغلاق البحث'));
@@ -116,6 +116,8 @@ void main() {
     // مفيش أيقونات تانية في الهيدر غير البحث و⋮.
     expect(find.byTooltip('بروفايلك'), findsNothing);
     expect(find.byTooltip('المحفوظات'), findsNothing);
+    expect(find.byTooltip('الكاميرا'), findsOneWidget);
+    expect(find.byTooltip('دوّر'), findsNothing, reason: 'البحث بقى شريط');
   });
 
   testWidgets('R1 الصف: الدوسة بتفتح المحادثة', (WidgetTester tester) async {
@@ -173,17 +175,16 @@ void main() {
     expect(find.text('منى'), findsNothing, reason: 'اتأرشف وخرج من القايمة');
   });
 
-  testWidgets('R6 الصف: السوايب مش موجود', (WidgetTester tester) async {
+  testWidgets('R6 الصف: السوايب موجود', (WidgetTester tester) async {
     await _pump(tester);
-    expect(find.byType(Dismissible), findsNothing,
-        reason: 'واتساب بيسحب يمين/شمال للأرشفة والكتم');
+    expect(find.byType(Dismissible), findsWidgets,
+        reason: 'كل صف بيسحب يمين (أرشفة) وشمال (كتم)');
   });
 
-  testWidgets('F1 شرائح الفلاتر (الكل/غير مقروءة/المجموعات) مش موجودة',
-      (WidgetTester tester) async {
+  testWidgets('F1 شرائح الفلاتر موجودة', (WidgetTester tester) async {
     await _pump(tester);
-    expect(find.text('غير مقروءة'), findsNothing);
-    expect(find.text('المجموعات'), findsNothing);
+    expect(find.text('غير مقروءة'), findsOneWidget);
+    expect(find.text('المجموعات'), findsOneWidget);
   });
 
   testWidgets('N1 زر الشات الجديد بيفتح شيت محادثة جديدة',
@@ -196,7 +197,7 @@ void main() {
 
   testWidgets('S1 نتيجة بحث الرسالة بتوديك للمحادثة', (WidgetTester tester) async {
     final repo = await _pump(tester);
-    await tester.tap(find.byTooltip('دوّر'));
+    await tester.tap(find.text('ابحث'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'نتقابل');
     // البحث بيتبعت بعد debounce ٤٠٠ms.
