@@ -4566,13 +4566,27 @@ class _ChatScreenState extends State<ChatScreen>
     // صورتك انت: الملف موجود على جهازك أصلًا، فمفيش أي سبب تسأل «نزّل»
     // قبل ما تبان.
     final mine = message.senderId == widget.me.id;
+    // «GIF» زي واتساب: الصورة المتحركة بتتعرف من الميتاداتا اللي اتكتبت
+    // وقت الإرسال (البايتات نفسها gif، والنوع المعلن jpeg).
+    final bool animated = message.metadata?['animated'] == true;
+    // الشارة بتقعد جنب وقت الرسالة في نفس شريط الميتاداتا (الـoverlay slot
+    // في الفقاعة بياخد مقاسه من اللي جواه، فمفيش Stack هنا).
+    final Widget? overlayWithBadge = animated
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const _GifBadge(),
+              if (overlay != null) overlay,
+            ],
+          )
+        : overlay;
     return ChatImageBubble(
       path: path,
       width: box.width,
       height: box.height,
       fit: box.fit,
       alwaysLoad: mine,
-      overlay: overlay,
+      overlay: overlayWithBadge,
       onTap: () => unawaited(_showImage(path)),
     );
   }
@@ -5139,6 +5153,8 @@ class _ChatScreenState extends State<ChatScreen>
   /// ما بيفشلش بسبب الضغط أبدًا.
   Future<PickedMedia?> _compressImageForSend(PickedMedia original) async {
     if (AppSettings.instance.imageOriginalQuality.value) return original;
+    // صورة متحركة: أي إعادة ترميز بتحوّلها صورة ساكنة، فبتتبعت زي ما هي.
+    if (original.animated) return original;
     final prepared = await MediaService.instance.prepareImageForSend(original);
     return prepared.preferred;
   }
@@ -8911,5 +8927,32 @@ class ChatSearchDayFilter extends ChatSearchFilter {
     return local.year == target.year &&
         local.month == target.month &&
         local.day == target.day;
+  }
+}
+
+/// شارة «GIF» على الصور المتحركة — نفس مكانها في واتساب (فوق يمين الفقاعة).
+class _GifBadge extends StatelessWidget {
+  const _GifBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: Space.u6,
+        vertical: 1, // design-lint: ok (شارة صغيرة على الصورة)
+      ),
+      decoration: BoxDecoration(
+        color: context.colors.scrim,
+        borderRadius: BorderRadius.circular(Radii.r6),
+      ),
+      child: Text(
+        'GIF',
+        style: context.typography.meta.copyWith(
+          color: context.colors.onMedia,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5, // design-lint: ok (شعار بثلاث حروف)
+        ),
+      ),
+    );
   }
 }

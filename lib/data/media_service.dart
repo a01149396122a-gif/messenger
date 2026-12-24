@@ -82,6 +82,7 @@ class PickedMedia {
     required this.size,
     this.isImage = false,
     this.isVideo = false,
+    this.animated = false,
     this.width,
     this.height,
     this.originalSize,
@@ -94,6 +95,7 @@ class PickedMedia {
     required this.mime,
     this.isImage = false,
     this.isVideo = false,
+    this.animated = false,
     this.width,
     this.height,
     this.originalSize,
@@ -112,6 +114,10 @@ class PickedMedia {
 
   /// فيديو: الحد بتاعه أكبر (١٥٠ ميجا لايف) وليه صورة مصغرة ومشغل.
   final bool isVideo;
+
+  /// صورة متحركة (GIF): الضغط بيقتل الحركة، فبتتبعت زي ما هي، وبتتعرض
+  /// في الشات بشارة «GIF» زي واتساب.
+  final bool animated;
   final int? width;
   final int? height;
 
@@ -124,6 +130,7 @@ class PickedMedia {
         'name': name,
         'size': size,
         'mime': mime,
+        if (animated) 'animated': true,
         if (width != null) 'width': width,
         if (height != null) 'height': height,
         if (originalSize != null) 'original_size': originalSize,
@@ -252,6 +259,9 @@ class MediaService {
 
   /// صورة جاية من المنتقي (معرض أو كاميرا) بقت [PickedMedia] جاهزة للإرسال.
   Future<PickedMedia?> _imageFromXFile(XFile picked) async {
+    // GIF: البايتات بتتبعت زي ما هي (التحويل بيضيّع الأنيميشن)، فبيتعلم
+    // هنا عشان الشات يعرف يمنع الضغط ويعرض شارة «GIF».
+    final bool animated = extensionOf(picked.name) == 'gif';
     if (kIsWeb) {
       final mime = _mimeOf(picked.name);
       if (mime == null || !mime.startsWith('image/')) {
@@ -264,6 +274,7 @@ class MediaService {
         name: picked.name,
         mime: mime,
         isImage: true,
+        animated: animated,
       );
     }
 
@@ -302,6 +313,7 @@ class MediaService {
         mime: 'image/jpeg',
         size: converted.size,
         isImage: true,
+        animated: animated,
       );
     }
     // GIF مرفوض في قايمة `media-upload-url` (مفيش image/gif في الـALLOWED)،
@@ -322,6 +334,7 @@ class MediaService {
       mime: mime,
       size: size,
       isImage: true,
+      animated: animated,
     );
   }
 
