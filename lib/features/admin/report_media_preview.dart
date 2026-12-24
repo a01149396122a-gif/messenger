@@ -131,6 +131,7 @@ class _ImagePreview extends StatelessWidget {
                   bucket: media.bucket,
                   width: Space.u108,
                   height: Space.u108,
+                  alwaysLoad: true,
                   semanticLabel: 'الصورة المبلَّغ عنها',
                   errorWidget:
                       const ReportUnavailable(reason: 'الصورة مش موجودة'),
@@ -205,6 +206,7 @@ class _StickerPreview extends StatelessWidget {
         width: Space.u120,
         height: Space.u120,
         fit: BoxFit.contain,
+        alwaysLoad: true,
         semanticLabel: 'الملصق المبلَّغ عنه',
         errorWidget: const ReportUnavailable(reason: 'الملصق مش موجود'),
       ),
@@ -262,6 +264,7 @@ class _VideoPreview extends StatelessWidget {
                         path: thumb,
                         bucket: media.bucket,
                         fit: BoxFit.cover,
+                        alwaysLoad: true,
                         semanticLabel: 'مصغّرة الفيديو',
                         errorWidget: const SizedBox.shrink(),
                       )
