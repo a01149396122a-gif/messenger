@@ -77,6 +77,7 @@ import '../../theme/tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'report_sheet.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
@@ -2224,11 +2225,62 @@ class _ChatScreenState extends State<ChatScreen>
         case 'disappearing':
           await _pickDisappearing();
           return;
+        case 'report':
+          await _reportChat();
+          return;
       }
       await _loadFlags();
       if (mounted) _toast('تم');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// إبلاغ عن رسالة: شيت الأسباب، وبعد ما يتبعت بيتأكد للمستخدم.
+  ///
+  /// الفشل بيقول للمستخدم إن البلاغ مابعتش — السكوت هنا معناه إنه فاكر إن
+  /// البلاغ وصل وهو ما وصلش.
+  Future<void> _reportMessage(ChatMessage message) async {
+    final String? reason = await showReportSheet(
+      context,
+      target: ReportTarget.message,
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await widget.repository.reportContent(
+        kind: 'message',
+        targetId: message.id,
+        chatId: widget.chat.id,
+        reason: reason,
+      );
+      if (!mounted) return;
+      await showReportSent(context, ReportTarget.message);
+    } catch (e) {
+      if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
+    }
+  }
+
+  /// إبلاغ عن الشخص في الفردية أو عن المجموعة.
+  Future<void> _reportChat() async {
+    final ReportTarget target =
+        widget.chat.isGroup ? ReportTarget.chat : ReportTarget.user;
+    final String? reason = await showReportSheet(context, target: target);
+    if (reason == null || !mounted) return;
+    // الفردية: اللي بيتبلّغ عنه هو الطرف التاني. المجموعة: المحادثة نفسها.
+    final String targetId = widget.chat.isGroup
+        ? widget.chat.id
+        : (widget.chat.otherUid(widget.me.id) ?? widget.chat.id);
+    try {
+      await widget.repository.reportContent(
+        kind: widget.chat.isGroup ? 'chat' : 'user',
+        targetId: targetId,
+        chatId: widget.chat.id,
+        reason: reason,
+      );
+      if (!mounted) return;
+      await showReportSent(context, target);
+    } catch (e) {
+      if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
     }
   }
 
@@ -3889,6 +3941,8 @@ class _ChatScreenState extends State<ChatScreen>
         _deleteMessage(message);
       case MessageContextAction.idDeleteForMe:
         _deleteForMe(message);
+      case MessageContextAction.idReport:
+        unawaited(_reportMessage(message));
       case MessageContextAction.idDetails:
         unawaited(_openMessageDetails(message));
     }
@@ -7184,6 +7238,12 @@ class _ChatScreenState extends State<ChatScreen>
         const PopupMenuItem<String>(
           value: 'copyLink',
           child: Text('انسخ رابط المحادثة'),
+        ),
+        PopupMenuItem<String>(
+          value: 'report',
+          child: Text(
+            widget.chat.isGroup ? 'إبلاغ عن المجموعة' : 'إبلاغ عن الشخص',
+          ),
         ),
         const PopupMenuItem<String>(
           value: 'clear',

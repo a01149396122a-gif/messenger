@@ -384,6 +384,18 @@ abstract class ChatRepository {
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
 
+  /// إبلاغ عن رسالة/شخص/جروب بسبب من قايمة [reportReasons].
+  ///
+  /// [kind] واحدة من `message` / `user` / `chat`؛ [targetId] الرسالة أو
+  /// الحساب أو المحادثة، و[chatId] المحادثة اللي البلاغ اتاخد منها (سياق
+  /// للمراجعة، وبيه بنتأكد إن المُبلّغ عضو في المحادثة).
+  Future<void> reportContent({
+    required String kind,
+    required String targetId,
+    required String chatId,
+    required String reason,
+  });
+
   /// إشارات تغيير إعداد الاختفاء على المحادثة (من أي عضو تاني).
   Stream<Map<String, dynamic>> disappearingSignals(String chatId);
 

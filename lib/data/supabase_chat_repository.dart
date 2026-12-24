@@ -1623,6 +1623,24 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> reportContent({
+    required String kind,
+    required String targetId,
+    required String chatId,
+    required String reason,
+  }) async {
+    // الصف بيتكتب من العميل مباشرة: السياسة في الداتابيز بتتأكد إن المُبلّغ
+    // عضو في المحادثة، والقيد بيمنع نوع مستهدف مش معروف.
+    await _db.from('content_reports').insert(<String, dynamic>{
+      'reporter_id': _db.auth.currentUser?.id,
+      'target_kind': kind,
+      'target_id': targetId,
+      'chat_id': chatId,
+      'reason': reason,
+    });
+  }
+
+  @override
   Stream<Map<String, dynamic>> disappearingSignals(String chatId) =>
       _disappearingController(chatId).stream;
 

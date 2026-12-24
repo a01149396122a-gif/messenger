@@ -152,6 +152,16 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> reportContent({
+    required String kind,
+    required String targetId,
+    required String chatId,
+    required String reason,
+  }) async {
+    calls.add('reportContent:$kind:$targetId:$chatId:$reason');
+  }
+
+  @override
   Future<void> sendTypingSignal(String chatId) async {
     calls.add('sendTypingSignal:$chatId');
   }

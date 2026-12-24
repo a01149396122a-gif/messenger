@@ -39,6 +39,10 @@ class MessageContextAction {
   /// «تفاصيل الرسالة»: مين بعت، امتى، النوع والحجم، والحالة.
   static const String idDetails = 'details';
 
+  /// إبلاغ عن رسالة حد تاني. مابتظهرش على رسايلي أنا (مفيش معنى أبلّغ عن
+  /// نفسي)، ولا على رسالة متحذوفة.
+  static const String idReport = 'report';
+
   final String id;
   final String label;
   final IconData icon;
@@ -147,6 +151,12 @@ class MessageContextAction {
           id: idDeleteForMe,
           label: 'حذف عندي',
           icon: Icons.delete_outline,
+        ),
+      if (!isDeleted && !isMine)
+        const MessageContextAction(
+          id: idReport,
+          label: 'إبلاغ',
+          icon: Icons.flag_outlined,
         ),
     ];
   }
