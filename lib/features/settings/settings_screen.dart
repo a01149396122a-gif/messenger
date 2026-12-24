@@ -21,6 +21,7 @@ import 'account_settings_screen.dart';
 import 'app_lock_settings_screen.dart';
 import 'accessibility_settings_screen.dart';
 import 'controls_settings_screen.dart';
+import 'lists_settings_screen.dart';
 import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
 import 'data_storage_screen.dart';
@@ -595,6 +596,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: ThemeModeService.label(
                   ThemeModeService.instance.mode.value),
               onTap: () => _open(const AppearanceScreen())),
+          SettingsTile(
+              icon: Icons.filter_list_rounded,
+              title: 'القوائم',
+              subtitle: 'شرائح قايمة المحادثات',
+              onTap: () => _open(const ListsSettingsScreen())),
           SettingsTile(
               icon: Icons.chat_outlined,
               title: 'المحادثات',
