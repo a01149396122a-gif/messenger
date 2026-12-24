@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:messenger/design/app_design.dart';
+import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/status_tokens.dart';
 
@@ -50,9 +51,10 @@ void main() {
 
   test('AppMotion.base: المدد والمنحنيات ونسبة الضغط', () {
     const AppMotion m = AppMotion.base;
-    expect(m.fast, const Duration(milliseconds: 120));
+    // المدد الغالبة في الـAPK: 150 / 200 / 300 (animations.md).
+    expect(m.fast, const Duration(milliseconds: 150));
     expect(m.normal, const Duration(milliseconds: 200));
-    expect(m.slow, const Duration(milliseconds: 320));
+    expect(m.slow, const Duration(milliseconds: 300));
     expect(m.skeleton, const Duration(milliseconds: 1200));
     // مهل العرض بقت في AppTiming ومش بتتأثر بمفتاح الحركة.
     expect(AppTiming.base.storyText, const Duration(seconds: 5));
@@ -165,5 +167,48 @@ void main() {
       expect(glow.color.g, closeTo(e.value.accentGold.g, 0.001), reason: e.key);
       expect(glow.blurRadius, greaterThan(0), reason: e.key);
     }
+  });
+
+  test('الثيمات: كل بريست ليه التسعة سلوتم كاملة (themes.md)', () {
+    const List<String> expected = <String>[
+      'accent',
+      'badge',
+      'link',
+      'bubbleIn',
+      'bubbleOut',
+      'wallpaper',
+      'doodleTint',
+      'surface',
+      'extra',
+    ];
+    for (final AppPalette p in AppPalette.presets) {
+      final Map<String, Color> slots = p.slots.asMap;
+      expect(slots.keys.toList(), expected,
+          reason: '${p.name}: ترتيب/أسماء السلوتم');
+      for (final MapEntry<String, Color> e in slots.entries) {
+        // doodleTint بس هو المسموح يكون شفاف: البريستات اللي النقش فيها
+        // مقفول بتقولها بشفافية صفر بدل ما تسيب اللون غلط.
+        if (e.key == 'doodleTint' && !p.doodle) continue;
+        expect(e.value.a, greaterThan(0),
+            reason: '${p.name}: السلوت ${e.key} مش شفاف');
+      }
+      // الفقاعتين والخلفية لازم يكونوا مختلفين، وإلا الثيم مش متمايز.
+      expect(p.slots.bubbleIn, isNot(p.slots.bubbleOut), reason: p.name);
+      expect(p.slots.wallpaper, isNot(p.slots.bubbleIn), reason: p.name);
+    }
+  });
+
+  test('الحركة: المدد والمنحنيات على أرقام الـAPK', () {
+    expect(AppMotion.base.fast.inMilliseconds, 150);
+    expect(AppMotion.base.normal.inMilliseconds, 200);
+    expect(AppMotion.base.slow.inMilliseconds, 300);
+    // الترتيب لازم يفضل تصاعدي بعد المطابقة.
+    expect(AppMotion.base.fast.inMilliseconds,
+        lessThan(AppMotion.base.normal.inMilliseconds));
+    expect(AppMotion.base.normal.inMilliseconds,
+        lessThan(AppMotion.base.slow.inMilliseconds));
+    expect(AppMotion.base.standardCurve, Curves.fastOutSlowIn);
+    expect(AppMotion.base.emphasizedCurve, const Cubic(0.2, 0.0, 0.0, 1.0));
+    expect(AppMotion.base.decelerateCurve, Curves.decelerate);
   });
 }

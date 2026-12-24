@@ -10,6 +10,67 @@ import 'chat_colors.dart';
 ///
 /// الألوان دي مطابقة لواتساب: نفس قيم bg/surface/elevated/فقاعات/تيك،
 /// عشان الفرق بين شاشتنا وشاشته يبقى في التخطيط مش في اللون.
+/// السلوتم التسعة اللي واتساب بيبني منها الثيم — من themes.md (مصفوفة
+/// الثيمات: accent / badge / link / bubbleIn / bubbleOut / wallpaper /
+/// doodleTint / surface / extra).
+///
+/// الباليت عندنا فيها أكتر من تسعة (تكات، فاصل، تحذير...) لأن الشاشات
+/// محتاجة تفاصيل أكتر، لكن التسعة دول هما اللي بيخلّوا الثيم يبقى ثيم
+/// كامل مش نصّه. أي بريست لازم يرجّع التسعة كلهم مش null.
+@immutable
+class ChatThemeSlots {
+  const ChatThemeSlots({
+    required this.accent,
+    required this.badge,
+    required this.link,
+    required this.bubbleIn,
+    required this.bubbleOut,
+    required this.wallpaper,
+    required this.doodleTint,
+    required this.surface,
+    required this.extra,
+  });
+
+  final Color accent;
+  final Color badge;
+  final Color link;
+  final Color bubbleIn;
+  final Color bubbleOut;
+  final Color wallpaper;
+  final Color doodleTint;
+  final Color surface;
+  final Color extra;
+
+  Map<String, Color> get asMap => <String, Color>{
+    'accent': accent,
+    'badge': badge,
+    'link': link,
+    'bubbleIn': bubbleIn,
+    'bubbleOut': bubbleOut,
+    'wallpaper': wallpaper,
+    'doodleTint': doodleTint,
+    'surface': surface,
+    'extra': extra,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatThemeSlots &&
+      other.accent == accent &&
+      other.badge == badge &&
+      other.link == link &&
+      other.bubbleIn == bubbleIn &&
+      other.bubbleOut == bubbleOut &&
+      other.wallpaper == wallpaper &&
+      other.doodleTint == doodleTint &&
+      other.surface == surface &&
+      other.extra == extra;
+
+  @override
+  int get hashCode => Object.hash(accent, badge, link, bubbleIn, bubbleOut,
+      wallpaper, doodleTint, surface, extra);
+}
+
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
@@ -39,6 +100,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     this.bubbleOutText,
     this.bar,
     this.field,
+    this.badge,
+    this.link,
+    this.wallpaper,
+    this.doodleTint,
+    this.extra,
   });
 
   /// اسم البريست اللي بيتخزن في التفضيلات.
@@ -87,6 +153,22 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// حقل الكتابة جوه الكومبوزر. `null` = [elevated].
   final Color? field;
 
+  /// شارة العدّاد (رسايل غير مقروءة). `null` = [accent]، وده اللي واتساب
+  /// بيعمله في أغلب الثيمات.
+  final Color? badge;
+
+  /// لون اللينكات جوه الرسايل. `null` = [tickRead].
+  final Color? link;
+
+  /// خلفية الشات (الورق). `null` = [bg].
+  final Color? wallpaper;
+
+  /// لون النقش فوق الورق. `null` = أبيض بشفافية [doodle] الهادية.
+  final Color? doodleTint;
+
+  /// سطح إضافي للثيم (رؤوس الأقسام والشرائط). `null` = [elevated].
+  final Color? extra;
+
   /// صندوق الاقتباس: أسود ٢٠٪ فوق الفقاعة نفسها، مش لون مصمت — عشان
   /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
   static const Color _quoteOverlay = Color(0x33000000);
@@ -98,6 +180,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// ومقفول في البريستات اللي خلفيتها أسود صافي (waOled وimperialOled)
   /// عشان الأسود الخالص ما يتنقّطش.
   final bool doodle;
+
 
   /// واتساب داكن كلاسيكي — طبق الأصل.
   static const AppPalette waDark = AppPalette(
@@ -128,6 +211,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // حقل الكتابة: أبيض 10% فوق خلفية الشات (#1AFFFFFF) من colors-night
     // 0x7f060631 — مش رمادي مصمت.
     field: Color(0x1AFFFFFF),
+    badge: Color(0xFF00A884),
+    link: Color(0xFF53BDEB),
+    wallpaper: Color(0xFF0B141A),
+    doodleTint: Color(0x0AFFFFFF),
+    extra: Color(0xFF161717),
   );
 
   /// واتساب OLED — أسود صافي للشاشات اللي بتوفر طاقة.
@@ -152,6 +240,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     tickSent: Color(0xFF8D98A3),
     scrim: Color(0xB3000000),
     doodle: false,
+    badge: Color(0xFF21C063),
+    link: Color(0xFF4CC9FF),
+    wallpaper: Color(0xFF000000),
+    doodleTint: Color(0x00FFFFFF),
+    extra: Color(0xFF101418),
   );
 
   /// الإمبراطور — OLED بسيان وذهبي خفيف.
@@ -176,6 +269,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     tickSent: Color(0xFF8C99A8),
     scrim: Color(0xB8000000),
     doodle: false,
+    badge: Color(0xFF18D2A6),
+    link: Color(0xFF28E0FF),
+    wallpaper: Color(0xFF030306),
+    doodleTint: Color(0x00FFFFFF),
+    extra: Color(0xFF0E141A),
   );
 
   /// باليت ذهبي: نفس سلّم واتساب بالترتيب، والأخضر اتحوّل لذهبي بنفس
@@ -212,6 +310,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // أفتح من الفقاعات.
     bar: Color(0xFF241E0E),
     field: Color(0xFF322A15),
+    badge: Color(0xFFAE9140),
+    link: Color(0xFFD4AF37),
+    wallpaper: Color(0xFF0B141A),
+    doodleTint: Color(0x00FFFFFF),
+    extra: Color(0xFF1A1710),
   );
 
   /// كل البريستات المتاحة، بترتيب العرض.
@@ -228,6 +331,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
     }
     return waDark;
   }
+
+  /// السلوتم التسعة بترتيب themes.md، مع القيم الافتراضية لأي سلوت
+  /// مش متحدد في البريست.
+  ChatThemeSlots get slots => ChatThemeSlots(
+    accent: accent,
+    badge: badge ?? accent,
+    link: link ?? tickRead,
+    bubbleIn: bubbleIn,
+    bubbleOut: bubbleOut,
+    wallpaper: wallpaper ?? bg,
+    doodleTint: doodleTint ??
+        (doodle ? const Color(0x0AFFFFFF) : const Color(0x00FFFFFF)),
+    surface: surface,
+    extra: extra ?? elevated,
+  );
 
   /// الجسر الوحيد بين الباليت وبين الشاشات اللي بتقرا AppChatColors.
   ///
@@ -310,6 +428,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? metaOut,
     Color? metaIn,
     Color? dateChip,
+    Color? badge,
+    Color? link,
+    Color? wallpaper,
+    Color? doodleTint,
+    Color? extra,
   }) =>
       AppPalette(
         name: name ?? this.name,
@@ -334,6 +457,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
         metaOut: metaOut ?? this.metaOut,
         metaIn: metaIn ?? this.metaIn,
         dateChip: dateChip ?? this.dateChip,
+        badge: badge ?? this.badge,
+        link: link ?? this.link,
+        wallpaper: wallpaper ?? this.wallpaper,
+        doodleTint: doodleTint ?? this.doodleTint,
+        extra: extra ?? this.extra,
       );
 
   @override
@@ -362,6 +490,14 @@ class AppPalette extends ThemeExtension<AppPalette> {
       metaOut: Color.lerp(metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
       metaIn: Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
       dateChip: Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
+      badge: Color.lerp(badge ?? accent, other.badge ?? other.accent, t),
+      link: Color.lerp(link ?? tickRead, other.link ?? other.tickRead, t),
+      wallpaper: Color.lerp(wallpaper ?? bg, other.wallpaper ?? other.bg, t),
+      doodleTint: Color.lerp(
+          doodleTint ?? const Color(0x00FFFFFF),
+          other.doodleTint ?? const Color(0x00FFFFFF),
+          t),
+      extra: Color.lerp(extra ?? elevated, other.extra ?? other.elevated, t),
     );
   }
 }

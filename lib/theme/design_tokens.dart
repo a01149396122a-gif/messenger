@@ -1719,13 +1719,18 @@ class AppMotion extends ThemeExtension<AppMotion> {
   final bool locked;
 
   static const AppMotion base = AppMotion(
-    fast: Duration(milliseconds: 120),
+    // المدد الغالبة في الـAPK: 150 (21 ريسورس) و200 (27) و300 (16).
+    fast: Duration(milliseconds: 150),
     normal: Duration(milliseconds: 200),
-    slow: Duration(milliseconds: 320),
+    slow: Duration(milliseconds: 300),
     skeleton: Duration(milliseconds: 1200),
-    standardCurve: Curves.easeInOutCubic,
-    emphasizedCurve: Curves.easeOutCubic,
-    decelerateCurve: Curves.fastOutSlowIn,
+    // المنحنيات الخمسة اللي الـAPK بيستخدمها: linear / decelerate /
+    // accelerate / emphasized / fast_out_slow_in. المعيار عند أندرويد هو
+    // fast_out_slow_in، والمؤكَّد (emphasized) منحنى ماتيريال بيسيطر على
+    // أول 20% من الزمن.
+    standardCurve: Curves.fastOutSlowIn,
+    emphasizedCurve: Cubic(0.2, 0.0, 0.0, 1.0),
+    decelerateCurve: Curves.decelerate,
     pulse: Duration(milliseconds: 900),
     callPulse: Duration(milliseconds: 1600),
     staggerStep: Duration(milliseconds: 20),

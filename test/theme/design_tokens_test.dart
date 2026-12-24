@@ -232,7 +232,7 @@ void main() {
       expect(a.lerp(b, 0.0).normal, equals(const Duration(milliseconds: 200)));
       expect(a.lerp(b, 1.0).normal, equals(const Duration(milliseconds: 400)));
       expect(a.lerp(b, 0.5).normal, equals(const Duration(milliseconds: 300)));
-      expect(a.lerp(b, 0.4).standardCurve, equals(Curves.easeInOutCubic));
+      expect(a.lerp(b, 0.4).standardCurve, equals(Curves.fastOutSlowIn));
       expect(a.lerp(b, 0.5).standardCurve, equals(Curves.linear));
     });
   });
