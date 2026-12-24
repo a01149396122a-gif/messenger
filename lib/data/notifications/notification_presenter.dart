@@ -56,6 +56,7 @@ final class MessageNotificationPayload {
     required this.vibrate,
     required this.timestampMs,
     this.channelId,
+    this.ownerId,
     this.avatarBytes,
     this.unreadCount = 1,
     this.silent = false,
@@ -71,9 +72,16 @@ final class MessageNotificationPayload {
   final bool vibrate;
   final int timestampMs;
   final String? channelId;
+  final String? ownerId;
   final Uint8List? avatarBytes;
-  final int unreadCount;
+
+  /// الرسالة عدّت سقف الرنّات في الدقيقة: بتتحدّث صامتة في نفس الإشعار
+  /// (`onlyAlertOnce`) بدل ما ترنّ تاني.
   final bool silent;
+
+  /// عدد غير المقروء في المحادثة — بيتحط كرقم على كارت المسار القديم.
+  /// المسار الأصلي بيحسبه من سجله هو، فمش محتاجه.
+  final int unreadCount;
 
   /// مفتاح منع التكرار. نفس الشكل في المسارين، فالقفل واحد.
   String get dedupeKey => 'msg:$chatId:$messageId';

@@ -271,6 +271,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // إذن الإشعارات بعد تسجيل الدخول، مش قبل أول إطار.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      NotificationService.instance.attachNativeChatOpener(_openNativeChat);
       unawaited(_askNotificationPermission());
     });
   }
@@ -300,6 +301,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   @override
   void dispose() {
+    NotificationService.instance.detachNativeChatOpener(_openNativeChat);
     _searchDebounce?.cancel();
     _flashTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -939,6 +941,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// القفل اتفتح: لو فيه محادثة مستنية من إشعار، بنفتحها دلوقتي.
   void _onLockChanged() {
     if (AppLockService.instance.isLocked) return;
+    NotificationService.instance.retryNativeActions();
     final pending = _lockedPendingChat;
     if (pending != null) {
       _lockedPendingChat = null;
@@ -1078,6 +1081,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     await _open(chat);
+  }
+
+  Future<bool> _openNativeChat(String chatId) async {
+    if (!mounted || AppLockService.instance.isLocked) return false;
+    if (NotificationService.instance.activeChatId == chatId) return true;
+    final chat = await widget.repository.loadChat(chatId);
+    if (chat == null || !mounted || AppLockService.instance.isLocked) return false;
+    if (NotificationService.instance.activeChatId == chatId) return true;
+    unawaited(_pushChat(chat));
+    return true;
   }
 
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
@@ -1344,8 +1357,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _open(ChatSummary chat) async {
-    await Navigator.of(context).push(
+  Future<void> _open(ChatSummary chat) => _pushChat(chat);
+
+  Future<void> _pushChat(ChatSummary chat) {
+    return Navigator.of(context).push(
       appChatPageRoute<void>(
         (_) => BlockSemantics(
           child: ChatScreen(
@@ -1354,13 +1369,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           chat: chat,
         )),
       ),
-    );
-    if (!mounted) return;
-    // قبل كده: `_load(silent: true)` — تحميل القايمة كلها من السيرفر وإعادة
-    // بناء كل صف، مع إن اللي بيتغيّر فعليًا هو صف المحادثة اللي رجعنا منها.
-    unawaited(_refreshChatAfterOpen(chat.id));
-    unawaited(_loadDrafts());
-    unawaited(_loadBlocked());
+    ).then((_) {
+      if (!mounted) return;
+      // قبل كده: `_load(silent: true)` — تحميل القايمة كلها من السيرفر وإعادة
+      // بناء كل صف، مع إن اللي بيتغيّر فعليًا هو صف المحادثة اللي رجعنا منها.
+      unawaited(_refreshChatAfterOpen(chat.id));
+      unawaited(_loadDrafts());
+      unawaited(_loadBlocked());
+    });
   }
 
   /// بعد الرجوع من شات: بيحدّث صف المحادثة اللي رجعنا منها بس.

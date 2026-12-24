@@ -29,6 +29,7 @@ class NativePendingAction {
 
   /// «كتم» المحادثة من الإشعار.
   static const String muteChat = 'mute_chat';
+  static const String openChat = 'open_chat';
 
   /// معرّف الفعل في طابور Kotlin — بيه بيتأكّد الاستلام.
   final String actionId;
@@ -95,13 +96,13 @@ class NativeNotificationBridge {
   static const String channelName = 'rasayel/native_bridge';
 
   /// اسم النداء اللي Kotlin بينده عليه لما فعل جديد يتسجّل والمحرك صاحي.
-  static const String _onPendingAction = 'onNativePendingAction';
+  static const String _onPendingAction = 'onPendingActionsAvailable';
 
   static final NativeNotificationBridge instance = NativeNotificationBridge();
 
   final MethodChannel _channel;
 
-  void Function(NativePendingAction action)? _onAction;
+  void Function()? _onAction;
   bool _listening = false;
 
   static bool get _supported =>
@@ -111,7 +112,7 @@ class NativeNotificationBridge {
   ///
   /// الأفعال اللي اتسجّلت والتطبيق مقفول بتتقرأ بـ[peekPendingActions] عند
   /// الإقلاع؛ ده مسار تاني أسرع لما المستخدم يرد والتطبيق في الخلفية.
-  void listen(void Function(NativePendingAction action) onAction) {
+  void listen(void Function() onAction) {
     _onAction = onAction;
     if (_listening || !_supported) return;
     _listening = true;
@@ -128,8 +129,7 @@ class NativeNotificationBridge {
 
   Future<void> _handleCall(MethodCall call) async {
     if (call.method != _onPendingAction) return;
-    final action = NativePendingAction.fromMap(call.arguments);
-    if (action != null) _onAction?.call(action);
+    _onAction?.call();
   }
 
   /// بيعرض/بيحدّث كارت إشعار المحادثة على الجسر الأصلي.
@@ -178,6 +178,7 @@ class NativeNotificationBridge {
     required String body,
     String? chatTitle,
     String? channelId,
+    String? ownerId,
     bool isGroup = false,
     bool playSound = true,
     bool vibrate = true,
@@ -198,6 +199,7 @@ class NativeNotificationBridge {
           'chatTitle': chatTitle ?? senderName,
           'body': body,
           if (channelId != null) 'channelId': channelId,
+          if (ownerId != null) 'ownerId': ownerId,
           'isGroup': isGroup,
           'playSound': playSound,
           'vibrate': vibrate,

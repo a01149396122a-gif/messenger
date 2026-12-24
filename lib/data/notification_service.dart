@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -18,6 +19,7 @@ import 'models/message.dart';
 import 'notification_counts.dart';
 import 'notified_log.dart';
 import 'native_notification_bridge.dart';
+import 'notifications/applied_action_store.dart';
 import 'notifications/legacy_fl_notification_presenter.dart';
 import 'notifications/native_notification_presenter.dart';
 import 'notifications/notification_presenter.dart';
@@ -74,6 +76,9 @@ class NotificationService with WidgetsBindingObserver {
   /// إشعار رسالة اتشالت، وطلب تبديل الأيقونة. عرض الإشعار نفسه لسه على
   /// البلجن فوق — الجسر مش بديل ليه في النسخة دي.
   final NativeNotificationBridge _nativeBridge = NativeNotificationBridge.instance;
+
+  /// الأفعال اللي اتنفّذت خلاص من الإشعار (قبل التأكيد في الطابور).
+  final AppliedActionStore _appliedActions = PrefsAppliedActionStore();
 
   /// اختيار الباك-إند مرة واحدة لكل عرض + ضمانة «إشعار واحد».
   ///
@@ -184,62 +189,117 @@ class NotificationService with WidgetsBindingObserver {
 
   // ================= جسر الإشعارات الأصلي =================
 
-  /// تنفيذ الأفعال اللي المستخدم عملها من الإشعار.
-  ///
-  /// كل فعل بيتأكّد **بعد** ما يتنفّذ. لو التطبيق اتقفل في النص، الفعل
-  /// بيفضل في الطابور ويتنفّذ تاني في الفتحة الجاية — التكرار أرحم من
-  /// رد بيضيع.
+  Future<void>? _drainingNativeActions;
+  Future<void>? _stopping;
+  bool _nativeDrainRequested = false;
+  Future<bool> Function(String)? _nativeChatOpener;
+
+  void attachNativeChatOpener(Future<bool> Function(String) opener) {
+    _nativeChatOpener = opener;
+    retryNativeActions();
+  }
+
+  void detachNativeChatOpener(Future<bool> Function(String) opener) {
+    if (_nativeChatOpener == opener) _nativeChatOpener = null;
+  }
+
+  void retryNativeActions() => unawaited(_drainNativeActions());
+
   Future<void> _drainNativeActions() async {
+    if (_uid == null || _repository == null || _nativeChatOpener == null) return;
+    _nativeDrainRequested = true;
+    if (_drainingNativeActions != null) return;
+    _drainingNativeActions = _runNativeDrain(_uid!, _repository!);
     try {
-      final actions = await _nativeBridge.peekPendingActions();
-      for (final action in actions) {
-        await _handleNativeAction(action);
-      }
-    } catch (_) {
-      // مفيش جسر على الجهاز ده، أو الطابور اتقري بايظ: مفيش حاجة نعملها
+      await _drainingNativeActions;
+    } finally {
+      _drainingNativeActions = null;
+      if (_nativeDrainRequested) retryNativeActions();
     }
   }
 
-  /// نفس الطابور بس من غير تنفيذ — تسجيل خروج.
+  Future<void> _runNativeDrain(String uid, ChatRepository repository) async {
+    do {
+      _nativeDrainRequested = false;
+      try {
+        final actions = await _nativeBridge.peekPendingActions();
+        for (final action in actions) {
+          if (_uid != uid || _repository != repository) return;
+          await _handleNativeAction(action, uid, repository);
+        }
+      } catch (_) {
+        // Retry from the durable queue on the next lifecycle or native hint.
+      }
+    } while (_nativeDrainRequested && _uid == uid);
+  }
+
   Future<void> _discardNativeActions() async {
+    await _drainingNativeActions;
     try {
-      final actions = await _nativeBridge.peekPendingActions();
-      for (final action in actions) {
+      for (final action in await _nativeBridge.peekPendingActions()) {
         await _nativeBridge.ackPendingAction(action.actionId);
       }
     } catch (_) {
-      // نفس الكلام
+      // No native bridge on this platform.
     }
   }
 
-  /// فعل واحد من الإشعار. بيرجّع من غير تأكيد لو مش عارف يتعامل معاه
-  /// (يفضل في الطابور أحسن من إنه يتأكّد ويضيع).
-  Future<void> _handleNativeAction(NativePendingAction action) async {
+  Future<void> _handleNativeAction(
+    NativePendingAction action,
+    String uid,
+    ChatRepository repository,
+  ) async {
     try {
-      switch (action.type) {
-        case NativePendingAction.reply:
-          final text = action.text.trim();
-          if (text.isEmpty) break;
-          // الرد بيدخل طابور الإرسال بتاع التطبيق نفسه (نفس مسار
-          // «مفيش نت»): بيتحفظ على الجهاز ويتبعت لوحده لما الشبكة ترجع،
-          // والـclientMsgId بيمنع تكراره لو الطابور اتنفّذ مرتين.
-          final queued = await Outbox.instance.enqueue(OutboxItem(
-            clientMsgId: newClientMessageId(),
-            chatId: action.chatId,
-            text: text,
-            createdAt: DateTime.now(),
-          ));
-          if (!queued) return;
-        case NativePendingAction.markRead:
-          await clearForChat(action.chatId);
-        case NativePendingAction.muteChat:
-          setMutedChats(<String>{..._mutedChats, action.chatId});
-        default:
-          return;
+      final owner = jsonDecode(action.payloadJson ?? '{}');
+      if (owner is! Map || owner['ownerId'] != uid) {
+        await _nativeBridge.ackPendingAction(action.actionId);
+        return;
+      }
+      if (!await _appliedActions.hasApplied(action.actionId)) {
+        if (_uid != uid) return;
+        switch (action.type) {
+          case NativePendingAction.reply:
+            final text = action.text.trim();
+            if (text.isEmpty) return;
+            final queued = await Outbox.instance.enqueue(
+              OutboxItem(
+                clientMsgId: action.actionId,
+                chatId: action.chatId,
+                text: text,
+                createdAt: DateTime.fromMillisecondsSinceEpoch(action.createdAtMs),
+              ),
+              expectedUserId: uid,
+            );
+            if (!queued) return;
+          case NativePendingAction.markRead:
+            final chat = await repository.loadChat(action.chatId);
+            if (_uid != uid || _repository != repository || chat == null) return;
+            if (chat.seq > 0) {
+              await repository.markRead(chatId: chat.id, seq: chat.seq);
+            }
+            await clearForChat(action.chatId);
+          case NativePendingAction.muteChat:
+            await repository.setChatMute(action.chatId, DateTime.utc(9999, 12, 31));
+            if (_uid != uid || _repository != repository) return;
+            await _ensureMutedLoaded();
+            final muted = <String>{..._mutedChats, action.chatId};
+            final prefs = await SharedPreferences.getInstance();
+            if (!await prefs.setStringList(_mutedKey, muted.toList())) return;
+            _mutedChats = muted;
+          case NativePendingAction.openChat:
+            final age = DateTime.now().millisecondsSinceEpoch - action.createdAtMs;
+            if (age <= const Duration(minutes: 5).inMilliseconds) {
+              final opener = _nativeChatOpener;
+              if (opener == null || !await opener(action.chatId)) return;
+            }
+          default:
+            return;
+        }
+        await _appliedActions.markApplied(action.actionId);
       }
       await _nativeBridge.ackPendingAction(action.actionId);
     } catch (_) {
-      // الفعل يفضل في الطابور ويتحاول تاني في الفتحة الجاية
+      // Keep the row when execution, persistence, or ack fails.
     }
   }
 
@@ -484,6 +544,7 @@ class NotificationService with WidgetsBindingObserver {
 
   /// بيتنادى بعد ما المستخدم يسجّل دخوله ويبقى عنده بروفايل.
   Future<void> start({required String uid, required ChatRepository repository}) async {
+    await _stopping;
     _repository = repository;
     if (!_observing) {
       WidgetsBinding.instance.addObserver(this);
@@ -504,12 +565,14 @@ class NotificationService with WidgetsBindingObserver {
     await init();
     // رد/تأكيد/كتم اللي المستخدم عمله من الإشعار والتطبيق مقفول (أو في
     // الخلفية): بيتقرا من الطابور على الجهاز ويتنفّذ ويتأكّد.
-    _nativeBridge.listen((action) => unawaited(_handleNativeAction(action)));
+    _nativeBridge.listen(retryNativeActions);
     unawaited(_drainNativeActions());
     await _refreshChats();
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _stopping = _stop();
+
+  Future<void> _stop() async {
     _uid = null;
     _repository = null;
     _activeChatId = null;
@@ -517,12 +580,13 @@ class NotificationService with WidgetsBindingObserver {
     // أفعال الإشعارات اللي لسه في الطابور بتاعة الحساب اللي خارج: تتأكّد
     // وتترمي بدل ما تتنفّذ بعدين بحساب تاني على نفس الجهاز (رد حساب حد
     // يتبعت من حساب حد تاني).
-    unawaited(_discardNativeActions());
+    _nativeBridge.stopListening();
+    await _discardNativeActions();
     // الكتم والمستخدم بتوع الحساب اللي خرج ما يفضلوش للحساب اللي بعده.
     _mutedChats = <String>{};
     _mutedLoaded = true;
-    unawaited(_clearStoredIdentity());
-    unawaited(NotifiedLog.instance.clear());
+    await _clearStoredIdentity();
+    await NotifiedLog.instance.clear();
     // إشعارات الحساب اللي خرج لازم تختفي: من غير كده الحساب التاني على نفس
     // الجهاز بيشوف إشعارات مش بتاعته، والدوس عليها بيدوّر على محادثة هو مش
     // عضو فيها فمفيش حاجة بتفتح.
@@ -554,6 +618,8 @@ class NotificationService with WidgetsBindingObserver {
       unawaited(KeepAliveService.stop());
       if (_uid != null) {
         unawaited(_refreshChats());
+        // المستخدم رجع للتطبيق: فيه رد/كتم اتكتب من الإشعار وهو برّه.
+        unawaited(_drainNativeActions());
       }
     }
   }
@@ -643,7 +709,7 @@ class NotificationService with WidgetsBindingObserver {
         text: preview,
         silent: silent,
         muted: muted,
-        messageId: messageId,
+        messageId: (messageId == null || messageId.isEmpty) ? 'seq:$seq' : messageId,
       );
       return;
     }
@@ -981,18 +1047,22 @@ class NotificationService with WidgetsBindingObserver {
         vibrate: vibrate,
         timestampMs: DateTime.now().millisecondsSinceEpoch,
         channelId: alert.androidChannel,
+        ownerId: _uid,
         unreadCount: unread,
         silent: silent,
       ),
     );
     // «مكتوم على مستوى النظام» و«اتعرض قبل كده» مش فشل: مفيش حاجة نعملها،
     // والعدّاد لازم يفضل زي ما هو (الإشعار موجود أصلًا أو المستخدم كاتم).
-    if (outcome.isSettled) return true;
+    if (outcome.kind == PresentOutcomeKind.posted ||
+        outcome.kind == PresentOutcomeKind.failedAmbiguous) {
+      return true;
+    }
 
     // العرض فشل من غير ما يتعرض: بنرجّع العدّاد زي ما كان، وإلا الرقم بيكبر
     // من غير إشعار.
     await NotificationCounts.instance.undoBump(chatId);
-    return false;
+    return outcome.isSettled;
   }
 
   /// عرض رسالة على المسار القديم (flutter_local_notifications).
@@ -1009,8 +1079,8 @@ class NotificationService with WidgetsBindingObserver {
     );
     final String channel = payload.channelId ??
         _channelIdFor(sound: payload.playSound, vibrate: payload.vibrate);
-    try {
-      await _plugin.show(
+      await LegacyFlNotificationPresenter.display(
+        _plugin,
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
         // بدل ما يتكدسوا، وبنفس الـ tag اللي FCM بيبعته (chat_<id>) عشان
         // المسارين يكتبوا فوق بعض مش جنب بعض.
@@ -1020,7 +1090,7 @@ class NotificationService with WidgetsBindingObserver {
         title: title,
         body: payload.body,
         payload: payload.chatId,
-        notificationDetails: NotificationDetails(
+        details: NotificationDetails(
           android: AndroidNotificationDetails(
             channel,
             _channelTitle(sound: payload.playSound, vibrate: payload.vibrate),
@@ -1041,6 +1111,7 @@ class NotificationService with WidgetsBindingObserver {
           ),
         ),
       );
+    try {
       // شاشة قفل الموبايل: لازم نسخة عامة **دايمًا**.
       //
       // أندرويد بيبني لكل إشعار نسختين: كاملة، وعامة لشاشة القفل. لو مفيش
@@ -1069,22 +1140,23 @@ class NotificationService with WidgetsBindingObserver {
       if (!recorded) {
         await _syncSummary(sound: payload.playSound, vibrate: payload.vibrate);
       }
-      return true;
     } catch (_) {
-      return false;
+      // The card was already posted; summary work must not release its claim.
     }
+    return true;
   }
 
   /// ملخّص المحادثات على المسار القديم (إشعار واحد بيجمعهم).
   Future<bool> _showLegacyDigest(DigestSummaryPayload payload) async {
     if (!_pluginReady) return false;
     try {
-      await _plugin.show(
+      await LegacyFlNotificationPresenter.display(
+        _plugin,
         id: _summaryNotificationId,
         title: payload.title,
         body: payload.body,
         payload: '',
-        notificationDetails: NotificationDetails(
+        details: NotificationDetails(
           android: AndroidNotificationDetails(
             _channelIdFor(sound: payload.playSound, vibrate: payload.vibrate),
             _channelTitle(sound: payload.playSound, vibrate: payload.vibrate),
@@ -1309,6 +1381,11 @@ class NotificationService with WidgetsBindingObserver {
       title: title,
       body: body.isEmpty ? 'رسالة جديدة' : body,
       silent: silent,
+      messageId: (messageId == null || messageId.isEmpty) && seq != null
+          ? 'seq:$seq' : messageId,
+      senderName: senderName,
+      chatTitle: chat?.titleFor(uid) ?? chatTitle,
+      isGroup: chat?.isGroup ?? isGroup,
     );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
@@ -1387,7 +1464,7 @@ class NotificationService with WidgetsBindingObserver {
       ),
       body: body.isEmpty ? 'رسالة جديدة' : body,
       silent: '${data['silent'] ?? ''}' == '1',
-      messageId: messageId,
+      messageId: messageId.isEmpty && seq != null ? 'seq:$seq' : messageId,
       senderName: sender,
       chatTitle: '${data['chat_title'] ?? ''}',
       isGroup: '${data['is_group'] ?? ''}' == '1',

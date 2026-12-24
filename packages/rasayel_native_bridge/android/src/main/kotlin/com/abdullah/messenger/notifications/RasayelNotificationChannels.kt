@@ -87,8 +87,6 @@ class RasayelNotificationChannels(
             }
         }
 
-        // الترحيل بعد إنشاء المجموعة: بيقرا القناة القديمة مرة واحدة بس.
-        migrateFromLegacyV2IfNeeded()
     }
 
     /// بينقل اختيار المستخدم من `messages_channel_v2` لقناة `*_v1` مناسبة.
@@ -103,15 +101,7 @@ class RasayelNotificationChannels(
         ensureMessageGroup()
         val old = manager.getNotificationChannel(LEGACY_CHANNEL_V2)
         if (old == null) {
-            // تثبيت جديد: قناة واحدة بس هي الافتراضية، وبتتعمل كسولة عند
-            // أول رسالة (أو هنا لو مفيش قناة خالص).
-            flags.saveMigrationSnapshot(
-                targetChannelId = RasayelNotificationBridge.CHANNEL_SOUND_VIBRATE,
-                maxImportance = NotificationManager.IMPORTANCE_HIGH,
-                osMuted = false,
-                legacySoundUri = Settings.System.DEFAULT_NOTIFICATION_URI.toString(),
-                legacyVibrate = true,
-            )
+            // Do not freeze a fresh-install default before the legacy channel exists.
             return
         }
 
@@ -123,7 +113,7 @@ class RasayelNotificationChannels(
             // على قناة بصوت واهتزاز.
             osMuted -> RasayelNotificationBridge.CHANNEL_SILENT
             old.importance <= NotificationManager.IMPORTANCE_LOW ->
-                RasayelNotificationBridge.CHANNEL_QUIET
+                RasayelNotificationBridge.CHANNEL_SILENT
             hasSound && hasVibrate -> RasayelNotificationBridge.CHANNEL_SOUND_VIBRATE
             hasSound && !hasVibrate -> RasayelNotificationBridge.CHANNEL_SOUND
             !hasSound && hasVibrate -> RasayelNotificationBridge.CHANNEL_VIBRATE
@@ -165,24 +155,6 @@ class RasayelNotificationChannels(
         )
     }
 
-    /// بيتنادى لما نلتزم بالمسار الأصلي خلاص (تبديل الراية لـnative).
-    ///
-    /// ساعتها بس بنمسح القناة القديمة والقنوات اللي مابنستخدمهاش: طول ما
-    /// الرجوع للمكتبة ممكن، القناة القديمة لازم تفضل موجودة، وإلا الرجوع
-    /// بيرجّع إشعارات على قناة اختفت إعداداتها.
-    fun deleteLegacyAndUnusedMessageChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = nm ?: return
-        if (manager.getNotificationChannel(LEGACY_CHANNEL_V2) != null) {
-            manager.deleteNotificationChannel(LEGACY_CHANNEL_V2)
-            flags.markLegacyChannelV2Deleted()
-        }
-        // القنوات القديمة اللي كانت بتتعمل في كل إقلاع ومحدش بيستخدمها:
-        // الرسائل بتتوجه لمصفوفة messages_*_v1.
-        manager.deleteNotificationChannel(RasayelNotificationBridge.CHANNEL_DIRECT)
-        manager.deleteNotificationChannel(RasayelNotificationBridge.CHANNEL_GROUPS)
-    }
-
     /// بيختار قناة الرسائل المناسبة (أو بيعملها لو مش موجودة).
     ///
     /// بيرجّع `null` لما الرسائل مكتومة على مستوى النظام: ساعتها مفيش إشعار
@@ -199,10 +171,16 @@ class RasayelNotificationChannels(
         val manager = nm ?: return requestedChannelId
         migrateFromLegacyV2IfNeeded()
 
-        if (flags.isOsMutedFromMigration()) return null
+        val legacy = manager.getNotificationChannel(LEGACY_CHANNEL_V2)
+        val maxImportance = legacy?.importance ?: flags.getMigratedMaxImportance()
+        if (maxImportance == NotificationManager.IMPORTANCE_NONE ||
+            (legacy == null && flags.isOsMutedFromMigration())) return null
 
-        val maxImportance = flags.getMigratedMaxImportance()
         val chosenId = when {
+            maxImportance <= NotificationManager.IMPORTANCE_LOW ->
+                RasayelNotificationBridge.CHANNEL_SILENT
+            requestedChannelId == null && playSound && vibrate &&
+                flags.getMigratedDefaultChannel() != null -> flags.getMigratedDefaultChannel()!!
             requestedChannelId != null && requestedChannelId in MESSAGE_VARIANTS ->
                 requestedChannelId
             playSound && vibrate -> RasayelNotificationBridge.CHANNEL_SOUND_VIBRATE
@@ -216,7 +194,8 @@ class RasayelNotificationChannels(
             val capped = if (chosenId == RasayelNotificationBridge.CHANNEL_QUIET) {
                 minOf(maxImportance, NotificationManager.IMPORTANCE_LOW)
             } else {
-                minOf(maxImportance, NotificationManager.IMPORTANCE_HIGH)
+                minOf(maxImportance, if (chosenId == RasayelNotificationBridge.CHANNEL_SILENT)
+                    NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH)
             }
             manager.createNotificationChannel(
                 buildChannel(
@@ -237,7 +216,10 @@ class RasayelNotificationChannels(
         }
 
         val live = manager.getNotificationChannel(chosenId)
-        return if (live == null || live.importance == NotificationManager.IMPORTANCE_NONE) {
+        return if (live == null || live.importance == NotificationManager.IMPORTANCE_NONE ||
+            live.importance > maxImportance ||
+            (maxImportance <= NotificationManager.IMPORTANCE_LOW &&
+                (live.sound != null || live.shouldVibrate()))) {
             null
         } else {
             chosenId
@@ -255,7 +237,7 @@ class RasayelNotificationChannels(
         soundUri: Uri?,
         vibrate: Boolean,
         vibrationPattern: LongArray? = null,
-        lockscreenVisibility: Int = NotificationChannel.VISIBILITY_PRIVATE,
+        lockscreenVisibility: Int = android.app.Notification.VISIBILITY_PRIVATE,
         showLights: Boolean = false,
         lightColor: Int = 0,
         bypassDnd: Boolean = false,

@@ -33,9 +33,8 @@ class RasayelNativeBridgePlugin : FlutterPlugin {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        channel?.setMethodCallHandler(null)
+        channel?.let(RasayelBridgeHost::detach)
         channel = null
-        RasayelBridgeHost.detach()
     }
 }
 
@@ -51,10 +50,7 @@ object RasayelBridgeHost {
     private val dbExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /// آخر قناة اتربطت. بتتنادى من طابور الأفعال عشان تبلّغ الواجهة إن فيه
-    /// فعل جديد (نداء تنبيه بس، مفيش بيانات بتعدّي من هنا).
-    @Volatile
-    private var liveChannel: MethodChannel? = null
+    private val channels = java.util.concurrent.CopyOnWriteArraySet<MethodChannel>()
 
     fun attach(appContext: Context, messenger: BinaryMessenger): MethodChannel {
         RasayelNotificationBridge.attach(appContext)
@@ -73,23 +69,23 @@ object RasayelBridgeHost {
                 }
             }
         }
-        liveChannel = channel
+        channels.add(channel)
         return channel
     }
 
-    fun detach() {
-        liveChannel = null
+    fun detach(channel: MethodChannel) {
+        channels.remove(channel)
+        channel.setMethodCallHandler(null)
     }
 
-    /// بيبلّغ الواجهة (لو صاحية) إن فيه فعل جديد في الطابور.
-    fun notifyPendingAction(action: Map<String, Any?>) {
-        val channel = liveChannel ?: return
+    fun notifyPendingAction() {
         mainHandler.post {
-            try {
-                channel.invokeMethod("onNativePendingAction", action)
-            } catch (_: Exception) {
-                // الواجهة مش مستنية رد: الفعل محفوظ في الطابور وهيتقرا عند
-                // أول drain. مفيش حاجة نعملها هنا.
+            for (channel in channels) {
+                try {
+                    channel.invokeMethod("onPendingActionsAvailable", null)
+                } catch (_: Exception) {
+                    // The action remains in SQLite for the next drain.
+                }
             }
         }
     }

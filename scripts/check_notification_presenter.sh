@@ -8,8 +8,7 @@
 # واحد: NotificationPresenterSelector.
 #
 # المسموح:
-#   * `_plugin.show(` في lib/data/notification_service.dart بس — جوه
-#     _showLegacyMessage / _showLegacyDigest (تنفيذ المسار القديم).
+#   * Direct plugin display belongs to LegacyFlNotificationPresenter only.
 #   * `showMessageNotification` من lib/data/notifications/native_notification_presenter.dart
 #     بس (عن طريق الجسر)، أو من native_notification_bridge.dart نفسه.
 #
@@ -23,8 +22,8 @@ report() {
 }
 
 # 1) مفيش _plugin.show( برّه تنفيذ المسار القديم.
-bad_plugin_show=$(grep -rn --include='*.dart' '_plugin\.show(' lib/ \
-  | grep -v '^lib/data/notification_service\.dart:' || true)
+bad_plugin_show=$(grep -Ern --include='*.dart' '(_plugin|plugin)[[:space:]]*\.[[:space:]]*show[[:space:]]*\(' lib/ \
+  | grep -v '^lib/data/notifications/legacy_fl_notification_presenter\.dart:' || true)
 if [ -n "$bad_plugin_show" ]; then
   report "نداء مباشر على flutter_local_notifications برّه المسار القديم:"
   echo "$bad_plugin_show"

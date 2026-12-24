@@ -17,7 +17,6 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.media.AudioAttributes
 import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -76,6 +75,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
 
     const val KEY_REPLY_TEXT = "key_rasayel_inline_reply"
     const val EXTRA_CHAT_ID = "extra_chat_id"
+    const val EXTRA_OWNER_ID = "extra_owner_id"
     const val EXTRA_CHAT_TITLE = "extra_chat_title"
     const val EXTRA_MESSAGE_ID = "extra_message_id"
     const val EXTRA_CHANNEL_ID = "extra_channel_id"
@@ -95,12 +95,10 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     private const val SUMMARY_NOTIFICATION_ID = 900001
 
     /// مجموعة الإشعارات: كل المحادثات في مجموعة واحدة بملخّص واحد.
-    private const val GROUP_MESSAGES = "rasayel_messages_group"
-
-    /// مسار فتح المحادثة من الإشعار — نفس اللي المانيفست والدرب بيفهموه
-    /// (`messenger://chat/<id>`)، فالدوس على الإشعار بيفتح الشات نفسها مش
-    /// القايمة.
-    private const val CHAT_URI_PREFIX = "messenger://chat/"
+    private const val GROUP_MESSAGES = "messages"
+    private const val LEGACY_CARD_ID = 0
+    private const val LEGACY_SUMMARY_TAG = "msg_summary"
+    private const val LEGACY_SUMMARY_ID = 1
 
     /// اسم التطبيق في الملخّص — المانيفست بيعرّفه كنص مباشر (android:label).
     private const val APP_LABEL = "رسايل"
@@ -264,6 +262,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                             timestampMs = call.argument<Number>("timestampMs")?.toLong()
                                 ?: System.currentTimeMillis(),
                             avatarBytes = call.argument<ByteArray>("avatarBytes"),
+                            ownerId = call.argument<String>("ownerId"),
                         ),
                     )
                 }
@@ -304,15 +303,9 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 }
                 "getNotificationBackend" -> ok(flags(context).getBackend())
                 "setNotificationBackend" -> {
-                    val backend = call.argument<String>("backend") ?: ""
-                    val changed = flags(context).setBackend(backend)
-                    // أول ما نلتزم بالأصلي، القناة القديمة والقنوات اللي
-                    // مابنستخدمهاش بتتشال: قناتين للرسائل في إعدادات
-                    // النظام معناها المستخدم مش عارف يظبط أنهي واحدة.
-                    if (changed && backend == NotificationFlagStore.BACKEND_NATIVE) {
-                        channels(context).deleteLegacyAndUnusedMessageChannels()
-                    }
-                    ok(changed)
+                    val backend = call.argument<String>("backend").orEmpty()
+                    // A flag flip must leave the legacy channel and its user settings intact.
+                    ok(flags(context).setBackend(backend))
                 }
                 "claimNotification" -> {
                     val dedupeKey = call.argument<String>("dedupeKey").orEmpty()
@@ -449,6 +442,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         vibrate: Boolean,
         timestampMs: Long,
         avatarBytes: ByteArray? = null,
+        ownerId: String? = null,
     ): Map<String, Any?> {
         // الحجز قبل أي بناء أو عرض: لو رسالة تانية بنفس المفتاح جاية من
         // isolate تاني، الخسران بيرجع هنا ومابيعملش notify خالص.
@@ -488,6 +482,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 chatTitle = chatTitle,
                 channelId = channelId,
                 isGroup = isGroup,
+                ownerId = ownerId,
             )
         } catch (t: Throwable) {
             // لسه مفيش notify: الحجز بيترجع والمسار البديل مسموح.
@@ -615,16 +610,12 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             )
         }
 
-        // فتح المحادثة: نفس مسار اللينك اللي المانيفست بيعرفه
-        // (`messenger://chat/<id>`)، فالضغط بيفتح الشات نفسها.
-        // مفيش `setClassName` على MainActivity: الكلاس ده بقى في موديول
-        // مكتبة (البلجن) اللي مابيشوفش كلاسات التطبيق. الفلتر في المانيفست
-        // بيعرّف `messenger://chat/<id>` على MainActivity، فالـIntent غير
-        // الصريح ده بيوصل لنفس الشاشة بالظبط.
-        val openIntent = Intent(Intent.ACTION_VIEW).apply {
-            data = Uri.parse(CHAT_URI_PREFIX + Uri.encode(chatId))
+        val ownerId = entry.optString("ownerId")
+        // Start a private Activity directly; Android disallows broadcast-to-Activity
+        // notification trampolines. No external deep link can enqueue a tap.
+        val openIntent = Intent(context, RasayelNotificationTapActivity::class.java).apply {
             putExtra(EXTRA_CHAT_ID, chatId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OWNER_ID, ownerId)
         }
         val openPending = PendingIntent.getActivity(
             context,
@@ -638,6 +629,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         val replyIntent = Intent(context, RasayelNotificationActionReceiver::class.java).apply {
             action = ACTION_INLINE_REPLY
             putExtra(EXTRA_CHAT_ID, chatId)
+            putExtra(EXTRA_OWNER_ID, ownerId)
             putExtra(EXTRA_CHAT_TITLE, chatTitle)
             putExtra(EXTRA_CHANNEL_ID, channelId)
             putExtra(EXTRA_IS_GROUP, isGroup)
@@ -667,6 +659,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         val readIntent = Intent(context, RasayelNotificationActionReceiver::class.java).apply {
             action = ACTION_MARK_READ
             putExtra(EXTRA_CHAT_ID, chatId)
+            putExtra(EXTRA_OWNER_ID, ownerId)
         }
         val readAction = NotificationCompat.Action.Builder(
             0,
@@ -685,6 +678,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         val muteIntent = Intent(context, RasayelNotificationActionReceiver::class.java).apply {
             action = ACTION_MUTE_CHAT
             putExtra(EXTRA_CHAT_ID, chatId)
+            putExtra(EXTRA_OWNER_ID, ownerId)
         }
         val muteAction = NotificationCompat.Action.Builder(
             0,
@@ -710,10 +704,6 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             .setGroup(GROUP_MESSAGES)
             .setAutoCancel(true)
             .setOnlyAlertOnce(!playSound)
-            .setContentIntent(openPending)
-            .addAction(replyAction)
-            .addAction(readAction)
-            .addAction(muteAction)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             // نسخة شاشة القفل: من غيرها أندرويد بيعرض «محتويات مخفية» —
             // يعني المستخدم مش شايف حتى مين كلّمه. نفس سلوك مسار
@@ -730,6 +720,10 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     .build(),
             )
 
+        if (ownerId.isNotEmpty()) {
+            builder.setContentIntent(openPending).addAction(replyAction).addAction(readAction)
+                .addAction(muteAction)
+        }
         if (!playSound) builder.setSilent(true)
 
         avatarBytes?.let { bytes ->
@@ -747,15 +741,19 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         }
         builder.addExtras(extras)
 
-        return try {
-            NotificationManagerCompat.from(context).notify(stableId("chat:$chatId"), builder.build())
-            updateSummaryNotification(context, smallIcon)
-            true
+        val notification = builder.build()
+        try {
+            NotificationManagerCompat.from(context).notify("chat_$chatId", LEGACY_CARD_ID, notification)
         } catch (_: SecurityException) {
             // إذن POST_NOTIFICATIONS مرفوض على أندرويد ١٣+: مفيش إشعار،
             // ومفيش حاجة تانية نقدر نعملها من هنا.
-            false
+            return false
         }
+        // After the card posts, a summary failure must not release its claim.
+        if (!chatId.startsWith("preview-")) {
+            runCatching { updateSummaryNotification(context, smallIcon) }
+        }
+        return true
     }
 
     /// الملخّص: إشعار واحد بيجمع المحادثات، وبيختفي لما تبقى محادثة واحدة.
@@ -767,6 +765,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         var chats = 0
         var messages = 0
         for (key in prefs.all.keys) {
+            if (key.startsWith("preview-")) continue
             val raw = prefs.getString(key, null) ?: continue
             val entry = try {
                 JSONObject(raw)
@@ -780,11 +779,23 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         }
 
         val manager = NotificationManagerCompat.from(context)
+        manager.cancel(SUMMARY_NOTIFICATION_ID) // Old untagged summary.
         if (chats < 2) {
-            manager.cancel(SUMMARY_NOTIFICATION_ID)
+            manager.cancel(LEGACY_SUMMARY_TAG, LEGACY_SUMMARY_ID)
             return
         }
-        val summary = NotificationCompat.Builder(context, CHANNEL_DIRECT)
+        val summaryChannel = if (flags(context).getBackend() == NotificationFlagStore.BACKEND_NATIVE) {
+            channels(context).resolveAndEnsureMessageChannel(
+                CHANNEL_QUIET, playSound = false, vibrate = false,
+            ) ?: run {
+                manager.cancel(LEGACY_SUMMARY_TAG, LEGACY_SUMMARY_ID)
+                return
+            }
+        } else {
+            RasayelNotificationChannels.LEGACY_CHANNEL_V2
+        }
+        val summary = NotificationCompat.Builder(context, summaryChannel)
+            .setSilent(true)
             .setSmallIcon(smallIcon)
             .setColor(accentColor(context))
             .setContentTitle(APP_LABEL)
@@ -798,7 +809,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             .setAutoCancel(true)
             .build()
         try {
-            manager.notify(SUMMARY_NOTIFICATION_ID, summary)
+            manager.notify(LEGACY_SUMMARY_TAG, LEGACY_SUMMARY_ID, summary)
         } catch (_: SecurityException) {
             // نفس سبب الإشعار العادي: الإذن مرفوض
         }
@@ -836,7 +847,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             channelId = channelId,
             isGroup = isGroup,
         )
-        updateSummaryNotification(context, smallIconRes(context))
+        if (!chatId.startsWith("preview-")) updateSummaryNotification(context, smallIconRes(context))
         return true
     }
 
@@ -845,7 +856,9 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             .edit()
             .remove(chatId)
             .apply()
-        NotificationManagerCompat.from(context).cancel(stableId("chat:$chatId"))
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel("chat_$chatId", LEGACY_CARD_ID)
+        manager.cancel(stableId("chat:$chatId")) // Pre-cutover native cards.
         updateSummaryNotification(context, smallIconRes(context))
     }
 
@@ -884,6 +897,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         chatTitle: String,
         channelId: String,
         isGroup: Boolean,
+        ownerId: String? = null,
     ): JSONObject {
         val prefs = context.getSharedPreferences(PREF_HISTORY, Context.MODE_PRIVATE)
         val entry = prefs.getString(chatId, null)?.let {
@@ -918,6 +932,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         val messages = JSONArray()
         kept.forEach { messages.put(it) }
 
+        if (ownerId != null) entry.put("ownerId", ownerId)
         entry.put("chatTitle", chatTitle)
             .put("channelId", channelId)
             .put("isGroup", isGroup)
@@ -939,30 +954,20 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         chatId: String,
         text: String = "",
         messageId: String? = null,
-        payloadJson: String? = null,
+        ownerId: String,
     ) {
         // commit داخل معاملة SQLite: العنصر على القرص قبل ما البث يخلص،
         // وإلا العملية تتقتل والعنصر يضيع.
-        val actionId = RasayelNotifDb.get(context).enqueueAction(
+        RasayelNotifDb.get(context).enqueueAction(
             type = type,
             chatId = chatId,
             messageId = messageId,
             text = text,
-            payloadJson = payloadJson,
+            payloadJson = JSONObject().put("ownerId", ownerId).toString(),
         )
 
         // لو محرّك Flutter صاحي، نبلّغه فورًا بدل ما يستنى فتح التطبيق.
-        RasayelBridgeHost.notifyPendingAction(
-            mapOf(
-                "actionId" to actionId,
-                "type" to type,
-                "chatId" to chatId,
-                "text" to text,
-                "messageId" to messageId,
-                "payloadJson" to payloadJson,
-                "createdAtMs" to System.currentTimeMillis(),
-            ),
-        )
+        RasayelBridgeHost.notifyPendingAction()
     }
 
     fun peekPendingActions(context: Context): List<Map<String, Any?>> {
@@ -1065,6 +1070,8 @@ class RasayelNotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val chatId = intent.getStringExtra(RasayelNotificationBridge.EXTRA_CHAT_ID) ?: return
+        val ownerId = intent.getStringExtra(RasayelNotificationBridge.EXTRA_OWNER_ID) ?: return
+        if (ownerId.isEmpty()) return
         when (intent.action) {
             RasayelNotificationBridge.ACTION_INLINE_REPLY -> {
                 val replyText = RemoteInput.getResultsFromIntent(intent)
@@ -1083,6 +1090,13 @@ class RasayelNotificationActionReceiver : BroadcastReceiver() {
                     false,
                 )
 
+                RasayelNotificationBridge.enqueuePendingAction(
+                    context = context,
+                    type = "reply",
+                    chatId = chatId,
+                    text = replyText,
+                    ownerId = ownerId,
+                )
                 // الكارت بيتحدّث فورًا برسالة «أنت: …» عشان مؤشر الانتظار
                 // في الإشعار يقفل.
                 RasayelNotificationBridge.appendSelfReplyAndRefresh(
@@ -1093,20 +1107,14 @@ class RasayelNotificationActionReceiver : BroadcastReceiver() {
                     channelId = channelId,
                     isGroup = isGroup,
                 )
-                RasayelNotificationBridge.enqueuePendingAction(
-                    context = context,
-                    type = "reply",
-                    chatId = chatId,
-                    text = replyText,
-                )
             }
             RasayelNotificationBridge.ACTION_MARK_READ -> {
+                RasayelNotificationBridge.enqueuePendingAction(context, "mark_read", chatId, ownerId = ownerId)
                 RasayelNotificationBridge.cancelChat(context, chatId)
-                RasayelNotificationBridge.enqueuePendingAction(context, "mark_read", chatId)
             }
             RasayelNotificationBridge.ACTION_MUTE_CHAT -> {
+                RasayelNotificationBridge.enqueuePendingAction(context, "mute_chat", chatId, ownerId = ownerId)
                 RasayelNotificationBridge.cancelChat(context, chatId)
-                RasayelNotificationBridge.enqueuePendingAction(context, "mute_chat", chatId)
             }
         }
     }

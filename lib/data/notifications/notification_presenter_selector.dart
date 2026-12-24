@@ -32,24 +32,13 @@ final class NotificationPresenterSelector {
     }
   }
 
-  /// بيقلب الباك-إند، وبيمسح كروت المحادثات الشغالة من الباك-إند الخارج.
-  ///
-  /// من غير المسح ده، محادثة واحدة ممكن يبقى عندها كارتين في الدرج بعد
-  /// التبديل (واحد من كل مسار) لحد ما رسالة جديدة تيجي.
-  Future<void> setBackend(
-    NotificationBackend next, {
-    Iterable<String> activeChatIds = const <String>[],
-  }) async {
-    final NotificationBackend prev = await readActiveBackend();
-    await bridge.setNotificationBackend(
+  /// Changes the backend for future displays. Both paths use the same Android
+  /// tags/IDs, so a new message replaces the previous backend's chat card.
+  Future<void> setBackend(NotificationBackend next) async {
+    final bool saved = await bridge.setNotificationBackend(
       next == NotificationBackend.native ? 'native' : 'legacy',
     );
-    if (prev == next) return;
-    final NotificationPresenter outgoing =
-        prev == NotificationBackend.native ? native : legacy;
-    for (final String chatId in activeChatIds) {
-      await outgoing.cancelChat(chatId);
-    }
+    if (!saved) throw StateError('Could not save notification backend');
   }
 
   Future<PresentOutcome> presentMessage(MessageNotificationPayload payload) async {

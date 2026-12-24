@@ -48,6 +48,18 @@ final class LegacyFlNotificationPresenter implements NotificationPresenter {
   /// للمختبارات/الاستدعاء الداخلي: البلجن اللي المسار ده بيرسم عليه.
   FlutterLocalNotificationsPlugin get plugin => _plugin;
 
+  /// The sole adapter allowed to call the local notifications plugin's show API.
+  static Future<void> display(
+    FlutterLocalNotificationsPlugin plugin, {
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+    required NotificationDetails details,
+  }) => plugin.show(
+    id: id, title: title, body: body, payload: payload, notificationDetails: details,
+  );
+
   @override
   Future<PresentOutcome> showMessage(MessageNotificationPayload payload) async {
     String? token;
@@ -96,14 +108,9 @@ final class LegacyFlNotificationPresenter implements NotificationPresenter {
       }
       return const PresentOutcome(PresentOutcomeKind.posted);
     } catch (e) {
-      if (token != null) {
-        await _ledger.releaseNotificationClaim(
-          dedupeKey: payload.dedupeKey,
-          claimToken: token,
-        );
-      }
+      // The platform may have posted before its response failed.
       return PresentOutcome(
-        PresentOutcomeKind.failedNoDisplay,
+        PresentOutcomeKind.failedAmbiguous,
         reason: 'legacy_error:$e',
       );
     }

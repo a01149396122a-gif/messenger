@@ -549,12 +549,17 @@ class Outbox {
 
   /// بيرجّع false لو الطابور مليان. **مش** بنشيل أقدم رسالة عشان نحط
   /// الجديدة: الرسالة القديمة كانت هتضيع من غير ما المستخدم يعرف.
-  Future<bool> enqueue(OutboxItem item) => _serialize(() async {
+  Future<bool> enqueue(OutboxItem item, {String? expectedUserId}) =>
+      _serialize(() async {
+        final epoch = _userEpoch;
+        if (expectedUserId != null && _uid != expectedUserId) return false;
         await load();
+        if (expectedUserId != null && epoch != _userEpoch) return false;
         if (_items.any((e) => e.clientMsgId == item.clientMsgId)) return true;
         if (_items.length >= _maxItems) return false;
         _items.add(item);
         final saved = await _flushToDisk();
+        if (expectedUserId != null && epoch != _userEpoch) return false;
         if (!saved) {
           // مش قادرين نحفظها: منسيبش العنصر في الذاكرة كأنه محفوظ (كان
           // هيضيع أول قفل للتطبيق من غير ما حد يعرف). بنشيله ونرجّع false

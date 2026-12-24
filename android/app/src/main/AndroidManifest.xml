@@ -166,6 +166,11 @@
              exported="false": البث بييجي من النظام عن طريق PendingIntent
              صريح على الكلاس ده، مش من تطبيق تاني — مفيش intent-filter،
              ومفيش تطبيق برّه يقدر يبعتله. -->
+        <activity
+            android:name="com.abdullah.messenger.notifications.RasayelNotificationTapActivity"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
         <receiver
             android:name="com.abdullah.messenger.notifications.RasayelNotificationActionReceiver"
             android:exported="false" />

@@ -188,7 +188,7 @@ void main() {
     final bool shown = await NotificationService.instance
         .debugShow(chatId: 'c-2', title: 'نور', body: 'إزيك');
 
-    expect(shown, isFalse);
+    expect(shown, isTrue, reason: 'Retain the claim after an uncertain post');
     expect(pluginShows(), isEmpty,
         reason: 'الجسر ممكن يكون عرض: الرجوع هنا بيعمل إشعارين');
   });
@@ -223,4 +223,28 @@ void main() {
     expect(pluginShows(), hasLength(1),
         reason: 'إشعار واحد بس من المكتبة — مفيش ملخّص تاني من الدارت');
   });
+
+  test('native queue wake is a hint, not an action payload', () async {
+    final bridge = NativeNotificationBridge();
+    var hints = 0;
+    bridge.listen(() => hints++);
+    addTearDown(bridge.stopListening);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage(
+      bridgeChannel.name,
+      bridgeChannel.codec.encodeMethodCall(const MethodCall('onNativePendingAction', {
+        'actionId': 'old', 'type': 'reply', 'chatId': 'chat', 'text': 'ignore',
+      })),
+      (_) {},
+    );
+    expect(hints, 0);
+    await messenger.handlePlatformMessage(
+      bridgeChannel.name,
+      bridgeChannel.codec.encodeMethodCall(const MethodCall('onPendingActionsAvailable')),
+      (_) {},
+    );
+    expect(hints, 1);
+    expect(bridgeCalls, isEmpty, reason: 'The consumer decides when it is ready to peek');
+  });
+
 }

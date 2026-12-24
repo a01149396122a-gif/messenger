@@ -32,6 +32,7 @@ final class NativeNotificationPresenter implements NotificationPresenter {
             chatTitle: payload.chatTitle,
             body: payload.body,
             channelId: payload.channelId,
+            ownerId: payload.ownerId,
             isGroup: payload.isGroup,
             playSound: payload.playSound,
             vibrate: payload.vibrate,
