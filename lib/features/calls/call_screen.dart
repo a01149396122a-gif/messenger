@@ -992,8 +992,8 @@ class _CircleButton extends StatelessWidget {
       border = CallTokens.callGoldBorder;
     }
 
-    final Color fillOut = enabled ? fill : fill.withValues(alpha: 0.45);
-    final Color fgOut = enabled ? fg : fg.withValues(alpha: 0.45);
+    final Color fillOut = enabled ? fill : fill.withValues(alpha: CallTokens.disabledButtonAlpha);
+    final Color fgOut = enabled ? fg : fg.withValues(alpha: CallTokens.disabledButtonAlpha);
 
     // الاسم تحت الدايرة جزء من الزرار: قبل كده كان للنظر بس، والدوس عليه
     // مكانش بيعمل حاجة — مساحة ميتة تحت كل زرار مكالمة. الدايرة جواها

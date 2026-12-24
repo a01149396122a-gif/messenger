@@ -3959,6 +3959,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// موضع آخر ضغطة على الشات (global). الكبسولة بتطلع من النقطة دي.
   Offset? _pressAt;
 
+  /// مفتاح زر ⋮ في شريط الأكشن — قائمة ⋮ بتتفتح تحته بالظبط.
+  final GlobalKey _overflowKey = GlobalKey();
+
   /// شريط أكشن الرسالة زي واتساب: أيقونات ثابتة فوق الشاشة + كبسولة تفاعل
   /// عايمة فوق الرسالة. مفيش كارت ولا sheet.
   ///
@@ -4005,6 +4008,7 @@ class _ChatScreenState extends State<ChatScreen>
         onOverflow: () =>
             unawaited(_showMessageOverflow(dialogContext, message, all)),
         onMoreEmoji: () => unawaited(_openEmojiPicker(dialogContext, message)),
+        overflowKey: _overflowKey,
       ),
     );
     if (mounted && _highlightedMessageId.value == message.id) {
@@ -4079,6 +4083,21 @@ class _ChatScreenState extends State<ChatScreen>
     return ordered.whereType<MessageContextAction>().toList();
   }
 
+  /// مستطيل زر ⋮ على الشاشة (global). لو مش متاح بنرجع لشمال الشريط.
+  Rect _overflowRect() {
+    final RenderBox? box =
+        _overflowKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) {
+      final Size size = MediaQuery.sizeOf(context);
+      final double top = MediaQuery.paddingOf(context).top;
+      return Rect.fromLTWH(Space.u8, top, MessageActionsOverlay.tapTarget,
+          MessageActionsOverlay.tapTarget);
+    }
+    final Offset pos = box.localToGlobal(Offset.zero);
+    // نقطة الارتكاز تحت الزر مش فوقه: القائمة تطلع تحت الشريط مش فوقه.
+    return Rect.fromLTWH(pos.dx, pos.dy + box.size.height, box.size.width, 1);
+  }
+
   /// قائمة ⋮: كل بند مكانه مش في الشريط.
   Future<void> _showMessageOverflow(
     BuildContext dialogContext,
@@ -4096,8 +4115,7 @@ class _ChatScreenState extends State<ChatScreen>
     final double top = MediaQuery.paddingOf(context).top + 56;
     final String? chosen = await showMenu<String>(
       context: dialogContext,
-      position:
-          RelativeRect.fromLTRB(Space.u8, top, Space.u8, size.height - top),
+      position: RelativeRect.fromRect(_overflowRect(), Offset.zero & size),
       items: <PopupMenuEntry<String>>[
         for (final MessageContextAction action in rest)
           PopupMenuItem<String>(

@@ -166,7 +166,8 @@ class _StatusPageState extends State<StatusPage> {
           ],
           if (arranged.unread.isEmpty && arranged.seen.isEmpty)
             const Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(16, 32, 16, 16),
+              padding: EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u32, Space.u16, Space.u16),
               child: Text(
                 'مفيش حالات من حد لسه. لما حد ينشر حالة هتلاقيها هنا.',
                 textAlign: TextAlign.center,
@@ -186,7 +187,8 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16, Space.u16, Space.u16, Space.u6),
       child: Text(
         text,
         style: context.texts.labelMedium
@@ -229,7 +231,7 @@ class _MyStatusRow extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(2),
                   child: Icon(Icons.add,
-                      size: 14, color: context.colors.onPrimary),
+                      size: Sizes.iconXs, color: context.colors.onPrimary),
                 ),
               ),
             ),

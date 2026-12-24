@@ -29,6 +29,7 @@ class MessageActionsOverlay extends StatelessWidget {
     required this.onReact,
     required this.onOverflow,
     required this.onMoreEmoji,
+    required this.overflowKey,
   });
 
   /// نقطة الضغط على الرسالة (global). الكبسولة بتطلع فوقها.
@@ -45,6 +46,9 @@ class MessageActionsOverlay extends StatelessWidget {
   /// زر «+» في الكبسولة: بيفتح منتقي الإيموجي الكامل (زي واتساب).
   final VoidCallback onMoreEmoji;
 
+  /// مفتاح زر ⋮ — قائمة ⋮ بتتفتح تحته بالظبط.
+  final GlobalKey overflowKey;
+
   /// ارتفاع شريط الأكشن من الـAPK (`0x7f070994`).
   static const double barHeight = 64;
 
@@ -57,6 +61,12 @@ class MessageActionsOverlay extends StatelessWidget {
   static const double pillRadius = 24;
   static const double emojiSize = 28;
   static const double pillGap = 8;
+
+  /// مقاس إيموجي شبكة المنتقي (مش الكبسولة).
+  static const double pickerEmojiSize = 24;
+
+  /// ارتفاع شبكة منتقي الإيموجي (٥ صفوف × 48dp).
+  static const double pickerHeight = 240;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +107,7 @@ class MessageActionsOverlay extends StatelessWidget {
                           ),
                         const Spacer(),
                         _BarIcon(
+                          key: overflowKey,
                           action: const MessageContextAction(
                             id: 'overflow',
                             label: 'المزيد',
@@ -132,6 +143,7 @@ class MessageActionsOverlay extends StatelessWidget {
 
 class _BarIcon extends StatelessWidget {
   const _BarIcon({
+    super.key,
     required this.action,
     required this.onTap,
     this.target = MessageActionsOverlay.tapTarget,
@@ -313,7 +325,7 @@ class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
             ),
             const SizedBox(height: Space.u12),
             SizedBox(
-              height: 240,
+              height: MessageActionsOverlay.pickerHeight,
               child: shown.isEmpty
                   ? const Center(child: Text('مفيش إيموجي بالاسم ده'))
                   : GridView.count(
@@ -325,7 +337,7 @@ class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
                             child: Center(
                               child: Text(
                                 emoji,
-                                style: const TextStyle(fontSize: 24),
+                                style: const TextStyle(fontSize: MessageActionsOverlay.pickerEmojiSize),
                               ),
                             ),
                           ),

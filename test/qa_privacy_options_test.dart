@@ -150,24 +150,62 @@ void main() {
     expect(repo.privacy.readReceipts, isTrue);
   });
 
-  testWidgets(
-    'واتساب: فتح علامات القراءة تاني بيرجّع آخر ظهور لاختيارك القديم',
-    (tester) async {
-      final repo = freshRepo();
-      repo.privacy = const PrivacySettings(
-        lastSeen: PrivacyScope.contacts,
-        readReceipts: true,
-      );
-      await pumpPrivacy(tester, repo);
-      await tester.tap(find.text('علامات القراءة'));
-      await tester.pumpAndSettle();
-      expect(repo.privacy.lastSeen, PrivacyScope.nobody);
-      await tester.tap(find.text('علامات القراءة'));
-      await tester.pumpAndSettle();
+  testWidgets('فتح علامات القراءة تاني بيرجّع آخر ظهور لاختيارك القديم',
+      (tester) async {
+    final repo = freshRepo();
+    repo.privacy = const PrivacySettings(
+      lastSeen: PrivacyScope.contacts,
+      readReceipts: true,
+    );
+    await pumpPrivacy(tester, repo);
 
-      // واتساب بيرجّع آخر ظهور للي كان مختاره قبل ما تقفل القراءة.
-      expect(repo.privacy.lastSeen, PrivacyScope.contacts);
-    },
-    skip: true,
-  );
+    // نقفل القراءة: آخر ظهور بيتقفل.
+    await tester.tap(find.text('علامات القراءة'));
+    await tester.pumpAndSettle();
+    expect(repo.privacy.lastSeen, PrivacyScope.nobody);
+
+    // نفتحها تاني: آخر ظهور بيرجع لـ«أصحابي» زي ما كان.
+    await tester.tap(find.text('علامات القراءة'));
+    await tester.pumpAndSettle();
+    expect(repo.privacy.readReceipts, isTrue);
+    expect(repo.privacy.lastSeen, PrivacyScope.contacts,
+        reason: 'واتساب بيرجّع آخر ظهور للي كان مختاره قبل القفل');
+  });
+
+  testWidgets('الاختيار المفتكر بيفضل بعد إعادة فتح الشاشة', (tester) async {
+    final repo = freshRepo();
+    repo.privacy = const PrivacySettings(
+      lastSeen: PrivacyScope.everyone,
+      readReceipts: true,
+    );
+    await pumpPrivacy(tester, repo);
+    await tester.tap(find.text('علامات القراءة'));
+    await tester.pumpAndSettle();
+    expect(repo.privacy.lastSeen, PrivacyScope.nobody);
+
+    // شاشة جديدة (زي ما المستخدم خرج ودخل): التذكير لسه موجود.
+    await pumpPrivacy(tester, repo);
+    await tester.tap(find.text('علامات القراءة'));
+    await tester.pumpAndSettle();
+
+    expect(repo.privacy.lastSeen, PrivacyScope.everyone,
+        reason: 'التذكير بيتحفظ في التخزين مش في الشاشة');
+  });
+
+  testWidgets('لو آخر ظهور كان مقفول أصلًا، فتح القراءة مابيغيّرش حاجة',
+      (tester) async {
+    final repo = freshRepo();
+    repo.privacy = const PrivacySettings(
+      lastSeen: PrivacyScope.nobody,
+      readReceipts: true,
+    );
+    await pumpPrivacy(tester, repo);
+    await tester.tap(find.text('علامات القراءة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('علامات القراءة'));
+    await tester.pumpAndSettle();
+
+    expect(repo.privacy.lastSeen, PrivacyScope.nobody,
+        reason: 'مايفتحش آخر ظهور من نفسه — ده اختيار المستخدم');
+  });
 }

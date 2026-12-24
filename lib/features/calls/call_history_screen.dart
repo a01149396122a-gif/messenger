@@ -180,7 +180,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u16, Space.u16, Space.u8),
               child: Text('تفاصيل المكالمة',
                   style: context.texts.titleMedium),
             ),

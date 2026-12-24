@@ -369,7 +369,7 @@ class _CallKey extends StatelessWidget {
       child: Material(
         color: enabled
             ? context.colors.success
-            : context.colors.success.withValues(alpha: 0.35),
+            : context.colors.success.withValues(alpha: CallTokens.disabledFillAlpha),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -382,7 +382,7 @@ class _CallKey extends StatelessWidget {
               size: CallTokens.callIconSize,
               color: enabled
                   ? context.colors.onSuccess
-                  : context.colors.onSuccess.withValues(alpha: 0.6),
+                  : context.colors.onSuccess.withValues(alpha: CallTokens.disabledIconAlpha),
             ),
           ),
         ),

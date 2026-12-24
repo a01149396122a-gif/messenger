@@ -123,6 +123,18 @@ abstract final class CallTokens {
       TextStyle(fontSize: 15, fontWeight: FontWeight.w400);
   static const double historyDividerThickness = 0.8;
   static const double historyDividerIndent = 80;
+  /// شفافية الزرار المعطّل (دايلر: زرار الاتصال والرقم فاضي) وشفافية
+  /// أيقونته. 0.35/0.6 = القيم اللي اتقاست على لقطة واتساب.
+  static const double disabledFillAlpha = 0.35;
+  static const double disabledIconAlpha = 0.6;
+
+  /// شفافية أزرار شاشة المكالمة وهي معطّلة (الكتم قبل ما الصوت يشتغل).
+  static const double disabledButtonAlpha = 0.45;
+
+  /// باد الأرقام جوّه المكالمة: 30sp للمفتاح و11sp للحروف تحته
+  /// (من لوحة أرقام الـAPK).
+  static const double dialpadKeyTextSize = 30;
+  static const double dialpadSubTextSize = 11;
 }
 
 /// حدود كارت نص الحالة: زوايا L رقيقة فوق حد ذهبي.
@@ -141,4 +153,5 @@ abstract final class StatusSceneTokens {
   static const double replyBarMinHeight = 64;
   static const double replyFieldMinHeight = 48;
   static const double replySendSize = 48;
+
 }

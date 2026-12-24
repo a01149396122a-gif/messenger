@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
@@ -20,7 +22,11 @@ import 'privacy_contacts_screen.dart';
 /// بيقدر يقرا الداتابيز على طول. عشان كده القرار محفوظ في `privacy_settings`
 /// وبيتفرض في `can_see()` / `profile_card()` / سياسات التخزين.
 class PrivacySettingsScreen extends StatefulWidget {
-  const PrivacySettingsScreen({super.key, required this.repository});
+  const PrivacySettingsScreen({super.key, required this.repository, this.userId});
+
+  /// صاحب الإعدادات. بيتحط في مفتاح التذكير عشان حسابين على نفس الجهاز
+  /// مايورّثوش اختيار بعض.
+  final String? userId;
 
   final ChatRepository repository;
 
@@ -162,15 +168,56 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     );
   }
 
+  /// مفتاح آخر ظهور المفتكر في التخزين المحلي (لكل حساب على حدة).
+  String get _rememberKey =>
+      'privacy.last_seen_before_receipts.${widget.userId ?? 'me'}';
+
+  Future<void> _rememberLastSeen(PrivacyScope scope) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (scope == PrivacyScope.nobody) {
+        await prefs.remove(_rememberKey);
+      } else {
+        await prefs.setString(_rememberKey, privacyScopeToDb(scope));
+      }
+    } catch (_) {
+      // مفيش تخزين: بنكمل من غير التذكير — الأسوأ إن آخر ظهور يفضل مقفول.
+    }
+  }
+
+  Future<PrivacyScope?> _rememberedLastSeen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_rememberKey);
+      if (raw == null) return null;
+      await prefs.remove(_rememberKey);
+      return privacyScopeFromDb(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _save(PrivacySettings next, String field) async {
     if (!mounted || _saving) return;
     // واتساب بيربط الاتنين: أول ما تقفل علامات القراءة، آخر ظهور بيتقفل
     // كمان — إنت مابتشوفش آخر ظهور حد، وحد مابيشوف آخر ظهورك.
     var target = next;
     var fields = <String>{field};
-    if (field == 'read_receipts' && !next.readReceipts) {
-      target = next.copyWith(lastSeen: PrivacyScope.nobody);
-      fields = <String>{'read_receipts', 'last_seen'};
+    if (field == 'read_receipts') {
+      if (!next.readReceipts) {
+        // بنفتكر اختيار آخر ظهور قبل ما نقفله، عشان نرجّعه لما القراءة
+        // تتفتح تاني — زي واتساب. من غير كده المستخدم بيلاقي «محدش»
+        // مقفولة عليه للأبد من غير ما يعرف ليه.
+        await _rememberLastSeen(_privacy.lastSeen);
+        target = next.copyWith(lastSeen: PrivacyScope.nobody);
+        fields = <String>{'read_receipts', 'last_seen'};
+      } else {
+        final PrivacyScope? remembered = await _rememberedLastSeen();
+        if (remembered != null) {
+          target = next.copyWith(lastSeen: remembered);
+          fields = <String>{'read_receipts', 'last_seen'};
+        }
+      }
     }
     setState(() => _saving = true);
     try {

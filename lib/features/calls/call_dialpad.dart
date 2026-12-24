@@ -90,7 +90,7 @@ class _InCallDialpadState extends State<InCallDialpad> {
                             Text(
                               _keys[row * CallTokens.dialpadCols + col][0],
                               style: TextStyle(
-                                fontSize: 30,
+                                fontSize: CallTokens.dialpadKeyTextSize,
                                 fontWeight: FontWeight.w400,
                                 color: c.textPrimary,
                               ),
@@ -100,7 +100,7 @@ class _InCallDialpadState extends State<InCallDialpad> {
                               Text(
                                 _keys[row * CallTokens.dialpadCols + col][1],
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: CallTokens.dialpadSubTextSize,
                                   letterSpacing: 1.5,
                                   color: c.textSecondary,
                                 ),
