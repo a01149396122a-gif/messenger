@@ -263,6 +263,9 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
+    // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
+    await tester.ensureVisible(find.text('مغادرة المجموعة'));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('اخرج'));

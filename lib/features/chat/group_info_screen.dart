@@ -349,6 +349,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   String _memberQuery = '';
   final TextEditingController _memberSearch = TextEditingController();
 
+  /// أعلام المحادثة الشخصية (الكتم/التثبيت) — الكتم مش على `ChatSummary`
+  /// نفسه، جاي من `loadChatFlags`.
+  ChatFlags _flags = const ChatFlags();
+
   /// مدة اختفاء الرسايل زي ما هي على المحادثة دلوقتي.
   late int _disappearing = _chat.disappearingSeconds;
 
@@ -381,6 +385,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   void initState() {
     super.initState();
     unawaited(_refreshChat());
+    unawaited(_loadFlags());
     if (_chat.isGroup) unawaited(_loadDescription());
     unawaited(_loadMediaPreview());
   }
@@ -397,6 +402,16 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       });
     } catch (_) {
       // الشبكة وقعت: بنكمل بالنسخة اللي معانا بدل شاشة فاضية.
+    }
+  }
+
+  Future<void> _loadFlags() async {
+    try {
+      final flags = await widget.repository.loadChatFlags();
+      if (!mounted) return;
+      setState(() => _flags = flags[_chat.id] ?? const ChatFlags());
+    } catch (_) {
+      // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفعّلة».
     }
   }
 
@@ -1115,6 +1130,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       padding: EdgeInsets.only(bottom: context.spacing.xxl),
       children: <Widget>[
         GroupCard(children: <Widget>[
+          // إشعارات المجموعة — واتساب بيحطها أول صف في الإعدادات، والكتم
+          // موجود في الريبو أصلًا (`setChatMute`).
+          GroupRow(
+            key: const ValueKey<String>('group_notifications_row'),
+            icon: _muted
+                ? Icons.notifications_off_outlined
+                : Icons.notifications_none,
+            title: 'إشعارات المجموعة',
+            subtitle: _muteLabel,
+            onTap: _busy ? null : _pickMute,
+          ),
           GroupRow(
             icon: Icons.timer_outlined,
             title: 'الرسائل ذاتية الاختفاء',
@@ -1149,6 +1175,63 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ]),
       ],
     );
+  }
+
+  /// المجموعة مكتومة؟ (نفس منطق `ChatSummary.muted`).
+  bool get _muted => _flags.muted;
+
+  /// نص الصف: «مكتومة ٨ ساعات» / «مكتومة أسبوع» / «مكتومة دائمًا» / «مفعّلة».
+  String get _muteLabel {
+    final until = _flags.mutedUntil;
+    if (until == null || !until.isAfter(DateTime.now())) return 'مفعّلة';
+    if (until.year >= 9000) return 'مكتومة دائمًا';
+    final left = until.difference(DateTime.now());
+    if (left.inHours <= 8) return 'مكتومة ٨ ساعات';
+    if (left.inDays <= 7) return 'مكتومة أسبوع';
+    return 'مكتومة';
+  }
+
+  /// اختيار مدة الكتم — نفس خيارات قايمة المحادثات، وبيتحفظ على السيرفر
+  /// بـ`setChatMute`.
+  Future<void> _pickMute() async {
+    final now = DateTime.now();
+    final options = <String, DateTime?>{
+      '٨ ساعات': now.add(const Duration(hours: 8)),
+      'أسبوع': now.add(const Duration(days: 7)),
+      'دائمًا': DateTime.utc(9999, 12, 31),
+      if (_muted) 'إلغاء الكتم': null,
+    };
+    final picked = await showAppSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final entry in options.entries)
+              ListTile(
+                key: ValueKey<String>('mute_option_${entry.key}'),
+                title: Text(entry.key),
+                onTap: () => Navigator.of(sheetContext).pop(entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final until = options[picked];
+    try {
+      await widget.repository.setChatMute(_chat.id, until);
+      if (!mounted) return;
+      setState(() => _flags = ChatFlags(
+            mutedUntil: until,
+            pinnedAt: _flags.pinnedAt,
+            wallpaper: _flags.wallpaper,
+            archivedAt: _flags.archivedAt,
+          ));
+      _toast(until == null ? 'اتشال الكتم' : 'اتكتمت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
   }
 
   String _disappearingLabel(int seconds) => switch (seconds) {

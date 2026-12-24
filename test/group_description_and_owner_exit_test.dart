@@ -131,6 +131,9 @@ void main() {
     expect(find.text('مغادرة المجموعة'), findsOneWidget);
     expect(find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'), findsOneWidget);
 
+    // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
+    await tester.ensureVisible(find.text('مغادرة المجموعة'));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
     // معطّل: مفيش حوار تأكيد ومفيش نداء خروج.
@@ -150,6 +153,9 @@ void main() {
     await openSettings(tester);
 
     expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
+    // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
+    await tester.ensureVisible(find.text('مغادرة المجموعة'));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('اخرج'));
