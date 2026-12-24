@@ -8087,7 +8087,9 @@ class _ChatScreenState extends State<ChatScreen>
           name: widget.chat.titleFor(widget.me.id),
           path: path,
           radius: ChatHeaderMetrics.avatar / 2,
-          online: false,
+          // كان `false` ثابت: نقطة «متصل» على أفاتار الهيدر ماكانتش بتترسم
+          // أبداً، مع إن الهيدر بيتبني تاني مع كل حدث حضور.
+          online: _headerOnline,
           onlineColor: c.online,
           onlineBorderColor: c.topBarBg,
         ),
