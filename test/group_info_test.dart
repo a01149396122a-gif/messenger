@@ -31,7 +31,7 @@ void main() {
     expect(find.text('معلومات المجموعة'), findsOneWidget);
     // الشاشة بقت ٣ تابات، والعداد في تاب الأعضاء.
     expect(find.byType(TabBar), findsOneWidget);
-    expect(find.text('٢ أعضاء'), findsOneWidget);
+    expect(find.text('عضوين'), findsOneWidget);
     // الأدوار ظاهرة تحت كل عضو.
     // الأدوار بقت شارة «مشرف مجموعة»/«مالك المجموعة».
     expect(find.textContaining('مالك المجموعة'), findsWidgets);

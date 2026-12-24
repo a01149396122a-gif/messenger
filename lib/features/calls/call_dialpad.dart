@@ -76,7 +76,12 @@ class _InCallDialpadState extends State<InCallDialpad> {
           for (int row = 0; row < CallTokens.dialpadRows; row++)
             SizedBox(
               height: CallTokens.dialpadKeyHeight,
-              child: Row(
+              // الأرقام لازم تفضل 1-2-3 من الشمال لليمين مهما كانت لغة
+              // الواجهة: الذاكرة العضلية للمستخدم مبنية على الترتيب ده،
+              // وفي RTL كان بيطلع 3-2-1 وده بيكسر الاتصال من اللوحة.
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
                 children: <Widget>[
                   for (int col = 0; col < CallTokens.dialpadCols; col++)
                     Expanded(
@@ -110,6 +115,7 @@ class _InCallDialpadState extends State<InCallDialpad> {
                       ),
                     ),
                 ],
+              ),
               ),
             ),
         ],

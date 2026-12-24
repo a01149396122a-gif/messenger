@@ -426,7 +426,12 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     // صفوف بارتفاع ثابت 88dp — نفس `DialpadButton` في الـAPK. استخدمت
     // Column بدل GridView عشان الارتفاع يفضل 88 بالظبط مش بيتوزّع على
     // المساحة الفاضية.
-    return Column(
+    // الأرقام لازم تفضل 1-2-3 من الشمال لليمين مهما كانت لغة الواجهة:
+    // الذاكرة العضلية للمستخدم مبنية على الترتيب ده، وفي RTL كان بيطلع
+    // 3-2-1 وده بيكسر الاتصال من اللوحة.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         for (int row = 0; row < CallTokens.dialpadRows; row++)
@@ -453,6 +458,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             ),
           ),
       ],
+      ),
     );
   }
 
