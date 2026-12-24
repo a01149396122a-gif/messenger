@@ -10,6 +10,19 @@ const double _radioMinHeight = 56;
 const double _dividerIndent = 66;
 const double _tileMinHeight = 64;
 
+/// أرقام صف الإعدادات من الـAPK (نفس أرقام `settings_widgets.dart`):
+/// حشو 24 أفقي (`0x7f070f85`) و16 رأسي (`0x7f070f89`)، عنوان 16sp
+/// (ستايل `0x7f150401`)، شرح 14sp (ستايل `0x7f150400`) + 3dp، وأيقونة
+/// 24dp بلون النص الثانوي (`app:0x7f040738="?0x7f0409c2"`).
+const EdgeInsetsDirectional _rowPadding = EdgeInsetsDirectional.symmetric(
+  horizontal: SettingsType.rowHorizontalPadding,
+);
+
+/// سطر الشرح: 14sp + 3dp = 17dp.
+const double _subtitleLineHeight = (SettingsType.rowSubtitleSize +
+        SettingsType.rowSubtitleLineSpacing) /
+    SettingsType.rowSubtitleSize;
+
 /// قالب شاشات الإعدادات الفرعية (مواصفة ٥): عنوان قسم، كارت، صف، سويتش،
 /// راديو، وهيكل تحميل.
 ///
@@ -120,8 +133,8 @@ class SettingsKitTile extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: _tileMinHeight),
         padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: Space.u16,
-          vertical: Space.u12,
+          horizontal: SettingsType.rowHorizontalPadding,
+          vertical: SettingsType.rowVerticalPadding,
         ),
         child: Row(
           children: <Widget>[
@@ -134,8 +147,8 @@ class SettingsKitTile extends StatelessWidget {
               ),
               child: Icon(
                 icon,
-                size: Sizes.iconMd,
-                color: iconColor ?? c.primary,
+                size: Sizes.iconLg,
+                color: iconColor ?? c.textSecondary,
               ),
             ),
             const SizedBox(width: Space.u12),
@@ -149,6 +162,7 @@ class SettingsKitTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.typography.listTitle.copyWith(
+                      fontSize: SettingsType.rowTitleSize,
                       color: titleColor ?? c.textPrimary,
                     ),
                   ),
@@ -157,8 +171,10 @@ class SettingsKitTile extends StatelessWidget {
                       subtitleText,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: context.typography.caption.copyWith(
+                      style: context.typography.subtitle.copyWith(
                         color: c.textSecondary,
+                        height: _subtitleLineHeight,
+                        leadingDistribution: TextLeadingDistribution.even,
                       ),
                     ),
                 ],
@@ -211,8 +227,8 @@ class SettingsKitSwitch extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: _tileMinHeight),
           padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: Space.u16,
-            vertical: Space.u12,
+            horizontal: SettingsType.rowHorizontalPadding,
+            vertical: SettingsType.rowVerticalPadding,
           ),
           child: Row(
             children: <Widget>[
@@ -223,7 +239,7 @@ class SettingsKitSwitch extends StatelessWidget {
                   color: c.selectedRowBg,
                   borderRadius: BorderRadius.circular(Radii.r10),
                 ),
-                child: Icon(icon, size: Sizes.iconMd, color: c.primary),
+                child: Icon(icon, size: Sizes.iconLg, color: c.textSecondary),
               ),
               const SizedBox(width: Space.u12),
               Expanded(
@@ -236,6 +252,7 @@ class SettingsKitSwitch extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.typography.listTitle.copyWith(
+                        fontSize: SettingsType.rowTitleSize,
                         color: c.textPrimary,
                       ),
                     ),
@@ -244,8 +261,10 @@ class SettingsKitSwitch extends StatelessWidget {
                         subtitleText,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: context.typography.caption.copyWith(
+                        style: context.typography.subtitle.copyWith(
                           color: c.textSecondary,
+                          height: _subtitleLineHeight,
+                          leadingDistribution: TextLeadingDistribution.even,
                         ),
                       ),
                   ],
@@ -309,8 +328,8 @@ class SettingsKitRadio<T> extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: _radioMinHeight),
         padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: Space.u16,
-          vertical: Space.u12,
+          horizontal: SettingsType.rowHorizontalPadding,
+          vertical: SettingsType.rowVerticalPadding,
         ),
         child: Row(
           children: <Widget>[
@@ -318,7 +337,7 @@ class SettingsKitRadio<T> extends StatelessWidget {
               selected
                   ? Icons.radio_button_checked_rounded
                   : Icons.radio_button_off_rounded,
-              size: Sizes.iconMd,
+              size: Sizes.iconLg,
               color: selected ? c.accentGold : c.textDisabled,
             ),
             const SizedBox(width: Space.u12),
@@ -336,8 +355,10 @@ class SettingsKitRadio<T> extends StatelessWidget {
                   if (subtitleText != null)
                     Text(
                       subtitleText,
-                      style: context.typography.caption.copyWith(
+                      style: context.typography.subtitle.copyWith(
                         color: c.textSecondary,
+                        height: _subtitleLineHeight,
+                        leadingDistribution: TextLeadingDistribution.even,
                       ),
                     ),
                 ],
