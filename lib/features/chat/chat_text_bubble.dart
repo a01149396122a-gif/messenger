@@ -76,7 +76,7 @@ class ChatTextBubble extends StatelessWidget {
       // بيحصل حاجة.
       fontSize: ChatTypography.messageSize,
       fontWeight: ChatTypography.messageWeight,
-      height: ChatTypography.messageHeight,
+      height: ChatTypography.messageHeight, // null = طبيعي
       letterSpacing: 0,
       leadingDistribution: TextLeadingDistribution.even,
       // المواصفة: الرسالة المحذوفة نص مائل بلون معطّل.

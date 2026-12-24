@@ -5897,7 +5897,14 @@ class _ChatScreenState extends State<ChatScreen>
               painter: barePhoto
                   ? null
                   : _WhatsAppBubblePainter(
-                      color: mine ? c.outgoingBubble : c.incomingBubble,
+                      // الوارد في واتساب داكن مش مصمت: 90% شفافية، و96% لما
+                      // تكون آخر رسالة في المجموعة (من colors-night:
+                      // 0x7f06001e / 0x7f06062b). الصادر مصمت.
+                      color: mine
+                          ? c.outgoingBubble
+                          : c.incomingBubble.withValues(
+                              alpha: lastInGroup ? 0.96 : 0.90,
+                            ),
                       hasTail: firstInGroup,
                       tailAtStart: tailAtStart,
                     ),

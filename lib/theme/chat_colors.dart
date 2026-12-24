@@ -425,7 +425,10 @@ abstract final class ChatTypography {
   /// الخط العربي المشحون (Cairo) بيحتاج ارتفاع سطر أوسع من الخط اللاتيني:
   /// 1.3 كان بيخلّي سطرين ورا بعض يلزقوا في الفقاعة.
   static const double messageSize = 16;
-  static const double messageHeight = 1.5;
+
+  /// ارتفاع السطر: null = طبيعي زي واتساب (مفيش override في الـAPK).
+  /// كان 1.5 وهو اللي كان بيطلّع السطر 24px بدل ~19.
+  static const double? messageHeight = null;
 
   /// وزن نص الرسالة: المرجع أتقل من 400 العادي.
   static const FontWeight messageWeight = FontWeight.w500;
