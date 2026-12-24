@@ -867,8 +867,6 @@ class _StatusCanvas extends StatelessWidget {
     // الحالات. النص الطويل بيتقصّر بـellipsis على سطور محدودة، مش يصغّر:
     // مقاسين خط في نفس القايمة بيخلّوا الشاشة تبان مختلفة من حالة لحالة.
     final style = context.typography.displayTitle.copyWith(height: 1.45);
-    final cardBorder = context.colors.accentGoldBorder;
-    final cardCorner = context.colors.accentGold;
     final wrapCap = statusWrapCap(context);
     return DecoratedBox(
       decoration: BoxDecoration(gradient: statusBackgroundGradient(color)),
@@ -887,27 +885,14 @@ class _StatusCanvas extends StatelessWidget {
                   : StatusSceneTokens.textCardMaxWidth,
             ),
             child: RepaintBoundary(
-              child: CustomPaint(
-                // الـkey بيعيد إنشاء الطبقة لما لون التوكن يتغير مع الثيم؛
-                // الرسم نفسه ثابت (shouldRepaint => false) فمفيش إعادة رسم
-                // في أي فريم تاني.
-                key: ValueKey<Color>(cardCorner),
-                // زوايا L ذهبية رقيقة فوق حد الكارت — مرسومة بالكود، مفيش
-                // زخارف نباتية ولا جزيئات.
-                foregroundPainter:
-                    _StatusCardCornersPainter(color: cardCorner),
-                child: Container(
-                  padding: const EdgeInsets.all(
-                    StatusSceneTokens.textCardPadding,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: cardBorder,
-                      width: Sizes.borderWidth,
-                    ),
-                    borderRadius: BorderRadius.circular(Radii.r16),
-                  ),
-                  child: Text(
+              // نص الحالة بيتكتب على التدرّج مباشرةً، من غير إطار ولا زوايا
+              // مرسومة: واتساب أندرويد ماعندهاش كارت حوالين نص الحالة،
+              // والإطار كان بيقفل النص في مستطيل مش موجود في المرجع.
+              child: Padding(
+                padding: const EdgeInsets.all(
+                  StatusSceneTokens.textCardPadding,
+                ),
+                child: Text(
                     item.displayText,
                     textAlign: TextAlign.center,
                     softWrap: true,
@@ -933,42 +918,10 @@ class _StatusCanvas extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
 
-/// زوايا L رقيقة على كارت نص الحالة: علامة «مشهد» مش إطار كامل.
-class _StatusCardCornersPainter extends CustomPainter {
-  const _StatusCardCornersPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = StatusSceneTokens.cornerStroke
-      ..strokeCap = StrokeCap.round;
-    final s = StatusSceneTokens.cornerSize;
-    // الشكل متماثل، فالزوايا الأربع بترسم من نفس نقطة الركن للداخل.
-    for (final corner in <Offset>[
-      Offset.zero,
-      Offset(size.width, 0),
-      Offset(0, size.height),
-      Offset(size.width, size.height),
-    ]) {
-      final dx = corner.dx == 0 ? 1.0 : -1.0;
-      final dy = corner.dy == 0 ? 1.0 : -1.0;
-      canvas.drawLine(corner, Offset(corner.dx + dx * s, corner.dy), paint);
-      canvas.drawLine(corner, Offset(corner.dx, corner.dy + dy * s), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _StatusCardCornersPainter old) => false;
-}
 
 /// لون نص الحالة فوق خلفيتها: الأعلى تباينًا بين الأبيض والنص الغامق.
 ///
