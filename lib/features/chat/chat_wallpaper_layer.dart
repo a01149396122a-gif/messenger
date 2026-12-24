@@ -51,7 +51,7 @@ class ChatWallpaperLayer extends StatelessWidget {
             // من مواصفة المستخدم. الفاتح زي ما هو.
             DoodleWallpaper(
               color: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFFFFFFFF)
+                  ? const Color(0xFFFFFFFF) // design-lint: ok (أبيض خالص للنقش)
                       .withValues(alpha: Sizes.doodleAlphaDark)
                   : chat.incomingText.withValues(alpha: Sizes.doodleAlphaLight),
             ),

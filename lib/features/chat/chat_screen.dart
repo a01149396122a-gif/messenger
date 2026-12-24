@@ -6791,7 +6791,7 @@ class _ChatScreenState extends State<ChatScreen>
             // 12 / 15. والصف 8 فوق و4 تحت — الـ8 بتيجي فوق مع فجوة المجموعة
             // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
             // ignore: lines_longer_than_80_chars
-            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: hasReactions ? _reactionHang : 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15 + 27dp للتفاعل المعلّق)
+            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: hasReactions ? _reactionHang : 0), // design-lint: ok (مواصفة المستخدم: الفاصل 2.5/9 كله في الـtop — مفيش bottom)
             // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
             // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
             // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.

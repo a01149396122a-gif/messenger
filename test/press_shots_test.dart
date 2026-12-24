@@ -184,7 +184,8 @@ void main() {
 
   testWidgets('chips_held', (tester) async {
     await _boot(tester);
-    final chip = find.textContaining('\u2764\ufe0f 2');
+    // الشريحة بقت بتكتب العدد بأرقام عربية، فبندوّر على الإيموجي بس.
+    final chip = find.textContaining('\u2764\ufe0f');
     final g = await tester.startGesture(tester.getCenter(chip.first));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 220));
