@@ -91,7 +91,7 @@ String atHandle(String username) => '\u2066@$username\u2069';
 ///   `68dp` (`0x7f070fc7`)، حشو بداية `16dp` (`0x7f070fc5`) ونهاية `14dp`
 ///   (`0x7f070950`)، أفاتار `40dp` (`0x7f070fc6`)، الاسم ستايل `0x7f1502e4`
 ///   (١٧sp عن `0x7f15011c`)، والحالة `0x7f1502e3` (١٤sp).
-/// - صف «أضف عضو» و«الخروج»: `add_participant_button` في
+/// - صف «ضيف عضو» و«الخروج»: `add_participant_button` في
 ///   `0x7f0e0aab.xml` → `68dp`، والأيقونة دايرة `40dp`
 ///   (`pending_participants_icon` + ستايل `0x7f1502df`).
 /// - صف قائمة بأيقونة (`ListItemWithLeftIcon`): `0x7f0e0dc8.xml` → حشو
@@ -317,7 +317,7 @@ class GroupSectionLabel extends StatelessWidget {
 /// معلومات المحادثة/المجموعة: الأعضاء بأدوارهم، إضافة، إزالة، وخروج.
 ///
 /// قبل كده إدارة الأعضاء كانت مدفونة في شيت خلف أيقونة في الهيدر، والضغط
-/// على الهيدر نفسه مكانش بيعمل حاجة — فمستخدم عادي ما كانش يلاقي «أضف عضو»
+/// على الهيدر نفسه مكانش بيعمل حاجة — فمستخدم عادي ما كانش يلاقي «ضيف عضو»
 /// ولا «شيل عضو» أصلًا. دلوقتي دي شاشة كاملة، والهيدر بيفتحها.
 class GroupInfoScreen extends StatefulWidget {
   const GroupInfoScreen({
@@ -545,7 +545,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final username = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('أضف عضو'),
+        title: const Text('ضيف عضو'),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -891,7 +891,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   /// هيدر الشاشة: صورة ٨٦، الاسم ١٧sp، «مجموعة · ١٠ أعضاء» ١٤sp،
-  /// بعدها الوصف أو لينك «إضافة وصف للمجموعة» الأخضر، وبعدهم دواير
+  /// بعدها الوصف أو لينك «ضيف وصف للمجموعة» الأخضر، وبعدهم دواير
   /// الوسائط/البحث ٤٤ بمسافة ٦٢ من مركز لمركز.
   Widget _profileHeader(String title) {
     final description = _description?.trim();
@@ -984,7 +984,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             horizontal: Space.u8,
           ),
           child: Text(
-            'إضافة وصف للمجموعة',
+            'ضيف وصف للمجموعة',
             textAlign: TextAlign.center,
             style: context.typography.listTitle.copyWith(
               fontSize: GroupTabsMetrics.linkSize,
@@ -1055,7 +1055,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// تاب الأعضاء: بحث محلي في الأعضاء + «أضف عضو» + صفوف الأعضاء.
+  /// تاب الأعضاء: بحث محلي في الأعضاء + «ضيف عضو» + صفوف الأعضاء.
   Widget _membersTab() {
     final query = _memberQuery.trim().toLowerCase();
     final visible = query.isEmpty
@@ -1075,10 +1075,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           GroupCard(children: <Widget>[
             GroupRow(
               icon: Icons.person_add_alt_1,
-              title: 'أضف عضو',
+              title: 'ضيف عضو',
               subtitle: _isFull
                   ? 'المجموعة وصلت الحد الأقصى ($maxGroupMembers عضو)'
-                  : 'باسم المستخدم بتاعه',
+                  : 'عن طريق اسم المستخدم',
               onTap: _busy || _isFull ? null : _addMember,
             ),
           ]),
@@ -1916,7 +1916,7 @@ abstract final class GroupTabsMetrics {
   /// «مجموعة · ١٠ أعضاء» ١٤sp.
   static const double subtitleSize = 14;
 
-  /// لينك «إضافة وصف للمجموعة» ١٤sp.
+  /// لينك «ضيف وصف للمجموعة» ١٤sp.
   static const double linkSize = 14;
 
   /// دواير الأفعال: ٤٤dp، والمسافة بين المراكز ٦٢dp (يعني فاصل ١٨).

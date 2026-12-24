@@ -909,7 +909,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ]),
             const SizedBox(height: Space.u24),
-            _group(context, 'الأصدقاء والدعوات', <Widget>[
+            _group(context, 'الأصحاب والدعوات', <Widget>[
               // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
               // في التسجيل يلاقيه من غير ما يتوه.
               ListTile(
@@ -921,13 +921,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               SwitchListTile(
                 secondary: Icon(Icons.people_outline, color: context.colors.primary),
-                title: const Text('إيجاد الأصحاب من التليفونات'),
+                title: const Text('تلاقي أصحابك من أرقامك'),
                 subtitle: Text(
                   !_contactsKnown
                       ? 'بيتأكد…'
                       : _contactsDiscovery
                           ? 'مفتوحة — بصمات أرقام بس، والغرض إيجاد الأصحاب'
-                          : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
+                          : 'مقفولة — مفيش حاجة بتطلع من جهازك',
                   style: context.texts.bodySmall,
                 ),
                 value: _contactsDiscovery,
@@ -1071,7 +1071,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// مجموعة صفوف بعنوان صغير فوقها.
   ///
-  /// التقسيم بأربع مجموعات (حسابك / الأصدقاء والدعوات / التطبيق
+  /// التقسيم بأربع مجموعات (حسابك / الأصحاب والدعوات / التطبيق
   /// والخصوصية / الحساب) بيمنع الكارت الطويل الواحد اللي كان بيخلّي
   /// المستخدم يدوّر على الصف اللي عايزه في قايمة من ١١ صف.
   Widget _group(BuildContext context, String title, List<Widget> rows) {

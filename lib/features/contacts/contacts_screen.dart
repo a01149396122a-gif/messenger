@@ -614,7 +614,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 decoration: const InputDecoration(
                   // واتساب: أيقونة شبكة ٩ نقط جوه الخانة على اليمين، والنص
                   // بيقول إيه اللي ينفع تدوّر بيه.
-                  hintText: 'الاسم، الرقم، @اسم المستخدم',
+                  hintText: 'الاسم أو الرقم أو @اسم المستخدم',
                   prefixIcon: Icon(Icons.apps),
                 ),
               ),
@@ -653,7 +653,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                 children: <Widget>[
                                   if (onApp.isEmpty && others.isNotEmpty)
                                     const _SectionHeader(
-                                        'جهات الاتصال في رسايل'),
+                                        'أصحابك على رسايل'),
                                   if (onApp.isNotEmpty) ...<Widget>[
                                     _SectionHeader(
                                       'على رسايل',
@@ -675,7 +675,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                     // مفيش فواصل حروف.
                                     if (others.isNotEmpty)
                                       const _SectionHeader(
-                                          'جهات الاتصال في رسايل'),
+                                          'أصحابك على رسايل'),
                                   ],
                                   for (int i = 0; i < others.length; i++) ...<Widget>[
                                     _ContactRow(
