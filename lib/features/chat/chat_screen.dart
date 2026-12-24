@@ -6662,10 +6662,10 @@ class _ChatScreenState extends State<ChatScreen>
         if (hasReactions)
           PositionedDirectional(
             // الشريحة بتقعد على حد الفقاعة السفلي: نصها جوه ونصها برّه،
-            // زي واتساب. قبل كده كانت bottom: 0 يعني قاعها عند قاع الفقاعة،
-            // فكانت بتقع كلها جوه الهامش السفلي وتبان متعلّقة تحت الفقاعة
-            // وبرّا حرفها.
-            bottom: -ChatReactionChips.diameter / 2,
+            // زي واتساب. الـStack أطول من الفقاعة بحوالي ٢٧dp (هامش محجوز)،
+            // فـbottom: 0 كان بيحطها كلها جوه الهامش وتبان متعلّقة تحتها،
+            // والسالب نزّلها أكتر. نص القطر لفوق من قاع الـStack = على الحد.
+            bottom: ChatReactionChips.diameter / 2,
             end: _reactionChipInset + (mine ? 15 : 12),
             child: ChatReactionChips(
               counts: _reactions[message.id]!.counts,
