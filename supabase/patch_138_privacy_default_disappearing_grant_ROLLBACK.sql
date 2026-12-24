@@ -1,4 +1,4 @@
--- rollback: patch_137_privacy_default_disappearing_grant_ROLLBACK.sql
+-- rollback: patch_138_privacy_default_disappearing_grant_ROLLBACK.sql
 -- بيرجّع الصلاحية زي ما كانت (الحفظ هيفشل تاني لحد ما يتطبّق تاني).
 
 begin;

@@ -13,7 +13,7 @@
 -- الإصلاح: منح UPDATE على العمود بس. مفيش تغيير في أي بيانات.
 -- لازم يتشغّل بعد patch_132 (العمود لازم يكون موجود).
 --
--- الرجوع: patch_137_privacy_default_disappearing_grant_ROLLBACK.sql
+-- الرجوع: patch_138_privacy_default_disappearing_grant_ROLLBACK.sql
 -- ============================================================
 
 begin;
