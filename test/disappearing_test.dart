@@ -193,6 +193,24 @@ void main() {
       expect(find.text('الرسايل بتختفي بعد ٩٠ يوم'), findsOneWidget);
     });
 
+    testWidgets('أرقام الشيت من APK: عنوان ٢٠sp وخيارات ١٦sp', (tester) async {
+      final chat = directChat(disappearingSeconds: 86400);
+      final repo = FakeRepository(chats: [chat]);
+      await tester.pumpWidget(chatApp(repo, chat));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الرسايل بتختفي بعد ٢٤ ساعة'));
+      await tester.pumpAndSettle();
+
+      // العنوان 20sp (dimen 0x7f070592) والخيارات 16sp (dimen 0x7f071381).
+      final title = tester.widget<Text>(find.text('الرسايل المختفية'));
+      expect(title.style?.fontSize, 20,
+          reason: 'عنوان شيت الرسايل المختفية ٢٠sp زي APK');
+      final option = tester.widget<Text>(find.text('٩٠ يوم'));
+      expect(option.style?.fontSize, 16,
+          reason: 'نص الخيار ١٦sp زي APK');
+    });
+
     testWidgets('اختيار نفس القيمة الحالية مابيبعتش نداء', (tester) async {
       final chat = directChat(disappearingSeconds: 86400);
       final repo = FakeRepository(chats: [chat]);

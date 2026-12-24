@@ -36,6 +36,9 @@ class MessageContextAction {
   /// النافذة وبس.
   static const String idDeleteForMe = 'deleteMe';
 
+  /// «تفاصيل الرسالة»: مين بعت، امتى، النوع والحجم، والحالة.
+  static const String idDetails = 'details';
+
   final String id;
   final String label;
   final IconData icon;
@@ -119,6 +122,11 @@ class MessageContextAction {
           label: 'تحويل',
           icon: Icons.forward_outlined,
         ),
+      const MessageContextAction(
+        id: idDetails,
+        label: 'تفاصيل الرسالة',
+        icon: Icons.info_outline,
+      ),
       if (canEdit)
         const MessageContextAction(
           id: idEdit,

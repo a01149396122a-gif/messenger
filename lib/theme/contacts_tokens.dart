@@ -1,0 +1,19 @@
+/// أرقام شاشة جهات الاتصال — من `res/layout/0x7f0e0522.xml` (`contactpicker_row`).
+abstract final class ContactsTokens {
+  const ContactsTokens._();
+
+  /// `contactpicker_row_container` minHeight = `0x7f070507`.
+  static const double rowMinHeight = 76;
+
+  /// `paddingRight` = `0x7f07093a` (والتناظر شمال).
+  static const double rowPadH = 16;
+
+  /// `contactpicker_row_photo` = `0x7f0703a4`.
+  static const double rowAvatar = 48;
+
+  /// سمك مؤشر التحميل في القايمة.
+  static const double loaderStroke = 2;
+
+  /// مربع مؤشر التحميل في زرار الاستيراد.
+  static const double loaderBox = 20;
+}

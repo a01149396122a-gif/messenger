@@ -108,6 +108,29 @@ class ContactMatchService {
     return <String>[primary, international];
   }
 
+  /// بيقرا دفتر الجهاز بأرقامه (مش بالبصمات) عشان دفتر جهات التطبيق
+  /// يستوردها. الأرقام بتتحوّل E.164 هنا، واللي مش بيتحوّل بيتخطّى.
+  Future<DeviceContactsResult> readDeviceContacts() async {
+    final granted = await FlutterContacts.requestPermission(readonly: true);
+    if (!granted) {
+      return const DeviceContactsResult(contacts: <DeviceContact>[], denied: true);
+    }
+    final contacts = await FlutterContacts.getContacts(
+      withProperties: true,
+      withPhoto: false,
+    );
+    final out = <DeviceContact>[];
+    for (final c in contacts) {
+      final name = c.displayName.trim();
+      for (final phone in c.phones) {
+        final e164 = normalizeE164(phone.number);
+        if (e164 == null) continue;
+        out.add(DeviceContact(name: name, phone: e164));
+      }
+    }
+    return DeviceContactsResult(contacts: out, denied: false);
+  }
+
   /// بيقرا دفتر التليفونات ويرجّع (بصمة → اسم صاحبها في الدفتر).
   ///
   /// بيرجع map فاضي لو الإذن مرفوض — الشاشة بتتعامل مع ده عادي.
@@ -162,4 +185,20 @@ Map<String, String> hashContactPairs(List<List<String>> pairs) {
     }
   }
   return out;
+}
+
+/// جهة اتصال من دفتر الجهاز بعد التحويل لـE.164.
+class DeviceContact {
+  const DeviceContact({required this.name, required this.phone});
+
+  final String name;
+  final String phone;
+}
+
+/// نتيجة قراءة دفتر الجهاز: القايمة أو إن الإذن مرفوض.
+class DeviceContactsResult {
+  const DeviceContactsResult({required this.contacts, required this.denied});
+
+  final List<DeviceContact> contacts;
+  final bool denied;
 }

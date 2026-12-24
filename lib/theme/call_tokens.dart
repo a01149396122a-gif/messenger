@@ -110,6 +110,9 @@ abstract final class CallTokens {
 
   /// قطر دايرة مفتاح الاتصال الأخضر.
   static const double dialerKeyCircle = 64;
+
+  /// أيقونة «جهات الاتصال» في شريط الدايلر.
+  static const double dialerContactIcon = 20;
   static const double historyRowMarginH = 8;
 
   /// نصوص صف المكالمة: الاسم 17sp وسطر الوقت/النوع 15sp، من غير lineHeight

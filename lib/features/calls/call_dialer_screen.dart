@@ -12,6 +12,8 @@ import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart' show VoiceCall;
 import 'call_favourites_screen.dart';
+import '../contacts/contacts_screen.dart';
+import '../contacts/contacts_store.dart';
 import 'call_ringtone_screen.dart';
 
 /// نتيجة البحث عن رقم: مين صاحبه وأي محادثة نبدأ منها المكالمة.
@@ -32,11 +34,14 @@ class DialerTarget {
 ///
 /// `keypad_display` = 30sp سطر واحد، والشبكة 4×3 وكل زرار 88dp.
 class CallDialerScreen extends StatefulWidget {
-  const CallDialerScreen({super.key, this.resolve});
+  const CallDialerScreen({super.key, this.resolve, this.contacts});
 
   /// بيحوّل الرقم المكتوب لهدف مكالمة. الافتراضي: بصمة الرقم → مطابقة
   /// جهات الاتصال → فتح محادثة مباشرة. التست بيحقن نسخته.
   final Future<DialerTarget?> Function(String number)? resolve;
+
+  /// دفتر الجهات اللي الاقتراحات بتقرا منه وقت الكتابة.
+  final ContactsStore? contacts;
 
   @override
   State<CallDialerScreen> createState() => _CallDialerScreenState();
@@ -45,6 +50,8 @@ class CallDialerScreen extends StatefulWidget {
 class _CallDialerScreenState extends State<CallDialerScreen> {
   String _number = '';
   bool _busy = false;
+  late final ContactsStore _contacts = widget.contacts ?? ContactsStore.instance;
+  List<AppContact> _matches = const <AppContact>[];
 
   /// مفاتيح اللوحة زي الـAPK: `one..nine`, `star`, `zero`, `pound`.
   /// `0` و`*` و`#` من غير سطر حروف (`has_letters=false` في الـAPK).
@@ -66,6 +73,24 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
   void _append(String digit) {
     AppHaptics.trigger(AppHaptic.selection);
     setState(() => _number = '$_number$digit');
+    unawaited(_refreshMatches());
+  }
+
+  /// اقتراحات دفتر الجهات وقت الكتابة: بنطابق بالخانات من غير رموز.
+  Future<void> _refreshMatches() async {
+    final digits = _number.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      if (_matches.isNotEmpty) setState(() => _matches = const <AppContact>[]);
+      return;
+    }
+    final all = await _contacts.load();
+    final found = all
+        .where((AppContact c) => c.phone.contains(digits) ||
+            c.name.contains(_number))
+        .take(3)
+        .toList();
+    if (!mounted) return;
+    setState(() => _matches = found);
   }
 
   /// الضغط المطول على 0 بيكتب `+` (زي الـAPK).
@@ -78,6 +103,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     if (_number.isEmpty) return;
     AppHaptics.trigger(AppHaptic.selection);
     setState(() => _number = _number.substring(0, _number.length - 1));
+    unawaited(_refreshMatches());
   }
 
   Future<DialerTarget?> _resolve(String number) async {
@@ -128,6 +154,13 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
         'لوحة الأرقام',
         actions: <Widget>[
           IconButton(
+            tooltip: 'جهات الاتصال',
+            icon: const Icon(Icons.contacts_outlined),
+            onPressed: () => Navigator.of(context).push(
+              AppPageRoute<void>(builder: (_) => const ContactsScreen()),
+            ),
+          ),
+          IconButton(
             tooltip: 'المفضلة',
             icon: const Icon(Icons.star_outline_rounded),
             onPressed: () => Navigator.of(context).push(
@@ -174,6 +207,29 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                 ),
               ),
             ),
+            if (_matches.isNotEmpty)
+              // «تدوس على اسم من الدايلر»: بيحط رقمه في الشاشة جاهز للاتصال.
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final contact in _matches)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.person_outline, size: CallTokens.dialerContactIcon),
+                      title: Text(contact.name.isEmpty
+                          ? contact.phone
+                          : contact.name),
+                      subtitle: contact.name.isEmpty
+                          ? null
+                          : Text(contact.phone,
+                              textDirection: TextDirection.ltr),
+                      onTap: () {
+                        setState(() => _number = contact.phone);
+                        unawaited(_refreshMatches());
+                      },
+                    ),
+                ],
+              ),
             Expanded(child: _pad(context)),
             _actions(context),
           ],

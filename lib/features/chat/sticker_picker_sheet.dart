@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
@@ -35,6 +37,22 @@ class _StickerSkeletonGrid extends StatelessWidget {
       ),
     );
   }
+}
+
+/// أرقام لوحة الملصقات — من layouts الـAPK.
+///
+/// - ارتفاع اللوحة: `emoji_view` في
+///   `res/layout/APKTOOL_RENAMED_0x7f0e085f.xml` → `230dp` (ثابت). كان
+///   عندنا ٤٥٪ من ارتفاع الشاشة، يعني ٤١٢dp على موبايل ٩١٥ — لوحة قد
+///   الشاشة تقريبًا بدل لوحة قصيرة فوق الكيبورد.
+/// - شريط التابات/الفوتر: `footer_toolbar_cont` في نفس الـlayout →
+///   `44dp` (`0x7f070d6e`)، وعرض تاب الأيقونة `40dp` (`0x7f0713ba`)
+///   بفاصل `6dp` (`0x7f071411`) بين التابات.
+abstract final class StickerPanelMetrics {
+  static const double panelHeight = 230;
+  static const double tabsBarHeight = 44;
+  static const double tabWidth = 40;
+  static const double tabGap = Space.u6;
 }
 
 /// شيت اختيار الملصقات: المفضلة، والأخيرة، والحزمة المدمجة، وبعدها باكتات
@@ -441,7 +459,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final first = _firstServerIndex(packs);
 
     return SizedBox(
-      height: Space.u48,
+      height: StickerPanelMetrics.tabsBarHeight,
       // Row جوه SingleChildScrollView مش ListView.builder: الشريط بيبقى
       // ٣–٦ شيباب، والبناء الكسول كان بيخلّي تاب الحزمة مش موجود في الشجرة
       // أصلاً لو الشيبين الجداد دفعوه بره الشاشة على ٣٢٠.
@@ -549,6 +567,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       children: <Widget>[
         Positioned.fill(
           child: InkWell(
+            key: ValueKey<String>('sticker_tile_${sticker.id}'),
             onTap: () => _pick(sticker),
             borderRadius: BorderRadius.circular(Radii.r12),
             overlayColor: WidgetStatePropertyAll<Color>(
@@ -596,24 +615,34 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final packs = _packs;
     return SafeArea(
       top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: context.colors.card,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(Radii.r24),
-          ),
-          border: Border(
-            top: BorderSide(
-              color: context.colors.accentGoldBorder,
-              width: context.sizes.borderWidth,
+      // الشيت بارتفاع محتواه (230dp من الـAPK) وملزوق تحت. قبل كده الـAlign
+      // كان جوّه الـContainer، فالكونتينر كان بيتمدد لارتفاع الشيت كله
+      // ويسيب فراغ كبير فوق العنوان.
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          decoration: BoxDecoration(
+            color: context.colors.card,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(Radii.r24),
+            ),
+            border: Border(
+              top: BorderSide(
+                color: context.colors.accentGoldBorder,
+                width: context.sizes.borderWidth,
+              ),
             ),
           ),
-        ),
-        child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: Layout.maxWidthSheet),
             child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.45,
+              key: const ValueKey<String>('sticker_panel'),
+              // 230dp من الـAPK، ومحدودة بارتفاع الشاشة عشان الشاشات
+              // القصيرة (أفقي/تابلت صغير) ما تتكسرش.
+              height: math.min(
+                StickerPanelMetrics.panelHeight,
+                MediaQuery.sizeOf(context).height * 0.6,
+              ),
               child: Column(
                 children: <Widget>[
                   _header(),

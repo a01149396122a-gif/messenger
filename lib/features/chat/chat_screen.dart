@@ -25,6 +25,7 @@ import '../calls/call_history_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
+import '../../data/kept_messages.dart';
 import 'read_cursor.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/cache_save_guard.dart';
@@ -71,6 +72,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/disappearing_tokens.dart';
 import '../../theme/tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
@@ -88,6 +90,7 @@ import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
 import 'media_viewer.dart';
+import 'message_details_screen.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
@@ -2403,8 +2406,12 @@ class _ChatScreenState extends State<ChatScreen>
     // لسه وقتها من الشات المفتوح.
     final now = WallClock.now();
     final before = _bySeq.length;
-    _bySeq.removeWhere((_, m) => m.isExpiredAt(now));
-    _outgoing.removeWhere((m) => m.isExpiredAt(now));
+    // «احتفظ بالرسالة» بيمنع الشيل: الرسالة المحفوظة بتفضل حتى لو
+    // `expiresAt` عدّى — ده اللي بيخلي الزرار حقيقي مش زينة.
+    _bySeq.removeWhere((_, m) =>
+        m.isExpiredAt(now) && !KeptMessages.instance.contains(m.id));
+    _outgoing.removeWhere((m) =>
+        m.isExpiredAt(now) && !KeptMessages.instance.contains(m.id));
     if (_bySeq.length == before) return;
     setState(() {});
     _scheduleCacheSave();
@@ -2429,18 +2436,27 @@ class _ChatScreenState extends State<ChatScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            // الأرقام من APK: حشو الشيت ٢٤، العنوان ٢٠sp وبعده ١٦،
+            // وكل خيار ١٦sp بحشو ١٦ فوق وتحت، والشرح ١٦sp بزيادة سطر ٤sp.
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.lg,
-                vertical: context.spacing.sm,
+              padding: const EdgeInsets.fromLTRB(
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.titleGap,
               ),
               child: Text(
                 'الرسايل المختفية',
-                style: context.typography.listTitle,
+                style: context.typography.listTitle
+                    .copyWith(fontSize: DisappearingTokens.titleSize),
               ),
             ),
             for (final entry in options.entries)
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: DisappearingTokens.sheetPad,
+                  vertical: DisappearingTokens.optionPadV,
+                ),
                 leading: Icon(
                   entry.key == _disappearingSeconds
                       ? Icons.radio_button_checked
@@ -2449,21 +2465,29 @@ class _ChatScreenState extends State<ChatScreen>
                       ? context.colors.primary
                       : context.colors.textSecondary,
                 ),
-                title: Text(entry.value, style: context.typography.body),
+                title: Text(
+                  entry.value,
+                  style: context.typography.body
+                      .copyWith(fontSize: DisappearingTokens.optionSize),
+                ),
                 onTap: () => Navigator.of(sheetContext).pop(entry.key),
               ),
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                context.spacing.lg,
-                context.spacing.sm,
-                context.spacing.lg,
-                context.spacing.lg,
+              padding: const EdgeInsets.fromLTRB(
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.bodyGapTop,
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.sheetPad,
               ),
               child: Text(
                 'الرسايل الجديدة بس اللي بتختفي، والعدّاد بيبدأ من لحظة الإرسال. '
                 'لما الوقت يخلص الرسالة بتختفي عند الكل، وملفاتها بتتشال من التخزين.',
-                style: context.typography.caption
-                    .copyWith(color: context.colors.textSecondary),
+                // ١٦sp + زيادة سطر ٤sp في APK؛ بنسيب ارتفاع سطر Cairo زي ما هو
+                // عشان الحروف العربية ما تتقصّش.
+                style: context.typography.body.copyWith(
+                  fontSize: DisappearingTokens.bodySize,
+                  color: context.colors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -2814,7 +2838,10 @@ class _ChatScreenState extends State<ChatScreen>
     // مفيش `sort` هنا: `_bySeq` بقى SplayTreeMap، فـ`values` بتطلع مرتّبة
     // بالـseq خلاص. الدالة دي بتتنادى من `build()`، وأي ترتيب هنا كان
     // بيتنفّذ على كل بناء (≈ كل إشارة واردة) مش على تغيير في الرسايل بس.
-    return _bySeq.values.where((m) => !m.isExpiredAt(now)).toList();
+    return _bySeq.values
+        .where((m) =>
+            !m.isExpiredAt(now) || KeptMessages.instance.contains(m.id))
+        .toList();
   }
 
   /// رسالة قصيرة فوق الكومبوزر.
@@ -3862,7 +3889,29 @@ class _ChatScreenState extends State<ChatScreen>
         _deleteMessage(message);
       case MessageContextAction.idDeleteForMe:
         _deleteForMe(message);
+      case MessageContextAction.idDetails:
+        unawaited(_openMessageDetails(message));
     }
+  }
+
+  /// تفاصيل الرسالة: الشاشة بتاخد اسم المرسل من الشات نفسه (المصدر الحقيقي)
+  /// وحالة التسليم المحسوبة عنده، مش من guess جوه الشاشة.
+  Future<void> _openMessageDetails(ChatMessage message) async {
+    final mine = message.senderId == widget.me.id;
+    final name = mine
+        ? (widget.me.displayName.isEmpty
+            ? widget.me.username
+            : widget.me.displayName)
+        : message.senderId;
+    await Navigator.of(context).push<void>(
+      AppPageRoute<void>(
+        builder: (_) => MessageDetailsScreen(
+          message: message,
+          senderName: name,
+          deliveryLabel: mine ? 'اتبعتت' : 'واصلة',
+        ),
+      ),
+    );
   }
 
   Future<void> _copyMessageText(ChatMessage message) async {
