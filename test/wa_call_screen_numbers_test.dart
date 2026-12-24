@@ -59,7 +59,8 @@ void main() {
     expect(CallTokens.callButtonsPadH, 8, reason: 'APK: 0x7f0701d8 = 8dp');
     // أول زرار من اليمين: 8dp هامش + نص عمود من 396/3.
     final Rect mic = tester.getRect(find.byIcon(Icons.mic_rounded));
-    expect(412 - mic.center.dx, closeTo(8 + (412 - 16) / 6, 2),
+    // أربع أزرار في الصف (كتم/سماعة/باد/إنهاء): عرض العمود 396/4.
+    expect(412 - mic.center.dx, closeTo(8 + (412 - 16) / 8, 2),
         reason: 'هامش المجموعة 8dp');
     final Finder divider = find.byWidgetPredicate(
         (Widget w) => w is Container && w.constraints?.maxHeight == 0.5);

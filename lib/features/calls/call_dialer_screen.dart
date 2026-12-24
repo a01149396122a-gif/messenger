@@ -292,7 +292,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                     color: c.textSecondary,
                   ),
           ),
-          _CallKey(busy: _busy, onTap: _call),
+          _CallKey(busy: _busy, enabled: _number.isNotEmpty, onTap: _call),
           const SizedBox(width: CallTokens.dialerBalanceGap),
         ],
       ),
@@ -349,9 +349,16 @@ class _DialKey extends StatelessWidget {
 
 /// زرار الاتصال الأخضر.
 class _CallKey extends StatelessWidget {
-  const _CallKey({required this.busy, required this.onTap});
+  const _CallKey({
+    required this.busy,
+    required this.enabled,
+    required this.onTap,
+  });
 
   final bool busy;
+
+  /// الرقم فاضي = الزرار معطّل وباهت، مش زرار فعّال بيرجع بصمت.
+  final bool enabled;
   final VoidCallback onTap;
 
   @override
@@ -360,18 +367,22 @@ class _CallKey extends StatelessWidget {
       button: true,
       label: 'اتصل',
       child: Material(
-        color: context.colors.success,
+        color: enabled
+            ? context.colors.success
+            : context.colors.success.withValues(alpha: 0.35),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: busy ? null : onTap,
+          onTap: (busy || !enabled) ? null : onTap,
           child: SizedBox(
             width: CallTokens.dialerKeyCircle,
             height: CallTokens.dialerKeyCircle,
             child: Icon(
               Icons.call_rounded,
               size: CallTokens.callIconSize,
-              color: context.colors.onSuccess,
+              color: enabled
+                  ? context.colors.onSuccess
+                  : context.colors.onSuccess.withValues(alpha: 0.6),
             ),
           ),
         ),

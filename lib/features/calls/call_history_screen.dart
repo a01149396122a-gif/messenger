@@ -163,6 +163,52 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     );
   }
 
+  /// تفاصيل المكالمة: الاسم والنوع والوقت والمدة، وزر اتصال جوّه.
+  ///
+  /// واتساب بيفتح التفاصيل لما تدوس على الصف، وإعادة الاتصال على أيقونة
+  /// التليفون بس — قبل كده الصف كله كان بيعيد الاتصال.
+  void _showDetails(CallSession call, String peerName, VoidCallback callBack) {
+    final outgoing = call.callerId == _mine;
+    final missed = call.status == CallStatus.missed ||
+        call.status == CallStatus.declined ||
+        call.status == CallStatus.failed;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (BuildContext context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+              child: Text('تفاصيل المكالمة',
+                  style: context.texts.titleMedium),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: Text(peerName.isEmpty ? 'مستخدم' : peerName),
+            ),
+            ListTile(
+              leading: Icon(outgoing ? Icons.call_made : Icons.call_received),
+              title: Text(callStatusLabel(call, outgoing)),
+              subtitle: Text('${callWhenLabel(call.startedAt)}'
+                  '${call.durationSeconds != null && call.durationSeconds! > 0 ? ' · ${formatCallDuration(Duration(seconds: call.durationSeconds!))}' : ''}'),
+              textColor: missed ? context.colors.danger : null,
+            ),
+            ListTile(
+              leading: const Icon(Icons.call_rounded),
+              title: const Text('اتصال'),
+              onTap: () {
+                Navigator.of(context).pop();
+                callBack();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _load() async {
     try {
       final page = await _repo.recentCalls(limit: _pageSize);
@@ -287,8 +333,10 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       'بوقتها ومدتها، وتقدر ترد تتصل بضغطة على الصف.',
                   // الـAPK بيحط إجراء في الحالة الفاضية؛ عندنا أقرب حاجة
                   // إننا نرجّعه للمحادثات اللي منها يبدأ مكالمة.
-                  actionLabel: 'ارجع للمحادثات',
-                  onAction: () => Navigator.of(context).maybePop(),
+                  actionLabel: 'مكالمة جديدة',
+                  onAction: () => Navigator.of(context).push(
+                    AppPageRoute<void>(builder: (_) => const CallDialerScreen()),
+                  ),
                 )
               : shown.isEmpty
                   // فلتر من غير نتايج ≠ سجل فاضي: الرسالة بتقول إن الفلتر
@@ -344,11 +392,11 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       mine: _mine,
                       peerName: peerName,
                       onCallBack: callBack,
+                      onTap: () => _showDetails(call, peerName, callBack),
                       isFavourite: _favourites.contains(call.peerOf(_mine)),
                       onToggleFavourite: () => _toggleFavourite(call),
                       // الصف كله بيتصل تاني، مش أيقونة صغيرة بس: قبل كده
                       // اللمس على الصف مكانش بيعمل حاجة خالص.
-                      onTap: callBack,
                     );
                   },
                 ),
@@ -359,6 +407,31 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     );
   }
 }
+
+String callStatusLabel(CallSession call, bool outgoing) {
+    // المتصل اللي قفل قبل الرد: هو شايف «ألغيتها»، والطرف التاني شايفها
+    // «مكالمة فائتة» زي أي مكالمة مجتش.
+    if (call.endReason == 'canceled') {
+      return outgoing ? 'ألغيتها' : 'مكالمة فائتة';
+    }
+    switch (call.status) {
+      case CallStatus.missed:
+        if (!outgoing) return 'مكالمة فائتة';
+        // المتصل اللي لغى قبل الرد مش "من غير رد" — هو اللي قفل.
+        return call.endReason == 'canceled'
+            ? 'ألغيتها'
+            : 'مكالمة صادرة بدون رد';
+      case CallStatus.declined:
+        return outgoing ? 'اترفضت' : 'مرفوضة';
+      case CallStatus.failed:
+        return 'فشلت';
+      case CallStatus.ended:
+      case CallStatus.accepted:
+        return outgoing ? 'مكالمة صادرة' : 'مكالمة واردة';
+      case CallStatus.ringing:
+        return 'جارية';
+    }
+  }
 
 /// نص «إمتى» في صف سجل المكالمات: الساعة لو النهارده، «أمس» لو امبارح،
 /// وإلا التاريخ + الساعة.
@@ -464,7 +537,7 @@ class _CallRow extends StatelessWidget {
                       const SizedBox(width: Space.u4),
                       Flexible(
                         child: Text(
-                          '${_statusLabel(outgoing)} · $when',
+                          '${callStatusLabel(call, outgoing)} · $when',
                           // التاريخ/الوقت مايتقصّوش: سطرين بيلتفوا عند 320 و1.3×.
                           maxLines: 2,
                           softWrap: true,
@@ -516,31 +589,5 @@ class _CallRow extends StatelessWidget {
       ),
     );
   }
-
-  String _statusLabel(bool outgoing) {
-    // المتصل اللي قفل قبل الرد: هو شايف «ألغيتها»، والطرف التاني شايفها
-    // «مكالمة فائتة» زي أي مكالمة مجتش.
-    if (call.endReason == 'canceled') {
-      return outgoing ? 'ألغيتها' : 'مكالمة فائتة';
-    }
-    switch (call.status) {
-      case CallStatus.missed:
-        if (!outgoing) return 'مكالمة فائتة';
-        // المتصل اللي لغى قبل الرد مش "من غير رد" — هو اللي قفل.
-        return call.endReason == 'canceled'
-            ? 'ألغيتها'
-            : 'مكالمة صادرة بدون رد';
-      case CallStatus.declined:
-        return outgoing ? 'اترفضت' : 'مرفوضة';
-      case CallStatus.failed:
-        return 'فشلت';
-      case CallStatus.ended:
-      case CallStatus.accepted:
-        return outgoing ? 'مكالمة صادرة' : 'مكالمة واردة';
-      case CallStatus.ringing:
-        return 'جارية';
-    }
-  }
-
 
 }

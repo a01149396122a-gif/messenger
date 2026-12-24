@@ -101,7 +101,7 @@ void main() {
   testWidgets('السجل الفاضي ليه إجراء', (WidgetTester tester) async {
     await _pump(tester, const <CallSession>[]);
     expect(find.text('مفيش مكالمات لسه'), findsOneWidget);
-    expect(find.text('ارجع للمحادثات'), findsOneWidget);
+    expect(find.text('مكالمة جديدة'), findsOneWidget);
     expect(find.text('الكل'), findsNothing, reason: 'مفيش شرائح على سجل فاضي');
   });
 }

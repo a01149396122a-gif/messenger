@@ -396,6 +396,25 @@ class CallService {
 
   Stream<String> get notices => _notices.stream;
 
+  /// هل فيه تراك صوت جاهز؟ الكتم من غيره مالوش معنى.
+  bool get hasAudioTrack =>
+      _localStream?.getAudioTracks().isNotEmpty ?? false;
+
+  /// نغمة DTMF للباد اللي جوّه المكالمة. بترجّع false لو مفيش تراك.
+  bool sendDtmf(String tone) {
+    final pc = _pc;
+    final tracks = _localStream?.getAudioTracks() ?? const <MediaStreamTrack>[];
+    if (pc == null || tracks.isEmpty) return false;
+    try {
+      _dtmf ??= pc.createDtmfSender(tracks.first);
+      _dtmf!.insertDTMF(tone);
+      return true;
+    } catch (error) {
+      debugPrint('[call] dtmf $error');
+      return false;
+    }
+  }
+
   void _notify(String message) {
     if (!_notices.isClosed) _notices.add(message);
   }
@@ -411,6 +430,7 @@ class CallService {
 
   CallSession? _call;
   RTCPeerConnection? _pc;
+  RTCDTMFSender? _dtmf;
   MediaStream? _localStream;
   MediaStream? _remoteStream;
   RealtimeChannel? _chatChannel;

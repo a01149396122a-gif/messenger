@@ -9,6 +9,7 @@ import '../../theme/call_tokens.dart';
 import '../../widgets/design/design.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
+import 'call_dialpad.dart';
 import 'call_service.dart';
 import '../../design/numerals.dart';
 
@@ -200,6 +201,7 @@ class _CallScreenState extends State<CallScreen> {
       },
       child: CallView(
         state: _state,
+        audioReady: CallService.instance.hasAudioTrack,
         onAccept: () => unawaited(_accept()),
         onDecline: () => unawaited(CallService.instance.declineIncoming()),
         onHangUp: () => unawaited(CallService.instance.hangUp()),
@@ -253,6 +255,7 @@ class CallView extends StatelessWidget {
     this.onContinueWithoutMic,
     this.onOpenSettings,
     this.onClose,
+    this.audioReady = true,
   });
 
   final CallUiState state;
@@ -276,6 +279,20 @@ class CallView extends StatelessWidget {
 
   /// إغلاق شاشة المكالمة والرجوع.
   final VoidCallback? onClose;
+
+  /// الكتم معطّل لحد ما يبقى فيه تراك صوت جاهز — بدل ما يدوس ويسكت.
+  final bool audioReady;
+
+  /// الباد اللي جوّه المكالمة: بيفتح لوحة أرقام DTMF فوق الشاشة.
+  void _openDialpad(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.colors.callCanvas,
+      builder: (BuildContext context) => InCallDialpad(
+        onDigit: (String digit) => CallService.instance.sendDtmf(digit),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -441,6 +458,8 @@ class CallView extends StatelessWidget {
                           child: _Buttons(
                             state: state,
                             showSpeaker: canToggleSpeaker,
+                            canMute: audioReady,
+                            onDialpad: () => _openDialpad(context),
                             onAccept: onAccept,
                             onDecline: onDecline,
                             onHangUp: onHangUp,
@@ -773,6 +792,8 @@ class _Buttons extends StatelessWidget {
   const _Buttons({
     required this.state,
     required this.showSpeaker,
+    this.canMute = true,
+    this.onDialpad,
     required this.onAccept,
     required this.onDecline,
     required this.onHangUp,
@@ -784,6 +805,8 @@ class _Buttons extends StatelessWidget {
 
   /// على الويب مفيش تحكم موثوق في السماعة، فالزرار بيتشال.
   final bool showSpeaker;
+  final bool canMute;
+  final VoidCallback? onDialpad;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
   final VoidCallback onHangUp;
@@ -840,6 +863,7 @@ class _Buttons extends StatelessWidget {
                 icon: state.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
                 label: state.muted ? 'إلغاء الكتم' : 'كتم',
                 active: state.muted,
+                enabled: canMute,
                 onTap: onMute,
               ),
             ),
@@ -874,6 +898,7 @@ class _Buttons extends StatelessWidget {
                 icon: state.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
                 label: state.muted ? 'إلغاء الكتم' : 'كتم',
                 active: state.muted,
+                enabled: canMute,
                 onTap: onMute,
               ),
             ),
@@ -884,6 +909,14 @@ class _Buttons extends StatelessWidget {
                   label: 'مكبر الصوت',
                   active: state.speakerOn,
                   onTap: onSpeaker,
+                ),
+              ),
+            if (onDialpad != null)
+              Expanded(
+                child: _CircleButton(
+                  icon: Icons.dialpad_rounded,
+                  label: 'لوحة الأرقام',
+                  onTap: onDialpad!,
                 ),
               ),
             Expanded(
@@ -919,6 +952,7 @@ class _CircleButton extends StatelessWidget {
     this.foreground,
     this.active = false,
     this.solid = false,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -932,6 +966,9 @@ class _CircleButton extends StatelessWidget {
   final Color? foreground;
   final bool active;
   final bool solid;
+
+  /// معطّل: الزرار بيبان باهت ومش بياخد لمس.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -955,12 +992,15 @@ class _CircleButton extends StatelessWidget {
       border = CallTokens.callGoldBorder;
     }
 
+    final Color fillOut = enabled ? fill : fill.withValues(alpha: 0.45);
+    final Color fgOut = enabled ? fg : fg.withValues(alpha: 0.45);
+
     // الاسم تحت الدايرة جزء من الزرار: قبل كده كان للنظر بس، والدوس عليه
     // مكانش بيعمل حاجة — مساحة ميتة تحت كل زرار مكالمة. الدايرة جواها
     // InkWell بيعمل الـripple، والـGestureDetector ده بيمسك الاسم.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -982,7 +1022,7 @@ class _CircleButton extends StatelessWidget {
                   : (active ? context.shadows.goldGlow : null),
             ),
             child: Material(
-              color: fill,
+              color: fillOut,
               shape: CircleBorder(
                 side: BorderSide(
                   color: border,
@@ -991,12 +1031,12 @@ class _CircleButton extends StatelessWidget {
               ),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: onTap,
+                onTap: enabled ? onTap : null,
                 child: SizedBox(
                   // مقاس زرار المكالمة من التوكنز (٦٤) مش رقم فراغ.
                   width: Sizes.callButtonSize,
                   height: Sizes.callButtonSize,
-                  child: Icon(icon, color: fg, size: CallTokens.callIconSize),
+                  child: Icon(icon, color: fgOut, size: CallTokens.callIconSize),
                 ),
               ),
             ),
