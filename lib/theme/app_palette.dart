@@ -36,6 +36,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     this.metaOut,
     this.metaIn,
     this.dateChip,
+    this.bubbleOutText,
   });
 
   /// اسم البريست اللي بيتخزن في التفضيلات.
@@ -72,6 +73,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// خلفية شارة التاريخ. واتساب بيغمّقها عن الفقاعة الواردة (#182229).
   final Color? dateChip;
+
+  /// لون نص الفقاعة الصادرة لما تبقى فاتحة (باليت ذهبي: فقاعة كريمي).
+  /// `null` = نفس [textPrimary].
+  final Color? bubbleOutText;
 
   /// صندوق الاقتباس: أسود ٢٠٪ فوق الفقاعة نفسها، مش لون مصمت — عشان
   /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
@@ -169,9 +174,42 @@ class AppPalette extends ThemeExtension<AppPalette> {
     doodle: false,
   );
 
+  /// باليت ذهبي: نفس سلّم واتساب بالترتيب، والأخضر اتحوّل لذهبي بنفس
+  /// الـL* (المصدر: تقرير المسح، قسم ColorSeeds/الاقتراح المشتق).
+  ///
+  /// الفقاعة الصادرة فاتحة (كريمي #FFF1C3) مش ذهبي غامق: النص الغامق عليها
+  /// هو اللي بيخلّي الشات مقروء، وده اللي واتساب بيعمله في الوضع الفاتح.
+  static const AppPalette golden = AppPalette(
+    name: 'golden',
+    brightness: Brightness.dark,
+    bg: Color(0xFF0B141A),
+    surface: Color(0xFF111B21),
+    elevated: Color(0xFF20272B),
+    bubbleOut: Color(0xFFFFF1C3),
+    bubbleIn: Color(0xFF20272B),
+    accent: Color(0xFFAE9140),
+    accentSoft: Color(0x28AE9140),
+    gold: Color(0xFFD4AF37),
+    danger: Color(0xFFF15C6D),
+    divider: Color(0x268696A0),
+    textPrimary: Color(0xFFE9EDEF),
+    textSecondary: Color(0xFF8696A0),
+    textMuted: Color(0xFF667781),
+    reactionBg: Color(0xFF20272B),
+    tickRead: Color(0xFF846F32),
+    tickSent: Color(0xFF846F32),
+    scrim: Color(0x99000000),
+    doodle: false,
+    metaOut: Color(0xFF6B5A28),
+    metaIn: Color(0xFF8696A0),
+    dateChip: Color(0xFF182229),
+    bubbleOutText: Color(0xFF1A1508),
+  );
+
   /// كل البريستات المتاحة، بترتيب العرض.
   static const List<AppPalette> presets = <AppPalette>[
     waDark,
+    golden,
     waOled,
     imperialOled,
   ];
@@ -194,7 +232,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       incomingBubble: bubbleIn,
       outgoingBubble: bubbleOut,
       incomingText: textPrimary,
-      outgoingText: textPrimary,
+      outgoingText: bubbleOutText ?? textPrimary,
       secondaryText: textSecondary,
       incomingTime: metaIn ?? textMuted,
       outgoingTime: metaOut ?? textSecondary,

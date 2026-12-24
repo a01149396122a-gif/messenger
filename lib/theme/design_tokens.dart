@@ -796,6 +796,52 @@ abstract final class Radii {
   static const double bubble = 8;
 }
 
+/// توكنات حركة مأخوذة كأرقام من WhatsGo/ui/theme/Motion.kt (GPL-3.0).
+///
+/// الأرقام بس اللي اتاخدت — مفيش كود منقول، عشان الترخيص. الـspring عندنا
+/// بيتكتب [SpringDescription] بمعامل تخميد، والمرجع بيدي نسبة تخميد،
+/// فالحساب: c = 2 * ζ * sqrt(k)  (الكتلة = 1).
+abstract final class WaMotion {
+  const WaMotion._();
+
+  // منحنيات Material 3 المكافئة (cubic-bezier في المرجع).
+  static const Curve emphasizedDecelerate = Cubic(0.05, 0.7, 0.1, 1.0);
+  static const Curve emphasizedAccelerate = Cubic(0.3, 0.0, 0.8, 0.15);
+
+  // موضع/حجم — ممكن يتجاوز.
+  static const SpringDescription spatialFast =
+      SpringDescription(mass: 1, stiffness: 800, damping: 33.9); // ζ=0.6
+  static const SpringDescription spatialDefault =
+      SpringDescription(mass: 1, stiffness: 380, damping: 31.2); // ζ=0.8
+  static const SpringDescription spatialSlow =
+      SpringDescription(mass: 1, stiffness: 200, damping: 22.6); // ζ=0.8
+
+  // نمو layout من غير تذبذب.
+  static const SpringDescription spatialSettle =
+      SpringDescription(mass: 1, stiffness: 450, damping: 42.4); // ζ=1.0
+
+  // سلايد شاشة كاملة.
+  static const SpringDescription spatialNoBounce =
+      SpringDescription(mass: 1, stiffness: 700, damping: 52.9); // ζ=1.0
+
+  // لون/شفافية — ممنوع overshoot.
+  static const SpringDescription effectsFast =
+      SpringDescription(mass: 1, stiffness: 3800, damping: 123.3); // ζ=1.0
+  static const SpringDescription effectsDefault =
+      SpringDescription(mass: 1, stiffness: 1600, damping: 80.0); // ζ=1.0
+  static const SpringDescription effectsSlow =
+      SpringDescription(mass: 1, stiffness: 800, damping: 56.6); // ζ=1.0
+
+  /// نقط الكتابة: قطر 7، دورة 1.2s، تأخير 160ms بين النقط، وارتفاع 3.
+  static const double typingDotSize = 7;
+  static const Duration typingCycle = Duration(milliseconds: 1200);
+  static const Duration typingStagger = Duration(milliseconds: 160);
+  static const double typingDotLift = 3;
+
+  /// موجة سكيليتون قايمة الشات: 1200ms خطية، شفافية 0.7 + 0.3*cos.
+  static const Duration skeletonWave = Duration(milliseconds: 1200);
+}
+
 /// لون حلقة أفاتار المكالمة.
 ///
 /// زمردي العلامة نفسه في الوضعين: `primary` في الوضع الغامق بيطلع فاتح
