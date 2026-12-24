@@ -668,13 +668,16 @@ class _MediaViewerState extends State<MediaViewer>
   Widget _bottomBar(BuildContext context) {
     final c = context.colors;
     return Container(
+      // الشريط السفلي في الـAPK: `@id/footer` بخلفية `@color/0x7f0604e0`
+      // = `#80111b21` — يعني لون سطح التطبيق بنص شفافية، مش أسود ٦٥٪.
+      // وفيه فاصل سفلي ١٦dp (`@id/footer_padding_bottom`).
       padding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
         end: context.spacing.lg,
         top: context.spacing.md,
-        bottom: context.spacing.md,
+        bottom: Space.u16,
       ),
-      color: c.mediaScrimStrong,
+      color: c.surface.withValues(alpha: 0x80 / 255),
       // زرين بالنص: لو الخط كبير أو الشاشة ضيقة، النص بيتقص بدل ما الشريط
       // يطفح برّه الشاشة.
       child: Row(
