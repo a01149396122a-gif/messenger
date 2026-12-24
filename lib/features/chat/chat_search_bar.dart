@@ -202,6 +202,9 @@ class ChatSearchFilters extends StatelessWidget {
             'video': 'فيديو',
             'file': 'ملفات',
             'voice': 'صوت',
+            // «روابط» مش نوع رسالة في الموديل — الرسالة اللي فيها URL هي
+            // رسالة نصية. الفلتر بيمسك اللي جوّه لينكات، زي واتساب.
+            'link': 'روابط',
           }.entries)
             ChoiceChip(
               label: Text(entry.value),
@@ -252,6 +255,16 @@ class ChatSearchFilter {
   final int? days;
   final String? senderId;
 
+  /// رابط جوه نص الرسالة: http(s) أو www.
+  static final RegExp _linkPattern = RegExp(
+    r'(https?:\/\/|www\.)\S+',
+    caseSensitive: false,
+  );
+
+  /// هل الرسالة فيها رابط؟ (مش نوع رسالة، نوع محتوى.)
+  static bool hasLink(ChatMessage m) =>
+      !m.isDeleted && _linkPattern.hasMatch(m.content);
+
   bool typeMatches(ChatMessage m) {
     switch (type) {
       case 'text':
@@ -264,6 +277,8 @@ class ChatSearchFilter {
         return m.isFile && !m.isVideo;
       case 'voice':
         return m.isVoice;
+      case 'link':
+        return hasLink(m);
       default:
         return true;
     }

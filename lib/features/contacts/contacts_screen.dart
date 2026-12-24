@@ -80,6 +80,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     if (!mounted) return;
     setState(() => _all = list);
     unawaited(_loadMatches(list));
+    unawaited(_syncIfEnabled());
   }
 
   /// مين من جهات الدفتر عنده حساب على رسايل: مفتاحها بصمة الرقم.
@@ -87,7 +88,95 @@ class _ContactsScreenState extends State<ContactsScreen> {
   /// فاضية معناها «مش عارفين» (موافقة مقفولة أو المطابقة لسه ما جاتش)،
   /// مش معناها إن مفيش حد على التطبيق.
   Map<String, ContactMatch> _matches = <String, ContactMatch>{};
+  bool _syncing = false;
   bool _matchesLoading = false;
+
+  /// مزامنة تلقائية مع دفتر الجهاز — بتحصل بس لو المفتاح مفتوح **و**
+  /// الموافقة قائمة. سحب الموافقة بيوقفها في أول نداء.
+  Future<void> _syncIfEnabled() async {
+    if (!await _store.syncEnabled()) return;
+    if (!await ContactsConsent.isEnabled()) return;
+    if (!mounted) return;
+    await _syncNow(silent: true);
+  }
+
+  /// المزامنة نفسها. [silent] معناها من غير رسالة نجاح (المزامنة التلقائية
+  /// مش عايزة تزعج المستخدم كل ما يفتح الدفتر).
+  Future<void> _syncNow({bool silent = false}) async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      final reader = widget.device ??
+          () => ContactMatchService.instance.readDeviceContacts();
+      final result = await reader();
+      if (!mounted) return;
+      if (result.denied) {
+        if (!silent) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+            content: Text('محتاج إذن التليفونات عشان أزامن دفتر الجهاز'),
+          ));
+        }
+        return;
+      }
+      final ContactsSyncReport report = await _store.syncFromDevice(
+        <({String name, String phone})>[
+          for (final c in result.contacts) (name: c.name, phone: c.phone),
+        ],
+      );
+      await _load();
+      if (!mounted || silent || !report.changed) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('اتزامن: ${report.added} جديد، ${report.renamed} اسم اتحدّث، '
+            '${report.missingOnDevice} مش في الجهاز'),
+      ));
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  /// شيت مفتاح المزامنة: تشغيل/إيقاف واضح + شرح.
+  Future<void> _openSyncSheet() async {
+    final bool enabled = await _store.syncEnabled();
+    if (!mounted) return;
+    await showAppSheet<void>(
+      context: context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setSheet) {
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SwitchListTile(
+                  key: const Key('contacts_sync_switch'),
+                  value: enabled,
+                  title: const Text('مزامنة مع دفتر الجهاز'),
+                  subtitle: const Text(
+                      'الأسماء بتتحدّث، والأرقام الجديدة بتتضاف. '
+                      'اللي بتشيله من التليفون بيفضل هنا.'),
+                  onChanged: (bool on) async {
+                    await _store.setSyncEnabled(on);
+                    if (!mounted) return;
+                    setSheet(() {});
+                    if (on) await _syncNow();
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.sync),
+                  title: const Text('زامن دلوقتي'),
+                  enabled: enabled && !_syncing,
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await _syncNow();
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   /// بيحترم [ContactsConsent]: من غير موافقة صريحة مفيش بصمات بتتحسب ولا
   /// بتتبعت. الموافقة بتتقرا في كل نداء، فسحبها بيسري فورًا.
@@ -380,6 +469,18 @@ class _ContactsScreenState extends State<ContactsScreen> {
       appBar: SettingsAppBar(
         'جهات الاتصال',
         actions: <Widget>[
+          IconButton(
+            tooltip: 'مزامنة دفتر الجهاز',
+            onPressed: _openSyncSheet,
+            icon: _syncing
+                ? const SizedBox(
+                    width: ContactsTokens.loaderBox,
+                    height: ContactsTokens.loaderBox,
+                    child: CircularProgressIndicator(
+                        strokeWidth: ContactsTokens.loaderStroke),
+                  )
+                : const Icon(Icons.sync),
+          ),
           IconButton(
             tooltip: 'استيراد من دفتر الجهاز',
             onPressed: _importing ? null : _import,

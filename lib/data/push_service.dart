@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -226,6 +229,46 @@ class PushService {
   /// منه السيرفر بيعرف إن التوكن الجديد بتاع نفس الجهاز، فيشيل القديم
   /// بدل ما يبعت لنفس التليفون مرتين.
   static const String _deviceIdKey = 'device_install_id_v1';
+  static const String _deviceNameKey = 'device_name_v1';
+
+  /// اسم الجهاز اللي بيظهر في «الأجهزة المرتبطة»: الموديل الحقيقي
+  /// (`Samsung SM-G991B`) مش «جهاز Android». بيتقرا مرة وبيتحفظ، لأن
+  /// قراءته من البلجن عند كل تسجيل توكن مش مجانية.
+  static Future<String?> currentDeviceName() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString(_deviceNameKey);
+      if (cached != null && cached.isNotEmpty) return cached;
+      final info = DeviceInfoPlugin();
+      String name;
+      if (kIsWeb) {
+        name = 'Web';
+      } else if (Platform.isAndroid) {
+        final android = await info.androidInfo;
+        final model = android.model.trim();
+        final brand = android.manufacturer.trim();
+        name = model.isEmpty
+            ? 'Android'
+            : (brand.isEmpty || model.toLowerCase().startsWith(brand.toLowerCase())
+                ? model
+                : '$brand $model');
+      } else if (Platform.isIOS) {
+        final ios = await info.iosInfo;
+        name = ios.utsname.machine.trim().isEmpty
+            ? 'iPhone'
+            : 'iPhone (${ios.utsname.machine.trim()})';
+      } else {
+        name = Platform.operatingSystem;
+      }
+      if (name.length > 64) name = name.substring(0, 64);
+      await prefs.setString(_deviceNameKey, name);
+      return name;
+    } catch (_) {
+      // البلجن مش متاح (تست/ويب مقفول): منرجعش اسم غلط، منرجعش حاجة
+      // والشاشة بتعرض الافتراضي.
+      return null;
+    }
+  }
 
   /// معرّف التنصيب الحالي — نفس القيمة اللي بتتسجل مع التوكن، فشاشة
   /// «الأجهزة المرتبطة» بتعرف بيها الجهاز اللي في إيد المستخدم.
@@ -256,6 +299,7 @@ class PushService {
         token: token,
         supportsInlineReply: true,
         deviceId: await _deviceId(),
+        deviceName: await currentDeviceName(),
       );
       return true;
     } catch (_) {

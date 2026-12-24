@@ -19,6 +19,8 @@ import '../update/update_gate.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'app_lock_settings_screen.dart';
+import 'accessibility_settings_screen.dart';
+import 'controls_settings_screen.dart';
 import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
 import 'data_storage_screen.dart';
@@ -599,6 +601,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: 'الخلفية وحجم الخط',
               onTap: () => _open(ChatsSettingsScreen(
                   repository: widget.repository))),
+          SettingsTile(
+              icon: Icons.tune_rounded,
+              title: 'عناصر تحكم',
+              subtitle: 'Enter والاهتزاز وجودة الصوت',
+              onTap: () => _open(const ControlsSettingsScreen())),
+          SettingsTile(
+              icon: Icons.accessibility_new_rounded,
+              title: 'الوصول',
+              subtitle: 'حجم النص وتقليل الحركة',
+              onTap: () => _open(const AccessibilitySettingsScreen())),
         ]),
         _SettingsSection('المساعدة ومعلومات التطبيق', <Widget>[
           SettingsTile(
