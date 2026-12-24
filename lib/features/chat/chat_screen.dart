@@ -4624,6 +4624,16 @@ class _ChatScreenState extends State<ChatScreen>
     if (text.isEmpty) return false;
     final String? name = message.attachmentName;
     if (name != null && text == name.trim()) return false;
+    // البدائل الافتراضية اللي بيتحطها الإرسال مش تعليق كتبه المستخدم.
+    const Set<String> placeholders = <String>{
+      'صورة',
+      'فيديو',
+      'ملف',
+      'رسالة صوتية',
+      'ملصق',
+      'صورة/فيديو',
+    };
+    if (placeholders.contains(text)) return false;
     return true;
   }
 
@@ -6965,7 +6975,13 @@ class _ChatScreenState extends State<ChatScreen>
                 // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
                 // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
                 // يتكرروا هنا بره الفقاعة.
-                if (isMedia && !message.isVoice && !barePhoto && !bareDoc)
+                if (isMedia &&
+                    !message.isVoice &&
+                    !barePhoto &&
+                    !bareDoc &&
+                    // التعليق نفسه بيترسم بـ_meta جواه، فالسطر ده كان
+                    // بيطبع الوقت والتك مرتين تحت بعض.
+                    !_hasUserCaption(message))
                   Padding(
                     // 12: الوقت كان ملزوق في حرف الصورة من تحت.
                     padding: const EdgeInsets.only(top: Space.u12),
