@@ -12,7 +12,7 @@ void main() {
     // الجسر الوحيد بين الباليت وشاشة المحادثة هو `toChatColors`، فالمقارنة
     // الصح هي مع نفس الدالة — مش مع أعضاء الباليت الخام (بعضها بيرجع
     // لبدائل، زي وقت الرسالة اللي بيرجع `metaIn ?? textMuted`).
-    for (final palette in AppPalette.all) {
+    for (final palette in AppPalette.presets) {
       for (final brightness in Brightness.values) {
         final theme = AppTheme.build(brightness: brightness, palette: palette);
         final chat = theme.extension<AppChatColors>();

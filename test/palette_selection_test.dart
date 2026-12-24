@@ -33,7 +33,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    for (final AppPalette palette in AppPalette.all) {
+    for (final AppPalette palette in AppPalette.presets) {
       expect(find.text(paletteLabels[palette.name]!), findsOneWidget,
           reason: '${palette.name} لازم تبان في الشاشة');
       expect(find.text(paletteDescriptions[palette.name]!), findsOneWidget,
@@ -83,7 +83,7 @@ void main() {
 
   test('كل باليتة بتدّي سمة مختلفة — مفيش باليتة ديكور', () {
     final Set<String> signatures = <String>{};
-    for (final AppPalette palette in AppPalette.all) {
+    for (final AppPalette palette in AppPalette.presets) {
       final ThemeData theme =
           AppTheme.build(brightness: Brightness.dark, palette: palette);
       signatures.add(<Object>[
@@ -92,7 +92,7 @@ void main() {
         theme.cardColor.toARGB32(),
       ].join('|'));
     }
-    expect(signatures, hasLength(AppPalette.all.length),
+    expect(signatures, hasLength(AppPalette.presets.length),
         reason: 'أي باليتة بتطلع نفس ألوان التانية = اختيار وهمي');
   });
 }

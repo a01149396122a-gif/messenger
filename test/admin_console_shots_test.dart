@@ -87,6 +87,9 @@ final List<AdminUser> _users = <AdminUser>[
 
 class _ShotsAdmin implements AdminRepository {
   @override
+  Future<String> myRole() async => 'owner';
+
+  @override
   Future<bool> isAdmin() async => true;
 
   @override

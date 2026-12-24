@@ -137,7 +137,7 @@ void main() {
   });
 
   group('WCAG contrast >= 4.5:1', () {
-    for (final palette in AppPalette.all) {
+    for (final palette in AppPalette.presets) {
       // الوضع الفاتح مقفول في الواجهة، ودمج باليتة داكنة مع وضع فاتح مش
       // تركيبة حقيقية.
       for (final brightness in <Brightness>[Brightness.dark]) {

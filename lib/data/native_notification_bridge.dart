@@ -158,6 +158,42 @@ class NativeNotificationBridge {
     }
   }
 
+  /// بتسجّل الرسالة في سجل المحادثة عند الجسر عشان **ملخّصه** يعدّها،
+  /// من غير ما تعرض كارت. بتتنادى لما نعرض من المكتبة (المسار البديل):
+  /// كده الملخّص بيفضل من مصدر عدّ واحد.
+  Future<bool> recordMessageForSummary({
+    required String chatId,
+    required String messageId,
+    required String senderName,
+    required String body,
+    String? chatTitle,
+    String? channelId,
+    bool isGroup = false,
+    DateTime? timestamp,
+  }) async {
+    if (!_supported) return false;
+    if (chatId.isEmpty || messageId.isEmpty) return false;
+    try {
+      final bool? ok = await _channel.invokeMethod<bool>(
+        'recordMessageForSummary',
+        <String, Object?>{
+          'chatId': chatId,
+          'messageId': messageId,
+          'senderName': senderName,
+          'body': body,
+          'chatTitle': chatTitle ?? senderName,
+          if (channelId != null) 'channelId': channelId,
+          'isGroup': isGroup,
+          'timestampMs':
+              (timestamp ?? DateTime.now()).millisecondsSinceEpoch,
+        },
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// الأفعال المستنية في طابور Kotlin (الأقدم الأول).
   Future<List<NativePendingAction>> peekPendingActions() async {
     if (!_supported) return const <NativePendingAction>[];

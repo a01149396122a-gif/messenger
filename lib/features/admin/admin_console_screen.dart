@@ -52,6 +52,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
 
   bool _checked = false;
   bool _allowed = false;
+  String _role = '';
 
   @override
   void initState() {
@@ -61,17 +62,23 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
 
   Future<void> _check() async {
     bool allowed;
+    String role = '';
     try {
       allowed = await _admin.isAdmin();
+      if (allowed) role = await _admin.myRole();
     } catch (_) {
       allowed = false;
     }
     if (!mounted) return;
     setState(() {
       _allowed = allowed;
+      _role = role;
       _checked = true;
     });
   }
+
+  /// الإعدادات عن بعد للمالك بس (نفس شرط `admin_remote_config_set` على
+  /// السيرفر). المشرف بيشوف التاب ويقرا القيم، بس مايعدلش.
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +98,10 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
         body: Column(
           children: <Widget>[
             TabBar(
+              // أربع تابات عربية في 412 بتزنق العنوان؛ scrollable بيخلي
+              // كل تاب ياخد عرضه الطبيعي بدل القص.
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               labelColor: context.colors.primary,
               unselectedLabelColor: context.colors.textSecondary,
               indicatorColor: context.colors.primary,
@@ -111,7 +122,11 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                 children: <Widget>[
                   AdminUsersTab(admin: _admin),
                   AdminReportsTab(chat: widget.chat, reports: _reports),
-                  AdminRemoteConfigTab(admin: _admin),
+                  AdminRemoteConfigTab(
+                    admin: _admin,
+                    canWrite: _role == 'owner',
+                    role: _role,
+                  ),
                   AdminStatsTab(admin: _admin),
                 ],
               ),

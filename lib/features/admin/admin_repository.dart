@@ -15,6 +15,10 @@ abstract class AdminRepository {
   /// الإعدادات بيختفي والشاشة ما بتفتحش، وده مش خطأ.
   Future<bool> isAdmin();
 
+  /// دور المستخدم الحالي: `owner` / `admin` / `moderator`، أو سلسلة فاضية
+  /// لو مش من الإدارة (أو الدالة مش منشورة).
+  Future<String> myRole();
+
   /// بحث بالاسم/اليوزرنيم/الإيميل. `query` فاضي = أحدث المستخدمين.
   Future<List<AdminUser>> searchUsers(String query, {int limit = 50});
 
@@ -52,6 +56,18 @@ class SupabaseAdminRepository implements AdminRepository {
     } catch (_) {
       // الدالة مش منشورة أو مفيش جلسة: مش أدمن.
       return false;
+    }
+  }
+
+  @override
+  Future<String> myRole() async {
+    try {
+      final Object? result = await _client.rpc('admin_my_role');
+      return result is String ? result : '';
+    } catch (_) {
+      // الدالة من patch_142: لو مش متطبقة، الشاشة بتشتغل بصلاحية قراءة
+      // بس (الكتابة على الإعدادات بتتقفل) — أأمن من العكس.
+      return '';
     }
   }
 

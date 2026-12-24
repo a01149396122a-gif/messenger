@@ -13,6 +13,10 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:messenger/data/sticker_store.dart';
+import 'package:messenger/features/chat/stickers/sticker_edit_screen.dart';
+import 'package:messenger/features/chat/stickers/sticker_pack_picker_sheet.dart';
+
 import '../fake_repository.dart';
 import '../fake_status_repository.dart';
 
@@ -176,5 +180,82 @@ void main() {
     // ignore: avoid_print
     print('PROBE|devices|pushes=$before->${obs.pushes}'
         '|rowVisible=${row.evaluate().isNotEmpty}');
+  });
+
+  // ============ بندي شيت الملصق: الوجهة اللي بيفتحوها ============
+
+  testWidgets('probe: شيت اختيار الحزمة بيوري الحزم وبيرجّع اللي تتختار', (t) async {
+    const packs = <StickerPack>[
+      StickerPack(id: 'p1', name: 'حزمة الشغل', ownerId: 'me'),
+      StickerPack(id: 'p2', name: 'حزمة السفر', ownerId: 'me'),
+    ];
+    StickerPack? picked;
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl, child: child!),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                picked = await showStickerPackTargetSheet(context,
+                    packs: packs);
+              },
+              child: const Text('افتح'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('افتح'));
+    await _settle(t);
+    final shown = find.text('حزمة الشغل').evaluate().isNotEmpty &&
+        find.text('حزمة السفر').evaluate().isNotEmpty;
+    await t.tap(find.text('حزمة السفر').last, warnIfMissed: false);
+    await _settle(t);
+    // ignore: avoid_print
+    print('PROBE|pack-target|${shown && picked?.id == 'p2' ? "PASS" : "FAIL"}'
+        '|shown=$shown|picked=${picked?.id}');
+  });
+
+  testWidgets('probe: شاشة تعديل الملصق بتفتح بالإيموجي وترجّع الجديد', (t) async {
+    const sticker = StickerItem(id: 's1', path: 'x/1.webp', emojis: '😀');
+    String? result;
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl, child: child!),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                result = await showStickerEditScreen(context, sticker: sticker);
+              },
+              child: const Text('عدّل'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('عدّل'));
+    await _settle(t);
+    final opened = find.byType(StickerEditScreen).evaluate().isNotEmpty;
+    final field = find.byType(TextField);
+    final prefilled = field.evaluate().isNotEmpty &&
+        t.widget<TextField>(field.first).controller?.text == '😀';
+    if (field.evaluate().isNotEmpty) {
+      await t.enterText(field.first, '😀😀');
+      await _settle(t);
+    }
+    final save = find.text('حفظ');
+    if (save.evaluate().isNotEmpty) {
+      await t.tap(save.last, warnIfMissed: false);
+      await _settle(t);
+    }
+    // ignore: avoid_print
+    print('PROBE|sticker-edit|${opened && prefilled ? "PASS" : "FAIL"}'
+        '|opened=$opened|prefilled=$prefilled|result=$result');
   });
 }

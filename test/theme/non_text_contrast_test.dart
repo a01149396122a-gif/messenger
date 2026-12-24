@@ -57,7 +57,7 @@ void main() {
 }
 void _bubbleChecks() {
   test('الوقت والعلامات على الفقاعة الخضراء يعدّوا الحدود', () {
-    for (final palette in AppPalette.all) {
+    for (final palette in AppPalette.presets) {
       // الوضع الفاتح مقفول في الواجهة، والباليتات كلها داكنة.
       for (final brightness in <Brightness>[Brightness.dark]) {
         final c = AppTheme.colors(brightness: brightness, palette: palette);

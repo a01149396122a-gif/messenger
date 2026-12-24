@@ -115,6 +115,9 @@ class _FakeAdmin implements AdminRepository {
   Future<bool> isAdmin() async => admin;
 
   @override
+  Future<String> myRole() async => admin ? 'owner' : '';
+
+  @override
   Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async {
     calls.add('search:$query');
     if (failSearch) throw StateError('boom');

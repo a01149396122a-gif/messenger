@@ -38,7 +38,7 @@ class AppearanceScreen extends StatelessWidget {
                   valueListenable: PaletteStore.current,
                   builder: (context, current, _) => Column(
                     children: <Widget>[
-                      for (final palette in AppPalette.all)
+                      for (final palette in AppPalette.presets)
                         Padding(
                           padding: const EdgeInsetsDirectional.only(
                             bottom: Space.u8,

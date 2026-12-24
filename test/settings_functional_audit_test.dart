@@ -272,7 +272,7 @@ void main() {
   testWidgets('اختيار باليت في المظهر بيغيّر الباليت النشط', (tester) async {
     PaletteStore.current.value = AppPalette.waDark;
     await _pump(tester, const AppearanceScreen(), height: 1400);
-    final other = AppPalette.all.firstWhere(
+    final other = AppPalette.presets.firstWhere(
         (AppPalette p) => p.name != PaletteStore.current.value.name);
     await tester.tap(find.text(paletteLabels[other.name]!));
     await tester.pumpAndSettle();

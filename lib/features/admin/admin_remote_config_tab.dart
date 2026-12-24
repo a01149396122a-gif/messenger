@@ -21,9 +21,20 @@ import 'admin_repository.dart';
 /// الحفظ بيرفع `config_version`، والعملاء بيقارنوا الرقم ده وبياخدوا
 /// التغيير من غير تحديث APK — ده اللي مكتوب في الشريط فوق.
 class AdminRemoteConfigTab extends StatefulWidget {
-  const AdminRemoteConfigTab({super.key, required this.admin});
+  const AdminRemoteConfigTab({
+    super.key,
+    required this.admin,
+    this.canWrite = true,
+    this.role = '',
+  });
 
   final AdminRepository admin;
+
+  /// المالك بس اللي بيعدّل (نفس شرط السيرفر). المشرف بيقرا بس.
+  final bool canWrite;
+
+  /// الدور الحالي — بيتعرض في سبب القفل.
+  final String role;
 
   @override
   State<AdminRemoteConfigTab> createState() => _AdminRemoteConfigTabState();
@@ -216,7 +227,7 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
 
   Future<void> _save() async {
     final AdminRemoteConfig? config = _config;
-    if (config == null) return;
+    if (config == null || !widget.canWrite) return;
 
     final Map<String, String> errors = <String, String>{};
     final Map<String, Object?> patch = <String, Object?>{};
@@ -276,6 +287,14 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
     patch[spec.section] = section;
   }
 
+  /// اسم الدور بالعربي للعرض في سبب القفل.
+  static String _roleLabel(String role) => switch (role) {
+        'owner' => 'مالك',
+        'admin' => 'مشرف',
+        'moderator' => 'مراجع',
+        _ => 'مش معروف',
+      };
+
   void _toast(String message) {
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(message)));
@@ -315,6 +334,20 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
           ),
           child: _notice(context, config),
         ),
+        if (!widget.canWrite)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.u16,
+              Space.u0,
+              Space.u16,
+              Space.u8,
+            ),
+            child: settingsErrorBar(
+              context,
+              'الإعدادات عن بعد للمالك بس — دورك الحالي: '
+              '${_roleLabel(widget.role)}. بتقدر تقرا القيم، والتعديل مقفول.',
+            ),
+          ),
         for (final String section in sections) ...<Widget>[
           SettingsSectionLabel(_sectionTitles[section] ?? section),
           SettingsCard(
@@ -348,8 +381,9 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
           child: settingsPrimaryButton(
             context,
             label: 'حفظ التغييرات',
-            onPressed:
-                _saving || !_dirty ? null : () => unawaited(_save()),
+            onPressed: _saving || !_dirty || !widget.canWrite
+                ? null
+                : () => unawaited(_save()),
             loading: _saving,
           ),
         ),
@@ -412,7 +446,7 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
       return SwitchListTile(
         title: Text(spec.label, style: context.texts.bodyLarge),
         value: _flags[spec.path] ?? false,
-        onChanged: _saving
+        onChanged: _saving || !widget.canWrite
             ? null
             : (bool value) => setState(() => _flags[spec.path] = value),
       );
@@ -439,7 +473,7 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
           const SizedBox(height: Space.u8),
           TextField(
             controller: controller,
-            enabled: !_saving,
+            enabled: !_saving && widget.canWrite,
             keyboardType: spec.kind == _FieldKind.integer
                 ? TextInputType.number
                 : TextInputType.text,

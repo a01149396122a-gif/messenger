@@ -34,6 +34,41 @@ class _FakeStickerStore implements StickerStore {
   bool failToggle = false;
   bool failReorder = false;
 
+  /// إمكانيات الملصقات: الشيت بيسأل عنها مرة قبل ما يرسم بنود
+  /// «إضافة إلى حزمة» و«تعديل». الافتراضي مقفول زي السيرفر قبل الباتش.
+  StickerCapabilities caps = StickerCapabilities.none;
+
+  /// (الملصق، الحزمة) لكل نداء إضافة.
+  final List<({String stickerId, String packId})> addedToPack =
+      <({String stickerId, String packId})>[];
+
+  /// (الملصق، الإيموجي) لكل نداء تعديل.
+  final List<({String stickerId, String emojis})> editedEmojis =
+      <({String stickerId, String emojis})>[];
+
+  @override
+  String? get currentUserId => 'user-1';
+
+  @override
+  Future<StickerCapabilities> stickerCapabilities() async => caps;
+
+  @override
+  Future<String> addStickerToPack({
+    required String stickerId,
+    required String packId,
+  }) async {
+    addedToPack.add((stickerId: stickerId, packId: packId));
+    return '$stickerId-$packId';
+  }
+
+  @override
+  Future<void> updateStickerEmojis({
+    required String stickerId,
+    required String emojis,
+  }) async {
+    editedEmojis.add((stickerId: stickerId, emojis: emojis));
+  }
+
   @override
   Future<List<StickerPack>> installedPacks() async => packs;
 

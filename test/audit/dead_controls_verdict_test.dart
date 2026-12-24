@@ -18,7 +18,9 @@ import 'package:messenger/data/theme_mode_service.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
+import 'package:messenger/features/chat/sticker_long_press_sheet.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/features/permissions/permissions_screen.dart';
@@ -452,6 +454,57 @@ Future<void> _audit(
   await tester.pump(const Duration(seconds: 6));
 }
 
+
+/// بيفتح شيت الضغط المطوّل على ملصق بعد أول فريم، عشان المشّاية تلاقيه
+/// مفتوح وتدوس على بنوده زي أي شاشة.
+class _StickerSheetHost extends StatefulWidget {
+  const _StickerSheetHost({
+    required this.canAddToPack,
+    required this.canEdit,
+    this.onAddToPack,
+    this.onEdit,
+  });
+
+  final bool canAddToPack;
+  final bool canEdit;
+  final Future<void> Function()? onAddToPack;
+  final Future<void> Function()? onEdit;
+
+  @override
+  State<_StickerSheetHost> createState() => _StickerSheetHostState();
+}
+
+class _StickerSheetHostState extends State<_StickerSheetHost> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showStickerActions(
+        context,
+        pack: const StickerPack(id: 'pack-1', name: 'حزمة عبدالله', ownerId: 'me'),
+        sticker: const StickerItem(
+            id: 'sticker-1', path: 'stickers/me/1.webp', emojis: '😀'),
+        isFavorite: false,
+        canFavorite: true,
+        canReorder: true,
+        canDelete: true,
+        canAddToPack: widget.canAddToPack,
+        canEdit: widget.canEdit,
+        onToggleFavorite: () async {},
+        onOpenPack: () {},
+        onMoveToTop: () async {},
+        onDelete: () async {},
+        onAddToPack: widget.onAddToPack ?? () async {},
+        onEdit: widget.onEdit ?? () async {},
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: SizedBox.expand());
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -541,5 +594,23 @@ void main() {
             GroupInfoScreen(repository: repo, chat: groupChat(), me: repo.me));
     await _audit(tester, 'status-composer',
         (_) => StatusComposerScreen(repository: FakeStatusRepository()));
+  });
+
+  testWidgets('verdict: شيت الضغط المطوّل على ملصق', (tester) async {
+    // الباتش مطبَّق: البندين لازم يبانوا.
+    await _audit(
+      tester,
+      'sticker-sheet',
+      (_) => _StickerSheetHost(canAddToPack: true, canEdit: true),
+    );
+  });
+
+  testWidgets('verdict: شيت الملصق من غير patch_140', (tester) async {
+    // الباتش مش مطبَّق: البندين ما يبانوش خالص.
+    await _audit(
+      tester,
+      'sticker-sheet-off',
+      (_) => _StickerSheetHost(canAddToPack: false, canEdit: false),
+    );
   });
 }

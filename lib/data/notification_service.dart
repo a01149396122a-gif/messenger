@@ -618,6 +618,7 @@ class NotificationService with WidgetsBindingObserver {
         text: preview,
         silent: silent,
         muted: muted,
+        messageId: messageId,
       );
       return;
     }
@@ -653,6 +654,7 @@ class NotificationService with WidgetsBindingObserver {
       text: messagePreview(content: message.content, type: message.type),
       silent: silent,
       muted: muted,
+      messageId: message.id,
     );
   }
 
@@ -688,6 +690,7 @@ class NotificationService with WidgetsBindingObserver {
     required String text,
     bool silent = false,
     bool muted = false,
+    String? messageId,
   }) async {
     // محادثة مكتومة: الرسالة العادية مالهاش إشعار، والمنشن بس هو اللي بيعدّي.
     if (muted && !((await _mentioned(text)) ?? false)) return;
@@ -704,6 +707,10 @@ class NotificationService with WidgetsBindingObserver {
       title: title,
       body: _preview(text),
       silent: silent,
+      messageId: messageId,
+      senderName: name,
+      chatTitle: chat?.titleFor(uid) ?? '',
+      isGroup: chat?.isGroup ?? false,
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
@@ -849,6 +856,10 @@ class NotificationService with WidgetsBindingObserver {
     required String title,
     required String body,
     bool silent = false,
+    String? messageId,
+    String? senderName,
+    String? chatTitle,
+    bool isGroup = false,
   }) async {
     // الويب: مفيش flutter_local_notifications، فالإشعار بيطلع من
     // Notification API بتاع المتصفح، والعدّاد من عنوان التبويب.
@@ -870,6 +881,27 @@ class NotificationService with WidgetsBindingObserver {
     // العدّاد من التخزين مش من الذاكرة: الإشعار بيفضل في الدرج بعد ما
     // العملية تتقفل، فلازم الرقم يفضل صح بعد الفتح كمان.
     final unread = await NotificationCounts.instance.bump(chatId);
+
+    // المسار الأساسي: الجسر الأصلي (كارت MessagingStyle بسجل المحادثة +
+    // رد مباشر من شاشة القفل + ملخص مجمّع + نسخة عامة لشاشة القفل).
+    // بيرجّع false لو المنصة مش أندرويد أو النداء فشل، وبعدها بنكمل على
+    // flutter_local_notifications بنفس السلوك القديم.
+    final bool bridged = await _nativeBridge.showMessage(
+      chatId: chatId,
+      messageId: (messageId != null && messageId.isNotEmpty)
+          ? messageId
+          : 'rt-$chatId-${DateTime.now().microsecondsSinceEpoch}',
+      senderName: (senderName != null && senderName.isNotEmpty)
+          ? senderName
+          : title,
+      chatTitle: (chatTitle != null && chatTitle.isNotEmpty) ? chatTitle : title,
+      body: visible,
+      isGroup: isGroup,
+      playSound: sound,
+      vibrate: vibrate,
+    );
+    if (bridged) return true;
+
     try {
       await _plugin.show(
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
@@ -915,7 +947,25 @@ class NotificationService with WidgetsBindingObserver {
         title: title,
         body: visible,
       ));
-      await _syncSummary(sound: sound, vibrate: vibrate);
+      // الملخّص: مصدر عدّ واحد. بنسجّل الرسالة عند الجسر (اللي بيحسب
+      // الملخّص من سجله هو)، وبنسيب ملخّص الدارت بس لو الجسر مش متاح
+      // (منصة تانية) — وإلا كان هيبقى عندنا ملخّصين لنفس الحاجة.
+      final bool recorded = await _nativeBridge.recordMessageForSummary(
+        chatId: chatId,
+        messageId: (messageId != null && messageId.isNotEmpty)
+            ? messageId
+            : 'rt-$chatId-${DateTime.now().microsecondsSinceEpoch}',
+        senderName: (senderName != null && senderName.isNotEmpty)
+            ? senderName
+            : title,
+        chatTitle:
+            (chatTitle != null && chatTitle.isNotEmpty) ? chatTitle : title,
+        isGroup: isGroup,
+        body: visible,
+      );
+      if (!recorded) {
+        await _syncSummary(sound: sound, vibrate: vibrate);
+      }
       return true;
     } catch (_) {
       // العرض فشل: بنرجّع العدّاد زي ما كان، وإلا الرقم بيكبر من غير إشعار
@@ -996,6 +1046,12 @@ class NotificationService with WidgetsBindingObserver {
   /// من غير كده الملخّص بيفضل في الدرج بأرقامه القديمة بعد ما المستخدم يقرا
   /// المحادثات أو يمسح إشعارات بالإيد (كان بيظهر بس لما يبقوا محادثتين، ومفيش
   /// أي مسار بيلغيه).
+  /// ملخّص المحادثات — **مسار بديل بس**.
+  ///
+  /// لما الجسر الأصلي بيعرض، الملخّص بيجي منه (`updateSummaryNotification`
+  /// في Kotlin: بيحسب من سجل المحادثات المحفوظ و`setGroupSummary(true)`)،
+  /// وبنرجع قبل ما نوصل هنا. الدالة دي بتشتغل بس لما الجسر يفشل ونرجع
+  /// لـflutter_local_notifications.
   Future<void> _syncSummary({bool sound = true, bool vibrate = true}) async {
     if (!_pluginReady) return;
     final counts = await _liveCounts();
@@ -1197,6 +1253,10 @@ class NotificationService with WidgetsBindingObserver {
       ),
       body: body.isEmpty ? 'رسالة جديدة' : body,
       silent: '${data['silent'] ?? ''}' == '1',
+      messageId: messageId,
+      senderName: sender,
+      chatTitle: '${data['chat_title'] ?? ''}',
+      isGroup: '${data['is_group'] ?? ''}' == '1',
     );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }

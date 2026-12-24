@@ -326,6 +326,22 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     }
                     ok(true)
                 }
+                "recordMessageForSummary" -> {
+                    val recorded = recordMessageForSummary(
+                        context = context,
+                        chatId = call.argument<String>("chatId").orEmpty(),
+                        messageId = call.argument<String>("messageId").orEmpty(),
+                        senderName = call.argument<String>("senderName").orEmpty(),
+                        body = call.argument<String>("body").orEmpty(),
+                        chatTitle = call.argument<String>("chatTitle").orEmpty(),
+                        channelId = call.argument<String>("channelId").orEmpty()
+                            .ifEmpty { CHANNEL_DIRECT },
+                        isGroup = call.argument<Boolean>("isGroup") ?: false,
+                        timestampMs = call.argument<Number>("timestampMs")?.toLong()
+                            ?: System.currentTimeMillis(),
+                    )
+                    ok(recorded)
+                }
                 "peekPendingActions" -> ok(peekPendingActions(context))
                 "ackPendingAction" -> {
                     val actionId = call.argument<String>("actionId").orEmpty()
@@ -350,6 +366,12 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 }
             }
         } catch (t: Throwable) {
+            // `Throwable` مش `Exception` عن قصد: الجسر ده بيلف حاجات ممكن
+            // ترمي `Error` من النظام (OutOfMemory على صورة كبيرة، أو
+            // LinkageError لو كلاس مش موجود في نسخة أندرويد قديمة). لو
+            // مسكنا `Exception` بس، أي واحدة منهم هتوصل للمحرك وتوقّع
+            // التطبيق — وإشعار مش مستاهل. البديل دايمًا موجود في Dart
+            // (flutter_local_notifications)، فبنرجّع فشل ونكمّل.
             fail("BRIDGE_FAILED", t.message ?: t.javaClass.simpleName)
         }
     }
@@ -678,6 +700,42 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         } catch (_: SecurityException) {
             // نفس سبب الإشعار العادي: الإذن مرفوض
         }
+    }
+
+    /// بتسجّل رسالة في سجل المحادثة عشان **الملخّص** يعدّها، من غير ما
+    /// تعرض كارت.
+    ///
+    /// المسار البديل (`flutter_local_notifications`) بيعرض الكارت بنفسه،
+    /// لكن عدّاد الملخّص هنا بيقرا من سجل الجسر. من غير الدالة دي كان
+    /// الملخّص بيعدّ الرسايل اللي الجسر عرضها بس، ويبقى عندنا عدّادين
+    /// لنفس الحاجة.
+    fun recordMessageForSummary(
+        context: Context,
+        chatId: String,
+        messageId: String,
+        senderName: String,
+        body: String,
+        chatTitle: String,
+        channelId: String,
+        isGroup: Boolean,
+        timestampMs: Long,
+    ): Boolean {
+        if (chatId.isEmpty() || messageId.isEmpty()) return false
+        ensureChannels(context)
+        appendToHistory(
+            context = context,
+            chatId = chatId,
+            messageId = messageId,
+            senderName = senderName,
+            body = body,
+            timestampMs = timestampMs,
+            isSelf = false,
+            chatTitle = chatTitle.ifEmpty { senderName },
+            channelId = channelId,
+            isGroup = isGroup,
+        )
+        updateSummaryNotification(context, smallIconRes(context))
+        return true
     }
 
     fun cancelChat(context: Context, chatId: String) {

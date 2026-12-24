@@ -25,7 +25,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // نختار باليت مختلف عن اللي شغال.
-    final target = AppPalette.all.firstWhere(
+    final target = AppPalette.presets.firstWhere(
         (AppPalette p) => p.name != PaletteStore.current.value.name);
     final finder = find.text(paletteLabels[target.name]!);
     expect(finder, findsWidgets, reason: 'خيار «${paletteLabels[target.name]}» لازم يبان');

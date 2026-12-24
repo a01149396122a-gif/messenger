@@ -182,14 +182,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final bool doodle;
 
 
-  /// كل الباليتات المتاحة في «المظهر»، بترتيب العرض.
-  static const List<AppPalette> all = <AppPalette>[
-    waDark,
-    waOled,
-    imperialOled,
-    golden,
-  ];
-
   /// واتساب داكن كلاسيكي — طبق الأصل.
   static const AppPalette waDark = AppPalette(
     name: 'waDark',

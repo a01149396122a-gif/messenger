@@ -29,6 +29,7 @@ import 'data/delivery_marker.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
 import 'config/features.dart';
+import 'features/account/account_state_gate.dart';
 import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/invite_lock_banner.dart';
 import 'features/auth/new_password_screen.dart';
@@ -118,7 +119,13 @@ class MessengerApp extends StatelessWidget {
                 // بوابة القفل جوّه حاضنة المكالمات وفوق كل الشاشات: القفل
                 // بيغطي المحتوى، والمكالمة الواردة بتفضل تظهر فوقه.
                 child: AppLockGate(
-                  child: UpdateGate(child: child ?? const SizedBox.shrink()),
+                  child: UpdateGate(
+                    // بوابة حالة الحساب: الحظر بيغطي كل الشاشات، والتعليق
+                    // بيحط شريط «قراءة بس» فوق أي route.
+                    child: AccountStateGate(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
               ),
             ),
