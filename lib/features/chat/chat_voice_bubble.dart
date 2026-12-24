@@ -485,8 +485,14 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
         ),
       );
     } else if (_failed) {
-      // فشل: سهم إعادة محاولة واضح بدل مثلث بيوعد بتشغيل مش هيحصل.
-      child = Icon(Icons.refresh_rounded, size: Sizes.iconMd, color: foreground);
+      // فشل التحميل: بنعرض زرار التشغيل زي واتساب (مش أيقونة إعادة تحميل)
+      // والدوس بيعيد المحاولة وينزّل ويشغّل. المستخدم شاف السهم الدائري
+      // فافتكره زرار تشغيل معطوب، والزرار اللي بيوعد بالتشغيل هو الصح.
+      child = Icon(
+        Icons.play_arrow_rounded,
+        size: 22, // design-lint: ok (نقل حرفي لمقاس 22 من الشات، مفيش توكن ليه)
+        color: foreground,
+      );
     } else {
       child = Icon(
         widget.playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
