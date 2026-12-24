@@ -201,8 +201,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     elevated: Color(0xFF1F272A),
     bubbleOut: Color(0xFF134D37),
     bubbleIn: Color(0xFF1F272A),
-    accent: Color(0xFF00A884),
-    accentSoft: Color(0x2800A884),
+    // أخضر واتساب ٢٠٢٦: #21C063 (مقاس من زرار المايك في لقطة المستخدم).
+    // كان #00A884 — تركوازي قديم.
+    accent: Color(0xFF21C063),
+    accentSoft: Color(0x2821C063),
     gold: Color(0xFFD4AF37),
     // ٤.٤٢:١ على الكارت — فتّحناه شوية.
     danger: Color(0xFFF56071),
@@ -225,10 +227,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // حقل الكتابة: أبيض 10% فوق خلفية الشات (#1AFFFFFF) من colors-night
     // 0x7f060631 — مش رمادي مصمت.
     field: Color(0x1AFFFFFF),
-    badge: Color(0xFF00A884),
+    badge: Color(0xFF21C063),
     link: Color(0xFF53BDEB),
     wallpaper: Color(0xFF0B1014),
-    doodleTint: Color(0x0AFFFFFF),
+    // نقشة الخلفية: أبيض ٩٪. مقاسة من لقطته: الخلفية (13,18,22) وخط
+    // النقشة (33,41,44) → الشفافية (33-11)/(255-11) ≈ 0.09. كانت 4٪
+    // (0x0A) فكانت بتختفي تماماً على #0B1014.
+    doodleTint: Color(0x17FFFFFF),
     extra: Color(0xFF161717),
   );
 

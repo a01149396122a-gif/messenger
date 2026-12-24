@@ -6552,7 +6552,6 @@ class _ChatScreenState extends State<ChatScreen>
     final mine = message.senderId == widget.me.id;
     // ناحية الذيل = ناحية الفقاعة نفسها: الصادر عند end (شمال في RTL)
     // والوارد عند start. نفس التعبير اللي الـAlign بيستخدم تحت.
-    final bool tailAtStart = mine == _ChatBubbleSide.outgoingAtStart;
     final showName = widget.chat.isGroup && !mine;
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
@@ -6668,7 +6667,7 @@ class _ChatScreenState extends State<ChatScreen>
             // 12 / 15. والصف 8 فوق و4 تحت — الـ8 بتيجي فوق مع فجوة المجموعة
             // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
             // ignore: lines_longer_than_80_chars
-            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2 : 8, bottom: 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15)
+            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15)
             // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
             // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
             // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
@@ -6703,8 +6702,6 @@ class _ChatScreenState extends State<ChatScreen>
                           : c.incomingBubble.withValues(
                               alpha: lastInGroup ? 0.96 : 0.90,
                             ),
-                      hasTail: firstInGroup,
-                      tailAtStart: tailAtStart,
                     ),
               // الحشوة جوه الرسّام مش جوه الـContainer: الرسّام بيرسم
               // في صندوقه هو، فلو الحشوة كانت برّاه الفقاعة كانت بتترسم
@@ -8563,8 +8560,16 @@ class _ChatScreenState extends State<ChatScreen>
                               : null;
                           final showDay = older == null ||
                               !_sameDay(older.createdAt, message.createdAt);
+                          // «نفس المجموعة» = نفس المرسل + نفس اليوم + أقل
+                          // من دقيقتين بينهم. الشرط الزمني ناقص قبل كده،
+                          // فرسايل نفس الشخص المتباعدة كانت بتلزق ببعض.
                           final sameSender = older != null &&
-                              older.senderId == message.senderId;
+                              older.senderId == message.senderId &&
+                              message.createdAt
+                                      .difference(older.createdAt)
+                                      .inSeconds
+                                      .abs() <
+                                  120;
                           // الفاصل بيتحط مرة واحدة بالظبط: تحت آخر رسالة
                           // قريتها، ولو اللي بعدها رسالة من غيري. قبل كده
                           // الشرط كان بيتحقق مع كل رسالة قديمة، فكان بيطلع
@@ -8894,20 +8899,13 @@ class _VideoSendChoice {
 class _WhatsAppBubblePainter extends CustomPainter {
   const _WhatsAppBubblePainter({
     required this.color,
-    required this.hasTail,
-    required this.tailAtStart,
   });
 
   final Color color;
 
-  /// الذيل على أول رسالة في المجموعة بس.
-  final bool hasTail;
-
-  /// الذيل على ناحية البداية (يمين في RTL) — جهة الفقاعة نفسها.
-  final bool tailAtStart;
-
-  static const double _tailW = Sizes.bubbleTailWidth;
-  static const double _tailH = Sizes.bubbleTailHeight;
+  /// مفيش ذيل: واتساب ٢٠٢٦ بيرسم فقاعة مستديرة على كل الزوايا. المستخدم
+  /// طلب صريح: «مش عايز ذيل». قبل كده كان فيه مسار ذيل على أول رسالة في
+  /// المجموعة، وكان بيطلع مثلث حاد مش زي واتساب.
   static const double _radius = Radii.bubble;
 
   @override
@@ -8919,56 +8917,15 @@ class _WhatsAppBubblePainter extends CustomPainter {
       ..color = color
       ..isAntiAlias = true;
 
-    canvas.save();
-    // المسار الأساسي ذيله على الشمال (= ناحية النهاية في RTL). لما الذيل
-    // يبقى على ناحية البداية (يمين في RTL) بنعكس الـcanvas ونرسم نفس
-    // المسار — فالوارد والصادر متماثلين بالظبط.
-    if (tailAtStart) {
-      canvas.translate(w, 0);
-      canvas.scale(-1, 1);
-    }
-
-    final Path path = Path();
-    if (hasTail) {
-      // الذيل: مسار whatsapp-components نفسه بالظبط (MIT).
-      //   TAIL_IN = "M1.533,3.568L8,12.193V0H2.812C1.042,0,0.474,1.156,1.533,3.568z"
-      //   viewBox 0 0 8 13
-      // المصدر: crafter-station/whatsapp-components،
-      // registry/whatsapp/message-bubble.tsx:20-22.
-      //
-      // المسار الأصلي بيترسم ومحوره x=8 على حرف الفقاعة، يعني بيطلع لبرّه
-      // 8dp. الإحداثيات تحت = الأصل ناقص 8 في x، فاللي كان (8,12.193) على
-      // حرف الفقاعة بقى (0,12.193)، والزاوية اللي جنب الذيل مربعة.
-      final double baseY = math.min(12.193, h - r);
-      path
-        ..moveTo(w - r, 0)
-        ..quadraticBezierTo(w, 0, w, r)
-        ..lineTo(w, h - r)
-        ..quadraticBezierTo(w, h, w - r, h)
-        ..lineTo(r, h)
-        ..quadraticBezierTo(0, h, 0, h - r)
-        ..lineTo(0, baseY)
-        // L1.533,3.568 — منسوبة لحرف الفقاعة ومعكوسة الاتجاه.
-        ..lineTo(1.533 - _tailW, 3.568)
-        // C1.042,0 0.474,1.156 1.533,3.568 — معكوسة الاتجاه.
-        ..cubicTo(0.474 - _tailW, 1.156, 1.042 - _tailW, 0, 2.812 - _tailW, 0)
-        ..lineTo(w - r, 0)
-        ..close();
-    } else {
-      // من غير ذيل: مستطيل مستدير على كامل الصندوق.
-      path.addRRect(RRect.fromLTRBR(0, 0, w, h, Radius.circular(r)));
-    }
-
+    final Path path = Path()
+      ..addRRect(RRect.fromLTRBR(0, 0, w, h, Radius.circular(r)));
 
     canvas.drawPath(path, fill);
-    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_WhatsAppBubblePainter oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.hasTail != hasTail ||
-      oldDelegate.tailAtStart != tailAtStart;
+      oldDelegate.color != color;
 }
 
 /// علامة القراءة: مسارين بيتـرسموا بالكود، مش أيقونة من خط.
