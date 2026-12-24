@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_failure.dart';
 import '../../data/media_service.dart';
 import '../../data/models/content_report.dart';
 import '../../data/models/message.dart';
@@ -66,9 +67,20 @@ class ReportMediaPreview extends StatelessWidget {
 
 /// «المحتوى مش متاح» + السبب — بتتعرض بدل المربع الفاضي.
 class ReportUnavailable extends StatelessWidget {
-  const ReportUnavailable({super.key, this.reason = ''});
+  const ReportUnavailable({
+    super.key,
+    this.reason = '',
+    this.title = 'المحتوى مش متاح',
+    this.onRetry,
+  });
 
   final String reason;
+
+  /// العنوان — بيتغيّر حسب سبب الفشل (صلاحية / شبكة / ملف تلف).
+  final String title;
+
+  /// إعادة المحاولة لما تكون مفيدة (شبكة).
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -91,12 +103,22 @@ class ReportUnavailable extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text('المحتوى مش متاح', style: context.texts.bodyMedium),
+                Text(title, style: context.texts.bodyMedium),
                 if (reason.isNotEmpty)
                   Text(
                     reason,
                     style: context.texts.bodySmall
                         ?.copyWith(color: context.colors.textSecondary),
+                  ),
+                if (onRetry != null)
+                  TextButton(
+                    onPressed: onRetry,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(Sizes.touchTargetMin, Space.u32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('حاول تاني'),
                   ),
               ],
             ),
@@ -105,6 +127,79 @@ class ReportUnavailable extends StatelessWidget {
       ),
     );
   }
+}
+
+/// حالة الميديا اللي لسه ما اتنزّلتش: نوعها وزرار «افحص المحتوى».
+///
+/// الفرق عن الفشل مقصود: «لسه ما نزّلناهوش» مش خطأ، والمستخدم (المراجع)
+/// لازم يفرّق بينها وبين «مقدرتش أحمّله». التحميل بيحصل بالدوس بس — نفس
+/// سلوك التطبيق كله (إعداد التحميل التلقائي بيتحكم).
+class MediaNotLoaded extends StatelessWidget {
+  const MediaNotLoaded({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onLoad,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: Space.u108,
+      height: Space.u108,
+      padding: const EdgeInsetsDirectional.all(Space.u8),
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(Radii.r8),
+        border: Border.all(color: context.colors.border),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(icon, size: Sizes.iconMd, color: context.colors.textSecondary),
+          const SizedBox(height: Space.u4),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: context.texts.bodySmall
+                ?.copyWith(color: context.colors.textSecondary),
+          ),
+          const SizedBox(height: Space.u4),
+          TextButton(
+            onPressed: onLoad,
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(Sizes.touchTargetMin, Space.u32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('افحص المحتوى'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// شكل الفشل حسب نوعه: صلاحية / شبكة / ملف تلف / مش موجود.
+///
+/// السبب الخام جاي من `MediaCache.lastFailureFor`، وبيتصنّف في
+/// `media_failure.dart`. إعادة المحاولة بتتعرض للشبكة بس — «جرّب تاني»
+/// على 403 بتوعد بحاجة مش هتحصل.
+Widget _mediaFailure(
+  BuildContext context,
+  String? reason, {
+  VoidCallback? onRetry,
+}) {
+  final MediaFailureKind kind = classifyMediaFailure(reason);
+  return ReportUnavailable(
+    title: mediaFailureLabel(kind),
+    reason: mediaFailureHint(kind, reason),
+    onRetry: mediaFailureRetryable(kind) ? onRetry : null,
+  );
 }
 
 /// صورة: مصغّرة، والضغط بيفتحها بالحجم الكامل في العارض.
@@ -132,8 +227,15 @@ class _ImagePreview extends StatelessWidget {
                   width: Space.u108,
                   height: Space.u108,
                   semanticLabel: 'الصورة المبلَّغ عنها',
-                  errorWidget:
-                      const ReportUnavailable(reason: 'الصورة مش موجودة'),
+                  errorBuilder: (BuildContext context, String? reason) =>
+                      _mediaFailure(context, reason),
+                  tapToLoadBuilder:
+                      (BuildContext context, VoidCallback load) =>
+                          MediaNotLoaded(
+                    label: 'صورة',
+                    icon: Icons.image_outlined,
+                    onLoad: load,
+                  ),
                 ),
                 // علامة صغيرة إن الصورة تتفتح بالحجم الكامل.
                 PositionedDirectional(
@@ -206,7 +308,14 @@ class _StickerPreview extends StatelessWidget {
         height: Space.u120,
         fit: BoxFit.contain,
         semanticLabel: 'الملصق المبلَّغ عنه',
-        errorWidget: const ReportUnavailable(reason: 'الملصق مش موجود'),
+        errorBuilder: (BuildContext context, String? reason) =>
+            _mediaFailure(context, reason),
+        tapToLoadBuilder: (BuildContext context, VoidCallback load) =>
+            MediaNotLoaded(
+          label: 'ملصق',
+          icon: Icons.emoji_emotions_outlined,
+          onLoad: load,
+        ),
       ),
     );
   }
@@ -263,7 +372,15 @@ class _VideoPreview extends StatelessWidget {
                         bucket: media.bucket,
                         fit: BoxFit.cover,
                         semanticLabel: 'مصغّرة الفيديو',
-                        errorWidget: const SizedBox.shrink(),
+                        errorBuilder: (BuildContext context, String? reason) =>
+                            _mediaFailure(context, reason),
+                        tapToLoadBuilder:
+                            (BuildContext context, VoidCallback load) =>
+                                MediaNotLoaded(
+                          label: 'فيديو',
+                          icon: Icons.videocam_outlined,
+                          onLoad: load,
+                        ),
                       )
                     else
                       ColoredBox(color: context.colors.card),

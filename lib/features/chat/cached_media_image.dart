@@ -41,6 +41,8 @@ class CachedMediaImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.placeholder,
     this.errorWidget,
+    this.errorBuilder,
+    this.tapToLoadBuilder,
     this.onTap,
     this.kind = MediaKind.images,
     this.alwaysLoad = false,
@@ -67,6 +69,16 @@ class CachedMediaImage extends StatefulWidget {
   final BoxFit fit;
   final Widget? placeholder;
   final Widget? errorWidget;
+
+  /// بديل [errorWidget] لما الشاشة محتاجة تفرّق بين أنواع الفشل (صلاحية /
+  /// شبكة / ملف تلف). بياخد سبب التخزين الخام، والودجت اللي بيدخّله هو
+  /// اللي بيصنّفه. لو موجود بيسبق [errorWidget].
+  final Widget Function(BuildContext context, String? reason)? errorBuilder;
+
+  /// بديل زرار «نزّل» الافتراضي لما التحميل التلقائي مقفول: الشاشة بتعرض
+  /// نوع المحتوى وزرار «افحص المحتوى» بنفسها. [load] بينزّل فعلًا.
+  final Widget Function(BuildContext context, VoidCallback load)?
+      tapToLoadBuilder;
   final VoidCallback? onTap;
 
   /// نوع الميديا: بيحدّد إعداد التنزيل التلقائي اللي بيتطبّق.
@@ -254,6 +266,13 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.error is _DownloadOnTap) {
+          final builder = widget.tapToLoadBuilder;
+          if (builder != null) {
+            return builder(
+              context,
+              () => setState(() => _future = _load(manual: true)),
+            );
+          }
           return SizedBox(
             width: widget.width,
             height: widget.height ?? 92,
@@ -406,6 +425,15 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _loadFailed = true;
     final reason = MediaCache.instance.lastFailureFor(widget.path);
     debugPrint('media image failed: ${widget.path} -> ${reason ?? 'unknown'}');
+    final builder = widget.errorBuilder;
+    if (builder != null) {
+      // الشاشة مسؤولة عن الشكل، وإحنا بنضمن إن الدوس يعيد المحاولة.
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _future = _load(manual: true)),
+        child: builder(context, reason),
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _future = _load(manual: true)),

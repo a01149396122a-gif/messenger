@@ -1,0 +1,86 @@
+/// تصنيف فشل قراءة ميديا إلى اللي المستخدم محتاج يعرفه فعلًا.
+///
+/// قبل كده كل فشل (صلاحية مرفوضة، شبكة قطعت، ملف تلف) كان بيطلع نفس
+/// الأيقونة ونفس النص، فالمستخدم — والمراجع — ماكانوش يقدرون يفرّقوا بين
+/// «مش مسموح لك» و«جرّب تاني لما النت يرجع».
+library;
+
+enum MediaFailureKind {
+  /// صلاحية/ممنوع (403): إعادة المحاولة بنفس الصلاحية مش هتنفع.
+  forbidden,
+
+  /// شبكة: إعادة المحاولة بتنفع.
+  network,
+
+  /// الملف مش موجود أصلًا (404 / اتشال).
+  missing,
+
+  /// بايتات تالفة: إعادة المحاولة هتنزّل نفس التالف.
+  corrupt,
+
+  /// مش معروف.
+  unknown,
+}
+
+/// سبب الفشل كما سجّله `MediaCache` (`http_403`، `SocketException…` …).
+MediaFailureKind classifyMediaFailure(String? reason) {
+  final String r = (reason ?? '').toLowerCase();
+  if (r.isEmpty) return MediaFailureKind.unknown;
+
+  if (r.startsWith('http_403') ||
+      r.startsWith('http_401') ||
+      r.contains('forbidden') ||
+      r.contains('unauthorized') ||
+      r.contains('permission') ||
+      r.contains('rls')) {
+    return MediaFailureKind.forbidden;
+  }
+  if (r.startsWith('http_404') ||
+      r == 'not_found' ||
+      r.contains('not found') ||
+      r.contains('missing')) {
+    return MediaFailureKind.missing;
+  }
+  if (r == 'corrupt_webp' ||
+      r == 'short_read' ||
+      r.contains('corrupt') ||
+      r.contains('invalid image')) {
+    return MediaFailureKind.corrupt;
+  }
+  if (r.contains('socket') ||
+      r.contains('timeout') ||
+      r.contains('timed out') ||
+      r.contains('network') ||
+      r.contains('connection') ||
+      r.contains('host lookup') ||
+      r.contains('clientexception') ||
+      r.contains('failed host')) {
+    return MediaFailureKind.network;
+  }
+  return MediaFailureKind.unknown;
+}
+
+/// النص اللي بيتعرض للمستخدم.
+String mediaFailureLabel(MediaFailureKind kind) => switch (kind) {
+      MediaFailureKind.forbidden => 'مش مسموح تشوف الملف ده',
+      MediaFailureKind.network => 'مفيش اتصال — حاول تاني',
+      MediaFailureKind.missing => 'الملف مش موجود',
+      MediaFailureKind.corrupt => 'الملف تلف',
+      MediaFailureKind.unknown => 'مش قادر أحمّل الملف',
+    };
+
+/// إعادة المحاولة مفيدة؟
+bool mediaFailureRetryable(MediaFailureKind kind) =>
+    kind == MediaFailureKind.network || kind == MediaFailureKind.unknown;
+
+/// سبب مختصر يتحط تحت العنوان (بيتاخد من رسالة التخزين من غير زخرفة).
+String mediaFailureHint(MediaFailureKind kind, String? reason) {
+  final String r = (reason ?? '').trim();
+  return switch (kind) {
+    MediaFailureKind.forbidden => 'صلاحية القراءة مرفوضة',
+    MediaFailureKind.network => 'الشبكة قطعت وسط التحميل',
+    MediaFailureKind.missing => 'المسار مش موجود في التخزين',
+    MediaFailureKind.corrupt => 'البيانات اللي نزلت مش صورة سليمة',
+    MediaFailureKind.unknown => r.isEmpty ? 'من غير سبب معروف' : r,
+  };
+}
