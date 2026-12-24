@@ -233,28 +233,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
         .toList();
   }
 
-  /// حرف جديد جوه المجموعة؟
-  ///
-  /// أول عنصر في المجموعة **مالوش** حرف: عنوان المجموعة («على رسايل» /
-  /// «جهات تانية») هو الفاصل بتاعه. غير كده المستخدم يشوف عنوانين فوق
-  /// بعض («على رسايل» وبعده «س») وده كان شكله غلط.
-  bool _startsSection(List<AppContact> list, int i, {required bool labeled}) =>
-      (i > 0 || !labeled) &&
-      (i == 0 || _indexLetter(list[i]) != _indexLetter(list[i - 1]));
-
-  /// حرف الفهرس الأبجدي للاسم: أول حرف مطبَّع، و«#» لأي حاجة مش عربية
-  /// ولا لاتينية (أرقام، رموز، أسماء فاضية).
-  static String _indexLetter(AppContact contact) {
-    final String name = ArText.normalize(contact.name).trim();
-    if (name.isEmpty) return '#';
-    final String first = name.characters.first;
-    if (RegExp(r'[\u0600-\u06FF]').hasMatch(first) ||
-        RegExp(r'[A-Za-z]').hasMatch(first)) {
-      return first.toUpperCase();
-    }
-    return '#';
-  }
-
   Future<void> _import() async {
     setState(() => _importing = true);
     try {
@@ -570,8 +548,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
               child: TextField(
                 onChanged: (String v) => setState(() => _query = v),
                 decoration: const InputDecoration(
-                  hintText: 'ابحث بالاسم أو الرقم',
-                  prefixIcon: Icon(Icons.search),
+                  // واتساب: أيقونة شبكة ٩ نقط جوه الخانة على اليمين، والنص
+                  // بيقول إيه اللي ينفع تدوّر بيه.
+                  hintText: 'الاسم، الرقم، @اسم المستخدم',
+                  prefixIcon: Icon(Icons.apps),
                 ),
               ),
             ),
@@ -607,16 +587,15 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               }
                               return ListView(
                                 children: <Widget>[
+                                  if (onApp.isEmpty && others.isNotEmpty)
+                                    const _SectionHeader(
+                                        'جهات الاتصال في رسايل'),
                                   if (onApp.isNotEmpty) ...<Widget>[
                                     _SectionHeader(
                                       'على رسايل',
                                       loading: _matchesLoading,
                                     ),
                                     for (int i = 0; i < onApp.length; i++) ...<Widget>[
-                                      // «على رسايل» عنوان فوق المجموعة دي
-                                      // دايمًا، فحرفها الأول مش محتاج سطر.
-                                      if (_startsSection(onApp, i, labeled: true))
-                                        _SectionHeader(_indexLetter(onApp[i])),
                                       _ContactRow(
                                         contact: onApp[i],
                                         onApp: true,
@@ -625,15 +604,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                       if (i != onApp.length - 1)
                                         const Divider(height: 1),
                                     ],
+                                    // واتساب: قايمة مسطّحة تحت عنوان واحد،
+                                    // مفيش فواصل حروف.
                                     if (others.isNotEmpty)
-                                      const _SectionHeader('جهات تانية'),
+                                      const _SectionHeader(
+                                          'جهات الاتصال في رسايل'),
                                   ],
                                   for (int i = 0; i < others.length; i++) ...<Widget>[
-                                    // «جهات تانية» بيطلع بس لو فيه قسم
-                                    // فوقه؛ من غيره الحرف الأول لازم يبان.
-                                    if (_startsSection(others, i,
-                                        labeled: onApp.isNotEmpty))
-                                      _SectionHeader(_indexLetter(others[i])),
                                     _ContactRow(
                                       contact: others[i],
                                       onTap: () => _openContact(others[i]),
@@ -730,11 +707,20 @@ class _ContactRow extends StatelessWidget {
                     contact.name.isEmpty ? contact.phone : contact.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    // الرقم بدل الاسم بيتكتب LTR وإلا الـ+ بتطلع في الآخر.
+                    textDirection: contact.name.isEmpty
+                        ? TextDirection.ltr
+                        : null,
+                    textAlign: contact.name.isEmpty
+                        ? TextAlign.start
+                        : TextAlign.start,
                     style: context.texts.titleMedium,
                   ),
-                  if (contact.name.isNotEmpty)
+                  // سطر تحت الاسم = الملاحظات الشخصية (about) بلون ثانوي.
+                  // الرقم مش بيتعرض هنا: بيظهر كاسم بس لما مفيش اسم محفوظ.
+                  if (contact.name.isNotEmpty && contact.about.trim().isNotEmpty)
                     Text(
-                      contact.phone,
+                      contact.about.trim(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textDirection: TextDirection.ltr,
@@ -779,7 +765,7 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = contact.name.trim();
     return CircleAvatar(
-      radius: 24,
+      radius: ContactsTokens.avatarSize / 2,
       child: Text(
         name.isEmpty ? '#' : name.characters.first,
         style: context.texts.titleMedium,

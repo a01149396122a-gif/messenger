@@ -9,6 +9,7 @@ class AppContact {
     required this.name,
     required this.phone,
     this.onDevice = true,
+    this.about = '',
   });
 
   final String id;
@@ -23,12 +24,18 @@ class AppContact {
   /// التليفون — **مابنحذفهاش**، واتساب بيسيبها كده.
   final bool onDevice;
 
-  AppContact copyWith({String? name, String? phone, bool? onDevice}) =>
+  /// الملاحظات الشخصية (about) اللي بتظهر تحت الاسم زي واتساب.
+  /// فاضية = مفيش سطر تاني.
+  final String about;
+
+  AppContact copyWith(
+          {String? name, String? phone, bool? onDevice, String? about}) =>
       AppContact(
         id: id,
         name: name ?? this.name,
         phone: phone ?? this.phone,
         onDevice: onDevice ?? this.onDevice,
+        about: about ?? this.about,
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -36,6 +43,7 @@ class AppContact {
         'name': name,
         'phone': phone,
         'onDevice': onDevice,
+        'about': about,
       };
 
   static AppContact? fromJson(Object? raw) {
@@ -52,6 +60,7 @@ class AppContact {
       // غياب المفتاح = جهة قديمة اتكتبت قبل المزامنة: بنفترض إنها على
       // الجهاز لحد ما مزامنة تقول غير كده.
       onDevice: raw['onDevice'] is bool ? raw['onDevice']! as bool : true,
+      about: raw['about'] is String ? raw['about']! as String : '',
     );
   }
 

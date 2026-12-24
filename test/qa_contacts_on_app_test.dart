@@ -107,23 +107,26 @@ void main() {
     expect(find.byKey(const Key('contact_invite')), findsNothing);
   });
 
-  testWidgets('SHOT فاصل الحروف: عربي + لاتيني + # بارتفاع واحد',
+  testWidgets('SHOT الدفتر: ٦ جهات — واحد من غير اسم وواحد عنده about',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final ContactsStore store = ContactsStore();
     for (final AppContact c in <AppContact>[
-      const AppContact(id: 'a1', name: 'أحمد', phone: '+201000000011'),
-      const AppContact(id: 'a2', name: 'بسمة', phone: '+201000000012'),
-      const AppContact(id: 'a3', name: 'سارة', phone: '+201000000013'),
-      const AppContact(id: 'a4', name: 'Sami', phone: '+201000000014'),
-      const AppContact(id: 'a5', name: 'Tarek', phone: '+201000000015'),
-      const AppContact(id: 'a6', name: '١٢٣ شركة', phone: '+201000000016'),
+      const AppContact(
+          id: 'a1', name: 'سارة', phone: '+201000000011', about: 'مشغولة'),
+      const AppContact(
+          id: 'a2', name: 'منى', phone: '+201000000012', about: 'بشتغل'),
+      const AppContact(id: 'a3', name: 'خالد', phone: '+201000000013'),
+      const AppContact(
+          id: 'a4', name: 'Sami', phone: '+201000000014', about: 'Hello!'),
+      const AppContact(id: 'a5', name: '', phone: '+201000000015'),
+      const AppContact(id: 'a6', name: 'بسمة', phone: '+201000000016'),
     ]) {
       await store.add(c);
     }
     await pump(tester, store);
     await expectLater(find.byType(MaterialApp),
-        matchesGoldenFile('shots/qa/contacts_letters_3.png'));
+        matchesGoldenFile('shots/qa/contacts_six.png'));
   });
 
   testWidgets('SHOT الدفتر وقسم «على رسايل»', (WidgetTester tester) async {

@@ -3,7 +3,7 @@ abstract final class ContactsTokens {
   const ContactsTokens._();
 
   /// `contactpicker_row_container` minHeight = `0x7f070507`.
-  static const double rowMinHeight = 76;
+  static const double rowMinHeight = 84;
 
   /// `paddingRight` = `0x7f07093a` (والتناظر شمال).
   static const double rowPadH = 16;
@@ -20,4 +20,7 @@ abstract final class ContactsTokens {
   /// ارتفاع فاصل القسم (عنوان مجموعة أو حرف فهرس) — واحد لكل الفواصل
   /// عشان ما يطلعش فاصل أطول من التاني حسب اللي بعده.
   static const double sectionHeaderHeight = 32;
+
+  /// قطر صورة الجهة في الصف (واتساب الحقيقي أكبر من ٤٨ شوية).
+  static const double avatarSize = 52;
 }
