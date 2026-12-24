@@ -1963,8 +1963,19 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
       final Duration? startAt = widget.startAt;
       if (startAt != null && startAt > Duration.zero) {
         await controller.seekTo(startAt);
+        // الشاشة ممكن تكون اتقفلت والـawait لسه راجع. الكونترولر ده لسه
+        // مش محطوط في _controller، فـdispose ما شافهوش — لو كمّلنا،
+        // play بيدأ والكونترولر ما بيتفكّش أبدًا والصوت يفضل شغال.
+        if (!mounted) {
+          await controller.dispose();
+          return;
+        }
       }
       await controller.play();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
       setState(() => _controller = controller);
     } catch (_) {
       if (mounted) setState(() => _failed = true);

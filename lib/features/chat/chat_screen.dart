@@ -4766,8 +4766,15 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Widget _expiredMedia(String label, IconData icon) {
+    // العرض 220 كان ثابت: على شاشة ضيقة البوكس كان بيعدّي عرض الفقاعة، ومع
+    // تكبير الخط النص جواه كان بيتقصّ. العرض دلوقتي محصور في أقصى عرض
+    // للفقاعة، والطول بيكبر مع النص نفسه (مفيش رقم ثابت).
+    final double maxBubble = math.min(
+      MediaQuery.sizeOf(context).width * Sizes.messageMaxWidthFraction,
+      Layout.bubbleMaxWidthWide,
+    );
     return Container(
-      width: 220,
+      constraints: BoxConstraints(maxWidth: maxBubble),
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.md,
         vertical: context.spacing.md,
@@ -7095,14 +7102,6 @@ class _ChatScreenState extends State<ChatScreen>
     );
     final bool mine = message.senderId == widget.me.id;
     final bool hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
-    // زر التحويل لبطاقات الوسائط والملفات والملصقات بس — مش لكل رسالة.
-    final bool canForward = !message.isDeleted &&
-        message.type != 'system' &&
-        (message.isImage ||
-            message.isVideo ||
-            message.isFile ||
-            message.isSticker ||
-            message.stickerPackId != null);
     if (!hasReactions) return core;
 
     final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
@@ -7136,47 +7135,15 @@ class _ChatScreenState extends State<ChatScreen>
           ),
       ],
     );
-    // زر التحويل العايم اتشال: كان بيقف بره الفقاعة (وعلى 1280 كان بيطير
-    // على حرف الشاشة بعيد عن أي فقاعة). التحويل موجود في قائمة الضغط
-    // المطوّل وفي قائمة ⋮، فمفيش وظيفة اتضاعت.
-    final Widget? forward = null;
+    // زر التحويل العايم اتشال خلاص: كان بيقف بره الفقاعة (وعلى 1280 كان
+    // بيطير على حرف الشاشة بعيد عن أي فقاعة). التحويل موجود في قائمة
+    // الضغط المطوّل وفي قائمة ⋮، فمفيش وظيفة اتضاعت — والكود الميت بتاعه
+    // (والـRow اللي كان بيركّبه) اتشال معاه.
     return Align(
       alignment: atStart
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          // الزر على ناحية نص الشات: بعد الفقاعة لو الفقاعة عند البداية،
-          // وقبلها لو الفقاعة عند النهاية.
-          if (!atStart && forward != null) forward,
-          Flexible(child: bubbleStack),
-          if (atStart && forward != null) forward,
-        ],
-      ),
-    );
-  }
-
-  /// زر التحويل العائم: أيقونة بيضا على الخلفية من غير دايرة وراها (اللقطة
-  /// فيها الرمز لوحده)، والضغطة بتمشي على نفس `_forwardMessage` بتاعة القائمة.
-  Widget _forwardBubbleButton(ChatMessage message) {
-    final bool mine = message.senderId == widget.me.id;
-    final AppChatColors c = AppChatColors.of(context);
-    return Padding(
-      // 2dp حوالين الرمز عشان مساحة اللمس تبقى 24dp مش 20.
-      padding: const EdgeInsets.all(2),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _forwardMessage(message),
-        child: Icon(
-          Icons.forward_rounded,
-          // الرمز في اللقطة بيشاور يمين حتى في واجهة عربية: بنثبّت اتجاهه.
-          textDirection: TextDirection.ltr,
-          size: Sizes.iconMd,
-          color: mine ? c.outgoingText : c.incomingText,
-        ),
-      ),
+      child: bubbleStack,
     );
   }
 
@@ -8473,19 +8440,30 @@ class _ChatScreenState extends State<ChatScreen>
             // labelLarge بتاع الثيم والستايل العربي، والـlerp بين inherit
             // مختلفين بيرمي assertion في الاختبارات. InkWell بنص صريح
             // بيعمل نفس الحاجة من غير أي حركة على الستايل.
-            InkWell(
-              onTap: () => unawaited(_dismissVoiceHint()),
-              borderRadius: BorderRadius.circular(Radii.r8),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: Space.u8,
-                  vertical: Space.u4,
-                ),
-                child: Text(
-                  'فهمت',
-                  style: context.typography.meta.copyWith(
-                    color: context.colors.primary,
-                    fontWeight: FontWeight.w600,
+            // مساحة اللمس 48×48 على الأقل: كانت 56×24 (حشوة 8/4) فالدوسة
+            // كانت بتفوت والتلميح يفضل عالق فوق شريط الكتابة.
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: Sizes.touchTargetMin,
+                minHeight: Sizes.touchTargetMin,
+              ),
+              child: InkWell(
+                onTap: () => unawaited(_dismissVoiceHint()),
+                borderRadius: BorderRadius.circular(Radii.r8),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: Space.u8,
+                    ),
+                    child: Text(
+                      'فهمت',
+                      style: context.typography.meta.copyWith(
+                        color: context.colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ),

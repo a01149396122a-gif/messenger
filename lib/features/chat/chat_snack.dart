@@ -51,6 +51,8 @@ void showChatSnack(
             ),
           ],
         );
+  // رسالة جديدة بتحل محل القديمة بدل ما تتراكم فوقها في الطابور.
+  messenger.clearSnackBars();
   messenger.showSnackBar(
     SnackBar(
       content: body,

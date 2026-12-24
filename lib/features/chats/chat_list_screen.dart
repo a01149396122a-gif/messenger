@@ -1371,7 +1371,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    // رسالة جديدة بتحل محل القديمة بدل ما تتراكم فوقها في الطابور.
+    messenger.clearSnackBars();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _open(ChatSummary chat) => _pushChat(chat);

@@ -63,8 +63,10 @@ abstract final class AppFonts {
   static ThemeData withChatFont(ThemeData base) => base.copyWith(
     textTheme: base.textTheme.apply(
       fontFamily: chatFontOverride ?? chatFamily,
-      // البدائل ضرورية: Naskh مفيهوش حروف لاتينية، ومن غيرها المتصفح
-      // بيرسم «QA Test» بخط سيريف (Times) جوّه واجهة عربية.
+      // البدائل مالهاش فايدة مع Naskh: الخط فيه جليفات لاتيني، فالمحرّك
+      // بيلاقي الحرف في الخط الأول وما بيفتحش البدائل — «QA Test» بيطلع
+      // سيرِف. اللي بيمنع ده تقسيم النص مقاطع (chatTextSpan في
+      // chat_text_bubble.dart)، مش الـfallback.
       fontFamilyFallback: chatFallback,
     ),
   );
@@ -83,8 +85,9 @@ abstract final class AppFonts {
     'sans-serif',
   ];
 
-  /// البدائل لخط المحادثة (Naskh). Cairo أولها لأنه بيغطّي اللاتيني
-  /// والأرقام، فالنص الإنجليزي جوّه واجهة عربية يطلع بخط التطبيق مش سيريف.
+  /// البدائل لخط المحادثة (Naskh). Cairo أولها، ومفيدة للحروف اللي Naskh
+  /// مش مغطّيها فعلاً (رموز نادرة) — مش للاتيني: Naskh مغطّيه، فالبدائل
+  /// ما بتتفتحش له (شوف chatTextSpan).
   static const List<String> chatFallback = <String>['Cairo', ...fallback];
 }
 

@@ -23,8 +23,10 @@ ThemeData chatTheme(BuildContext context) {
   return base.copyWith(
     textTheme: base.textTheme.apply(
       fontFamily: AppFonts.chatFamily,
-      // نفس سبب withChatFont: Naskh مفيهوش لاتيني، والبديل بيمنع
-      // سقوط النص الإنجليزي لخط سيريف على الويب.
+      // Naskh **فيه** جليفات لاتيني (شوف cmap الخط المشحون في
+      // assets/fonts/noto_naskh)، فالمحرّك بيلاقي الحرف في الخط الأول وما
+      // بيفتحش البدائل خالص واللاتيني بيطلع سيرِف. الحل مش هنا: أي نص فيه
+      // لاتيني على شاشة المحادثة بيتقسّم مقاطع بـchatTextSpan/ChatText.
       fontFamilyFallback: AppFonts.chatFallback,
     ),
   );
