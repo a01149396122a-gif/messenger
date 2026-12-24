@@ -113,7 +113,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
         color: selected ? accent : context.colors.border,
         width: Sizes.borderWidth,
       ),
-      backgroundColor: Colors.transparent,
+      // شفاف بأكسنت ألفاه صفر بدل اللون الخام، زي شرائح قائمة الشات.
+      backgroundColor: accent.withValues(alpha: 0),
       selectedColor: accent.withValues(alpha: Opacities.a16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
