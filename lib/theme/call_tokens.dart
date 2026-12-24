@@ -55,7 +55,10 @@ abstract final class CallTokens {
   static const double callButtonsBottomGap = 28;
   static const double callButtonsPadH = 16;
   static const double callFooterGap = 20;
-  static const double callIconSize = 28;
+  /// أيقونة أزرار المكالمة: الـAPK بيرسم `ic_voip_mute_filled_selector` /
+  /// `ic_action_end_call_filled` / `ic_call_white` على **24dp**
+  /// (`icons-f59f3296.md`)، جوه `WDSButton` مقاس large.
+  static const double callIconSize = 24;
 
   /// صف سجل المكالمات.
   // من `layout/0x7f0e03a9`: صف تاب المكالمات WDSListItem ارتفاعه الأدنى
