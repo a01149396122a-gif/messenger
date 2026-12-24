@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- نفس الأيقونة المتكيّفة؛ الفرق إن الـlauncher بيقصّها دايرة، والرسم
+     جوه المنطقة الآمنة فمفيش حاجة بتتقص. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@android:color/transparent" />
+    <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome>
-        <inset
-            android:drawable="@mipmap/ic_launcher_monochrome"
-            android:inset="8.5%" />
-    </monochrome>
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>

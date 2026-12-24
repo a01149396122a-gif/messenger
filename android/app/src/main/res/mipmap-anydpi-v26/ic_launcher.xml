@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- أيقونة Android المتكيّفة (API 26+).
+     القماش 108dp والمنطقة الآمنة 66dp؛ الصور نفسها متولّدة على المقاس ده
+     (‏assets/brand/logo.png → drawable-<density>/ic_launcher_foreground.png)
+     فالميدالية جوه الـ66dp بالظبط، ومفيش inset محتاجينه هنا.
+     الخلفية لون من values/colors.xml، والمونوكروم (Android 13+) بيتلوّن من
+     النظام وبيرسم نفس الطيارة. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- الأيقونة الرسمية: الميدالية لوحدها، بدون إطار وبدون بلاطة خلفية.
-         الـforeground جاي من drawable-xxxhdpi مقاس 432×432 (108dp) والميدالية
-         جواه 286px = 71.5dp، فالهامش الآمن محسوب جوه الصورة نفسها — عشان كده
-         مفيش inset هنا. الخلفية شفافة تمامًا. -->
-    <background android:drawable="@android:color/transparent" />
+    <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <!-- الـmonochrome مش دايرة: أقصى نصف قطر ليها 158px عند طرف الطيارة، فمحتاجة
-         inset 8.5% عشان توصل لنفس دايرة الآمن. -->
-    <monochrome>
-        <inset
-            android:drawable="@mipmap/ic_launcher_monochrome"
-            android:inset="8.5%" />
-    </monochrome>
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
