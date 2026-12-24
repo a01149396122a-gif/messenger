@@ -422,6 +422,14 @@ class CallService {
   CallUiState _state = const CallUiState(phase: CallPhase.idle);
   CallUiState get state => _state;
 
+  /// للاختبار: بنحط الشاشة في حالة مكالمة معينة من غير شبكة ولا تسجيل
+  /// دخول، عشان نختبر أزرار المكالمة الحقيقية مش نسخة منها.
+  @visibleForTesting
+  void debugSetState(CallUiState next) {
+    _state = next;
+    _states.add(next);
+  }
+
   /// مايك المتصل فشل بعد ما الرنين اتبعت (الجلسة لسه قايمة).
   bool get mediaFailed => _mediaFailed;
 
