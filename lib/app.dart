@@ -360,6 +360,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // كاش قايمة المحادثات كمان: بدونه الحساب التالي بيفتح على أسماء
       // ومحادثات الحساب اللي خرج، من الجهاز، قبل ما السيرفر يرد.
       unawaited(ChatListCache.instance.clearAll());
+      // خرائط حالة قنوات الريبو: نفس السبب. القناة اللي ماتت من غير
+      // callback كانت بتسيب 'subscribed' قديمة، وفحص صحة الشات بيرجع
+      // بدري على أساسها بدل ما يعيد الاشتراك.
+      final chatRepository = _repository;
+      if (chatRepository is SupabaseChatRepository) {
+        chatRepository.resetRealtimeState();
+      }
     } else {
       LocalMessageStore.currentUser = user.id;
       MediaCache.instance.resetScope();

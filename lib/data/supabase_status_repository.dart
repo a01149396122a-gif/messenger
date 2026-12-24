@@ -12,6 +12,7 @@ import 'models/privacy_settings.dart';
 import 'models/status.dart';
 import 'status_mute_service.dart';
 import 'status_repository.dart';
+import 'wall_clock.dart';
 
 /// هل الخطأ معناه «العمود مش موجود»؟ 42703 من Postgres، أو PGRST204 من
 /// schema cache بتاع PostgREST. بنستخدمها عشان نشر الحالة يفضل شغال لو
@@ -72,7 +73,12 @@ class SupabaseStatusRepository implements StatusRepository {
 
   @override
   Future<StatusFeed> loadFeed() async {
-    final now = DateTime.now().toUtc();
+    // الفلتر بيقارن بـexpires_at اللي جاي من السيرفر، فالساعة لازم تكون
+    // ساعة التطبيق مش ساعة الجهاز: قفزة لقدام في ساعة الجهاز كانت بتخفي
+    // حالات لسه وقتها، وقفزة لورا بتخلّي حالات خلصت تفضل في الشريط.
+    // WallClock هو اللي معمول للحالة دي (wall_clock.dart) ومستخدم في
+    // الاختفاء والفواصل؛ هنا كان لسه DateTime.now().
+    final now = WallClock.now().toUtc();
     final rows = await _db
         .from('statuses')
         .select()

@@ -911,9 +911,43 @@ class MediaCache {
 
   /// مسح كاش المستخدم الحالي بس (وكاش المتصفح على الويب).
   Future<void> clear() async {
+    Directory? dir;
     try {
-      final dir = await _ensureDir();
-      if (await dir.exists()) await dir.delete(recursive: true);
+      dir = await _ensureDir();
+    } catch (_) {
+      // مفيش مجلد نحسبه: بنكمّل على الحالة في الرام.
+    }
+    await _clearDirAndState(dir);
+  }
+
+  /// بيمسح كاش حساب معيّن — حتى لو المؤشر المحلي بقى حساب تاني أو null.
+  ///
+  /// [clear] بيحسب المجلد من `LocalMessageStore.currentUser`، والخروج
+  /// بيصفّر المؤشر ده قبل ما مسح ما بعد الخروج يوصل (app.dart بيصفّره مع
+  /// حدث الخروج، وsignOut بترجع بعده) — فكان بيمسح `media_cache/anon`
+  /// الفاضي ويسيب مجلد المستخدم اللي خارج على الجهاز. هنا المجلد بيتحسب
+  /// من صاحب الخروج نفسه.
+  Future<void> clearFor(String uid) async {
+    Directory? dir;
+    try {
+      dir = await _dirForUid(uid);
+    } catch (_) {
+      // مسار مش متاح: بنكمّل على الحالة في الرام.
+    }
+    await _clearDirAndState(dir);
+  }
+
+  /// مجلد كاش حساب معيّن، من غير ما نغيّر [_dir] ولا نعمل المجلد.
+  Future<Directory?> _dirForUid(String uid) async {
+    final override = debugDir;
+    if (override != null) return override;
+    final base = await getApplicationSupportDirectory();
+    return Directory('${base.path}/media_cache/$uid');
+  }
+
+  Future<void> _clearDirAndState(Directory? dir) async {
+    try {
+      if (dir != null && await dir.exists()) await dir.delete(recursive: true);
     } catch (_) {
       // مفيش حاجة تتشال
     }
