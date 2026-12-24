@@ -4,7 +4,7 @@
 //
 //   الخلفية والهيدر   #0B1014
 //   فقاعة الوارد      #1F272A
-//   فقاعة الصادر      #144D37
+//   فقاعة الصادر      #134D37
 //   اقتباس جوه الأخضر #134333  (شفافية ١٣٪ أسود فوق الصادر)
 //   الأكسنت           #21C063  (زرار المايك)
 //   شفافية النقشة     0.085    أبيض خالص، فوق بلاطة Lucide
@@ -27,9 +27,9 @@ void main() {
       expect(p.surface, const Color(0xFF0B1014));
     });
 
-    test('فقاعة الوارد #1F272A والصادر #144D37', () {
+    test('فقاعة الوارد #1F272A والصادر #134D37', () {
       expect(p.bubbleIn, const Color(0xFF1F272A));
-      expect(p.bubbleOut, const Color(0xFF144D37));
+      expect(p.bubbleOut, const Color(0xFF134D37));
       // الصادر أخضر فعلاً (G أعلى من R وB).
       expect(p.bubbleOut.g, greaterThan(p.bubbleOut.r));
       expect(p.bubbleOut.g, greaterThan(p.bubbleOut.b));

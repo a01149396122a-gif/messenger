@@ -203,7 +203,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     bg: Color(0xFF0B1014),
     surface: Color(0xFF0B1014),
     elevated: Color(0xFF1F272A),
-    bubbleOut: Color(0xFF144D37),
+    bubbleOut: Color(0xFF134D37),
     bubbleIn: Color(0xFF1F272A),
     // أخضر واتساب ٢٠٢٦: #21C063 (مقاس من زرار المايك في لقطة المستخدم).
     // كان #00A884 — تركوازي قديم.
