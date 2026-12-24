@@ -72,11 +72,9 @@ void main() {
     expect(row.height, closeTo(66, 1), reason: 'APK: WDSListItem 66dp');
     // الأفاتار نفسه بيتقيس من التوكن (54dp) وبيتأكد في `CallTokens`.
     expect(CallTokens.historyAvatar, 54, reason: 'APK: حاوية الأفاتار 54dp');
-    // ترتيبنا: 8dp هامش + 54dp أفاتار + 8dp + 24dp أيقونة اتجاه + 8dp =
-    // 102dp قبل الاسم. (في الـAPK الأيقونة جوّه سطر الوقت مش عمود قبل
-    // الاسم — فرق تركيبي مسجّل، مش رقم.)
-    expect(tester.getRect(find.text('سارة').first).right, closeTo(412 - 102, 2),
-        reason: 'حساب التخطيط الحالي: 8 + 54 + 8 + 24 + 8');
+    // الأيقونة اتنقلت لسطر الوقت، فبقى الاسم بيبدأ بعد 8 + 54 + 8 = 70dp.
+    expect(tester.getRect(find.text('سارة').first).right, closeTo(412 - 70, 2),
+        reason: 'APK: 8dp هامش + 54dp أفاتار + 8dp paddingStart = 70dp');
   });
 
   testWidgets('اسم ١٧ والنوع/الوقت ١٥ وأيقونة الاتجاه ٢٤',
@@ -94,5 +92,27 @@ void main() {
     final Icon arrow = icons.firstWhere((Icon i) =>
         i.icon == Icons.call_made || i.icon == Icons.call_received);
     expect(arrow.size, 24, reason: 'APK: أيقونة الاتجاه 24dp');
+  });
+
+  testWidgets('أيقونة الاتجاه في سطر الوقت تحت الاسم', (WidgetTester tester) async {
+    await _pump(tester, _one(CallStatus.ended, caller: 'sara'));
+    final Rect name = tester.getRect(find.text('سارة').first);
+    final Finder icon = find.byIcon(Icons.call_received);
+    expect(icon, findsOneWidget, reason: 'مكالمة واردة = سهم داخل');
+    final Rect ir = tester.getRect(icon);
+    expect(ir.height, closeTo(24, 1), reason: 'APK: vec_ic_call_received 24dp');
+    expect(ir.top, greaterThanOrEqualTo(name.bottom - 1),
+        reason: 'الـAPK بيحط الأيقونة في سطر الوقت تحت الاسم، مش عمود جنبه');
+  });
+
+  testWidgets('الفائتة: الاسم أحمر والوقت نص ثانوي', (WidgetTester tester) async {
+    await _pump(tester, _one(CallStatus.missed, caller: 'sara'));
+    final Text name = tester.widget<Text>(find.text('سارة').first);
+    final Text time = tester.widget<Text>(find.textContaining('·').first);
+    final Icon icon = tester.widget<Icon>(find.byIcon(Icons.call_received));
+    expect(name.style!.color, icon.color,
+        reason: 'الاسم والأيقونة بياخدوا لون الفائتة');
+    expect(time.style!.color, isNot(name.style!.color),
+        reason: 'الوقت بيفضل نص ثانوي — الـAPK بيحمر الاسم بس');
   });
 }

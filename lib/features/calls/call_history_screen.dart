@@ -283,16 +283,6 @@ class _CallRow extends StatelessWidget {
             ),
             // APK: `call_info` paddingStart = `0x7f071420` = 8dp.
             const SizedBox(width: Space.u8),
-            Icon(
-              outgoing ? Icons.call_made : Icons.call_received,
-              size: CallTokens.historyIconSize,
-              color: missed
-                  ? context.colors.danger
-                  : (outgoing
-                      ? context.colors.primary
-                      : context.colors.success),
-            ),
-            const SizedBox(width: Space.u8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,15 +300,37 @@ class _CallRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: Space.u2),
-                  Text(
-                    '${_statusLabel(outgoing)} · $when',
-                    // التاريخ/الوقت مايتقصّوش: سطرين بيلتفوا عند 320 و1.3×.
-                    maxLines: 2,
-                    softWrap: true,
-                    overflow: TextOverflow.ellipsis,
-                    style: CallTokens.historySubtitle.copyWith(
-                      color: context.colors.textSecondary,
-                    ),
+                  // APK (`0x7f0e03a1`/`0x7f0e17bd`): أيقونة الاتجاه جوّه سطر
+                  // الوقت تحت الاسم — `call_info` → أيقونة + `time_label`
+                  // (15sp، لون `?0x7f0409c2` = نص ثانوي)، مش عمود قبل الاسم.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        outgoing ? Icons.call_made : Icons.call_received,
+                        size: CallTokens.historyIconSize,
+                        color: missed
+                            ? context.colors.danger
+                            : (outgoing
+                                ? context.colors.primary
+                                : context.colors.success),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          '${_statusLabel(outgoing)} · $when',
+                          // التاريخ/الوقت مايتقصّوش: سطرين بيلتفوا عند 320 و1.3×.
+                          maxLines: 2,
+                          softWrap: true,
+                          overflow: TextOverflow.ellipsis,
+                          // المكالمة الفائتة بتحمّر الاسم بس؛ الوقت بيفضل
+                          // نص ثانوي زي الـAPK.
+                          style: CallTokens.historySubtitle.copyWith(
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
