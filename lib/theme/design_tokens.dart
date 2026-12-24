@@ -775,6 +775,7 @@ abstract final class Space {
   static const double u32 = 32;
   static const double u40 = 40;
   static const double u48 = 48;
+  static const double u56 = 56;
   static const double u64 = 64;
   static const double u72 = 72;
   static const double u88 = 88;

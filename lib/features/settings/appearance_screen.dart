@@ -217,7 +217,7 @@ class _PalettePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 56,
+      width: Space.u56,
       height: Space.u40,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
