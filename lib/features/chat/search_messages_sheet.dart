@@ -19,6 +19,8 @@ class SearchMessagesSheet extends StatefulWidget {
     required this.repository,
     required this.chatId,
     this.localMessages = const <ChatMessage>[],
+    this.senderNameOf,
+    this.myId,
   });
 
   final ChatRepository repository;
@@ -31,6 +33,13 @@ class SearchMessagesSheet extends StatefulWidget {
   /// نداء شبكة كامل عشان يشوف حاجة هو شايفها أصلًا.
   final List<ChatMessage> localMessages;
 
+  /// اسم المرسل من المحادثة نفسها (`chat.nameOf`). من غيرها فلتر المرسل
+  /// بيعرض معرّفات، والمستخدم مش عارف مين ده.
+  final String Function(String senderId)? senderNameOf;
+
+  /// معرّف المستخدم الحالي — عشان فلتر المرسل يقول «انت» بدل اسمه.
+  final String? myId;
+
   @override
   State<SearchMessagesSheet> createState() => _SearchMessagesSheetState();
 }
@@ -42,6 +51,12 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   /// فلتر النوع: null = الكل. بيفلتر النتايج، ولو مفيش كلمة مكتوبة
   /// بيعرض وسايط المحادثة من النوع ده.
   String? _type;
+
+  /// فلتر المرسل: null = الكل. في الجروبات بس بيبان.
+  String? _senderId;
+
+  /// فلتر التاريخ: عدد أيام للخلف. null = الكل.
+  int? _days;
 
   /// آخر استعلام اتبعت — أي رد مش بتاعه بيترمي.
   String _activeQuery = '';
@@ -79,6 +94,36 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
     }
   }
 
+  /// كل الفلاتر مع بعض: النوع + المرسل + التاريخ.
+  ///
+  /// التاريخ محسوب من `now` وقت الفلترة، مش مخزّن: لو خزّنّا الحد وقت
+  /// فتح الورقة، نتيجة قديمة كانت هتفضل ظاهرة بعد ما اليوم يخلص.
+  bool _matchesFilters(ChatMessage m, {DateTime? now}) {
+    if (!_matchesType(m)) return false;
+    if (_senderId != null && m.senderId != _senderId) return false;
+    if (_days != null) {
+      final cut = (now ?? DateTime.now()).subtract(Duration(days: _days!));
+      if (m.createdAt.toLocal().isBefore(cut)) return false;
+    }
+    return true;
+  }
+
+  /// المرسلون اللي ليهم رسايل محمّلة، بالاسم. لو أكتر من واحد
+  /// (جروب) الفلتر بيبان.
+  Map<String, String> get _senders {
+    final out = <String, String>{};
+    for (final m in widget.localMessages) {
+      if (m.senderId.isEmpty) continue;
+      out.putIfAbsent(
+        m.senderId,
+        () => m.senderId == widget.myId
+            ? 'انت'
+            : (widget.senderNameOf?.call(m.senderId) ?? m.senderId),
+      );
+    }
+    return out;
+  }
+
   Future<void> _run(String value) async {
     final text = value.trim();
     if (text.isEmpty && _type == null) {
@@ -110,11 +155,14 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
           : await widget.repository.searchMessages(
               chatId: widget.chatId,
               query: text,
+              // فلتر التاريخ بيقصّ من برّه، فبنطلب أكتر عشان ما نرجعش
+              // «مفيش نتايج» ونتايج الفترة موجودة بعد أول ٥٠.
+              limit: _days == null ? 50 : 200,
             );
       if (!mounted || _activeQuery != text) return;
       setState(() {
         // الاتنين: دمج النتايج المحلية مع نتايج السيرفر، وبعدها فلترة النوع.
-        _results = _merge(local, found).where(_matchesType).toList();
+        _results = _merge(local, found).where(_matchesFilters).toList();
         _busy = false;
       });
     } catch (e) {
@@ -137,7 +185,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
     if (query.isEmpty) return const <ChatMessage>[];
     final found = <ChatMessage>[
       for (final m in widget.localMessages)
-        if (!m.isDeleted && _matchesType(m) && ArText.matches(m.content, query))
+        if (!m.isDeleted && _matchesFilters(m) && ArText.matches(m.content, query))
           m,
     ];
     found.sort((a, b) => b.seq.compareTo(a.seq));
@@ -243,6 +291,66 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 ],
               ),
             ),
+            // فلتر الوقت: سطر لوحده، ٤ شيبس بارتفاع مضغوط.
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                context.spacing.lg,
+                0,
+                context.spacing.lg,
+                context.spacing.xs,
+              ),
+              child: Wrap(
+                spacing: context.spacing.xs,
+                runSpacing: context.spacing.xs,
+                children: <Widget>[
+                  for (final entry in <int?, String>{
+                    null: 'أي وقت',
+                    1: 'اليوم',
+                    7: '٧ أيام',
+                    30: '٣٠ يوم',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _days == entry.key,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) {
+                        setState(() => _days = entry.key);
+                        unawaited(_run(_query.text));
+                      },
+                    ),
+                ],
+              ),
+            ),
+            // فلتر المرسل: في الجروبات بس. في المحادثة الثنائية الاختيار
+            // بين طرفين مش فلتر — هو نفس النتيجة.
+            if (_senders.length > 1)
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  context.spacing.lg,
+                  0,
+                  context.spacing.lg,
+                  context.spacing.xs,
+                ),
+                child: Wrap(
+                  spacing: context.spacing.xs,
+                  runSpacing: context.spacing.xs,
+                  children: <Widget>[
+                    for (final entry in <String?, String>{
+                      null: 'من أي حد',
+                      ..._senders,
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(entry.value),
+                        selected: _senderId == entry.key,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) {
+                          setState(() => _senderId = entry.key);
+                          unawaited(_run(_query.text));
+                        },
+                      ),
+                  ],
+                ),
+              ),
             if (_busy)
               // المواصفة: 4 صفوف هيكل 64 بدل شريط تحميل رفيع.
               Column(
@@ -335,6 +443,8 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                             textColor: context.colors.accentGold,
                           ),
                           subtitle: Text(
+                            // في الجروب: مين قال الرسالة، بعدين التاريخ.
+                            '${_senders.length > 1 ? '${_senders[m.senderId] ?? ''} · ' : ''}'
                             '${Ar.dayMonth(local)} · $clock',
                             style: context.typography.meta.copyWith(
                               color: context.colors.textSecondary,

@@ -1626,6 +1626,9 @@ class _ChatScreenState extends State<ChatScreen>
         chatId: widget.chat.id,
         // الرسايل اللي على الشاشة: البحث المحلي فيها بيرجّع نتايج فورًا.
         localMessages: _bySeq.values.toList(growable: false),
+        // أسماء المرسلين لفلتر «من أي حد»: من المحادثة نفسها، مش من الشبكة.
+        senderNameOf: widget.chat.nameOf,
+        myId: widget.me.id,
       ),
     );
     if (picked == null || !mounted) return;
