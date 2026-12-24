@@ -3456,14 +3456,9 @@ class _ChatScreenState extends State<ChatScreen>
     });
     _lastSavedDraft = '';
     unawaited(_drafts.clear(widget.chat.id));
-    // التمرير لآخر رسالة بحركة 200ms بدل القفزة (صف ٨).
-    if (_scroll.hasClients) {
-      _scroll.animateTo(
-        0,
-        duration: context.motion.normal,
-        curve: context.motion.decelerateCurve,
-      );
-    }
+    // التمرير لآخر رسالة بعد الإرسال — بنفس المسار الآمن اللي بيحترم
+    // «تقليل الحركة» بدل animateTo اللي بيرفض مدة صفر.
+    _scrollToLatest();
 
     try {
       // مفيش نت من وجهة نظر المتصفح: مش بنستنى محاولة شبكة معروفة النتيجة،
@@ -6259,6 +6254,28 @@ class _ChatScreenState extends State<ChatScreen>
   /// ساعة = لسه على الجهاز (مفيش نت)، ✓ = السيرفر حفظها،
   /// ✓✓ رمادي = وصلت جهاز الطرف التاني، ✓✓ أزرق = اتقرت،
   /// وعلامة خطأ تدوس عليها تحاول تاني.
+  /// النزول لآخر رسالة بشكل آمن.
+  ///
+  /// `animateTo` بيرفض `Duration.zero` (وفي Debug بيرمي assertion صامت في
+  /// المتصفح)، وده بيحصل لما «تقليل الحركة» يبقى مفعّل — كان الزر بيبان
+  /// ميت تمامًا وهو شغال. بنستخدم moveTo (بتحوّل لـjumpTo لو المدة صفر)
+  /// وبنحترم TickerMode، وبنقيس على minScrollExtent بدل 0 الصلب.
+  void _scrollToLatest() {
+    if (!_scroll.hasClients) return;
+    final ScrollPosition position = _scroll.positions.last;
+    final double target = position.minScrollExtent;
+    final Duration duration = context.motion.normal;
+    if (duration <= Duration.zero || !TickerMode.of(context)) {
+      position.jumpTo(target);
+      return;
+    }
+    position.moveTo(
+      target,
+      duration: duration,
+      curve: context.motion.emphasizedCurve,
+    );
+  }
+
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
     // التكات هي اللي بتتبني مع تحرّك السقفين، مش الشاشة كلها.
@@ -8609,13 +8626,7 @@ class _ChatScreenState extends State<ChatScreen>
                     child: InkWell(
                       onTap: () {
                         setState(() => _missedWhileAway = 0);
-                        if (_scroll.hasClients) {
-                          _scroll.animateTo(
-                            0,
-                            duration: context.motion.normal,
-                            curve: context.motion.emphasizedCurve,
-                          );
-                        }
+                        _scrollToLatest();
                       },
                       child: Center(
                         child: _missedWhileAway > 0
