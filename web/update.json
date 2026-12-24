@@ -1,7 +1,7 @@
 {
-  "latest_build": 176,
-  "latest_version": "0.3.139+176",
-  "download_url": "https://github.com/a01149396122a-gif/messenger-releases/releases/download/v0.3.139.176/messenger-0.3.139.176-arm64-v8a.apk",
-  "release_notes": "تشخيص ادق للرسايل الصوتية اللي مش بتشتغل",
+  "latest_build": 193,
+  "latest_version": "0.3.139+193",
+  "download_url": "https://github.com/a01149396122a-gif/messenger-releases/releases/download/v0.3.139.193/messenger-0.3.139.193-arm64-v8a.apk",
+  "release_notes": "٨١ إصلاح: الصور والألبومات، شكل الفقاعة، شيب الريأكشن، الإعدادات، الميديا، المجموعات، وطبقة البيانات",
   "min_supported_build": 1
 }
