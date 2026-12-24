@@ -7861,7 +7861,16 @@ class _WhatsAppBubblePainter extends CustomPainter {
 
     final Path path = Path();
     if (hasTail) {
-      final double joinY = math.min(_tailH, h - r);
+      // الذيل: مسار whatsapp-components نفسه بالظبط (MIT).
+      //   TAIL_IN = "M1.533,3.568L8,12.193V0H2.812C1.042,0,0.474,1.156,1.533,3.568z"
+      //   viewBox 0 0 8 13
+      // المصدر: crafter-station/whatsapp-components،
+      // registry/whatsapp/message-bubble.tsx:20-22.
+      //
+      // المسار الأصلي بيترسم ومحوره x=8 على حرف الفقاعة، يعني بيطلع لبرّه
+      // 8dp. الإحداثيات تحت = الأصل ناقص 8 في x، فاللي كان (8,12.193) على
+      // حرف الفقاعة بقى (0,12.193)، والزاوية اللي جنب الذيل مربعة.
+      final double baseY = math.min(12.193, h - r);
       path
         ..moveTo(w - r, 0)
         ..quadraticBezierTo(w, 0, w, r)
@@ -7869,21 +7878,18 @@ class _WhatsAppBubblePainter extends CustomPainter {
         ..quadraticBezierTo(w, h, w - r, h)
         ..lineTo(r, h)
         ..quadraticBezierTo(0, h, 0, h - r)
-        ..lineTo(0, joinY)
-        // الذيل بره الصندوق: بيطلع لبرّه (x سالب) وبياخد 8dp من هامش
-        // الشات، مش من عرض النص. والزاوية العلوية على ناحية الذيل مربعة
-        // (مفيش قوس) عشان الذيل ما يطلعش من تحت استدارة.
-        // الذيل لهب مش لسان: بيطلع من السطر العلوي ويتّسع لبرّه وهو نازل
-        // لحد حرف الفقاعة عند y=joinY — مش شريط ماشي موازي للحرف وبعدين
-        // بيلف عند الطرف.
-        ..quadraticBezierTo(-_tailW + 0.6, joinY * 0.85, -_tailW + 0.6, joinY * 0.45)
-        ..quadraticBezierTo(-_tailW + 0.6, 0, -_tailW + 3.2, 0)
+        ..lineTo(0, baseY)
+        // L1.533,3.568 — منسوبة لحرف الفقاعة ومعكوسة الاتجاه.
+        ..lineTo(1.533 - _tailW, 3.568)
+        // C1.042,0 0.474,1.156 1.533,3.568 — معكوسة الاتجاه.
+        ..cubicTo(0.474 - _tailW, 1.156, 1.042 - _tailW, 0, 2.812 - _tailW, 0)
         ..lineTo(w - r, 0)
         ..close();
     } else {
       // من غير ذيل: مستطيل مستدير على كامل الصندوق.
       path.addRRect(RRect.fromLTRBR(0, 0, w, h, Radius.circular(r)));
     }
+
 
     canvas.drawPath(path, fill);
     canvas.restore();

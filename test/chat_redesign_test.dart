@@ -311,9 +311,9 @@ void main() {
         isTrue,
         reason: 'الفقاعة لازم تترسم بمسار واتساب الواحد (فقاعة + ذيل)',
       );
-      // التوكنز اللي المسار بيقراها: 7.5 استدارة للفقاعة (r12 فضل للأسطح
+      // التوكنز اللي المسار بيقراها: 8 استدارة للفقاعة (r12 فضل للأسطح
       // التانية)، وذيل 8×13، وعرض 80%.
-      expect(Radii.bubble, 7.5);
+      expect(Radii.bubble, 8);
       expect(Sizes.bubbleTailWidth, 8);
       expect(Sizes.bubbleTailHeight, 13);
       expect(Sizes.messageMaxWidthFraction, 0.80);
