@@ -428,11 +428,10 @@ abstract final class ChatTypography {
 
   /// ارتفاع السطر.
   ///
-  /// مقاس من لقطة المستخدم (1080px عرض = 412dp عندنا، معامل 0.3815):
-  /// فقاعة واردة سطر واحد = 113px = 43.1dp. بخط Noto Sans Arabic 16sp
-  /// الارتفاع الطبيعي بيدي فقاعة ~38dp، فالسطر محتاج 27.7dp
-  /// (27.7 / 16 = 1.73) عشان الفقاعة تقرب من 43dp زي واتساب.
-  static const double? messageHeight = 1.80;
+  /// مقاس من لقطة المستخدم بمعامل الكثافة الصح (dp = px / 3، شاشته
+  /// 1080px على 3x = 360dp): المسافة بين سطرين 83px = **27.7dp**،
+  /// و27.7 / 16 = 1.73.
+  static const double? messageHeight = 1.73;
 
   /// وزن نص الرسالة: المرجع أتقل من 400 العادي.
   static const FontWeight messageWeight = FontWeight.w500;

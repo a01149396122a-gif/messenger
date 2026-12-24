@@ -6731,8 +6731,10 @@ class _ChatScreenState extends State<ChatScreen>
                         // محجوزة للذيل — بيترسم بره الصندوق.
                         start: 8, // design-lint: ok (padding_start من الـAPK)
                         end: mine ? 4 : 0, // design-lint: ok (padding_end من الـAPK)
-                        top: 6, // design-lint: ok (بدل paddingTop 8 للصف)
-                        bottom: 5, // design-lint: ok (padding_bottom من الـAPK)
+                        // الحشوة الرأسية من لقطة ٢٠٢٦: (37.7 − 27.7) / 2
+                        // = 5dp فوق وتحت.
+                        top: 5, // design-lint: ok (بدل paddingTop 8 للصف)
+                        bottom: 5, // design-lint: ok (حشوة تحت من اللقطة)
                       ),
                 child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -8570,13 +8572,11 @@ class _ChatScreenState extends State<ChatScreen>
                         padding: EdgeInsets.only(
                           top: Space.u12,
                           bottom: Space.u12 + (farFromBottom ? _fabSpace : 0),
-                          // هامش الفقاعة من حرف الشاشة: مقاس من لقطة
-                          // المستخدم = 46px على 1080 = 17.5dp، والفاصل
-                          // بين الفقاعتين المتتاليتين هو اللي بياخد
-                          // الباقي. كان 12 + 12 = 24dp فكان أوسع من
-                          // واتساب بـ6.5dp.
-                          left: Space.u6 + _sideInset(context),
-                          right: Space.u6 + _sideInset(context),
+                          // هامش الفقاعة من حرف الشاشة: اللقطة 46px على
+                          // كثافة 3x = 15.3dp. الفقاعة نفسها عندها 12dp
+                          // هامش ناحية الشاشة، فالقايمة بتكمّل 3dp.
+                          left: Space.u3 + _sideInset(context),
+                          right: Space.u3 + _sideInset(context),
                         ),
                         itemCount: reversed.length,
                         findChildIndexCallback: (key) {
