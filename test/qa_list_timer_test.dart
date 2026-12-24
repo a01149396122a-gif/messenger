@@ -7,6 +7,7 @@ import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
@@ -134,5 +135,42 @@ void main() {
     final timer = tester.getRect(find.byKey(const Key('chat-timer-c1')));
     expect(timer.left, greaterThanOrEqualTo(0));
     expect(timer.right, lessThanOrEqualTo(412));
+  });
+
+  testWidgets('P1 الدبوس رمادي صغير مش ذهبي', (WidgetTester tester) async {
+    await _pump(
+      tester,
+      chats: <ChatSummary>[_chat('c1', 'سارة')],
+      flags: <String, ChatFlags>{'c1': ChatFlags(pinnedAt: DateTime.now())},
+    );
+    final Icon pin = tester.widget<Icon>(find.byKey(const Key('chat-pin-c1')));
+    expect(pin.size, Sizes.iconXs);
+    final ThemeData theme =
+        Theme.of(tester.element(find.byKey(const Key('chat-pin-c1'))));
+    expect(pin.color, theme.extension<AppColors>()!.textSecondary,
+        reason: 'الدبوس علامة ترتيب رمادية زي واتساب، مش علامة تنبيه');
+  });
+
+  testWidgets('P2 فاصل أتخن بين المثبتة والباقي',
+      (WidgetTester tester) async {
+    await _pump(
+      tester,
+      chats: <ChatSummary>[_chat('c1', 'سارة'), _chat('c2', 'خالد')],
+      flags: <String, ChatFlags>{'c1': ChatFlags(pinnedAt: DateTime.now())},
+    );
+    final Divider divider = tester.widget<Divider>(
+      find.byKey(const Key('chat-pinned-divider')),
+    );
+    expect(divider.thickness, Sizes.dividerThickness * 2,
+        reason: 'المجموعتين مش نفس الحاجة، فالفاصل بينهم أتخن');
+    expect(find.byKey(const Key('chat-pinned-divider')), findsOneWidget);
+  });
+
+  testWidgets('P3 من غير مثبتة مفيش فاصل تخين', (WidgetTester tester) async {
+    await _pump(
+      tester,
+      chats: <ChatSummary>[_chat('c1', 'سارة'), _chat('c2', 'خالد')],
+    );
+    expect(find.byKey(const Key('chat-pinned-divider')), findsNothing);
   });
 }

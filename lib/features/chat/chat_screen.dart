@@ -294,6 +294,10 @@ class _ChatScreenState extends State<ChatScreen>
   List<ChatMessage> _searchResults = const <ChatMessage>[];
   int _searchIndex = 0;
   bool _searchBusy = false;
+  /// الفيديو اللي الشات طلب منه يشتغل تلقائيًا (صامت) لأنه بان في الشاشة.
+  String? _autoplayId;
+  bool _autoplayScheduled = false;
+
   String? _searchType;
   int? _searchDays;
   String? _searchSender;
@@ -665,6 +669,7 @@ class _ChatScreenState extends State<ChatScreen>
     WidgetsBinding.instance.addObserver(this);
     _initVoiceRecorder();
     _scroll.addListener(_onScroll);
+    _scroll.addListener(_scheduleAutoplay);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
     NotificationService.instance.setActiveChat(widget.chat.id);
     if (widget.chat.unreadCount > 0 && widget.chat.myLastReadSeq > 0) {
@@ -990,6 +995,7 @@ class _ChatScreenState extends State<ChatScreen>
     _uploadProgress.dispose();
     _videoJobProgress.dispose();
     // قفل الشات = مشغل الفيديو يقف ويتشال من الذاكرة.
+    _autoplayId = null;
     VideoPlayback.instance.stopAll();
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
@@ -1865,6 +1871,56 @@ class _ChatScreenState extends State<ChatScreen>
   void _clearSearchDay() {
     setState(() => _searchDay = null);
     unawaited(_runSearch(_searchCtrl.text));
+  }
+
+  /// تشغيل تلقائي صامت: بنختار الفيديو اللي باين أكتر في نص الشاشة ونطلب
+  /// منه يشتغل من غير صوت. اللي خرج من الشاشة بيتوقف، ومفيش صوت بيشتغل
+  /// لوحده — المستخدم هو اللي بيدوس عشان يسمع.
+  void _scheduleAutoplay() {
+    if (_autoplayScheduled || !mounted) return;
+    _autoplayScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoplayScheduled = false;
+      if (mounted) _refreshAutoplay();
+    });
+  }
+
+  void _refreshAutoplay() {
+    if (!mounted) return;
+    final Size screen = MediaQuery.sizeOf(context);
+    // الحزام اللي بنعتبره «باين»: نص الشاشة الأوسط. فيديو تحت الهيدر أو
+    // تحت الكومبوزر مش محسوب.
+    final double top = screen.height * 0.18;
+    final double bottom = screen.height * 0.82;
+    String? best;
+    double bestArea = 0;
+    for (final ChatMessage m in _bySeq.values) {
+      if (!m.isVideo || m.mediaExpired) continue;
+      final BuildContext? ctx = _bubbleKeys[m.id]?.currentContext;
+      if (ctx == null) continue;
+      final RenderObject? render = ctx.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize) continue;
+      final Offset at = render.localToGlobal(Offset.zero);
+      final Rect rect =
+          Rect.fromLTWH(at.dx, at.dy, render.size.width, render.size.height);
+      final double visibleTop = rect.top.clamp(top, bottom);
+      final double visibleBottom = rect.bottom.clamp(top, bottom);
+      final double height = visibleBottom - visibleTop;
+      if (height <= 0) continue;
+      final double area = height * rect.width;
+      if (area > bestArea) {
+        bestArea = area;
+        best = m.id;
+      }
+    }
+    final String? current = _autoplayId;
+    if (best == current) return;
+    _autoplayId = best;
+    if (best != null) {
+      VideoPlayback.instance.playMuted(best);
+    } else if (current != null) {
+      VideoPlayback.instance.stop(current);
+    }
   }
 
   void _jumpToSearchHit(ChatMessage m) {
@@ -7988,6 +8044,8 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   Widget build(BuildContext context) {
     ChatScreen.debugBuildCount++;
+    // أول ما الشات يبني (أو يعيد البناء) بنشوف الفيديو الباين ونشغّله صامت.
+    _scheduleAutoplay();
     // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
     if (_replyingTo != null) _lastReplyTarget = _replyingTo;
     final messages = _visible();

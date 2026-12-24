@@ -2295,6 +2295,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     await _load(silent: true);
   }
 
+  /// آخر صف مثبَّت في القايمة (اللي بعده مش مثبَّت)؟
+  bool _isPinnedBoundary(List<ChatSummary> visible, int index) {
+    final bool pinnedHere = _flags[visible[index].id]?.pinned ?? false;
+    if (!pinnedHere || index + 1 >= visible.length) return false;
+    return !(_flags[visible[index + 1].id]?.pinned ?? false);
+  }
+
   Widget _swipeable(ChatSummary chat, Widget row) {
     // وضع التحديد: مفيش سحب. السحب كان هيأرشف صف وانت بتحدد صفوف.
     if (_selecting) return row;
@@ -2492,8 +2499,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   ),
                   child: Icon(
                     Icons.push_pin_rounded,
+                    key: Key('chat-pin-${chat.id}'),
                     size: Sizes.iconXs,
-                    color: context.colors.accentGold,
+                    // رمادي زي واتساب: الدبوس علامة ترتيب، مش علامة تنبيه.
+                    color: context.colors.textSecondary,
                   ),
                 ),
             ],
@@ -3099,8 +3108,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   child: _buildTile(visible[listIndex]),
                 ),
                 // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).
+                // بين المثبتة والباقي الفاصل أتخن: المجموعتين مش نفس الحاجة.
                 if (listIndex != visible.length - 1)
-                  const Divider(indent: 80, endIndent: 16),
+                  Divider(
+                    key: _isPinnedBoundary(visible, listIndex)
+                        ? const Key('chat-pinned-divider')
+                        : null,
+                    indent: 80,
+                    endIndent: 16,
+                    thickness: _isPinnedBoundary(visible, listIndex)
+                        ? Sizes.dividerThickness * 2
+                        : null,
+                  ),
               ],
             );
           }

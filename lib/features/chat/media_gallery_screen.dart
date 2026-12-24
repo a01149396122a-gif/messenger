@@ -593,7 +593,25 @@ class _GalleryTabState extends State<_GalleryTab>
                   fit: BoxFit.cover,
                 ),
               ),
-            if (message.isVideo)
+            if (message.isVideo) ...<Widget>[
+              // زر تشغيل في نص المصغّرة: من غيره الفيديو كان بيتفرّق عن
+              // الصورة بالمدة بس، والمستخدم مش عارف إنه بيتشغّل.
+              Center(
+                child: Container(
+                  key: ValueKey<String>('video-play-${message.id}'),
+                  width: Space.u48,
+                  height: Space.u48,
+                  decoration: BoxDecoration(
+                    color: context.colors.mediaScrim,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: context.colors.onMedia,
+                    size: context.sizes.iconXl,
+                  ),
+                ),
+              ),
               Align(
                 alignment: AlignmentDirectional.bottomStart,
                 child: Padding(
@@ -601,6 +619,7 @@ class _GalleryTabState extends State<_GalleryTab>
                   child: _VideoBadge(seconds: message.videoSeconds),
                 ),
               ),
+            ],
             if (widget.selecting) ...<Widget>[
               ColoredBox(
                 color: selected

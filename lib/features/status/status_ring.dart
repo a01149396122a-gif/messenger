@@ -32,7 +32,7 @@ class StatusRing extends StatelessWidget {
     this.avatarUrl,
     this.avatarImage,
     this.avatar,
-    this.size = 64,
+    this.size = StatusRingTokens.size,
     this.segmentCount = 1,
   });
 
@@ -56,8 +56,12 @@ class StatusRing extends StatelessWidget {
   /// ما اتحلّش بيسيب دايرة فاضية جوّه الحلقة.
   final Widget? avatar;
 
-  /// قطر الأفاتار جوّه حلقة بقطر [ringSize] (٥٤ من ٦٤ في التصميم).
-  static double avatarDiameter(double ringSize) => ringSize * (54 / 64);
+  /// قطر الأفاتار جوّه حلقة بقطر [ringSize].
+  ///
+  /// النسبة من المرجع: الأفاتار بيسيب [StatusRingTokens.ringWidth] للحلقة
+  /// وحواليه فراغ [StatusRingTokens.ringGap]، فالنسبة ثابتة مهما كان المقاس.
+  static double avatarDiameter(double ringSize) =>
+      ringSize - 2 * (StatusRingTokens.ringWidth + StatusRingTokens.ringGap);
 
   /// القطر الخارجي للحلقة.
   final double size;

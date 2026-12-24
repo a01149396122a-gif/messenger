@@ -36,8 +36,18 @@ class VideoPlayback {
   /// من غير كده كان بيبقى فيه صوتين شغالين في نفس الوقت.
   final ValueNotifier<String?> expanded = ValueNotifier<String?>(null);
 
+  /// صوت مشغّل الفيديو جوه الشات. مكتوم من الأول: التشغيل التلقائي صامت،
+  /// والصوت بيتفتح لما المستخدم يدوس (زي واتساب).
+  final ValueNotifier<bool> muted = ValueNotifier<bool>(true);
+
   void play(String messageId) {
     if (active.value != messageId) active.value = messageId;
+  }
+
+  /// تشغيل تلقائي صامت: الفيديو اللي بان في الشاشة بيبدأ من غير صوت.
+  void playMuted(String messageId) {
+    muted.value = true;
+    play(messageId);
   }
 
   void stop(String messageId) {
@@ -46,6 +56,7 @@ class VideoPlayback {
 
   void stopAll() {
     active.value = null;
+    muted.value = true;
   }
 }
 
@@ -146,6 +157,7 @@ class _VideoBubbleState extends State<VideoBubble>
     _activeId = VideoPlayback.instance.active.value;
     VideoPlayback.instance.active.addListener(_onActiveChanged);
     VideoPlayback.instance.expanded.addListener(_onExpandedChanged);
+    VideoPlayback.instance.muted.addListener(_onMutedChanged);
     if (_activeId == _id) unawaited(_start());
     // مسار ناقص أو مصغرة ناقصة (نسخة كاش قديمة): بنقرا الصف مرة واحدة
     // وقت العرض نفسه، مش بس عند فتح الشات — عشان الفقاعة تتصلّح من أول
@@ -160,6 +172,7 @@ class _VideoBubbleState extends State<VideoBubble>
   void dispose() {
     VideoPlayback.instance.active.removeListener(_onActiveChanged);
     VideoPlayback.instance.expanded.removeListener(_onExpandedChanged);
+    VideoPlayback.instance.muted.removeListener(_onMutedChanged);
     // الفقاعة خرجت من الشاشة (سكرول أو قفل الشات): الفيديو يقف.
     VideoPlayback.instance.stop(_id);
     _disposeController();
@@ -248,6 +261,17 @@ class _VideoBubbleState extends State<VideoBubble>
     if (mounted) setState(() {});
   }
 
+  /// زرار الكتم بيغيّر الصوت على طول: نفس الحالة المشتركة اللي كل
+  /// الفيديوهات في الشات بتقرا منها.
+  void _onMutedChanged() {
+    final bool muted = VideoPlayback.instance.muted.value;
+    if (muted == _muted) return;
+    _muted = muted;
+    final VideoPlayerController? controller = _controller;
+    if (controller != null) unawaited(controller.setVolume(muted ? 0 : 1));
+    if (mounted) setState(() {});
+  }
+
   void _disposeController() {
     final controller = _controller;
     _controller = null;
@@ -302,7 +326,13 @@ class _VideoBubbleState extends State<VideoBubble>
         controller = VideoPlayerController.file(file);
       }
       await controller.initialize();
-      await controller.setLooping(false);
+      // فيديو قصير (أقل من ٦ ثواني) بيتشغّل في لوب زي GIF واتساب، من غير
+      // زرار تشغيل ولا صوت.
+      final Duration total = controller.value.duration;
+      final bool shortLoop = total > Duration.zero &&
+          total < const Duration(seconds: 6);
+      await controller.setLooping(shortLoop);
+      _muted = VideoPlayback.instance.muted.value || shortLoop;
       await controller.setVolume(_muted ? 0 : 1);
       if (!mounted || _activeId != _id) {
         await controller.dispose();
@@ -406,8 +436,10 @@ class _VideoBubbleState extends State<VideoBubble>
     } else if (_loading) {
       // بنجهّز المشغل: الفريم والشارة بيفضلوا زي ما هما، ودايرة تحميل
       // فوقهم — بدل ما المصغرة تختفي ويطلع نص.
+      // passthrough مش expand: الفقاعة بتتبني جوه عمود بارتفاع غير محدود،
+      // وexpand كان بيفرض ارتفاع لا نهائي على الطبقة اللي فوق المصغّرة.
       body = Stack(
-        fit: StackFit.expand,
+        fit: StackFit.passthrough,
         children: <Widget>[
           _idle(width, height),
           IgnorePointer(
@@ -697,10 +729,11 @@ class _VideoBubbleState extends State<VideoBubble>
                   ),
                 ),
                 IconButton(
+                  // الصوت حالة مشتركة: نفس الزرار بيشتغل على الفيديو اللي
+                  // في الشات من غير ما يفتح الشاشة الكبيرة.
                   onPressed: () {
-                    _muted = !_muted;
-                    unawaited(controller.setVolume(_muted ? 0 : 1));
-                    setState(() {});
+                    VideoPlayback.instance.muted.value =
+                        !VideoPlayback.instance.muted.value;
                   },
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(

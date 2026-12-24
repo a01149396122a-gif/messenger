@@ -404,3 +404,17 @@ TextDirection statusTextDirection(String text) {
   }
   return TextDirection.rtl;
 }
+
+/// مقاسات حلقة الحالة في الشريط.
+///
+/// من المرجع: الأفاتار ٥٦ (usman18 `status_row.xml` وGetStream
+/// `WhatsAppStatus.kt` الاتنين ٥٦)، الحلقة ٣، والفراغ حوالين الصورة ٢،
+/// والحشو حوالين الحلقة ١٢.
+abstract final class StatusRingTokens {
+  static const double size = 56;
+  static const double ringWidth = 3;
+  static const double ringGap = 2;
+
+  /// حشو الشريط حوالين الحلقة.
+  static const double trayPad = 12;
+}

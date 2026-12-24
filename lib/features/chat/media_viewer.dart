@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:video_player/video_player.dart';
 
 import '../../data/media_cache.dart';
 import '../../data/models/message.dart';
@@ -18,6 +19,22 @@ import 'sticker_editor_screen.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
 const int viewerDecodeWidth = 4096;
+
+/// امتدادات الفيديو اللي العارض بيعرضها بمشغّل بدل صورة.
+const Set<String> viewerVideoExtensions = <String>{
+  'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', 'avi',
+};
+
+/// العنصر فيديو؟ الرسالة بتقول `isVideo`، ولو مفيش رسالة (معاينة قبل
+/// الإرسال مثلًا) بنحكم من امتداد المسار.
+bool isVideoItem(MediaViewerItem item) {
+  final ChatMessage? message = item.message;
+  if (message != null) return message.isVideo;
+  final String path = item.path;
+  final int dot = path.lastIndexOf('.');
+  if (dot < 0 || dot == path.length - 1) return false;
+  return viewerVideoExtensions.contains(path.substring(dot + 1).toLowerCase());
+}
 
 /// عنصر واحد في العارض.
 class MediaViewerItem {
@@ -1274,6 +1291,18 @@ class _MediaViewerState extends State<MediaViewer>
   /// المصغّرة بتبان فورًا، والكاملة بتيجي بعدها؛ والسبينر بيفضل جوّه الإطار
   /// على الصورة الكبيرة بس، مش شاشة لودينج.
   Widget _image(BuildContext context, int index, MediaViewerItem item) {
+    // الفيديو ليه مشغّل كامل جوه العارض نفسه: شريط تقدم بيتسحب، وقت،
+    // تشغيل/إيقاف، تقديم/تأخير ١٠ ثواني، كتم وسرعة. نفس الملف اللي
+    // المصغّرة بتقراه (media cache) فمفيش تنزيل تاني.
+    if (isVideoItem(item)) {
+      return ViewerVideoPane(
+        key: ValueKey<String>('viewer-video-$index'),
+        path: item.path,
+        thumbPath: item.thumbPath,
+        resolve: _fileFor,
+        onDismiss: () => Navigator.of(context).maybePop(),
+      );
+    }
     final thumb = item.thumbPath;
     final full = _fullImage(context, index, item);
     if (thumb == null || thumb.isEmpty) return full;
@@ -1520,3 +1549,441 @@ class _MediaViewerState extends State<MediaViewer>
   }
 }
 
+
+/// طبقة تحكّم الفيديو في العارض: شريط تقدم بيتسحب، وقت حالي/كلي، تشغيل/
+/// إيقاف في النص، تقديم/تأخير ١٠ ثواني، كتم، سرعة (١×/١.٥×/٢×)، وإعادة
+/// تشغيل في الآخر.
+///
+/// الودجت دي **بلا حالة تشغيل**: بتاخد القيم والكول-باكس من بره، فبتتختبر
+/// لوحدها من غير أي plugin. هي اللي بتملك إخفاء التحكم بعد [hideAfter]
+/// والإيماءات: دوسة = إظهار/إخفاء، دوسة مزدوجة = تشغيل/إيقاف، سحب لتحت =
+/// قفل.
+class ViewerVideoControls extends StatefulWidget {
+  const ViewerVideoControls({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.playing,
+    required this.ended,
+    required this.muted,
+    required this.speed,
+    required this.onPlayPause,
+    required this.onSeek,
+    required this.onSkip,
+    required this.onMute,
+    required this.onSpeed,
+    required this.onReplay,
+    required this.onDismiss,
+    this.child,
+    this.hideAfter = const Duration(seconds: 3), // design-lint: ok (مهلة إخفاء تحكم، مش حركة)
+  });
+
+  final Duration position;
+  final Duration duration;
+  final bool playing;
+  final bool ended;
+  final bool muted;
+  final double speed;
+  final VoidCallback onPlayPause;
+  final ValueChanged<Duration> onSeek;
+  final ValueChanged<int> onSkip;
+  final VoidCallback onMute;
+  final VoidCallback onSpeed;
+  final VoidCallback onReplay;
+  final VoidCallback onDismiss;
+  final Widget? child;
+  final Duration hideAfter;
+
+  /// مفتاح التحكم الظاهر — الاختبارات بتستخدمه.
+  static const Key controlsKey = ValueKey<String>('viewer-video-controls');
+  static const Key playPauseKey = ValueKey<String>('viewer-video-play');
+  static const Key seekKey = ValueKey<String>('viewer-video-seek');
+  static const Key skipBackKey = ValueKey<String>('viewer-video-skip-back');
+  static const Key skipForwardKey = ValueKey<String>('viewer-video-skip-forward');
+  static const Key muteKey = ValueKey<String>('viewer-video-mute');
+  static const Key speedKey = ValueKey<String>('viewer-video-speed');
+  static const Key replayKey = ValueKey<String>('viewer-video-replay');
+
+  @override
+  State<ViewerVideoControls> createState() => _ViewerVideoControlsState();
+}
+
+class _ViewerVideoControlsState extends State<ViewerVideoControls> {
+  bool _visible = true;
+  Timer? _hideTimer;
+  double _dragDy = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _restartHideTimer();
+  }
+
+  @override
+  void didUpdateWidget(ViewerVideoControls old) {
+    super.didUpdateWidget(old);
+    if (old.playing != widget.playing || old.ended != widget.ended) {
+      _restartHideTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _restartHideTimer() {
+    _hideTimer?.cancel();
+    if (!widget.playing || widget.ended) return;
+    _hideTimer = Timer(widget.hideAfter, () {
+      if (!mounted) return;
+      setState(() => _visible = false);
+    });
+  }
+
+  void _toggleVisible() {
+    setState(() => _visible = !_visible);
+    if (_visible) _restartHideTimer();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors c = context.colors;
+    final Duration total = widget.duration;
+    final Duration pos = widget.position > total ? total : widget.position;
+    final double maxMs = total.inMilliseconds.toDouble();
+    final double valueMs = pos.inMilliseconds.toDouble().clamp(0, maxMs);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _toggleVisible,
+      onDoubleTap: widget.onPlayPause,
+      onVerticalDragStart: (_) => _dragDy = 0,
+      onVerticalDragUpdate: (DragUpdateDetails d) => _dragDy += d.delta.dy,
+      onVerticalDragEnd: (DragEndDetails d) {
+        // سحب لتحت بمسافة كفاية (أو بسرعة) = قفل الفيديو.
+        final bool fast = (d.primaryVelocity ?? 0) > 700;
+        if (_dragDy > 90 || fast) widget.onDismiss();
+        _dragDy = 0;
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          if (widget.child != null) widget.child!,
+          IgnorePointer(
+            ignoring: !_visible,
+            child: AnimatedOpacity(
+              key: ViewerVideoControls.controlsKey,
+              opacity: _visible ? 1 : 0,
+              duration: context.motion.fast,
+              child: Container(
+                color: c.mediaScrim,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    // تشغيل/إيقاف في النص، وبيختفي مع باقي التحكم.
+                    Center(
+                      child: widget.ended
+                          ? _roundButton(
+                              context,
+                              key: ViewerVideoControls.replayKey,
+                              icon: Icons.replay_rounded,
+                              onTap: widget.onReplay,
+                              size: Sizes.iconHero,
+                            )
+                          : _roundButton(
+                              context,
+                              key: ViewerVideoControls.playPauseKey,
+                              icon: widget.playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              onTap: widget.onPlayPause,
+                              size: Sizes.iconHero,
+                            ),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(start: Space.u32),
+                        child: _roundButton(
+                          context,
+                          key: ViewerVideoControls.skipBackKey,
+                          icon: Icons.replay_10_rounded,
+                          onTap: () => widget.onSkip(-10),
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(end: Space.u32),
+                        child: _roundButton(
+                          context,
+                          key: ViewerVideoControls.skipForwardKey,
+                          icon: Icons.forward_10_rounded,
+                          onTap: () => widget.onSkip(10),
+                        ),
+                      ),
+                    ),
+                    // شريط التقدم + الوقت + الكتم والسرعة، فوق الشريط السفلي
+                    // بتاع العارض (حفظ/مشاركة).
+                    Align(
+                      alignment: AlignmentDirectional.bottomCenter,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: Space.u16,
+                          end: Space.u16,
+                          bottom: Space.u108,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Text(
+                                  Ar.duration(pos),
+                                  style: digitText(context.typography.meta
+                                      .copyWith(color: c.onMedia)),
+                                ),
+                                Expanded(
+                                  child: Slider(
+                                    key: ViewerVideoControls.seekKey,
+                                    value: valueMs,
+                                    max: maxMs <= 0 ? 1 : maxMs,
+                                    onChanged: (double ms) => widget
+                                        .onSeek(Duration(milliseconds: ms.round())),
+                                  ),
+                                ),
+                                Text(
+                                  Ar.duration(total),
+                                  style: digitText(context.typography.meta
+                                      .copyWith(color: c.onMediaDim)),
+                                ),
+                                _roundButton(
+                                  context,
+                                  key: ViewerVideoControls.muteKey,
+                                  icon: widget.muted
+                                      ? Icons.volume_off_rounded
+                                      : Icons.volume_up_rounded,
+                                  onTap: widget.onMute,
+                                ),
+                                TextButton(
+                                  key: ViewerVideoControls.speedKey,
+                                  onPressed: widget.onSpeed,
+                                  child: Text(
+                                    _speedLabel(widget.speed),
+                                    style: digitText(context.typography.meta
+                                        .copyWith(color: c.onMedia)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _speedLabel(double speed) {
+    if (speed == 2) return '٢×';
+    if (speed == 1.5) return '١.٥×';
+    return '١×';
+  }
+
+  Widget _roundButton(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required VoidCallback onTap,
+    double size = 44,
+  }) {
+    return IconButton(
+      key: key,
+      onPressed: onTap,
+      icon: Icon(icon, color: context.colors.onMedia),
+      iconSize: size * 0.6,
+      style: IconButton.styleFrom(
+        backgroundColor: context.colors.mediaScrim,
+        fixedSize: Size(size, size),
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+}
+
+/// مشغّل الفيديو جوه العارض: بيملك الـcontroller وبيغذّي [ViewerVideoControls].
+///
+/// الوقوف عند الخروج مضمون من `dispose` (بيوقف ويفكّ)، والصوت مش بيكمّل
+/// لأنه نفس الـcontroller. الملف بييجي من نفس `resolve` بتاع الصور
+/// (media cache) فمفيش تنزيل تاني لنفس الفيديو.
+class ViewerVideoPane extends StatefulWidget {
+  const ViewerVideoPane({
+    super.key,
+    required this.path,
+    required this.resolve,
+    required this.onDismiss,
+    this.thumbPath,
+  });
+
+  final String path;
+  final String? thumbPath;
+  final Future<File?> Function(String path) resolve;
+  final VoidCallback onDismiss;
+
+  @override
+  State<ViewerVideoPane> createState() => _ViewerVideoPaneState();
+}
+
+class _ViewerVideoPaneState extends State<ViewerVideoPane> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+  bool _muted = false;
+  double _speed = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_init());
+  }
+
+  Future<void> _init() async {
+    try {
+      final VideoPlayerController controller;
+      if (kIsWeb) {
+        controller = VideoPlayerController.networkUrl(Uri.parse(widget.path));
+      } else {
+        final File? file = await widget.resolve(widget.path);
+        if (file == null) {
+          if (mounted) setState(() => _failed = true);
+          return;
+        }
+        controller = VideoPlayerController.file(file);
+      }
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      controller.setLooping(false);
+      await controller.play();
+      setState(() => _controller = controller);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    // الوقوف قبل الفك: مفيش صوت بيكمل بعد ما الشاشة تتقفل.
+    final VideoPlayerController? controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      controller.pause();
+      unawaited(controller.dispose());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final VideoPlayerController? controller = _controller;
+    if (_failed) {
+      return Center(
+        child: Text(
+          'مش قادر أشغّل الفيديو ده.',
+          style: context.typography.body.copyWith(color: context.colors.onMediaDim),
+        ),
+      );
+    }
+    if (controller == null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          if (widget.thumbPath != null)
+            FutureBuilder<File?>(
+              future: widget.resolve(widget.thumbPath!),
+              builder: (BuildContext context, AsyncSnapshot<File?> snap) {
+                final File? file = snap.data;
+                if (file == null) return const SizedBox.shrink();
+                return Image.file(file, fit: BoxFit.contain);
+              },
+            ),
+          Center(
+            child: CircularProgressIndicator(color: context.colors.accentGold),
+          ),
+        ],
+      );
+    }
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: controller,
+      builder: (BuildContext context, VideoPlayerValue value, Widget? _) {
+        final Duration duration = value.duration;
+        final Duration position = value.position;
+        final bool ended = value.isCompleted ||
+            (duration > Duration.zero && position >= duration);
+        return ViewerVideoControls(
+          position: position,
+          duration: duration,
+          playing: value.isPlaying,
+          ended: ended,
+          muted: _muted,
+          speed: _speed,
+          onPlayPause: () => _togglePlay(ended),
+          onSeek: (Duration to) => controller.seekTo(to),
+          onSkip: (int seconds) {
+            final Duration target = position + Duration(seconds: seconds);
+            final Duration clamped = target < Duration.zero
+                ? Duration.zero
+                : (duration > Duration.zero && target > duration ? duration : target);
+            controller.seekTo(clamped);
+          },
+          onMute: () {
+            setState(() => _muted = !_muted);
+            controller.setVolume(_muted ? 0 : 1);
+          },
+          onSpeed: () {
+            final double next = _speed == 1
+                ? 1.5
+                : (_speed == 1.5 ? 2 : 1);
+            setState(() => _speed = next);
+            controller.setPlaybackSpeed(next);
+          },
+          onReplay: () async {
+            await controller.seekTo(Duration.zero);
+            await controller.play();
+          },
+          onDismiss: widget.onDismiss,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: value.aspectRatio == 0 ? 16 / 9 : value.aspectRatio,
+              child: VideoPlayer(controller),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _togglePlay(bool ended) {
+    final VideoPlayerController? controller = _controller;
+    if (controller == null) return;
+    if (ended) {
+      unawaited(controller.seekTo(Duration.zero));
+      unawaited(controller.play());
+      return;
+    }
+    if (controller.value.isPlaying) {
+      unawaited(controller.pause());
+    } else {
+      unawaited(controller.play());
+    }
+  }
+}

@@ -458,8 +458,8 @@ class StatusTrayState extends State<StatusTray> {
     final lineHeight =
         MediaQuery.textScalerOf(context).scale(statusFont12) * 1.33;
     final Widget strip = SizedBox(
-      height: spacing.md +
-          Sizes.avatarLg +
+      height: StatusRingTokens.trayPad +
+          StatusRingTokens.size +
           Space.u6 +
           lineHeight * 2 +
           spacing.sm +
@@ -788,8 +788,8 @@ class _StripSkeleton extends StatelessWidget {
       itemBuilder: (context, index) => Column(
         children: <Widget>[
           Container(
-            width: 64,
-            height: 64,
+            width: StatusRingTokens.size,
+            height: StatusRingTokens.size,
             decoration: BoxDecoration(
               color: tokens.surfaceSubtle,
               shape: BoxShape.circle,
