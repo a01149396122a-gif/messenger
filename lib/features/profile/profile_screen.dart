@@ -112,10 +112,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _clearingCache = true);
     var cleared = false;
     try {
-      await MediaCache.instance
-          .clear()
-          // design-lint: ok (سقف انتظار لعملية تخزين، مش حركة)
-          .timeout(const Duration(seconds: 10));
+      await MediaCache.instance.clear().timeout(
+        const Duration(seconds: 10), // design-lint: ok (سقف انتظار تخزين، مش حركة)
+      );
       await _loadCacheSize();
       cleared = true;
     } catch (_) {
