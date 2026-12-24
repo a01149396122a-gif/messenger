@@ -317,11 +317,18 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                         title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: titleStyle ??
-                                            context.chatMessageText.copyWith(
-                                              color: tokens.textPrimary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                        // توزيع السطر بالتساوي: الافتراضي بيحط
+                                        // مساحة أكبر فوق الحبر، فالاسم كان
+                                        // بيطلع فوق منتصف الصورة الشخصية.
+                                        style: (titleStyle ??
+                                                context.chatMessageText.copyWith(
+                                                  color: tokens.textPrimary,
+                                                  fontWeight: FontWeight.w600,
+                                                ))
+                                            .copyWith(
+                                          leadingDistribution:
+                                              TextLeadingDistribution.even,
+                                        ),
                                         ),
                                       ),
                                     ),
