@@ -90,7 +90,7 @@ void main() {
 
   testWidgets('shot: الخصوصية 412 داكن — الصفوف الجديدة', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    tester.view.physicalSize = const Size(412, 1750);
+    tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -123,6 +123,10 @@ void main() {
       ),
       home: PrivacySettingsScreen(repository: repo),
     ));
+    await tester.pumpAndSettle();
+
+    // الصفوف الجديدة تحت، فبنمرّر لحد «مين يقدر يضيفني للمجموعات».
+    await tester.scrollUntilVisible(find.text('مين يقدر يضيفني للمجموعات'), 160);
     await tester.pumpAndSettle();
 
     await expectLater(
