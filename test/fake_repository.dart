@@ -602,6 +602,27 @@ class FakeRepository implements ChatRepository {
 
   /// مين يقدر يبعت في المجموعة (patch_137). بيسجّل النداء وبيحدّث
   /// المحادثة في القايمة، زي السيرفر.
+  /// حذف المجموعة (patch_145). false = السيرفر لسه ما اتراقّاش.
+  bool canDeleteChat = true;
+  Exception Function()? deleteChatFailure;
+
+  @override
+  Future<bool> chatCanDelete(String chatId) async {
+    calls.add('chatCanDelete:$chatId');
+    return canDeleteChat;
+  }
+
+  @override
+  Future<void> deleteChat(String chatId) async {
+    calls.add('deleteChat:$chatId');
+    final Exception Function()? fail = deleteChatFailure;
+    if (fail != null) throw fail();
+    deletedChats.add(chatId);
+  }
+
+  /// المحادثات اللي اتحذفت في التيست.
+  final Set<String> deletedChats = <String>{};
+
   /// تسليم الملكية (patch_144). false = السيرفر لسه ما اتراقّاش.
   bool canTransferOwnership = true;
   Exception Function()? transferFailure;

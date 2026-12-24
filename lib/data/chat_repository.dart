@@ -396,6 +396,16 @@ abstract class ChatRepository {
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
 
+  /// هل حذف المجموعة متاح على السيرفر؟ (patch_145)
+  ///
+  /// false = الدالة مش موجودة أو أنا مش مالك. بند «حذف المجموعة»
+  /// مابيتعرضش في الحالتين.
+  Future<bool> chatCanDelete(String chatId);
+
+  /// حذف المجموعة للجميع (المالك بس). نهائي: المحادثة بتختفي من قوايم كل
+  /// الأعضاء والعضوية بتتشال.
+  Future<void> deleteChat(String chatId);
+
   /// هل تسليم الملكية متاح على السيرفر؟ (patch_144)
   ///
   /// false = الدالة مش موجودة (الترحيل ما اتطبّقش) أو أنا مش مالك، وفي

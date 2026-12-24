@@ -1665,6 +1665,23 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<bool> chatCanDelete(String chatId) async {
+    try {
+      final value = await _db.rpc('chat_can_delete', params: {'p_chat': chatId});
+      return value == true;
+    } on PostgrestException catch (error) {
+      // PGRST202 / 42883 = الدالة لسه مش موجودة (patch_145 ما اتطبّقش).
+      if (error.code == 'PGRST202' || error.code == '42883') return false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteChat(String chatId) async {
+    await _db.rpc('delete_chat', params: {'p_chat': chatId});
+  }
+
+  @override
   Future<bool> chatCanTransferOwnership(String chatId) async {
     try {
       final value = await _db.rpc(

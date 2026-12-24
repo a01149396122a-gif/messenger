@@ -365,6 +365,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// تسليم الملكية متاح على السيرفر؟ (patch_144) — المالك بس بيسأل.
   bool _canTransferOwnership = false;
 
+  /// حذف المجموعة متاح على السيرفر؟ (patch_145) — المالك بس بيسأل.
+  bool _canDeleteChat = false;
+
   /// رابط الدعوة (patch_142): حالته من السيرفر. `null` = لسه ما اتسألناش،
   /// و`available = false` = الترحيل ما اتطبّقش فالبند مابيتعرضش.
   ChatInviteState? _invite;
@@ -397,6 +400,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (_chat.isGroup) unawaited(_loadDescription());
     if (_chat.isGroup && _isAdmin) unawaited(_loadInviteState());
     if (_chat.isGroup && _isOwner) unawaited(_loadTransferAvailability());
+    if (_chat.isGroup && _isOwner) unawaited(_loadDeleteAvailability());
     unawaited(_loadMediaPreview());
   }
 
@@ -423,6 +427,18 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفعّلة».
     }
+  }
+
+  /// بيسأل السيرفر إذا كانت دالة حذف المجموعة موجودة (patch_145).
+  Future<void> _loadDeleteAvailability() async {
+    bool ok;
+    try {
+      ok = await widget.repository.chatCanDelete(_chat.id);
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    setState(() => _canDeleteChat = ok);
   }
 
   /// بيسأل السيرفر إذا كانت دالة تسليم الملكية موجودة (patch_144). أي
@@ -592,6 +608,43 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       _toast(_errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// حذف المجموعة للجميع: تأكيد صريح، وبعد النجاح الشاشة بتقفل ومعاها
+  /// المحادثة (نفس مسار «مغادرة» — pop بـtrue).
+  Future<void> _deleteGroup() async {
+    if (_busy) return;
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تحذف المجموعة؟'),
+        content: const Text('المجموعة هتتشال من عند كل الأعضاء والرسايل '
+            'مش هتفتح تاني. مفيش رجوع في الخطوة دي.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'احذفها',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await widget.repository.deleteChat(_chat.id);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast(_errorText(error));
     }
   }
 
@@ -1268,6 +1321,18 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             showChevron: false,
             onTap: canLeave && !_busy ? _leaveGroup : null,
           ),
+          // «حذف المجموعة» — المالك بس، ولو الدالة موجودة (patch_145).
+          // مش بديل عن «مغادرة»: دي بتشيل المجموعة من عند الكل.
+          if (_chat.isGroup && _isOwner && _canDeleteChat)
+            GroupRow(
+              key: const ValueKey<String>('group_delete_row'),
+              icon: Icons.delete_forever_outlined,
+              title: 'حذف المجموعة',
+              subtitle: 'بتتشال من عند كل الأعضاء — مفيش رجوع',
+              color: context.colors.danger,
+              showChevron: false,
+              onTap: _busy ? null : _deleteGroup,
+            ),
           GroupRow(
             icon: Icons.flag_outlined,
             title: 'إبلاغ عن المجموعة',
