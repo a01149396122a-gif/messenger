@@ -1,0 +1,21 @@
+name: rasayel_native_bridge
+description: >-
+  تسجيل قناة rasayel/native_bridge في كل محرّك Flutter، بما فيهم محرّك
+  الإشعارات في الخلفية (headless FCM engine) اللي بيتعمل من غير MainActivity.
+version: 1.0.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.abdullah.messenger.notifications
+        pluginClass: RasayelNativeBridgePlugin

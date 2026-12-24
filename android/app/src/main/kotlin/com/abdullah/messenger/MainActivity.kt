@@ -17,6 +17,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import com.abdullah.messenger.notifications.RasayelNotificationBridge
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -112,9 +113,9 @@ class MainActivity : FlutterFragmentActivity() {
         pendingPermissionResult = null
         // مفيش عمليات ملفات جديدة بعد التدمير.
         ioExecutor.shutdownNow()
-        // قناة جسر الإشعارات بتتقفل مع الـengine: من غير كده الـhandler
-        // بيفضل ماسك الـActivity القديمة بعد ما تتدمّر.
-        RasayelNotificationBridge.detach()
+        // قناة جسر الإشعارات مابقتش مربوطة بالـActivity: بقت FlutterPlugin
+        // (packages/rasayel_native_bridge) وبتتفك لوحدها في
+        // onDetachedFromEngine مع كل محرّك، ومش ماسكة Activity أصلًا.
         super.onDestroy()
     }
 
@@ -130,12 +131,11 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // جسر الإشعارات الأصلي: قنوات الإصدار الجديد، الرد المباشر، طابور
-        // التسليم، وتبديل الأيقونة. القناة نفسها هي اللي Dart بيتكلم عليها.
-        RasayelNotificationBridge.attach(
-            this,
-            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, RasayelNotificationBridge.METHOD_CHANNEL),
-        )
+        // جسر الإشعارات الأصلي (`rasayel/native_bridge`) مبقاش بيتسجّل هنا:
+        // بقى FlutterPlugin في packages/rasayel_native_bridge، فبيتوصل
+        // تلقائيًا بكل محرّك — بما فيهم محرّك الإشعارات في الخلفية اللي
+        // بيتعمل من غير MainActivity. التسجيل اليدوي هنا كان بيخلي كل نداء
+        // من الـisolate الخلفي يرمي MissingPluginException.
         // قناة الاستيراد من الموبايل: فضلت موجودة زي ما هي عشان الشيت
         // بتاع الاستيراد بيستخدمها، والقناة التانية بتاعة الأذونات فوق.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "messenger/app_settings")

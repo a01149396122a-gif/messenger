@@ -1,4 +1,4 @@
-package com.abdullah.messenger
+package com.abdullah.messenger.notifications
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -105,6 +105,9 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     /// اسم التطبيق في الملخّص — المانيفست بيعرّفه كنص مباشر (android:label).
     private const val APP_LABEL = "رسايل"
 
+    /// لون الإشعار لو ريسورس `rasayel_notif_accent` مش موجود (نفس قيمته).
+    private const val FALLBACK_ACCENT = 0xFFB0263A.toInt()
+
     // ===== التخزين =====
     private const val PREF_HISTORY = "rasayel_notif_history"
     private const val PREF_PENDING = "rasayel_pending_actions"
@@ -134,19 +137,23 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     @Volatile
     private var appContext: Context? = null
 
-    @Volatile
-    private var channel: MethodChannel? = null
-
-    fun attach(context: Context, methodChannel: MethodChannel) {
+    /// ربط الجسر بعملية التطبيق.
+    ///
+    /// `applicationContext` بس — مفيش Activity هنا: البلجن بيتوصل بمحرّك
+    /// الإشعارات في الخلفية كمان، والمحرّك ده مالوش Activity. القناة نفسها
+    /// ملك `RasayelBridgeHost` لأن أكتر من محرّك بيتشاركها.
+    fun attach(context: Context) {
         appContext = context.applicationContext
-        channel = methodChannel
-        ensureChannels(context.applicationContext)
-        methodChannel.setMethodCallHandler(this)
+        appContext?.let { ensureChannels(it) }
     }
 
+    /// فك الربط مع محرّك واحد.
+    ///
+    /// الـappContext مابيتشالش: هو خاص بالعملية كلها مش بالمحرّك، ولو
+    /// المحرّك الخلفي اتفك والقناة اتشالت معاه، الجسر كان هيتعطّل للواجهة
+    /// كمان.
     fun detach() {
-        channel?.setMethodCallHandler(null)
-        channel = null
+        // مفيش حاجة نعملها: القناة ملك RasayelBridgeHost
     }
 
     // ================= القنوات =================
@@ -540,9 +547,12 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
 
         // فتح المحادثة: نفس مسار اللينك اللي المانيفست بيعرفه
         // (`messenger://chat/<id>`)، فالضغط بيفتح الشات نفسها.
+        // مفيش `setClassName` على MainActivity: الكلاس ده بقى في موديول
+        // مكتبة (البلجن) اللي مابيشوفش كلاسات التطبيق. الفلتر في المانيفست
+        // بيعرّف `messenger://chat/<id>` على MainActivity، فالـIntent غير
+        // الصريح ده بيوصل لنفس الشاشة بالظبط.
         val openIntent = Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse(CHAT_URI_PREFIX + Uri.encode(chatId))
-            setClassName(context, MainActivity::class.java.name)
             putExtra(EXTRA_CHAT_ID, chatId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -859,8 +869,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         }
 
         // لو محرّك Flutter صاحي، نبلّغه فورًا بدل ما يستنى فتح التطبيق.
-        channel?.invokeMethod(
-            "onNativePendingAction",
+        RasayelBridgeHost.notifyPendingAction(
             mapOf(
                 "actionId" to actionId,
                 "type" to type,
@@ -942,7 +951,17 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     /// لون التطبيق في الإشعار — نفس لون `rasayel_notif_accent` اللي
     /// مانيفست FCM بيستخدمه.
     private fun accentColor(context: Context): Int {
-        return ContextCompat.getColor(context, R.color.rasayel_notif_accent)
+        // اللون معرّف في ريسورس التطبيق (`res/values/colors.xml`)، وموديول
+        // المكتبة مابيشوفش كلاس R بتاع التطبيق: بنقراه بالاسم وقت التشغيل.
+        // نفس الاسم اللي مانيفست FCM بيستخدمه، والقيمة الاحتياطية هي نفس
+        // قيمته (#B0263A) لو الاسم اتغيّر يومًا.
+        val id = context.resources.getIdentifier(
+            "rasayel_notif_accent",
+            "color",
+            context.packageName,
+        )
+        if (id != 0) return ContextCompat.getColor(context, id)
+        return FALLBACK_ACCENT
     }
 
     private fun createCircularAvatar(bytes: ByteArray): Bitmap? {

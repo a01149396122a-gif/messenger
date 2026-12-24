@@ -34,6 +34,10 @@ dependencies:
   # النسخة العامة من الإشعار: شاشة قفل الموبايل تشوف اسم المرسل بس
   notification_privacy:
     path: packages/notification_privacy
+  # قناة الإشعارات الأصلية بتتسجّل كـFlutterPlugin عشان توصل لمحرّك
+  # الإشعارات في الخلفية كمان (اللي بيتعمل من غير MainActivity).
+  rasayel_native_bridge:
+    path: packages/rasayel_native_bridge
   crypto: ^3.0.8
   flutter_contacts: ^1.1.9
   firebase_crashlytics: ^4.3.10

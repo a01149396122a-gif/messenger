@@ -167,7 +167,7 @@
              صريح على الكلاس ده، مش من تطبيق تاني — مفيش intent-filter،
              ومفيش تطبيق برّه يقدر يبعتله. -->
         <receiver
-            android:name=".RasayelNotificationActionReceiver"
+            android:name="com.abdullah.messenger.notifications.RasayelNotificationActionReceiver"
             android:exported="false" />
         <!-- عرض «أضف الحزمة» من تطبيق ملصقات تاني. البث بييجي من بره
              التطبيق، فلازم exported=true (من غير صلاحية مخصصة: العرض

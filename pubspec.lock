@@ -1007,6 +1007,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.1"
+  rasayel_native_bridge:
+    dependency: "direct main"
+    description:
+      path: "packages/rasayel_native_bridge"
+      relative: true
+    source: path
+    version: "1.0.0"
   realtime_client:
     dependency: transitive
     description:
