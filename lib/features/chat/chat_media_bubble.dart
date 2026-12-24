@@ -349,10 +349,10 @@ class _FileSizeLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
+    final style = digitText(TextStyle(
       fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
       color: color,
-    );
+    ));
     if (sizeLabel.isNotEmpty) return Text(sizeLabel, style: style);
     final p = path;
     if (p == null || p.isEmpty) return const SizedBox.shrink();

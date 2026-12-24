@@ -112,14 +112,14 @@ void main() {
   testWidgets('F1 الشرائح التلاتة موجودة', (WidgetTester tester) async {
     await _pump(tester);
     expect(find.text('الكل'), findsOneWidget);
-    expect(find.text('غير مقروءة'), findsOneWidget);
-    expect(find.text('المجموعات'), findsOneWidget);
+    expect(find.textContaining('غير مقروءة'), findsOneWidget);
+    expect(find.textContaining('المجموعات'), findsOneWidget);
   });
 
   testWidgets('F2 «غير مقروءة» بتعرض اللي عليه شارة بس',
       (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.text('غير مقروءة'));
+    await tester.tap(find.textContaining('غير مقروءة'));
     await tester.pumpAndSettle();
     expect(find.text('سارة'), findsOneWidget);
     expect(find.text('منى'), findsNothing);
@@ -129,7 +129,7 @@ void main() {
   testWidgets('F3 «المجموعات» بتعرض الجروبات بس',
       (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.text('المجموعات'));
+    await tester.tap(find.textContaining('المجموعات'));
     await tester.pumpAndSettle();
     expect(find.text('الفريق'), findsOneWidget);
     expect(find.text('سارة'), findsNothing);
@@ -137,7 +137,7 @@ void main() {
 
   testWidgets('F4 «الكل» بترجّع كل حاجة', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.text('غير مقروءة'));
+    await tester.tap(find.textContaining('غير مقروءة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('الكل'));
     await tester.pumpAndSettle();

@@ -9,6 +9,7 @@ import '../../data/app_lock_service.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_lists_prefs.dart';
+import 'chat_favourites_store.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/design.dart';
@@ -61,6 +62,7 @@ import '../status/status_page.dart';
 import '../status/status_tray.dart';
 import '../chat/camera_screen.dart';
 import '../contacts/contacts_screen.dart';
+import '../settings/lists_settings_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -221,6 +223,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _load();
     // شرائح الفلتر من تفضيلات المستخدم (شاشة «القوائم» بتعدّلها).
     unawaited(ChatListsPrefs.instance.load());
+    unawaited(ChatFavouritesStore.instance.load());
+    // تغيير المفضلة من صف المحادثة بيحدّث الشريحة والقايمة فورًا.
+    ChatFavouritesStore.instance.ids.addListener(_onFavouritesChanged);
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
@@ -301,6 +306,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_incomingSub?.cancel());
     unawaited(_webLinksSub?.cancel());
     AppLockService.instance.locked.removeListener(_onLockChanged);
+    ChatFavouritesStore.instance.ids.removeListener(_onFavouritesChanged);
     super.dispose();
   }
 
@@ -687,6 +693,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
             ListTile(
               leading: Icon(
+                ChatFavouritesStore.instance.contains(chat.id)
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: accent,
+              ),
+              title: Text(ChatFavouritesStore.instance.contains(chat.id)
+                  ? 'شيل من المفضلة'
+                  : 'أضف للمفضلة'),
+              onTap: () => Navigator.of(sheetContext).pop('favourite'),
+            ),
+            ListTile(
+              leading: Icon(
                 flags.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
                 color: accent,
               ),
@@ -723,6 +741,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         await _pinChat(chat, !flags.pinned);
       case 'leave':
         await _leaveChat(chat);
+      case 'favourite':
+        await ChatFavouritesStore.instance.toggle(chat.id);
+        if (!mounted) return;
+        _toast(ChatFavouritesStore.instance.contains(chat.id)
+            ? 'اتضافت للمفضلة'
+            : 'اتشالت من المفضلة');
       case 'archive':
         await _setArchived(chat, !flags.archived);
       case 'clear':
@@ -972,6 +996,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             return false;
           case ChatListFilter.unread:
             return _unreadOf(c) <= 0;
+          case ChatListFilter.favourites:
+            return !ChatFavouritesStore.instance.contains(c.id);
           case ChatListFilter.groups:
             return !c.isGroup;
         }
@@ -1887,17 +1913,62 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// المفضلة اتغيّرت: القايمة والشريحة بيتحدّثوا من غير إعادة تحميل.
+  void _onFavouritesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// عدّاد الشريحة: «غير مقروءة» = مجموع غير المقروء، «المجموعات» = عدد
+  /// المحادثات الجماعية، «المفضلة» = عدد المفضّلة. صفر = مفيش عدّاد.
+  int _chipCount(ChatListChip chip) {
+    final chats = _chats ?? const <ChatSummary>[];
+    switch (chip) {
+      case ChatListChip.unread:
+        var total = 0;
+        for (final chat in chats) {
+          total += _unreadOf(chat);
+        }
+        return total;
+      case ChatListChip.favourites:
+        return chats
+            .where((ChatSummary c) =>
+                ChatFavouritesStore.instance.contains(c.id))
+            .length;
+      case ChatListChip.groups:
+        return chats.where((ChatSummary c) => c.isGroup).length;
+    }
+  }
+
+  /// نص الشريحة: الاسم + العدّاد لو فيه عدّاد («غير مقروءة ٩٩+»).
+  String _chipLabel(ChatListChip chip) {
+    final count = _chipCount(chip);
+    if (count <= 0) return chip.label;
+    return '${chip.label} ${_countLabel(count)}';
+  }
+
+  /// «+» جنب الشرائح: نفس شاشة القوائم.
+  Future<void> _openListsSettings() async {
+    await Navigator.of(context).push(
+      AppPageRoute<void>(builder: (_) => const ListsSettingsScreen()),
+    );
+  }
+
+  /// «٩٩+» زي واتساب لما يعدّي ٩٩.
+  String _countLabel(int count) =>
+      count > 99 ? '${Ar.number(99)}+' : Ar.number(count);
+
   String _timeLabel(DateTime? at) {
     if (at == null) return '';
     final local = at.toLocal();
     final now = DateTime.now();
     final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
-    if (isToday) return Ar.clock(local);
-    final yesterday = now.subtract(const Duration(days: 1));
-    final isYesterday =
-        local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
-    if (isYesterday) return 'أمس';
-    return Ar.dayMonth(local);
+    // سكرين شوت المستخدم: النهارده «٤:٤٦ ص» (١٢ ساعة بفترة)، والأقدم
+    // تاريخ كامل «٢٠٢٦/١٢/١٩». «أمس» النصّي اتشال لأن واتساب بيكتب
+    // التاريخ، والقايمة بتبقى أسهل في المسح البصري لما كل التواريخ بنفس شكل.
+    if (isToday) return Ar.clock12(local);
+    final String month = local.month.toString().padLeft(2, '0');
+    final String day = local.day.toString().padLeft(2, '0');
+    return Ar.digits('${local.year}/$month/$day');
   }
 
   /// قسم نتايج البحث في نص الرسايل.
@@ -2379,18 +2450,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           : (_flashChatIds.contains(chat.id)
               ? context.colors.unreadHighlightBg
               : null),
-      // شارة غير المقروء جنب الأفاتار (بداية الصف في RTL) زي واتساب،
-      // مش على الطرف التاني تحت الوقت.
-      leading: unread > 0
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                leading,
-                const SizedBox(width: Space.u6),
-                _UnreadPill(unread: unread, muted: isMuted),
-              ],
-            )
-          : leading,
+      // شارة غير المقروء مكانها تحت الوقت على شمال الصف (سكرين شوت
+      // المستخدم) — مش على الأفاتار. بقت في العمود اللي في `trailing`.
+      leading: leading,
       gap: Space.u16,
       // المواصفة: fromSTEB(16,10,16,10) وارتفاع 76 على الأقل.
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -2409,28 +2471,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       subtitleColor: unread > 0
           ? context.colors.textPrimary
           : context.colors.textSecondary,
-      titleSuffix: <Widget>[
-        if (isMuted)
-          Padding(
-            padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
-            child: Icon(
-              Icons.volume_off_rounded,
-              size: Sizes.iconXs,
-              color: context.colors.textDisabled,
-            ),
-          ),
-        if (isPinned)
-          Padding(
-            padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
-            child: Icon(
-              Icons.push_pin_rounded,
-              size: Sizes.iconXs,
-              color: context.colors.accentGold,
-            ),
-          ),
-        SizedBox(width: context.spacing.sm),
-        Text(
-          _timeLabel(chat.lastMessageAt),
+      // العمود الشمال: الوقت فوق، وتحته الدبوس وشارة غير المقروء
+      // (سكرين شوت المستخدم: الشارة دايرة خضرا بالأرقام تحت الوقت).
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Text(
+            _timeLabel(chat.lastMessageAt),
           style: WaListRowText.time.copyWith(
             // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
             // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
@@ -2441,12 +2489,32 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                     ? context.colors.textSecondary
                     : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
             fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
-            // ممنوع tabularFigures هنا: على الويب بتستبدل الأرقام
-            // العربية-هندية بحروف من مجموعة تانية في خط Cairo،
-            // فالتوقيت بيطلع «IV:··» بدل «١٧:٠٠».
+              // ممنوع tabularFigures هنا: على الويب بتستبدل الأرقام
+              // العربية-هندية بحروف من مجموعة تانية في خط Cairo،
+              // فالتوقيت بيطلع «IV:··» بدل «١٧:٠٠».
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: Space.u4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (unread > 0)
+                _UnreadPill(unread: unread, muted: isMuted),
+              if (isPinned)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: unread > 0 ? Space.u4 : 0,
+                  ),
+                  child: Icon(
+                    Icons.push_pin_rounded,
+                    size: Sizes.iconXs,
+                    color: context.colors.accentGold,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     ));
   }
 
@@ -2684,22 +2752,53 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       }
                     });
                   }
-                  return Wrap(
-                    spacing: context.spacing.sm,
-                    runSpacing: context.spacing.xs,
+                  // صف أفقي بيتسحب: الشرائح + «+» في سطر واحد. الـWrap
+                  // كان بينزّل «+» لسطر تاني أول ما العدّادات تكبر.
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsetsDirectional.only(end: Space.u4),
+                    child: Row(
                     children: <Widget>[
                       _hitChip(context,
                           label: 'الكل',
                           selected: _listFilter == ChatListFilter.all,
                           onTap: () =>
                               setState(() => _listFilter = ChatListFilter.all)),
-                      for (final ChatListChip chip in visibleChips)
+                      for (final ChatListChip chip in visibleChips) ...<Widget>[
+                        const SizedBox(width: Space.u8),
                         _hitChip(context,
-                            label: chip.label,
+                            label: _chipLabel(chip),
                             selected: _listFilter == _filterFor(chip),
                             onTap: () =>
                                 setState(() => _listFilter = _filterFor(chip))),
+                      ],
+                      // شريحة «+»: بتفتح نفس شاشة القوائم اللي في الإعدادات.
+                      // مربوطة بـChatListsPrefs، فالشرائح اللي تضيفها هناك
+                      // بتظهر هنا على طول.
+                      const SizedBox(width: Space.u8),
+                      Semantics(
+                        button: true,
+                        label: 'قوائم المحادثات',
+                        child: Material(
+                          color: Colors.transparent,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            key: const Key('chat_lists_add_chip'),
+                            customBorder: const CircleBorder(),
+                            onTap: () => unawaited(_openListsSettings()),
+                            child: Padding(
+                              padding: const EdgeInsets.all(Space.u8),
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: Sizes.iconSm,
+                                color: context.colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
+                    ),
                   );
                 },
               ),
@@ -3097,17 +3196,19 @@ class _UnreadPill extends StatelessWidget {
 }
 
 /// فلتر قائمة المحادثات (الشرائح فوق القايمة).
-enum ChatListFilter { all, unread, groups }
+enum ChatListFilter { all, unread, favourites, groups }
 
 /// ربط شريحة الإعدادات بفلتر القايمة: نفس المعنى، اسمين لطبقتين.
 ChatListFilter _filterFor(ChatListChip chip) => switch (chip) {
       ChatListChip.unread => ChatListFilter.unread,
+      ChatListChip.favourites => ChatListFilter.favourites,
       ChatListChip.groups => ChatListFilter.groups,
     };
 
 /// العكس — عشان نعرف الفلتر الحالي لسه له شريحة ظاهرة ولا لأ.
 ChatListChip _chipFor(ChatListFilter filter) => switch (filter) {
       ChatListFilter.unread => ChatListChip.unread,
+      ChatListFilter.favourites => ChatListChip.favourites,
       ChatListFilter.groups => ChatListChip.groups,
       ChatListFilter.all => ChatListChip.unread,
     };

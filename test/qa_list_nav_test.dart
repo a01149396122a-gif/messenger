@@ -123,12 +123,15 @@ void main() {
     expect(find.text('إضافة حالة'), findsNothing);
   });
 
-  testWidgets('N5 شارة غير المقروء جنب الأفاتار (بداية الصف)',
+  testWidgets('N5 شارة غير المقروء تحت الوقت على شمال الصف',
       (WidgetTester tester) async {
     await _pump(tester);
+    // سكرين شوت المستخدم (٣٤١٥٣٧): الشارة دايرة خضرا بالأرقام تحت الوقت
+    // على شمال الصف — مش جنب الأفاتار. قبل كده التست ده كان بيتأكد من
+    // العكس.
     final Rect badge = tester.getRect(find.text('٢'));
-    expect(badge.center.dx, greaterThan(412 / 2),
-        reason: 'في RTL البداية على اليمين جنب الأفاتار');
+    expect(badge.center.dx, lessThan(412 / 2),
+        reason: 'في RTL الشمال هو نهاية الصف، تحت الوقت');
   });
 
   testWidgets('N6 أكتر من ٩٩ بتظهر ٩٩+', (WidgetTester tester) async {

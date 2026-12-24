@@ -75,6 +75,15 @@ abstract final class AppFonts {
   ];
 }
 
+
+/// ستايل أي نص صغير فيه أرقام عربية-هندية (شارات، عدّادات، تواريخ، مدد).
+///
+/// Cairo بيرسم «٢» زاوية حادة، وعلى المقاسات الصغيرة (11–13) بتتقري مربّع.
+/// Noto Sans Arabic — نفس خط نص الرسايل — بيرسمها رقم واضح، فبنبدّل عيلة
+/// الخط للنص ده بس ونسيب الحجم والوزن واللون زي ما هما.
+TextStyle digitText(TextStyle base) =>
+    base.copyWith(fontFamily: AppFonts.chatFamily);
+
 /// All semantic colors shared identically by every brightness and preset.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {

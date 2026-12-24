@@ -975,7 +975,9 @@ class _VideoBadge extends StatelessWidget {
       ),
       child: Text(
         Ar.digits('$minutes:$rest'),
-        style: context.typography.badge.copyWith(color: context.colors.onMedia),
+        style: digitText(
+          context.typography.badge.copyWith(color: context.colors.onMedia),
+        ),
       ),
     );
   }

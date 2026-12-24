@@ -265,9 +265,12 @@ class _UnreadBadge extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: typography.badge.copyWith(
-            color: muted ? tokens.unreadBadgeMutedText : tokens.unreadBadgeText,
-            fontFeatures: const <FontFeature>[ChatTypography.tabular],
+          style: digitText(
+            typography.badge.copyWith(
+              color:
+                  muted ? tokens.unreadBadgeMutedText : tokens.unreadBadgeText,
+              fontFeatures: const <FontFeature>[ChatTypography.tabular],
+            ),
           ),
         ),
       ),

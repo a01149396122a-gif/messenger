@@ -189,8 +189,8 @@ void main() {
 
   testWidgets('F1 شرائح الفلاتر موجودة', (WidgetTester tester) async {
     await _pump(tester);
-    expect(find.text('غير مقروءة'), findsOneWidget);
-    expect(find.text('المجموعات'), findsOneWidget);
+    expect(find.textContaining('غير مقروءة'), findsOneWidget);
+    expect(find.textContaining('المجموعات'), findsOneWidget);
   });
 
   testWidgets('N1 زر الشات الجديد بيفتح شيت محادثة جديدة',

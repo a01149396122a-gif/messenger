@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// معنى). اللي هنا هي الشرائح الاختيارية اللي شاشة «القوائم» بتتحكم فيها.
 enum ChatListChip {
   unread('غير مقروءة'),
+  favourites('المفضلة'),
   groups('المجموعات');
 
   const ChatListChip(this.label);
@@ -35,6 +36,7 @@ class ChatListsPrefs {
   final ValueNotifier<List<ChatListChip>> chips =
       ValueNotifier<List<ChatListChip>>(<ChatListChip>[
     ChatListChip.unread,
+    ChatListChip.favourites,
     ChatListChip.groups,
   ]);
 
@@ -81,7 +83,11 @@ class ChatListsPrefs {
   /// للاختبارات: ترجع للحالة الافتراضية.
   Future<void> reset() async {
     _loaded = true;
-    await _save(<ChatListChip>[ChatListChip.unread, ChatListChip.groups]);
+    await _save(<ChatListChip>[
+      ChatListChip.unread,
+      ChatListChip.favourites,
+      ChatListChip.groups,
+    ]);
   }
 
   Future<void> _save(List<ChatListChip> next) async {

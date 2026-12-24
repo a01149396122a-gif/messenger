@@ -103,11 +103,11 @@ void main() {
   testWidgets('P1 إطفاء شريحة «المجموعات» بيشيلها من القايمة',
       (WidgetTester tester) async {
     await _pump(tester);
-    expect(find.text('المجموعات'), findsOneWidget);
+    expect(find.textContaining('المجموعات'), findsOneWidget);
     await ChatListsPrefs.instance.setVisible(ChatListChip.groups, false);
     await tester.pumpAndSettle();
-    expect(find.text('المجموعات'), findsNothing);
-    expect(find.text('غير مقروءة'), findsOneWidget, reason: 'التانية فضلت');
+    expect(find.textContaining('المجموعات'), findsNothing);
+    expect(find.textContaining('غير مقروءة'), findsOneWidget, reason: 'التانية فضلت');
   });
 
   testWidgets('P2 إطفاء شريحة «غير مقروءة» بيشيلها',
@@ -115,17 +115,19 @@ void main() {
     await _pump(tester);
     await ChatListsPrefs.instance.setVisible(ChatListChip.unread, false);
     await tester.pumpAndSettle();
-    expect(find.text('غير مقروءة'), findsNothing);
+    expect(find.textContaining('غير مقروءة'), findsNothing);
   });
 
   testWidgets('P3 ترتيب الشرائح بيتبع التفضيلات',
       (WidgetTester tester) async {
     await _pump(tester);
-    // الافتراضي: غير مقروءة ثم المجموعات. بنقلبهم.
+    // الافتراضي: غير مقروءة ثم المفضلة ثم المجموعات. بنطلّع المجموعات
+    // للأول (خطوتين) ونتأكد إنها سبقت «غير مقروءة».
+    await ChatListsPrefs.instance.move(ChatListChip.groups, -1);
     await ChatListsPrefs.instance.move(ChatListChip.groups, -1);
     await tester.pumpAndSettle();
-    final groupsX = tester.getTopLeft(find.text('المجموعات'));
-    final unreadX = tester.getTopLeft(find.text('غير مقروءة'));
+    final groupsX = tester.getTopLeft(find.textContaining('المجموعات'));
+    final unreadX = tester.getTopLeft(find.textContaining('غير مقروءة'));
     expect(groupsX.dx, greaterThan(unreadX.dx),
         reason: 'في RTL: الأقرب لليمين (dx أكبر) هو الأول');
   });
@@ -174,20 +176,20 @@ void main() {
       home: const ListsSettingsScreen(),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('المجموعات'), findsWidgets);
-    await tester.tap(find.text('المجموعات').first);
+    expect(find.textContaining('المجموعات'), findsWidgets);
+    await tester.tap(find.textContaining('المجموعات').first);
     await tester.pumpAndSettle();
     expect(ChatListsPrefs.instance.chips.value.contains(ChatListChip.groups),
         isFalse, reason: 'التفضيل اتغيّر من الشاشة');
     // القايمة بقت تقرا من نفس التفضيل.
     await _pump(tester);
-    expect(find.text('المجموعات'), findsNothing);
+    expect(find.textContaining('المجموعات'), findsNothing);
   });
 
   testWidgets('P4 الفلتر بيرجع لـ«الكل» لو شريكته اتشالت',
       (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.text('المجموعات'));
+    await tester.tap(find.textContaining('المجموعات'));
     await tester.pumpAndSettle();
     expect(find.text('سارة'), findsNothing, reason: 'مفلتر على المجموعات');
     await ChatListsPrefs.instance.setVisible(ChatListChip.groups, false);

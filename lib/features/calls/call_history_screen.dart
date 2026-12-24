@@ -545,8 +545,10 @@ class _CallRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           // المكالمة الفائتة بتحمّر الاسم بس؛ الوقت بيفضل
                           // نص ثانوي زي الـAPK.
-                          style: CallTokens.historySubtitle.copyWith(
-                            color: context.colors.textSecondary,
+                          style: digitText(
+                            CallTokens.historySubtitle.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
                           ),
                         ),
                       ),
