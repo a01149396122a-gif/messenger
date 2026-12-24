@@ -10,6 +10,7 @@ import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'models/app_user.dart';
+import 'models/linked_device.dart';
 import 'wall_clock.dart';
 import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
@@ -406,6 +407,7 @@ class SupabaseChatRepository implements ChatRepository {
     required String token,
     bool supportsInlineReply = false,
     String? deviceId,
+    String? deviceName,
   }) async {
     // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)،
     // وبتشيل صف نفس الجهاز القديم لما التوكن يتغيّر (device_id).
@@ -413,6 +415,29 @@ class SupabaseChatRepository implements ChatRepository {
       'p_token': token,
       'p_supports_inline_reply': supportsInlineReply,
       'p_platform': 'android',
+      'p_device_id': deviceId,
+      'p_device_name': deviceName,
+    });
+  }
+
+  @override
+  Future<List<LinkedDevice>> listDevices() async {
+    try {
+      final rows = await _db.rpc('list_my_devices');
+      if (rows is! List) return const <LinkedDevice>[];
+      return rows
+          .map(LinkedDevice.fromJson)
+          .whereType<LinkedDevice>()
+          .toList();
+    } catch (_) {
+      // الدالة لسه ما اتنشرتش: قايمة فاضية أصدق من استثناء بيقفل الشاشة.
+      return const <LinkedDevice>[];
+    }
+  }
+
+  @override
+  Future<void> revokeDevice(String deviceId) async {
+    await _db.rpc('revoke_device', params: <String, Object?>{
       'p_device_id': deviceId,
     });
   }

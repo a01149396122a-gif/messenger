@@ -239,6 +239,14 @@ class AuthService {
     await _clearMediaCacheAfterSignOut();
   }
 
+  /// خروج من الأجهزة التانية بس: الجلسة على الجهاز ده بتفضل مفتوحة.
+  ///
+  /// Supabase `scope=others` بيبطّل كل refresh tokens الحساب ما عدا اللي
+  /// التطبيق شايله دلوقتي — يعني إبطال حقيقي للجلسات، مش وقف إشعارات.
+  Future<void> signOutOthers() async {
+    await _clientOrThrow.auth.signOut(scope: SignOutScope.others);
+  }
+
   /// عدد الجلسات المفتوحة على الحساب (بما فيها الجهاز ده).
   ///
   /// `null` معناها مش معروف: الدالة `my_session_count` لسه ما اتنشرتش،

@@ -6,6 +6,7 @@ import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
 import 'message_delivery.dart';
 import 'models/message.dart';
+import 'models/linked_device.dart';
 import 'models/privacy_settings.dart';
 import 'models/profile_card.dart';
 
@@ -189,10 +190,21 @@ abstract class ChatRepository {
     required String token,
     bool supportsInlineReply = false,
     String? deviceId,
+    String? deviceName,
   });
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.
   Future<void> unregisterDeviceToken({required String token});
+
+  /// أجهزة المستخدم الحالي (من `list_my_devices`).
+  ///
+  /// الريبو بيرجّع قايمة فاضية لو الدالة لسه ما اتنشرتش — الشاشة بتقول
+  /// «مفيش أجهزة» بدل ما تقع، مش بتقول معلومة غلط.
+  Future<List<LinkedDevice>> listDevices();
+
+  /// مسح صف جهاز = وقف إشعاراته. **مش** إبطال جلسته (شوف
+  /// `supabase/LINKED_DEVICES_V2.md`).
+  Future<void> revokeDevice(String deviceId);
 
   /// بيعلّم إن المستخدم قاعد قدام الشاشة دلوقتي (الإشعارات بتستخدمها).
   Future<void> touchLastSeen();

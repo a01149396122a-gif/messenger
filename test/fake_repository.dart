@@ -6,6 +6,7 @@ import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/avatar_update.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/linked_device.dart';
 import 'package:messenger/data/saved_chat.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
@@ -947,7 +948,27 @@ class FakeRepository implements ChatRepository {
     required String token,
     bool supportsInlineReply = false,
     String? deviceId,
-  }) async {}
+    String? deviceName,
+  }) async {
+    calls.add('saveDeviceToken');
+  }
+
+  /// أجهزة الحساب في التست — بيتحكم فيها من بره.
+  List<LinkedDevice> devices = <LinkedDevice>[];
+
+  @override
+  Future<List<LinkedDevice>> listDevices() async {
+    calls.add('listDevices');
+    return devices;
+  }
+
+  @override
+  Future<void> revokeDevice(String deviceId) async {
+    calls.add('revokeDevice:$deviceId');
+    devices = devices
+        .where((LinkedDevice d) => d.deviceId != deviceId)
+        .toList(growable: false);
+  }
 
   @override
   Future<void> unregisterDeviceToken({required String token}) async {}

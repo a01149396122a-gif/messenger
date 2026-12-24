@@ -23,6 +23,7 @@ import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
 import 'data_storage_screen.dart';
 import 'notifications_settings_screen.dart';
+import 'linked_devices_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'settings_cover_backdrop.dart';
 import 'settings_widgets.dart';
@@ -563,6 +564,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: 'رقم سري أو بصمة قبل ما يفتح',
               onTap: () =>
                   _open(const AppLockSettingsScreen())),
+          SettingsTile(
+              icon: Icons.devices_other_rounded,
+              title: 'الأجهزة المرتبطة',
+              subtitle: 'الأجهزة اللي حسابك مفتوح عليها',
+              onTap: () => _open(LinkedDevicesScreen(
+                  repository: widget.repository))),
         ]),
         _SettingsSection('الإشعارات والبيانات', <Widget>[
           SettingsTile(

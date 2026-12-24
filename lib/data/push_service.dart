@@ -227,6 +227,10 @@ class PushService {
   /// بدل ما يبعت لنفس التليفون مرتين.
   static const String _deviceIdKey = 'device_install_id_v1';
 
+  /// معرّف التنصيب الحالي — نفس القيمة اللي بتتسجل مع التوكن، فشاشة
+  /// «الأجهزة المرتبطة» بتعرف بيها الجهاز اللي في إيد المستخدم.
+  static Future<String?> currentDeviceId() => instance._deviceId();
+
   Future<String?> _deviceId() async {
     try {
       final prefs = await SharedPreferences.getInstance();
