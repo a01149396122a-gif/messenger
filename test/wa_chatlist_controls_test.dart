@@ -226,12 +226,10 @@ void main() {
       content: 'الفاتورة وصلت خلاص',
       createdAt: DateTime(2026, 12, 24, 1, 30),
     );
-    await _pump(
-      t,
-      repo: _repo(messages: <String, List<ChatMessage>>{
-        'c2': <ChatMessage>[m],
-      }),
-    );
+    final FakeRepository repo = _repo(messages: <String, List<ChatMessage>>{
+      'c2': <ChatMessage>[m],
+    });
+    await _pump(t, repo: repo);
     await t.tap(find.byTooltip('دوّر'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'الفاتورة');
@@ -246,5 +244,9 @@ void main() {
     final ChatScreen screen = t.widget<ChatScreen>(find.byType(ChatScreen));
     expect(screen.chat.id, 'c2');
     expect(screen.initialMessageId, 'm42');
-  }, skip: true); // الهيتس بتترسم RichText والتقطيع في الهارنس لسه مش مضبوط
+    // الـdebounce بتاع البحث (٤٠٠ms) بيفضل معلّق بعد القفل، واختبار فلاتر
+    // بيعتبر أي Timer معلّق فشل. بنسيبه يخلص.
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+  });
 }
