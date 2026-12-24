@@ -13,6 +13,7 @@ import '../settings/settings_widgets.dart';
 import 'admin_chat_viewer_screen.dart';
 import 'admin_repository.dart';
 import 'report_media_preview.dart';
+import 'reported_users.dart';
 import 'reports_repository.dart';
 
 /// مراجعة البلاغات — للمالك/الفريق بس.
@@ -119,6 +120,129 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
     } catch (e) {
       if (!mounted) return;
       _toast('مقدرتش أعلّم البلاغ — جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  /// بلاغات نفس المستخدم: قايمة بحالاتها + قرار واحد.
+  Future<void> _openSameUser(ContentReport report) async {
+    final List<ContentReport> all = _items ?? const <ContentReport>[];
+    final List<ContentReport> same = reportsForSameUser(all, report);
+    if (same.length <= 1 || !mounted) return;
+
+    final String name = report.displayName.trim().isEmpty
+        ? 'المستخدم ده'
+        : report.displayName.trim();
+    final int pending =
+        same.where((ContentReport r) => r.status == ReportStatus.pending).length;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u16, Space.u16, Space.u8),
+              child: Text(
+                'بلاغات على $name',
+                style: sheetContext.texts.titleMedium,
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: same.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final ContentReport item = same[index];
+                  return ListTile(
+                    title: Text('${item.kindLabel} · ${item.reason}'),
+                    subtitle: Text(
+                      '${Ar.date(item.createdAt)} · '
+                      '${item.reporterName.isEmpty ? 'مستخدم' : item.reporterName}',
+                    ),
+                    trailing: _StatusBadge(status: item.status),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u8, Space.u16, Space.u16),
+              child: settingsPrimaryButton(
+                sheetContext,
+                label: pending > 1
+                    ? 'احظر واقفل ${Ar.number(pending)} بلاغ'
+                    : 'احظر',
+                onPressed: pending == 0
+                    ? null
+                    : () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(_blockAll(report, same, pending));
+                      },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// حظر واحد + إقفال كل البلاغات المفتوحة لنفس المستخدم.
+  Future<void> _blockAll(
+    ContentReport report,
+    List<ContentReport> same,
+    int pending,
+  ) async {
+    final String userId = report.targetUserId ?? '';
+    if (userId.isEmpty) {
+      _toast('مش عارف صاحب المحتوى — البلاغ مالهوش هدف محدد');
+      return;
+    }
+
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('تحظر وتقفل البلاغات؟'),
+        content: Text(
+          pending > 1
+              ? 'هتحظر صاحب المحتوى مرة واحدة، وهتقفل ${Ar.number(pending)} '
+                  'بلاغ مفتوح عليه.'
+              : 'هتحظر صاحب المحتوى وتقفل البلاغ.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'احظر واقفل',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    setState(() => _busyId = report.id);
+    try {
+      await widget.chat.blockUser(userId);
+      // نداء واحد لكل بلاغ مفتوح — السيرفر بيسجّل الحالة والمراجع والوقت.
+      for (final ContentReport item in same) {
+        if (item.status != ReportStatus.pending) continue;
+        await widget.reports.setStatus(item.id, ReportStatus.blocked);
+      }
+      if (!mounted) return;
+      _toast('اتحظر واتقفل ${Ar.number(pending)} بلاغ');
+      await _load();
+    } catch (_) {
+      if (!mounted) return;
+      _toast('الحظر ماحصلش — جرّب تاني');
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -234,6 +358,8 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
 
   Widget _row(BuildContext context, ContentReport report) {
     final busy = _busyId == report.id;
+    final int sameUserCount =
+        reportsForSameUser(_items ?? const <ContentReport>[], report).length;
     final when = report.createdAt;
     final stamp = '${Ar.digits('${when.day}/${when.month}')} '
         '${Ar.clock12(when)}';
@@ -267,6 +393,17 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
             style: context.texts.bodySmall
                 ?.copyWith(color: context.colors.textSecondary),
           ),
+          if (sameUserCount > 1)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => unawaited(_openSameUser(report)),
+                icon: const Icon(Icons.groups_rounded, size: Sizes.iconSm),
+                label: Text(
+                  'على نفس المستخدم: ${Ar.number(sameUserCount - 1)} بلاغات تانية',
+                ),
+              ),
+            ),
           const SizedBox(height: Space.u8),
           Row(
             children: <Widget>[
