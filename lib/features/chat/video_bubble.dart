@@ -9,6 +9,7 @@ import '../../data/media_cache.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
+import '../../data/offline_error.dart';
 import '../../data/video_backfill.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/platform_view_slot.dart';
@@ -135,6 +136,9 @@ class _VideoBubbleState extends State<VideoBubble>
   VideoPlayerController? _controller;
   bool _loading = false;
   bool _failed = false;
+
+  /// سبب الفشل — عشان الفقاعة تقول للمستخدم هو بيحصل إيه بدل «فشل» مبهمة.
+  VideoFailureReason _failure = VideoFailureReason.unknown;
   bool _muted = false;
   bool _resumeAfterExpand = false;
   bool _mutedBeforeExpand = false;
@@ -290,7 +294,10 @@ class _VideoBubbleState extends State<VideoBubble>
       if (!mounted) return;
       path = _msg.attachmentPath;
       if (path == null || path.isEmpty) {
-        setState(() => _failed = true);
+        setState(() {
+          _failed = true;
+          _failure = VideoFailureReason.broken;
+        });
         return;
       }
     }
@@ -309,6 +316,7 @@ class _VideoBubbleState extends State<VideoBubble>
           setState(() {
             _loading = false;
             _failed = true;
+            _failure = VideoFailureReason.denied;
           });
           return;
         }
@@ -320,6 +328,7 @@ class _VideoBubbleState extends State<VideoBubble>
           setState(() {
             _loading = false;
             _failed = true;
+            _failure = VideoFailureReason.offline;
           });
           return;
         }
@@ -352,11 +361,12 @@ class _VideoBubbleState extends State<VideoBubble>
         return;
       }
       await controller.play();
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _failed = true;
+        _failure = videoFailureReason(error);
       });
     }
   }
@@ -459,21 +469,31 @@ class _VideoBubbleState extends State<VideoBubble>
         ],
       );
     } else if (_failed) {
+      // فشل التحميل ليه سبب، والسبب بيقول للمستخدم يعمل إيه: النت ولا
+      // الصلاحية ولا الملف نفسه. الزرار بيرجّع المحاولة من غير ما يقفل
+      // الشات.
       body = _placeholder(
         width,
         height,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(Icons.videocam_off_outlined, size: 24, color: colors.onMediaDim),
-            TextButton(
-              onPressed: _retry,
-              child: Text(
-                'جرّب تاني',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.u12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(_failureIcon(_failure), size: 24, color: colors.onMediaDim),
+              const SizedBox(height: Space.u4),
+              Text(
+                videoFailureText(_failure),
+                textAlign: TextAlign.center,
                 style: context.typography.meta.copyWith(color: colors.onMedia),
               ),
-            ),
-          ],
+              TextButton(
+                onPressed: _retry,
+                style: TextButton.styleFrom(foregroundColor: colors.onMedia),
+                child: const Text('حاول تاني'),
+              ),
+            ],
+          ),
         ),
       );
     } else {
@@ -696,6 +716,14 @@ class _VideoBubbleState extends State<VideoBubble>
                 ),
               ),
             ),
+          // شريط التقدم ٢px تحت الصورة مباشرة: بيقول فاضل قد إيه من غير
+          // ما ياخد مساحة، وشريط السحب مكانه المشغل الكامل.
+          VideoProgressLine(
+            value: value.duration.inMilliseconds == 0
+                ? 0
+                : value.position.inMilliseconds /
+                    value.duration.inMilliseconds,
+          ),
           Container(
             color: colors.mediaScrim,
             padding: const EdgeInsets.symmetric(horizontal: Space.u4),
@@ -813,4 +841,97 @@ class _VideoBubbleState extends State<VideoBubble>
     );
   }
 }
+/// سبب فشل تشغيل فيديو في الشات.
+enum VideoFailureReason {
+  /// مفيش نت أو التنزيل وقف: الملف مش على الجهاز لسه.
+  offline,
 
+  /// مفيش صلاحية: اللينك الموقّع مش راجع، أو الحساب مش مسموح له.
+  denied,
+
+  /// الملف نفسه تلف أو صيغته مش مدعومة.
+  broken,
+
+  /// حاجة تانية مش معروفة.
+  unknown,
+}
+
+/// تصنيف الخطأ اللي رجع من تجهيز المشغل.
+VideoFailureReason videoFailureReason(Object error) {
+  if (isOfflineError(error)) return VideoFailureReason.offline;
+  final String text = error.toString().toLowerCase();
+  if (text.contains('403') ||
+      text.contains('401') ||
+      text.contains('forbidden') ||
+      text.contains('unauthorized') ||
+      text.contains('permission')) {
+    return VideoFailureReason.denied;
+  }
+  if (text.contains('format') ||
+      text.contains('codec') ||
+      text.contains('decode') ||
+      text.contains('unrecognized') ||
+      text.contains('corrupt')) {
+    return VideoFailureReason.broken;
+  }
+  return VideoFailureReason.unknown;
+}
+
+/// السطر اللي بيقوله للمستخدم.
+String videoFailureText(VideoFailureReason reason) {
+  switch (reason) {
+    case VideoFailureReason.offline:
+      return 'مفيش نت — الفيديو محتاج يتنزّل الأول';
+    case VideoFailureReason.denied:
+      return 'مش مسموح تشغّل الفيديو ده';
+    case VideoFailureReason.broken:
+      return 'الملف تلف أو مش قابل للتشغيل';
+    case VideoFailureReason.unknown:
+      return 'مش قادر أشغّل الفيديو';
+  }
+}
+
+IconData _failureIcon(VideoFailureReason reason) {
+  switch (reason) {
+    case VideoFailureReason.offline:
+      return Icons.wifi_off_rounded;
+    case VideoFailureReason.denied:
+      return Icons.lock_outline;
+    case VideoFailureReason.broken:
+    case VideoFailureReason.unknown:
+      return Icons.videocam_off_outlined;
+  }
+}
+
+/// شريط تقدم ٢px تحت الفيديو.
+///
+/// الفقاعة مفيهاش شريط سحب (السحب في المشغل الكامل)، فالشريط ده مش بيكرر
+/// معلومة: بيقول «فاضل قد إيه» من غير ما ياخد مساحة من الصورة.
+class VideoProgressLine extends StatelessWidget {
+  const VideoProgressLine({super.key, required this.value, this.height = 2});
+
+  /// من ٠ لـ١.
+  final double value;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final double fraction = value.isNaN ? 0 : value.clamp(0.0, 1.0);
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          return Stack(
+            children: <Widget>[
+              Container(color: context.colors.mediaScrim),
+              Container(
+                width: constraints.maxWidth * fraction,
+                color: context.colors.accentGold,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
