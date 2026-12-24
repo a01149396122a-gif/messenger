@@ -391,6 +391,22 @@ class NativeNotificationBridge {
     }
   }
 
+  /// بيمسح كارت المحادثة كله من الدرج (اتقرأت أو الحساب خرج).
+  ///
+  /// كارت المسار الأصلي ليه tag/id مختلف عن كارت المكتبة، فمسح واحد من
+  /// الاتنين مش بيمسح التاني — والاتنين لازم يتنادوا وقت المسح.
+  Future<void> cancelChatNotification(String chatId) async {
+    if (!_supported || chatId.isEmpty) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'cancelChatNotification',
+        <String, Object?>{'chatId': chatId},
+      );
+    } catch (_) {
+      // الكارت ممكن يكون اتشال خلاص
+    }
+  }
+
   /// مسح رسالة من كارت إشعار المحادثة (اتشالت أو اتحذفت للجميع).
   Future<void> revokeMessageNotification({
     required String chatId,
