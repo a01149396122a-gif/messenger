@@ -4,6 +4,17 @@
 // القاعدة: تست بيقيس حاجة مش موجودة = فشل، مش سطر في اللوج.
 //
 // بيتشغل بـ: flutter test test/audit/chat_behavior_parity_test.dart
+//
+// ═══ فخاخ في الهارنس بتخلي التست يعدّي وهو مش بيقيس حاجة ═══
+// ١) صفوف نتايج البحث بتترسم بـHighlightedText (RichText) مش Text،
+//    فـ`find.text` مش بيلاقيها. تست كان «بينجح» لأنه بيلاقي نص الفقاعة في
+//    الشات ورا الشيت. الصح: ListTile جوه SearchMessagesSheet.
+// ٢) من غير mock لـ`SystemChannels.platform`، نداء `Clipboard.setData`
+//    مابيرجعش خالص في التست، فزرار «نسخ» بيبان ميّت وهو شغال.
+// ٣) التوست بيعوم فوق آخر رسالة وبيمنع الضغط المطول عليها (استنى ٥ ثواني)،
+//    وقائمة الرسالة ليها قفل ٥٠٠ms بالساعة الحقيقية بين فتحين (runAsync،
+//    مش pump).
+// ═══════════════════════════════════════════════════════════
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
