@@ -24,6 +24,7 @@ class RecordedVoice {
     required this.duration,
     required this.size,
     this.mime = 'audio/mp4',
+    this.waveform,
   })  : file = file,
         bytes = null,
         name = file.uri.pathSegments.last;
@@ -34,6 +35,7 @@ class RecordedVoice {
     required this.duration,
     required this.size,
     required this.mime,
+    this.waveform,
   }) : file = null;
 
   final File? file;
@@ -44,6 +46,12 @@ class RecordedVoice {
 
   final Duration duration;
   final int size;
+
+  /// الموجة المضغوطة: ٤٨ رقم من ٠ لـ١٠٠ بتمشي مع الرسالة في الميتاداتا.
+  ///
+  /// المستقبِل بيرسم شكل الرسالة الصوتية من الأرقام دي قبل ما ينزّل الملف،
+  /// فما بيبقاش عنده مستطيل فاضي لحد ما التنزيل يخلص.
+  final List<int>? waveform;
 
   /// نوع الملف اللي الإنكودر طلعه فعلًا — بيتبعت للباكت زي ما هو.
   /// (Opus بيطلع audio/ogg، وAAC بيطلع audio/mp4، والويب بيطلع mp4/ogg.)

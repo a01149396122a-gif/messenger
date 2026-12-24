@@ -82,6 +82,24 @@ class ChatMessage {
     final fallback = content.trim();
     return VideoMedia.looksLikeStoragePath(fallback) ? fallback : null;
   }
+  /// الموجة المحفوظة مع الرسالة الصوتية: ٤٨ رقم من ٠ لـ١٠٠.
+  ///
+  /// بتتولد لحظة التسجيل (مش من الملف)، فالرسالة بتعرض شكلها على أي جهاز
+  /// قبل ما الصوت يتنزّل. أرقام الـJSON ممكن ترجع int أو double حسب
+  /// المصدر، والقيم الغريبة بتتقص على المدى بدل ما ترسم بره الفقاعة.
+  /// بترجع null لو مفيش موجة محفوظة (رسايل قديمة) — ساعتها الفقاعة
+  /// بتسقط على الموجة المستخرجة من الملف.
+  List<int>? get voiceWaveform {
+    final stored = metadata?['waveform'];
+    if (stored is! List) return null;
+    final out = <int>[];
+    for (final value in stored) {
+      if (value is! num) return null;
+      out.add(value.round().clamp(0, 100));
+    }
+    return out.isEmpty ? null : out;
+  }
+
   String? get attachmentName => metadata?['name'] as String?;
   String? get attachmentMime => metadata?['mime'] as String?;
   int get attachmentSize => (metadata?['size'] as num?)?.toInt() ?? 0;

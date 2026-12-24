@@ -7001,6 +7001,9 @@ class _ChatScreenState extends State<ChatScreen>
           file: file,
           duration: Duration(milliseconds: payload.durationMs),
           size: payload.byteSize,
+          // الموجة الحقيقية من الماكينة: ٤٨ رقم ٠..١٠٠ بيتحفظوا مع الرسالة،
+          // فالمستقبِل يشوف شكل الصوت قبل ما ينزّل الملف.
+          waveform: payload.waveformQuantized,
         ),
       ),
     );
@@ -7193,6 +7196,7 @@ class _ChatScreenState extends State<ChatScreen>
         metadata: {
           ...media.toMetadata(path),
           'duration': clip.duration.inSeconds,
+          if (clip.waveform != null) 'waveform': clip.waveform,
         },
         replyTo: _replyingTo?.id,
       );
@@ -7224,7 +7228,10 @@ class _ChatScreenState extends State<ChatScreen>
           text: '',
           type: 'voice',
           replyTo: _replyingTo?.id,
-          extra: <String, dynamic>{'duration': clip.duration.inSeconds},
+          extra: <String, dynamic>{
+            'duration': clip.duration.inSeconds,
+            if (clip.waveform != null) 'waveform': clip.waveform,
+          },
         );
       } else {
         // على الويب مفيش ملف يتحفظ في الطابور، فبنعرض إعادة المحاولة.
