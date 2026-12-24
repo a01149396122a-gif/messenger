@@ -7,6 +7,7 @@ import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/data/app_lock_service.dart';
 import 'package:messenger/data/theme_mode_service.dart';
 import 'package:messenger/features/profile/blocked_users_screen.dart';
 import 'package:messenger/features/settings/app_lock_settings_screen.dart';
@@ -271,5 +272,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(activePreset.value, other,
         reason: 'اختيار الباليت لازم يغيّر الباليت النشط فعلًا');
+  });
+
+  testWidgets('فترة السماح في قفل التطبيق بتتحفظ', (tester) async {
+    await _pump(tester, const AppLockSettingsScreen(), height: 1600);
+    final before = AppLockService.instance.grace.value;
+    final target =
+        AppLockService.graceOptions.firstWhere((Duration d) => d != before);
+    await tester.tap(find.text(AppLockService.graceLabel(target)));
+    await tester.pumpAndSettle();
+    expect(AppLockService.instance.grace.value, target,
+        reason: 'اختيار فترة السماح لازم يتحفظ في الخدمة');
+  });
+
+  testWidgets('تقليل الحركة بيغيّر إعداد الحركة فعلًا', (tester) async {
+    await _pump(tester, const AppearanceScreen(), height: 1400);
+    final before = activeDesign.value.motionEnabled;
+    await tester.tap(find.text('تقليل الحركة'));
+    await tester.pumpAndSettle();
+    expect(activeDesign.value.motionEnabled, !before,
+        reason: 'السويتش لازم يقلب إعداد الحركة');
   });
 }
