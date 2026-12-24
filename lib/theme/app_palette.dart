@@ -223,10 +223,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     metaOut: Color(0xFF8FAEA2),
     metaIn: Color(0xFF8696A0),
     dateChip: Color(0xFF182229),
-    bar: Color(0xFF202C33),
-    // حقل الكتابة: أبيض 10% فوق خلفية الشات (#1AFFFFFF) من colors-night
-    // 0x7f060631 — مش رمادي مصمت.
-    field: Color(0x1AFFFFFF),
+    // شريط الكتابة **شفاف**: في واتساب الشريط ده هو خلفية الشات نفسها
+    // (النقشة بتبان وراه)، والكبسولة لوحدها #1F272A. قبل كده كان شريط
+    // مصمت #202C33 + حقل أبيض ١٠٪ فكان بيطلع #374248.
+    bar: Color(0x00000000),
+    // كبسولة الكتابة: نفس لون الشريط #1F272A بالظبط (مقاس من لقطته:
+    // الشريط والكبسولة الاتنين #1F272A). كانت أبيض ١٠٪ فوق الشريط.
+    field: Color(0xFF1F272A),
     badge: Color(0xFF21C063),
     link: Color(0xFF53BDEB),
     wallpaper: Color(0xFF0B1014),
