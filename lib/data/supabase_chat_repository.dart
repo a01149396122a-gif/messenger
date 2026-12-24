@@ -2358,6 +2358,8 @@ class SupabaseChatRepository implements ChatRepository {
             );
       case GalleryKind.link:
         return base.eq('type', 'text').ilike('content', '%http%');
+      case GalleryKind.sticker:
+        return base.eq('type', 'sticker');
     }
   }
 }

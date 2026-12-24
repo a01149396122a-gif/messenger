@@ -91,6 +91,7 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     _GalleryTabSpec(GalleryKind.video, 'مقاطع الفيديو', Icons.videocam_outlined),
     _GalleryTabSpec(GalleryKind.file, 'مستندات', Icons.insert_drive_file_outlined),
     _GalleryTabSpec(GalleryKind.link, 'روابط', Icons.link_rounded),
+    _GalleryTabSpec(GalleryKind.sticker, 'ملصقات', Icons.emoji_emotions_outlined),
     _GalleryTabSpec(GalleryKind.voice, 'صوت', Icons.mic_none_rounded),
   ];
 
@@ -486,7 +487,8 @@ class _GalleryTabState extends State<_GalleryTab>
   bool get _isGrid =>
       widget.kind == GalleryKind.image ||
       widget.kind == GalleryKind.video ||
-      widget.kind == GalleryKind.link;
+      widget.kind == GalleryKind.link ||
+      widget.kind == GalleryKind.sticker;
 
   @override
   Widget build(BuildContext context) {
@@ -788,6 +790,7 @@ class _GalleryTabState extends State<_GalleryTab>
         return message.attachmentName ?? message.content.trim();
       case GalleryKind.image:
       case GalleryKind.video:
+      case GalleryKind.sticker:
         return message.attachmentName ?? 'وسائط';
     }
   }
@@ -821,6 +824,8 @@ class _GalleryTabState extends State<_GalleryTab>
         return Icons.link_rounded;
       case GalleryKind.voice:
         return Icons.graphic_eq_rounded;
+      case GalleryKind.sticker:
+        return Icons.emoji_emotions_outlined;
       case GalleryKind.file:
         return Icons.insert_drive_file_outlined;
       case GalleryKind.image:
@@ -1086,6 +1091,7 @@ class _EmptyGallery extends StatelessWidget {
             GalleryKind.file => 'مفيش ملفات في المحادثة دي',
             GalleryKind.link => 'مفيش روابط في المحادثة دي',
             GalleryKind.voice => 'مفيش رسايل صوتية في المحادثة دي',
+            GalleryKind.sticker => 'مفيش ملصقات في المحادثة دي',
           };
     final icon = failed
         ? Icons.cloud_off_rounded
@@ -1094,6 +1100,7 @@ class _EmptyGallery extends StatelessWidget {
             GalleryKind.file => Icons.insert_drive_file_outlined,
             GalleryKind.link => Icons.link_rounded,
             GalleryKind.voice => Icons.graphic_eq_rounded,
+            GalleryKind.sticker => Icons.emoji_emotions_outlined,
           };
     return AppEmptyState(
       icon: icon,

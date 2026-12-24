@@ -40,7 +40,7 @@ class ReactionSummary {
 /// نوع العنصر في معرض وسائط المحادثة.
 ///
 /// الخمسة دول نفس تبويبات المعرض: صور، فيديو، ملفات، روابط، صوت.
-enum GalleryKind { image, video, file, link, voice }
+enum GalleryKind { image, video, file, link, voice, sticker }
 
 /// صفحة واحدة من عناصر المعرض.
 ///

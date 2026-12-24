@@ -714,6 +714,45 @@ class _MediaViewerState extends State<MediaViewer>
     );
   }
 
+  /// اقتطاع آمن لسطر واحد: أطول بادئة تدخل + «…»، وبعدين أي قوس فاتح
+  /// فضل معلّق في الآخر بيتشال — عشان الاسم ما يتقطعش في نص قوس.
+  String _fitOneLine(
+    BuildContext context,
+    String text,
+    TextStyle style,
+    double maxWidth,
+  ) {
+    if (maxWidth <= 0) return '';
+    final TextDirection dir = Directionality.of(context);
+    TextPainter layout(String value) => TextPainter(
+          text: TextSpan(text: value, style: style),
+          textDirection: dir,
+          maxLines: 1,
+        )..layout(maxWidth: maxWidth);
+
+    final TextPainter full = layout(text);
+    final bool fits = !full.didExceedMaxLines;
+    full.dispose();
+    if (fits) return text;
+
+    String cut = text;
+    while (cut.isNotEmpty) {
+      cut = cut.substring(0, cut.length - 1).trimRight();
+      final TextPainter probe = layout('$cut…');
+      final bool ok = !probe.didExceedMaxLines;
+      probe.dispose();
+      if (ok) break;
+    }
+    while (cut.isNotEmpty &&
+        (cut.endsWith('(') ||
+            cut.endsWith('[') ||
+            cut.endsWith('{') ||
+            cut.endsWith('«'))) {
+      cut = cut.substring(0, cut.length - 1).trimRight();
+    }
+    return cut.isEmpty ? '' : '$cut…';
+  }
+
   // ─────────────── الشريط العلوي (زي الفيديو المرجعي) ───────────────
   //
   // سهم رجوع في اليمين (بداية RTL)، عنوان سطرين (اسم المرسل واسم
@@ -748,36 +787,30 @@ class _MediaViewerState extends State<MediaViewer>
             icon: Icon(Icons.arrow_back, color: c.onMedia),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          // عنوان سطرين زي الفيديو: اسم المرسل فوق، وتحته اسم المحادثة
-          // والعدّاد (الاتنين على سطر واحد عشان الشريط يفضل سطرين حتى مع
-          // خط كبير — ٣ سطور كانت بتتقص من تحت).
+          // عنوان سطرين زي الفيديو: اسم المرسل فوق (والعدّاد جنبه)،
+          // وتحته اسم المحادثة على سطر كامل. العدّاد كان على سطر الاسم
+          // فكان بياخد نص العرض والاسم بيتقص لـ«وصف ا…».
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                if (_current.senderName.isNotEmpty)
-                  Text(
-                    _current.senderName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.typography.chatTitle
-                        .copyWith(color: c.onMedia),
-                  ),
-                if (widget.chatTitle.isNotEmpty || widget.items.length > 1)
+                if (_current.senderName.isNotEmpty ||
+                    widget.items.length > 1)
                   Row(
                     children: <Widget>[
-                      if (widget.chatTitle.isNotEmpty)
+                      if (_current.senderName.isNotEmpty)
                         Flexible(
                           child: Text(
-                            widget.chatTitle,
+                            _current.senderName,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.typography.meta
-                                .copyWith(color: c.onMediaDim),
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                            style: context.typography.chatTitle
+                                .copyWith(color: c.onMedia),
                           ),
                         ),
-                      if (widget.chatTitle.isNotEmpty &&
+                      if (_current.senderName.isNotEmpty &&
                           widget.items.length > 1)
                         SizedBox(width: context.spacing.sm),
                       if (widget.items.length > 1)
@@ -787,6 +820,29 @@ class _MediaViewerState extends State<MediaViewer>
                               .copyWith(color: c.onMediaDim),
                         ),
                     ],
+                  ),
+                if (widget.chatTitle.isNotEmpty)
+                  LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints box) {
+                      final TextStyle style = context.typography.meta
+                          .copyWith(color: c.onMediaDim);
+                      // الاقتطاع بإيدينا مش بـTextOverflow: الـellipsis
+                      // الافتراضي كان بيقطع «وصف المعان (أنت)» عند القوس
+                      // فيطلع «وصف المعان (…» بقوس فاتح لوحده.
+                      final String title = _fitOneLine(
+                        context,
+                        widget.chatTitle,
+                        style,
+                        box.maxWidth,
+                      );
+                      return Text(
+                        title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: style,
+                      );
+                    },
                   ),
               ],
             ),

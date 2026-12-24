@@ -278,6 +278,8 @@ class FakeRepository implements ChatRepository {
             !(message.attachmentMime ?? '').startsWith('video/');
       case GalleryKind.link:
         return message.type == 'text' && message.content.contains('http');
+      case GalleryKind.sticker:
+        return message.type == 'sticker';
     }
   }
 

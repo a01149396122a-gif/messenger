@@ -79,12 +79,13 @@ void main() {
     expect(find.text('مستندات'), findsOneWidget);
     expect(find.text('روابط'), findsOneWidget);
 
-    // آخر شريحة برّه الشاشة على 412: الشريط بيتسحب أفقيًا لحد ما تبان.
+    // آخر شريحتين برّه الشاشة على 412: الشريط بيتسحب أفقيًا لحد ما يبانوا.
     await tester.drag(
       find.byKey(const ValueKey<String>('gallery-chips')),
       const Offset(260, 0),
     );
     await tester.pumpAndSettle();
+    expect(find.text('ملصقات'), findsOneWidget);
     expect(find.text('صوت'), findsOneWidget);
 
     // شريط أفقي (سكرول) مش TabBar ثابت.
@@ -93,6 +94,29 @@ void main() {
     );
     expect(strip.scrollDirection, Axis.horizontal);
     expect(find.byType(TabBar), findsNothing);
+  });
+
+  testWidgets('شريحة الملصقات بتحمّل نوع sticker', (tester) async {
+    final repo = FakeRepository(messages: <String, List<ChatMessage>>{
+      'chat-1': <ChatMessage>[
+        media('st-1', 1, type: 'sticker'),
+        media('img-1', 2),
+      ],
+    });
+    await open(tester, repo);
+    await tester.drag(
+      find.byKey(const ValueKey<String>('gallery-chips')),
+      const Offset(260, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('gallery-chip-sticker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    expect(repo.calls, contains('loadGallery:sticker:0'));
+    expect(find.byKey(const ValueKey<String>('media-tile-st-1')),
+        findsOneWidget);
   });
 
   testWidgets('شريحة اللينكات بتحمّل الروابط وبتعرض نص اللينك وأيقونته',

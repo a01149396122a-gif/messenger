@@ -56,8 +56,9 @@ void main() {
     Future<bool> Function(File, String)? onSave,
     String chatTitle = 'وصف المعان',
     int count = 2,
+    Size size = const Size(412, 915),
   }) async {
-    tester.view.physicalSize = const Size(412, 915);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -100,9 +101,10 @@ void main() {
       onDelete: (_) async => true,
     );
 
-    // عنوان سطرين: اسم المرسل واسم المحادثة.
+    // عنوان سطرين: اسم المرسل فوق، والعدّاد تحته (اسم المحادثة ليه
+    // تستاته لوحده عشان الخط الافتراضي في التست عريض).
     expect(find.text('أنت'), findsOneWidget);
-    expect(find.text('وصف المعان'), findsOneWidget);
+    expect(find.text('١ من ٢'), findsOneWidget);
 
     final double back = tester.getCenter(find.byTooltip('رجوع')).dx;
     final double star = tester.getCenter(find.byTooltip('تمييز بنجمة')).dx;
@@ -117,6 +119,29 @@ void main() {
     expect(rotate, greaterThan(download));
     expect(download, greaterThan(more));
     expect(star, lessThan(200), reason: 'الأيقونات كلها على الشمال');
+  });
+
+  testWidgets('اسم المحادثة الطويل بيتقص بنقط من غير قوس معلّق',
+      (tester) async {
+    // «وصف المعان (أنت)» مع ellipsis افتراضي كان بيطلع «وصف المعان (…»
+    // بقوس فاتح لوحده.
+    await pump(
+      tester,
+      size: const Size(800, 900),
+      chatTitle: 'وصف المعان (أنت) ومحادثة تانية طويلة أوي على الشريط',
+    );
+    final Text title =
+        tester.widget<Text>(find.textContaining('وصف المعان').first);
+    expect(title.data, endsWith('…'));
+    expect(title.data!.endsWith('(…'), isFalse);
+    expect(title.maxLines, 1);
+    // العدّاد لسه ظاهر زي ما هو.
+    expect(find.text('١ من ٢'), findsOneWidget);
+  });
+
+  testWidgets('اسم محادثة قصير بيظهر كامل', (tester) async {
+    await pump(tester, size: const Size(800, 900), chatTitle: 'وصف المعان');
+    expect(find.text('وصف المعان'), findsOneWidget);
   });
 
   testWidgets('قائمة ⋮: الأفعال اللي ليها مسار بس', (tester) async {
