@@ -2,22 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../design/app_motion.dart';
-import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
-import '../../data/models/app_user.dart';
-import '../../data/models/chat_summary.dart';
-import '../../data/supabase_chat_repository.dart';
 import '../../theme/contacts_tokens.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
-import '../chat/chat_screen.dart';
-import '../calls/call_button.dart' show VoiceCall;
 import '../settings/settings_widgets.dart';
 import 'contacts_store.dart';
-
-/// الهدف اللي الرقم بيتحوّل له: حساب في التطبيق + المحادثة الفردية.
-typedef ContactTarget = ({String userId, String name, String chatId});
 
 /// دفتر جهات التطبيق: قايمة + بحث + إضافة/تعديل/حذف + استيراد من الجهاز.
 ///
@@ -25,38 +15,12 @@ typedef ContactTarget = ({String userId, String name, String chatId});
 /// ارتفاع أدنى **76dp**، صورة **48dp**، حاوية الاختيار **80dp**،
 /// و`paddingEnd` **16dp**.
 class ContactsScreen extends StatefulWidget {
-  const ContactsScreen({
-    super.key,
-    this.store,
-    this.device,
-    this.repository,
-    this.me,
-    this.resolve,
-    this.openChat,
-    this.startCall,
-  });
+  const ContactsScreen({super.key, this.store, this.device});
 
   final ContactsStore? store;
 
   /// قارئ دفتر الجهاز — بيتحقن في التست بدل البلجن.
   final Future<DeviceContactsResult> Function()? device;
-
-  /// الريبو اللي بنحوّل بيه الرقم لحساب ونفتح بيه المحادثة.
-  final ChatRepository? repository;
-
-  /// صاحب الحساب — مطلوب عشان نفتح شاشة المحادثة من جهة الاتصال.
-  final AppUser? me;
-
-  /// تحويل الرقم لحساب. الافتراضي: بصمة الرقم → مطابقة → محادثة فردية.
-  final Future<ContactTarget?> Function(AppContact)? resolve;
-
-  /// فتح المحادثة. الافتراضي: شاشة المحادثة العادية.
-  final Future<void> Function(BuildContext, AppContact, ContactTarget)?
-      openChat;
-
-  /// بدء مكالمة صوتية. الافتراضي: `VoiceCall.launch`.
-  final Future<void> Function(BuildContext, AppContact, ContactTarget)?
-      startCall;
 
   @override
   State<ContactsScreen> createState() => _ContactsScreenState();
@@ -183,101 +147,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
     await _load();
   }
 
-  /// بيحوّل الرقم لحساب في التطبيق. الافتراضي بيسأل السيرفر بالبصمة.
-  Future<ContactTarget?> _resolve(AppContact contact) async {
-    final custom = widget.resolve;
-    if (custom != null) return custom(contact);
-    final hash = ContactMatchService.hashPhone(contact.phone);
-    if (hash == null) return null;
-    final repo = widget.repository ?? SupabaseChatRepository();
-    final matches = await repo.matchContacts(<String>[hash]);
-    if (matches.isEmpty) return null;
-    final match = matches.first;
-    final chatId = await repo.createDirectChat(match.userId);
-    final name = contact.name.trim().isNotEmpty
-        ? contact.name.trim()
-        : (match.displayName.isNotEmpty ? match.displayName : match.username);
-    return (userId: match.userId, name: name, chatId: chatId);
-  }
-
-  Future<ContactTarget?> _targetFor(AppContact contact) async {
-    final target = await _resolve(contact);
-    if (!mounted) return null;
-    if (target == null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-        content: Text('مفيش حد على رسايل بالرقم ده'),
-      ));
-    }
-    return target;
-  }
-
-  Future<void> _message(AppContact contact) async {
-    final target = await _targetFor(contact);
-    if (target == null || !mounted) return;
-    final custom = widget.openChat;
-    if (custom != null) {
-      await custom(context, contact, target);
-      return;
-    }
-    final me = widget.me;
-    final repo = widget.repository;
-    if (me == null || repo == null) return;
-    await Navigator.of(context).push(
-      AppPageRoute<void>(
-        builder: (_) => ChatScreen(
-          repository: repo,
-          me: me,
-          chat: ChatSummary(
-            id: target.chatId,
-            type: ChatType.direct,
-            title: '',
-            myRole: ChatRole.owner,
-            seq: 0,
-            members: <ChatMemberInfo>[
-              ChatMemberInfo(
-                userId: me.id,
-                role: ChatRole.owner,
-                username: me.username,
-                displayName: me.displayName,
-              ),
-              ChatMemberInfo(
-                userId: target.userId,
-                role: ChatRole.member,
-                username: '',
-                displayName: target.name,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _call(AppContact contact) async {
-    final target = await _targetFor(contact);
-    if (target == null || !mounted) return;
-    final custom = widget.startCall;
-    if (custom != null) {
-      await custom(context, contact, target);
-      return;
-    }
-    await VoiceCall.launch(
-      context,
-      chatId: target.chatId,
-      peerId: target.userId,
-      peerName: target.name,
-    );
-  }
-
-  /// شيت جهة الاتصال: رسالة / مكالمة / تعديل / حذف.
-  ///
-  /// «رسالة» بتظهر بس لما يبقى فيه طريق فعلي لفتح المحادثة (شاشة أو
-  /// كولباك)، عشان مايبقاش فيه زرار بيفتح على الفاضي.
   void _openContact(AppContact contact) {
-    final bool canMessage = widget.openChat != null || widget.me != null;
     showModalBottomSheet<void>(
       context: context,
-      builder: (BuildContext sheetContext) => SafeArea(
+      builder: (BuildContext context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -286,28 +159,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
               title: Text(contact.name),
               subtitle: Text(contact.phone),
             ),
-            if (canMessage)
-              ListTile(
-                leading: const Icon(Icons.chat_bubble_outline),
-                title: const Text('رسالة'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_message(contact));
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.call_outlined),
-              title: const Text('مكالمة صوتية'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_call(contact));
-              },
-            ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: const Text('تعديل'),
               onTap: () {
-                Navigator.of(sheetContext).pop();
+                Navigator.of(context).pop();
                 unawaited(_edit(contact));
               },
             ),
@@ -315,7 +171,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               leading: const Icon(Icons.delete_outline),
               title: const Text('حذف'),
               onTap: () {
-                Navigator.of(sheetContext).pop();
+                Navigator.of(context).pop();
                 unawaited(_delete(contact));
               },
             ),

@@ -59,7 +59,6 @@ import '../chat/chat_screen.dart';
 import '../status/status_page.dart';
 import '../status/status_tray.dart';
 import '../chat/camera_screen.dart';
-import '../contacts/contacts_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -1836,22 +1835,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   },
                 ),
                 RsListTile(
-                  leading: const _SheetRowIcon(icon: Icons.contacts_outlined),
-                  title: 'جهات الاتصال',
-                  subtitle: 'دفتر جهاتك',
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(Navigator.of(context).push(
-                      AppPageRoute<void>(
-                        builder: (_) => ContactsScreen(
-                          repository: widget.repository,
-                          me: widget.me,
-                        ),
-                      ),
-                    ));
-                  },
-                ),
-                RsListTile(
                   leading: const _SheetRowIcon(icon: Icons.group_add),
                   title: 'مجموعة جديدة',
                   subtitle: 'باسم + أعضاء',
@@ -2334,13 +2317,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ? 'التحديثات'
                 : _tab == 2
                     ? 'المكالمات'
-                    : 'رسايل',
+                    : 'رسائلي',
         // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
         // البار بيكبر مع تكبير نص النظام (نفس اللي شاشات تانية بتعمله)،
         // وإلا حقل البحث على ٣٢٠×١.٣ بيفيض ٤px في الفريم الانتقالي.
         scale: MediaQuery.textScalerOf(context).scale(1),
         titleStyle: WaHeaderText.title.copyWith(color: context.colors.textPrimary),
         titleBottomPadding: WaHeaderText.bottomPadding,
+        titleLogo: (_showArchived || _tab != 0) ? null : const AppLogo(size: 26),
         search: _searching
             ? AppHeaderSearch(
                 controller: _searchQuery,
