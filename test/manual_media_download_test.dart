@@ -8,6 +8,7 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/manual_media_box.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -148,7 +149,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await _settle(tester);
 
-    expect(find.text(videoFailureText(VideoFailureReason.offline)), findsOneWidget,
+    expect(find.text(mediaFailureText(VideoFailureReason.offline)), findsOneWidget,
         reason: 'الفشل بيقول سببه (نت) مش «فشل» مبهمة');
     expect(find.text('حاول تاني'), findsOneWidget);
   });

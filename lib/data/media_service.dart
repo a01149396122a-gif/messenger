@@ -428,7 +428,10 @@ class MediaService {
           return PreparedImage(original: original);
         }
       }
-      final compressed = original.localFile != null
+      final hook = debugCompress;
+      final compressed = hook != null
+          ? await hook(original)
+          : original.localFile != null
           ? await ImageCompressor.compressFile(
               file: original.localFile!,
               name: original.name,
@@ -447,6 +450,12 @@ class MediaService {
                 )
               : null);
       if (compressed == null) return PreparedImage(original: original);
+      // إنكودر رجّع صفر بايت أو نسخة من غير بيانات: الأصل هو اللي يتبعت.
+      // قبل كده كان ممكن يتبعت ملف فاضي ويوصل للطرف التاني مكسور.
+      final bool noBytes = compressed.size <= 0 ||
+          (compressed.file == null &&
+              (compressed.bytes == null || compressed.bytes!.isEmpty));
+      if (noBytes) return PreparedImage(original: original);
       final media = compressed.file != null
           ? PickedMedia(
               file: compressed.file!,
@@ -749,6 +758,10 @@ class MediaService {
   /// الرفع من غير ما تلمس الشبكة.
   @visibleForTesting
   static MediaUploadOverride? debugUpload;
+
+  /// خطّاف اختبار: بديل الضغط (إنكودر النظام مش موجود في `flutter test`).
+  @visibleForTesting
+  static Future<CompressedImage?> Function(PickedMedia media)? debugCompress;
 
   /// خطّاف اختبار: بديل منتقي «المعرض» (صور وفيديو) من غير منتقي النظام.
   @visibleForTesting

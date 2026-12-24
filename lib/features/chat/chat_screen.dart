@@ -5245,7 +5245,25 @@ class _ChatScreenState extends State<ChatScreen>
       await _sendPickedImage(media);
       return;
     }
-    await _sendPickedVideo(media);
+    if (media.isVideo || VideoMedia.isVideoMime(media.mime)) {
+      await _sendPickedVideo(media);
+      return;
+    }
+    // مش صورة ولا فيديو: ملف عادي (PDF مثلًا) من نفس المنتقي. قبل كده كان
+    // بيروح على مسار الفيديو، فالمستخدم يشوف «بنجهّز الفيديو» والملف ما
+    // يوصلش. مساره هنا زي أي مرفق: معاينة وتعليق وبعدين رفع.
+    final PickedMedia picked = media;
+    await _previewMedia(
+      picked,
+      onSend: (String caption, ValueNotifier<double> progress) async {
+        _previewProgress = progress;
+        try {
+          await _sendMedia(picked, caption: caption);
+        } finally {
+          _previewProgress = null;
+        }
+      },
+    );
   }
 
   /// الفيديو بعد ما اتختار (من المعرض أو من الكاميرا): معاينة وتعليق،
