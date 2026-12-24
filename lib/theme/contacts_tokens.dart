@@ -16,4 +16,8 @@ abstract final class ContactsTokens {
 
   /// مربع مؤشر التحميل في زرار الاستيراد.
   static const double loaderBox = 20;
+
+  /// ارتفاع فاصل القسم (عنوان مجموعة أو حرف فهرس) — واحد لكل الفواصل
+  /// عشان ما يطلعش فاصل أطول من التاني حسب اللي بعده.
+  static const double sectionHeaderHeight = 32;
 }

@@ -233,9 +233,14 @@ class _ContactsScreenState extends State<ContactsScreen> {
         .toList();
   }
 
-  /// أول عنصر في القسم؟ (أول واحد، أو أول حرف اتغيّر عن اللي قبله).
-  bool _startsSection(List<AppContact> list, int i) =>
-      i == 0 || _indexLetter(list[i]) != _indexLetter(list[i - 1]);
+  /// حرف جديد جوه المجموعة؟
+  ///
+  /// أول عنصر في المجموعة **مالوش** حرف: عنوان المجموعة («على رسايل» /
+  /// «جهات تانية») هو الفاصل بتاعه. غير كده المستخدم يشوف عنوانين فوق
+  /// بعض («على رسايل» وبعده «س») وده كان شكله غلط.
+  bool _startsSection(List<AppContact> list, int i, {required bool labeled}) =>
+      (i > 0 || !labeled) &&
+      (i == 0 || _indexLetter(list[i]) != _indexLetter(list[i - 1]));
 
   /// حرف الفهرس الأبجدي للاسم: أول حرف مطبَّع، و«#» لأي حاجة مش عربية
   /// ولا لاتينية (أرقام، رموز، أسماء فاضية).
@@ -608,7 +613,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                       loading: _matchesLoading,
                                     ),
                                     for (int i = 0; i < onApp.length; i++) ...<Widget>[
-                                      if (_startsSection(onApp, i))
+                                      // «على رسايل» عنوان فوق المجموعة دي
+                                      // دايمًا، فحرفها الأول مش محتاج سطر.
+                                      if (_startsSection(onApp, i, labeled: true))
                                         _SectionHeader(_indexLetter(onApp[i])),
                                       _ContactRow(
                                         contact: onApp[i],
@@ -622,7 +629,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                       const _SectionHeader('جهات تانية'),
                                   ],
                                   for (int i = 0; i < others.length; i++) ...<Widget>[
-                                    if (_startsSection(others, i))
+                                    // «جهات تانية» بيطلع بس لو فيه قسم
+                                    // فوقه؛ من غيره الحرف الأول لازم يبان.
+                                    if (_startsSection(others, i,
+                                        labeled: onApp.isNotEmpty))
                                       _SectionHeader(_indexLetter(others[i])),
                                     _ContactRow(
                                       contact: others[i],
@@ -652,19 +662,24 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ارتفاع ثابت لكل الفواصل: من غيره «س» كانت بتطلع أطول من «م» حسب
+    // محتوى الصف اللي بعدها، وده كان بيبان عيب.
     return Container(
       width: double.infinity,
+      height: ContactsTokens.sectionHeaderHeight,
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       padding: const EdgeInsetsDirectional.fromSTEB(
-          Space.u16, Space.u8, Space.u16, Space.u8),
+          Space.u16, 0, Space.u16, 0),
+      alignment: AlignmentDirectional.centerStart,
       child: Row(
         children: <Widget>[
           Expanded(
             child: Text(
               title,
-              // تباين صريح: labelLarge الافتراضي كان باهت على الخلفية الغامقة.
+              maxLines: 1,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: context.colors.textSecondary,
+                    height: 1,
                   ),
             ),
           ),
