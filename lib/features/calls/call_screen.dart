@@ -304,7 +304,6 @@ class CallView extends StatelessWidget {
     final ringing = state.phase == CallPhase.outgoing ||
         state.phase == CallPhase.connecting ||
         state.phase == CallPhase.incoming;
-    final note = state.note.isNotEmpty ? state.note : _defaultNote(state.phase);
     final canToggleSpeaker = CallService.instance.supportsSpeakerToggle;
 
     return Scaffold(
@@ -315,8 +314,11 @@ class CallView extends StatelessWidget {
           valueListenable: NetworkStatus.instance.online,
           builder: (context, online, _) {
             final offline = !online && !ended;
-            final statusLine =
-                offline ? 'بيحاول يعيد الاتصال' : (isActive ? 'جارية' : note);
+            final statusLine = callStatusText(
+              phase: state.phase,
+              note: state.note,
+              offline: offline,
+            );
             final showQuality =
                 offline || (isActive && state.quality != CallQuality.unknown);
             final quality = offline ? CallQuality.poor : state.quality;
@@ -486,23 +488,43 @@ class CallView extends StatelessWidget {
     );
   }
 
-  static String _defaultNote(CallPhase phase) {
-    switch (phase) {
-      case CallPhase.outgoing:
-        // «جاري الاتصال» لحد ما جهاز المستلم يبعت ACK إنه بدأ يرن.
-        return 'جاري الاتصال…';
-      case CallPhase.incoming:
-        return 'مكالمة صوتية واردة';
-      case CallPhase.connecting:
-        return 'بيتوصل…';
-      case CallPhase.active:
-        return '';
-      case CallPhase.ended:
-        return 'انتهت المكالمة';
-      case CallPhase.idle:
-        return '';
-    }
+}
+
+/// نص الحالة الافتراضي لكل مرحلة (لما الخدمة مابتقولش نص أدق).
+///
+/// «جاري الاتصال…» لحد ما جهاز المستلم يبعت ACK إنه بدأ يرن، وبعدها
+/// الخدمة بتحط «بيرن…» في `note`. «متصل» مش «جارية»: المستخدم بيسأل
+/// «وصلت ولا لأ؟»، والكلمة اللي بتجاوب هي دي.
+String defaultCallNote(CallPhase phase) {
+  switch (phase) {
+    case CallPhase.outgoing:
+      return 'جاري الاتصال…';
+    case CallPhase.incoming:
+      return 'مكالمة صوتية واردة';
+    case CallPhase.connecting:
+      return 'بيتوصل…';
+    case CallPhase.active:
+      return 'متصل';
+    case CallPhase.ended:
+      return 'انتهت المكالمة';
+    case CallPhase.idle:
+      return '';
   }
+}
+
+/// سطر الحالة تحت اسم المتصل.
+///
+/// الأولوية: الشبكة مقطوعة ← نص الخدمة (مرفوضة/مشغول/مفيش رد/انقطع
+/// الاتصال) ← نص المرحلة. كده مفيش نص قديم بيفضل عالق: أول ما الخدمة
+/// تحط نص النهاية، هو اللي بيظهر بدل «بيرن…».
+String callStatusText({
+  required CallPhase phase,
+  required String note,
+  bool offline = false,
+}) {
+  if (offline) return 'بيحاول يعيد الاتصال';
+  if (note.isNotEmpty) return note;
+  return defaultCallNote(phase);
 }
 
 /// مدة المكالمة بصيغة mm:ss (وبتزيد ساعات لو المكالمة طالت).
@@ -1042,6 +1064,24 @@ class _CircleButton extends StatelessWidget {
             ),
           ),
         ),
+        ),
+        // الاسم تحت الدايرة زي واتساب: الدايرة لوحدها مش بتقول الزرار
+        // بيعمل إيه (سهم مقطوع = رفض؟ إلغاء؟). النص مخفي عن قارئ الشاشة
+        // لأن الاسم متحطوط في Semantics فوق أصلًا.
+        ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(top: Space.u8),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: context.texts.bodySmall?.copyWith(
+                color: CallTokens.callStatusText,
+                height: 1.2,
+              ),
+            ),
+          ),
         ),
       ],
       ),

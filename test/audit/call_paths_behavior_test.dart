@@ -204,4 +204,80 @@ void main() {
     // ignore: avoid_print
     print('CALLPATH|history-status|${ok ? "PASS" : "FAIL"}|$cases');
   });
+
+  // ============ حالة الرنين: النص بيتبدّل ومابيتعلّقش ============
+
+  testWidgets('نص الحالة لكل مرحلة ولكل نهاية', (t) async {
+    final cases = <String, String>{
+      'outgoing': callStatusText(phase: CallPhase.outgoing, note: ''),
+      'ringing': callStatusText(phase: CallPhase.outgoing, note: 'بيرن…'),
+      'connecting': callStatusText(phase: CallPhase.connecting, note: ''),
+      'active': callStatusText(phase: CallPhase.active, note: ''),
+      'incoming': callStatusText(phase: CallPhase.incoming, note: ''),
+      'declined': callStatusText(phase: CallPhase.ended, note: 'مرفوضة'),
+      'busy': callStatusText(phase: CallPhase.ended, note: 'الطرف التاني مشغول'),
+      'no-answer': callStatusText(phase: CallPhase.ended, note: 'مفيش رد'),
+      'network': callStatusText(phase: CallPhase.ended, note: 'انقطع الاتصال'),
+      'offline-active': callStatusText(
+          phase: CallPhase.active, note: '', offline: true),
+    };
+    const want = <String, String>{
+      'outgoing': 'جاري الاتصال…',
+      'ringing': 'بيرن…',
+      'connecting': 'بيتوصل…',
+      'active': 'متصل',
+      'incoming': 'مكالمة صوتية واردة',
+      'declined': 'مرفوضة',
+      'busy': 'الطرف التاني مشغول',
+      'no-answer': 'مفيش رد',
+      'network': 'انقطع الاتصال',
+      'offline-active': 'بيحاول يعيد الاتصال',
+    };
+    final bad = <String>[];
+    for (final k in want.keys) {
+      if (cases[k] != want[k]) bad.add('$k=${cases[k]}');
+    }
+    // ignore: avoid_print
+    print('CALLSTATUS|matrix|${bad.isEmpty ? "PASS" : "FAIL"}|bad=$bad');
+  });
+
+  testWidgets('شاشة الصادرة: «جاري الاتصال…» وزرار إلغاء واحد أحمر', (t) async {
+    final taps = await _pump(t, _state(phase: CallPhase.outgoing));
+    final status = find.text('جاري الاتصال…').evaluate().isNotEmpty;
+    final cancel = find.bySemanticsLabel('إلغاء');
+    final count = cancel.evaluate().length;
+    await _tapLabel(t, 'إلغاء');
+    // ignore: avoid_print
+    print('CALLSTATUS|outgoing-screen|'
+        '${status && count == 1 && (taps['hangUp'] ?? 0) == 1 ? "PASS" : "FAIL"}'
+        '|status=$status|cancelButtons=$count|taps=${taps['hangUp']}');
+  });
+
+  testWidgets('شاشة الجارية: «متصل» مش «جارية»', (t) async {
+    await _pump(t, _state(phase: CallPhase.active));
+    final connected = find.text('متصل').evaluate().isNotEmpty;
+    final old = find.text('جارية').evaluate().isNotEmpty;
+    final hang = find.bySemanticsLabel('إنهاء').evaluate().isNotEmpty;
+    // ignore: avoid_print
+    print('CALLSTATUS|active-screen|${connected && !old && hang ? "PASS" : "FAIL"}'
+        '|متصل=$connected|جارية=$old|زر-إنهاء=$hang');
+  });
+
+  testWidgets('شاشة المنتهية: النص الجاي من الخدمة هو اللي بيبان', (t) async {
+    await _pump(t, _state(phase: CallPhase.ended, note: 'الطرف التاني مشغول'));
+    final busy = find.text('الطرف التاني مشغول').evaluate().isNotEmpty;
+    final stuck = find.text('بيرن…').evaluate().isNotEmpty ||
+        find.text('جاري الاتصال…').evaluate().isNotEmpty;
+    // ignore: avoid_print
+    print('CALLSTATUS|ended-screen|${busy && !stuck ? "PASS" : "FAIL"}'
+        '|مشغول=$busy|نص-عالق=$stuck');
+  });
+
+  testWidgets('اسم المتصل بيظهر زي ما الخدمة بعتته', (t) async {
+    await _pump(t, _state(phase: CallPhase.incoming));
+    final name = find.text('سارة').evaluate().isNotEmpty;
+    await _pump(t, _state(phase: CallPhase.incoming, note: ''));
+    // ignore: avoid_print
+    print('CALLSTATUS|caller-name|${name ? "PASS" : "FAIL"}|سارة=$name');
+  });
 }
