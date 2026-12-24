@@ -594,8 +594,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// شريط الحزم تحت اللوحة (فريم `g_296`): أيقونة كل حزمة بدل الشيباب،
   /// وفي آخر الشريط نجمة المفضلة وأيقونة الأخيرة.
   Widget _tabsBar(List<StickerPack> packs) {
-    return SizedBox(
+    return Container(
       height: StickerPanelMetrics.tabsBarHeight,
+      // خلفية صريحة + حد علوي: الفصل البصري بين الشبكة والشريط، وأي
+      // رسم بيطلع من الشبكة بيتغطى بدل ما يتداخل مع التابات.
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        border: Border(
+          top: BorderSide(color: context.colors.border, width: 1),
+        ),
+      ),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -1277,8 +1285,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final items = _itemsForTab(packs);
     return Column(
       children: <Widget>[
+        // ClipRect حوالين الشبكة: الملصق أو إطار الـfocus كان بيترسم برّه
+        // حدود الـExpanded فيطلع فوق شريط التابات اللي تحته.
         Expanded(
-          child: items.isEmpty
+          child: ClipRect(
+            child: items.isEmpty
               ? _emptyState()
               : GridView.builder(
                   padding: const EdgeInsets.all(Space.u12),
@@ -1296,6 +1307,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   itemCount: items.length,
                   itemBuilder: (context, index) => _stickerTile(items[index]),
                 ),
+          ),
         ),
         // شريط الحزم تحت الشبكة زي الفريم.
         _tabsBar(packs),
