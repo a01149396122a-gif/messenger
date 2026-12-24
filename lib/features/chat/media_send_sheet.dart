@@ -194,7 +194,7 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                   title: Text('الجودة الأصلية', style: context.texts.bodyMedium),
                   subtitle: Text(
                     state.hasSmaller || state.busy
-                        ? 'من غير ضغط: الملف بيتبعت بحجمه الأصلي'
+                        ? 'بتتبعت بجودتها الأصلية من غير ضغط'
                         : 'الصورة أصغر من إنها تتحسن بالضغط',
                     style: context.texts.bodySmall,
                   ),
@@ -202,7 +202,11 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                 SizedBox(height: spacing.sm),
                 Row(
                   children: <Widget>[
+                    // الإرسال ٧٠٪ والإلغاء ٣٠٪: الاتنين بنفس الارتفاع
+                    // (touchTargetMin)، والإلغاء في كبسولة ثانوية محددة — قبل
+                    // كده كان نص أخضر عريان جنب زر عريض، فمكانش يبان زرار.
                     Expanded(
+                      flex: 7,
                       child: FilledButton(
                         onPressed: sendEnabled
                             ? () => Navigator.of(context).pop(
@@ -226,9 +230,23 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                       ),
                     ),
                     SizedBox(width: spacing.sm),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('إلغاء'),
+                    Expanded(
+                      flex: 3,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(
+                            Sizes.touchTargetMin,
+                          ),
+                          foregroundColor: context.colors.textPrimary,
+                          side: BorderSide(color: context.colors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(context.radii.md),
+                          ),
+                        ),
+                        child: const Text('إلغاء'),
+                      ),
                     ),
                   ],
                 ),
@@ -285,13 +303,38 @@ class _SizeRow extends StatelessWidget {
               if (!showOriginal) ...<Widget>[
                 SizedBox(height: spacing.xs),
                 if (state.hasSmaller)
-                  Text(
-                    'هيتبعت ${AppSettings.formatBytes(state.compressedBytes!)}'
-                    '، وفّرت ${Ar.number((state.savedFraction * 100).round())}٪',
-                    style: context.texts.bodySmall?.copyWith(
-                      color: colors.success,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          'هيتبعت ${AppSettings.formatBytes(state.compressedBytes!)}',
+                          style: context.texts.bodySmall?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: spacing.xs),
+                      // الشارة مستقلة عن جملة الحجم: قبل كده كانت محشورة
+                      // في سطر واحد طويل («هيتبعت ٢٨١ ك.ب، وفّرت ٩٤٪»).
+                      Container(
+                        padding: EdgeInsetsDirectional.symmetric(
+                          horizontal: spacing.sm,
+                          vertical: Space.u2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.selectedRowBg,
+                          borderRadius:
+                              BorderRadius.circular(context.radii.pill),
+                        ),
+                        child: Text(
+                          'وفّرت ${Ar.number((state.savedFraction * 100).round())}٪',
+                          style: context.texts.bodySmall?.copyWith(
+                            color: colors.success,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   )
                 else
                   Text(
