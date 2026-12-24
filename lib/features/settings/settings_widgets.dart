@@ -181,11 +181,19 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.title, {
     super.key,
     this.actions,
+    this.headerActions,
+    this.search,
     this.back = true,
     this.divider = false,
   });
   final String title;
   final List<Widget>? actions;
+
+  /// إجراءات الهيدر القياسية (أيقونة 24 جوه مساحة لمس 48).
+  final List<AppHeaderAction>? headerActions;
+
+  /// وضع البحث في الهيدر: الحقل بياخد الشريط كله لحد ما يتقفل.
+  final AppHeaderSearch? search;
 
   /// الشاشة الرئيسية مش بيتحط عليها سهم رجوع عقيم.
   final bool back;
@@ -194,13 +202,17 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool divider;
 
   @override
-  Size get preferredSize => const Size.fromHeight(AppHeader.height);
+  Size get preferredSize => Size.fromHeight(
+      // نفس حساب AppHeader: شريط البحث بياخد 4dp زيادة فوق الشريط.
+      AppHeader.height + (search != null ? Space.u4 : 0));
 
   /// هيدر التطبيق الواحد: الإعدادات مش بتمتلك نسخة خاصة، بتلبس AppHeader.
   @override
   Widget build(BuildContext context) => AppHeader(
         title: title,
         onBack: back ? () => Navigator.of(context).maybePop() : null,
+        actions: headerActions ?? const <AppHeaderAction>[],
+        search: search,
         trailingWidgets: actions ?? const <Widget>[],
         showDivider: divider,
       );
@@ -422,11 +434,13 @@ class SettingsCard extends StatelessWidget {
       if (i > 0) {
         rows.add(
           Divider(
-            height: 1,
+            // الفاصل بين صفوف الإعدادات 0.5dp مش 1dp — style `0x7f1503eb`
+            // (`layout_width=match_parent`, `layout_height=0.5dp`, ٨٦ layout).
+            height: Sizes.hairlineDivider,
             // 66 = 64 + 2 بالتوكنز (حافة الأيقونة 36 + الحشو 16 + فجوة 14).
             indent: Space.u64 + Space.u2,
             endIndent: Space.u16,
-            thickness: Sizes.dividerThickness,
+            thickness: Sizes.hairlineDivider,
             color: border,
           ),
         );
@@ -503,10 +517,11 @@ class SettingsTile extends StatelessWidget {
       // صف الإعدادات مش أقل من 64، والشرح بياخد سطرين قبل القص.
       minTileHeight: Space.u64,
       visualDensity: compact ? const VisualDensity(vertical: -2) : null,
-      contentPadding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.md,
+      // حشو الصف المكافئ لواتساب (24 أفقي / 16 رأسي) جوه الكارت.
+      contentPadding: const EdgeInsetsDirectional.symmetric(
+        horizontal: SettingsType.rowHorizontalPadding,
       ),
+      minVerticalPadding: SettingsType.rowVerticalPadding,
       // المواصفة: الأيقونة iconMd جوه شارة 36 بحواف r10 وخلفية
       // selectedRowBg، ولون primary (أو danger في الخروج).
       leading: Container(
@@ -520,22 +535,35 @@ class SettingsTile extends StatelessWidget {
         ),
         child: Icon(
           icon,
-          size: Sizes.iconMd,
-          color: iconColor ?? context.colors.primary,
+          // أيقونة الصف 24dp زي أغلب أيقونات شاشة الإعدادات في `icons.md`،
+          // ولونها لون الشرح: الصفوف بتحط
+          // `app:0x7f040738="?0x7f0409c2"` (١١ صف من ٢٠) — مش لون الأكسنت.
+          size: Sizes.iconLg,
+          color: iconColor ?? context.colors.textSecondary,
         ),
       ),
       title: Text(
         title,
-        style: titleStyle ??
-            context.typography.listTitle.copyWith(color: titleColor),
+        style: (titleStyle ??
+                context.typography.listTitle.copyWith(
+                  // 16sp — `0x7f071381` عبر ستايل الصف `0x7f150401`.
+                  fontSize: SettingsType.rowTitleSize,
+                ))
+            .copyWith(color: titleColor),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: subtitle == null
           ? null
           : Text(subtitle!,
-              style: context.typography.caption.copyWith(
+              // الشرح 14sp (`0x7f071387` عبر `0x7f150400`) + 3dp
+              // lineSpacingExtra = سطر 17dp على خط 14sp.
+              style: context.typography.subtitle.copyWith(
                 color: context.colors.textSecondary,
+                height: (SettingsType.rowSubtitleSize +
+                        SettingsType.rowSubtitleLineSpacing) /
+                    SettingsType.rowSubtitleSize,
+                leadingDistribution: TextLeadingDistribution.even,
               ),
               maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis),

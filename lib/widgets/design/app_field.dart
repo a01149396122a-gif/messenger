@@ -83,12 +83,14 @@ class _AppFieldState extends State<AppField> {
     final typography = context.typography;
 
     final hasError = widget.errorText != null;
+    // التركيز بيبان بحد رفيع بلون أهدى، مش بحلقة أكسنت سميكة: الحقل
+    // كبسولة معبّاة، والتسميك وقت التركيز كان بيقلب شكلها لصندوق.
     final borderColor = hasError
         ? tokens.danger
         : _focused
-            ? tokens.primary
+            ? tokens.primary.withValues(alpha: Opacities.a40)
             : tokens.border;
-    final borderWidth = _focused || hasError
+    final borderWidth = hasError
         ? Sizes.borderWidth + Sizes.borderWidth
         : Sizes.borderWidth;
 
@@ -104,7 +106,9 @@ class _AppFieldState extends State<AppField> {
     final field = Container(
       constraints: const BoxConstraints(minHeight: AppField.fieldHeight),
       decoration: BoxDecoration(
-        color: tokens.surface,
+        // تعبئة الكبسولة: خلفية الكارت أفتح من خلفية الشاشة، فالكبسولة
+        // بتبان معبّاة زي شريط بحث واتساب بدل ما تكون حبر على ورق.
+        color: tokens.card,
         borderRadius: BorderRadiusDirectional.circular(Radii.pill),
         border: Border.all(color: borderColor, width: borderWidth),
       ),

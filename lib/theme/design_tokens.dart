@@ -774,6 +774,30 @@ abstract final class Space {
   static const double u140 = 140;
 }
 
+/// صفوف الإعدادات — الأرقام من layouts الـAPK مش من الذوق.
+///
+/// المصدر: `SettingsRowIconText` و`SettingsRowPrivacyLinearLayout` في
+/// `res/layout/APKTOOL_RENAMED_0x7f0e1544.xml` و`0x7f0e007c.xml`، وستايلات
+/// الصف `0x7f150298` / `0x7f1503fa`، وستايل العنوان `0x7f150401`
+/// (`textSize = 0x7f071381` = 16sp) والشرح `0x7f150400`
+/// (`textSize = 0x7f071387` = 14sp، مع `lineSpacingExtra = 3dp`).
+abstract final class SettingsType {
+  /// حشو الصف أفقيًا: 24dp (`0x7f070f85`).
+  static const double rowHorizontalPadding = 24;
+
+  /// حشو الصف رأسيًا: 16dp (`0x7f070f89`).
+  static const double rowVerticalPadding = 16;
+
+  /// عنوان الصف: 16sp.
+  static const double rowTitleSize = 16;
+
+  /// شرح الصف: 14sp.
+  static const double rowSubtitleSize = 14;
+
+  /// `lineSpacingExtra` لسطر الشرح: 3dp.
+  static const double rowSubtitleLineSpacing = 3;
+}
+
 /// Corner radii scale, including the pill radius.
 abstract final class Radii {
   static const double r1_5 = 1.5;

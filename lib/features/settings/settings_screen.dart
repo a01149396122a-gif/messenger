@@ -8,9 +8,11 @@ import '../../design/app_motion.dart';
 import '../../data/app_version.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/ar_text.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/design/app_header.dart';
 import '../common/user_avatar.dart';
 import '../update/update_gate.dart';
 import 'help_screen.dart';
@@ -65,9 +67,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _signingOut = false;
   final ScrollController _scroll = ScrollController();
 
+  /// البحث في الإعدادات: الحقل في الهيدر، والقايمة بتتفلتر بالكلمة.
+  bool _searching = false;
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
+
   @override
   void dispose() {
     _scroll.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -242,7 +250,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-        appBar: const SettingsAppBar('الإعدادات', divider: true),
+        appBar: SettingsAppBar(
+          'الإعدادات',
+          divider: true,
+          search: _searching
+              ? AppHeaderSearch(
+                  controller: _searchController,
+                  onClose: _toggleSearch,
+                  hintText: 'دوّر في الإعدادات',
+                  onChanged: (String value) => setState(() => _query = value),
+                )
+              : null,
+          headerActions: <AppHeaderAction>[
+            if (!_searching)
+              AppHeaderAction(
+                icon: Icons.search_rounded,
+                tooltip: 'بحث في الإعدادات',
+                onPressed: _toggleSearch,
+              ),
+          ],
+        ),
         body: DesktopSettingsBody(
             child: SettingsScrollFade(
                 child: Scrollbar(
@@ -252,91 +279,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       controller: _scroll,
                       padding: EdgeInsets.only(bottom: Space.u24),
                       children: <Widget>[
-                        _buildHeader(context),
-                        // المواصفة: ٤ مجموعات بينهم u20، وكل مجموعة sectionHeader + كارت.
-                        const SettingsSectionLabel('الحساب والخصوصية'),
-                        SettingsCard(children: [
-                          SettingsTile(
-                              icon: Icons.person_outline_rounded,
-                              title: 'الحساب',
-                              subtitle: 'الاسم والنبذة',
-                              onTap: _openAccount),
-                          SettingsTile(
-                              icon: Icons.lock_outline_rounded,
-                              title: 'الخصوصية',
-                              subtitle: 'الظهور وعلامات القراءة والمحظورون',
-                              onTap: () => _open(PrivacySettingsScreen(
-                                  repository: widget.repository))),
-                          SettingsTile(
-                              icon: Icons.fingerprint,
-                              title: 'قفل التطبيق',
-                              subtitle: 'رقم سري أو بصمة قبل ما يفتح',
-                              onTap: () =>
-                                  _open(const AppLockSettingsScreen())),
-                        ]),
-                        const SettingsSectionLabel('الإشعارات والبيانات'),
-                        SettingsCard(children: [
-                          SettingsTile(
-                              icon: Icons.notifications_none_rounded,
-                              title: 'الإشعارات',
-                              subtitle: 'النغمة والاهتزاز والمعاينة',
-                              onTap: () =>
-                                  _open(const NotificationsSettingsScreen())),
-                          SettingsTile(
-                              icon: Icons.data_usage_rounded,
-                              title: 'البيانات والتخزين',
-                              subtitle:
-                                  'التحميل التلقائي واستهلاك الشبكة والكاش',
-                              onTap: () => _open(DataStorageScreen(
-                                  repository: widget.repository))),
-                        ]),
-                        const SettingsSectionLabel('الشكل والمحادثات'),
-                        SettingsCard(children: [
-                          SettingsTile(
-                              icon: Icons.palette_outlined,
-                              title: 'المظهر',
-                              subtitle: ThemeModeService.label(
-                                  ThemeModeService.instance.mode.value),
-                              onTap: () => _open(const AppearanceScreen())),
-                          SettingsTile(
-                              icon: Icons.chat_outlined,
-                              title: 'المحادثات',
-                              subtitle: 'الخلفية وحجم الخط',
-                              onTap: () => _open(ChatsSettingsScreen(
-                                  repository: widget.repository))),
-                        ]),
-                        const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
-                        SettingsCard(children: [
-                          SettingsTile(
-                              icon: Icons.help_outline_rounded,
-                              title: 'المساعدة',
-                              subtitle: 'أسئلة شائعة والأذونات',
-                              onTap: () => _open(const HelpScreen())),
-                          // اللغة: «العربية» بس، بدون سهم زي المواصفة.
-                          //
-                          // قبل كده الصف كان بيفتح شاشة كاملة جواها بند واحد ومفيش
-                          // منها أي اختيار: المستخدم بيروح ويرجع على الفاضي. دلوقتي
-                          // بيقول الحقيقة في سطر مكانه.
-                          // الصف معلومة مش إجراء: مفيش لغات تانية تختارها، فمفيش
-                          // onTap ومفيش سنيكبار مفاجئ بيوعد بحاجة مش موجودة.
-                          const SettingsTile(
-                              icon: Icons.language_rounded,
-                              title: 'اللغة',
-                              subtitle: 'العربية فقط حاليًا',
-                              showChevron: false),
-                          SettingsTile(
-                              icon: Icons.system_update_alt_rounded,
-                              title: 'تحديث التطبيق',
-                              // LRI/PDI حوالين الرقم: من غيرهم الـbidi بيقلب
-                              // «0.3.139+166» لـ«166+0.3.139» في سياق عربي.
-                              subtitle:
-                                  'النسخة الحالية \u2066${_version ?? 'غير معروفة'}\u2069',
-                              value: _checkingUpdate ? 'بيفحص…' : null,
-                              onTap: _checkingUpdate ? null : _checkUpdate),
-                        ]),
-                        _buildDeveloperCard(context),
+                        if (!_searching) _buildHeader(context),
+                        ..._sectionWidgets(context),
+                        if (!_searching) _buildDeveloperCard(context),
                         // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.
-                        Padding(
+                        if (!_searching)
+                          Padding(
                           padding: EdgeInsetsDirectional.only(
                             top: Space.u20,
                             bottom: Space.u12,
@@ -362,7 +310,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ),
-                        SettingsCard(children: [
+                        if (!_searching)
+                          SettingsCard(children: [
                           SettingsTile(
                               icon: Icons.logout_rounded,
                               iconColor: context.colors.danger,
@@ -603,12 +552,164 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+
+  /// كل صفوف الإعدادات في مكان واحد: البحث بيفلترها، والبناء بيمشي عليها.
+  /// الترتيب هو ترتيب الشاشة من فوق لتحت.
+  List<_SettingsSection> _sections() => <_SettingsSection>[
+        _SettingsSection('الحساب والخصوصية', <Widget>[
+          SettingsTile(
+              icon: Icons.person_outline_rounded,
+              title: 'الحساب',
+              subtitle: 'الاسم والنبذة',
+              onTap: _openAccount),
+          SettingsTile(
+              icon: Icons.lock_outline_rounded,
+              title: 'الخصوصية',
+              subtitle: 'الظهور وعلامات القراءة والمحظورون',
+              onTap: () => _open(PrivacySettingsScreen(
+                  repository: widget.repository))),
+          SettingsTile(
+              icon: Icons.fingerprint,
+              title: 'قفل التطبيق',
+              subtitle: 'رقم سري أو بصمة قبل ما يفتح',
+              onTap: () =>
+                  _open(const AppLockSettingsScreen())),
+        ]),
+        _SettingsSection('الإشعارات والبيانات', <Widget>[
+          SettingsTile(
+              icon: Icons.notifications_none_rounded,
+              title: 'الإشعارات',
+              subtitle: 'النغمة والاهتزاز والمعاينة',
+              onTap: () =>
+                  _open(const NotificationsSettingsScreen())),
+          SettingsTile(
+              icon: Icons.data_usage_rounded,
+              title: 'البيانات والتخزين',
+              subtitle:
+                  'التحميل التلقائي واستهلاك الشبكة والكاش',
+              onTap: () => _open(DataStorageScreen(
+                  repository: widget.repository))),
+        ]),
+        _SettingsSection('الشكل والمحادثات', <Widget>[
+          SettingsTile(
+              icon: Icons.palette_outlined,
+              title: 'المظهر',
+              subtitle: ThemeModeService.label(
+                  ThemeModeService.instance.mode.value),
+              onTap: () => _open(const AppearanceScreen())),
+          SettingsTile(
+              icon: Icons.chat_outlined,
+              title: 'المحادثات',
+              subtitle: 'الخلفية وحجم الخط',
+              onTap: () => _open(ChatsSettingsScreen(
+                  repository: widget.repository))),
+        ]),
+        _SettingsSection('المساعدة ومعلومات التطبيق', <Widget>[
+          SettingsTile(
+              icon: Icons.help_outline_rounded,
+              title: 'المساعدة',
+              subtitle: 'أسئلة شائعة والأذونات',
+              onTap: () => _open(const HelpScreen())),
+          // اللغة: «العربية» بس، بدون سهم زي المواصفة.
+          //
+          // قبل كده الصف كان بيفتح شاشة كاملة جواها بند واحد ومفيش
+          // منها أي اختيار: المستخدم بيروح ويرجع على الفاضي. دلوقتي
+          // بيقول الحقيقة في سطر مكانه.
+          // الصف معلومة مش إجراء: مفيش لغات تانية تختارها، فمفيش
+          // onTap ومفيش سنيكبار مفاجئ بيوعد بحاجة مش موجودة.
+          const SettingsTile(
+              icon: Icons.language_rounded,
+              title: 'اللغة',
+              subtitle: 'العربية فقط حاليًا',
+              showChevron: false),
+          SettingsTile(
+              icon: Icons.system_update_alt_rounded,
+              title: 'تحديث التطبيق',
+              // LRI/PDI حوالين الرقم: من غيرهم الـbidi بيقلب
+              // «0.3.139+166» لـ«166+0.3.139» في سياق عربي.
+              subtitle:
+                  'النسخة الحالية \u2066${_version ?? 'غير معروفة'}\u2069',
+              value: _checkingUpdate ? 'بيفحص…' : null,
+              onTap: _checkingUpdate ? null : _checkUpdate),
+        ]),
+      ];
+
+  /// الصفوف بعد فلترة البحث. القسم اللي مفيش فيه نتيجة بيتشال بعنوانه،
+  /// ولو مفيش أي نتيجة بيظهر سطر «مفيش نتائج» بدل قايمة فاضية.
+  List<Widget> _sectionWidgets(BuildContext context) {
+    final query = _query.trim();
+    final out = <Widget>[];
+    for (final section in _sections()) {
+      final rows = query.isEmpty
+          ? section.rows
+          : section.rows
+              .where((Widget row) =>
+                  row is SettingsTile &&
+                  (ArText.matches(row.title, query) ||
+                      ArText.matches(row.subtitle ?? '', query)))
+              .toList();
+      if (rows.isEmpty) continue;
+      out.add(SettingsSectionLabel(section.label));
+      out.add(SettingsCard(children: rows));
+    }
+    if (out.isEmpty) out.add(_noResults(context, query));
+    return out;
+  }
+
+  /// حالة «مفيش نتايج»: أيقونة + الكلمة اللي المستخدم كتبها + إيه يعمل.
+  Widget _noResults(BuildContext context, String query) {
+    return Padding(
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: Space.u24,
+        vertical: Space.u40,
+      ),
+      child: Column(
+        children: <Widget>[
+          Icon(Icons.search_off_rounded,
+              size: Sizes.iconXl, color: context.colors.textDisabled),
+          SizedBox(height: Space.u12),
+          Text(
+            'مفيش إعداد بالاسم ده',
+            textAlign: TextAlign.center,
+            style: context.typography.listTitle
+                .copyWith(color: context.colors.textPrimary),
+          ),
+          SizedBox(height: Space.u4),
+          Text(
+            'مفيش نتيجة لـ«$query». جرّب كلمة تانية أو اقفل البحث.',
+            textAlign: TextAlign.center,
+            style: context.typography.subtitle
+                .copyWith(color: context.colors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      _query = '';
+      if (!_searching) _searchController.clear();
+    });
+  }
+
   void _openAccount() => _open(AccountSettingsScreen(
         repository: widget.repository,
         auth: widget.auth,
         me: widget.me,
         initialName: _displayName,
       ));
+}
+
+
+/// مجموعة إعدادات: عنوان القسم + صفوفه. الفصل ده اللي بيخلّي البحث يفلتر
+/// صفوف ويعرف يشيل القسم اللي مفيش فيه نتيجة.
+class _SettingsSection {
+  const _SettingsSection(this.label, this.rows);
+
+  final String label;
+  final List<Widget> rows;
 }
 
 // أفاتار الهيدر بقى `UserAvatar` زي البروفايل: صورة الحساب لو موجودة،
