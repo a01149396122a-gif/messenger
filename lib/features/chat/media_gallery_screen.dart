@@ -509,7 +509,7 @@ class _GalleryTabState extends State<_GalleryTab>
               ColoredBox(
                 color: selected
                     ? context.colors.mediaScrim
-                    : context.colors.mediaScrim.withValues(alpha: 0.35),
+                    : context.colors.mediaScrim.withValues(alpha: Opacities.a35),
               ),
               if (selected)
                 Align(
