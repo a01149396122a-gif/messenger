@@ -68,6 +68,7 @@ import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
+import '../../design/smart_date_ar.dart';
 import '../../core/haptics/app_haptics.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -1922,20 +1923,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   String _countLabel(int count) =>
       count > 99 ? '${Ar.number(99)}+' : Ar.number(count);
 
-  String _timeLabel(DateTime? at) {
-    if (at == null) return '';
-    final local = at.toLocal();
-    final now = DateTime.now();
-    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
-    // سكرين شوت المستخدم: النهارده «٤:٤٦ ص» (١٢ ساعة بفترة)، والأقدم
-    // تاريخ كامل «٢٠٢٦/١٢/١٩». «أمس» النصّي اتشال لأن واتساب بيكتب
-    // التاريخ، والقايمة بتبقى أسهل في المسح البصري لما كل التواريخ بنفس شكل.
-    if (isToday) return Ar.clock12(local);
-    final String month = local.month.toString().padLeft(2, '0');
-    final String day = local.day.toString().padLeft(2, '0');
-    return Ar.digits('${local.year}/$month/$day');
-  }
-
   /// قسم نتايج البحث في نص الرسايل.
   List<Widget> _buildHitSection() {
     final texts = context.texts;
@@ -2089,8 +2076,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             query: _hitsQuery,
             style: texts.bodyMedium,
           ),
-          trailing: Text(
-            _timeLabel(hit.createdAt),
+          trailing: SmartDateText(
+            timestamp: hit.createdAt,
             style: WaListRowText.time.copyWith(
               color: context.colors.textSecondary,
             ),
@@ -2402,6 +2389,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             child: ExcludeSemantics(
               child: RsAvatar.child(
                 size: RsAvatarSize.list,
+                // الاسم هنا كمان: RsAvatar بيرسم خلفيته من اللوحة، فلو
+                // الطفل ماوصلش (صورة بتتحمّل) مايبقاش فيه دايرة رمادية
+                // فاضية تحته.
+                name: title,
                 customChild: UserAvatar(
                   uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
                   chatId: chat.isGroup ? chat.id : null,
@@ -2489,8 +2480,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                     color: context.colors.textDisabled,
                   ),
                 ),
-              Text(
-                _timeLabel(chat.lastMessageAt),
+              SmartDateText(
+                timestamp: chat.lastMessageAt,
           style: WaListRowText.time.copyWith(
             // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
             // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
