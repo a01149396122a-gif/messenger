@@ -2781,7 +2781,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                         button: true,
                         label: 'قوائم المحادثات',
                         child: Material(
-                          color: Colors.transparent,
+                          color: Colors.transparent, // design-lint: ok
                           shape: const CircleBorder(),
                           child: InkWell(
                             key: const Key('chat_lists_add_chip'),

@@ -260,7 +260,7 @@ class _ImagePreview extends StatelessWidget {
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: false,
-        barrierColor: Colors.transparent,
+        barrierColor: Colors.transparent, // design-lint: ok
         pageBuilder: (_, __, ___) => MediaViewer(
           items: <MediaViewerItem>[
             MediaViewerItem(

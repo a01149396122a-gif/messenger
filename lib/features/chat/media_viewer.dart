@@ -1167,7 +1167,7 @@ class _MediaViewerState extends State<MediaViewer>
   Widget _replyPill(BuildContext context) {
     final c = context.colors;
     return Material(
-      color: Colors.transparent,
+      color: Colors.transparent, // design-lint: ok
       child: InkWell(
         key: const ValueKey<String>('viewer-reply'),
         borderRadius: BorderRadius.circular(Radii.r24),

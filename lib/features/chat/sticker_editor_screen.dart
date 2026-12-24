@@ -208,7 +208,11 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
         // حزمة اتعملت في النداء ده وملصقها فشل: بنشيلها بدل ما تسيب حزمة فاضية.
         try {
           await sink.deletePack(packId: packId);
-        } catch (_) {}
+        } catch (e) {
+          // تنضيف best-effort: لو مسح الحزمة فشل، الخطأ الأصلي هو المهم —
+          // بنسجّله ونكمل ونرمي اللي فوق.
+          debugPrint('sticker pack cleanup failed: $e');
+        }
       }
       rethrow;
     }
