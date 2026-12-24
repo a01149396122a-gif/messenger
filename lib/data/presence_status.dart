@@ -1,4 +1,5 @@
 import '../design/numerals.dart';
+import 'privacy_presence_cache.dart';
 
 /// حالة الطرف التاني: "متصل الآن" ولا "آخر ظهور ...".
 ///
@@ -25,7 +26,16 @@ class PresenceStatus {
 const Duration presenceOnlineWindow = Duration(seconds: 60); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
 /// بيحوّل آخر ظهور لنص عربي جاهز للعرض.
-PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {
+PresenceStatus presenceStatusOf(
+  DateTime? lastSeen, {
+  DateTime? now,
+  bool? visible,
+}) {
+  // التبادل: اللي مخبّي آخر ظهوره مايشوفش آخر ظهور غيره. القيمة الافتراضية
+  // من [PrivacyPresenceCache] (بتتحدّث مع إعدادات الخصوصية)، و[visible]
+  // للتستات اللي عايزة تقرر بنفسها.
+  final bool allowed = visible ?? !PrivacyPresenceCache.instance.hidesOthersPresence;
+  if (!allowed) return PresenceStatus.unknown;
   if (lastSeen == null) return PresenceStatus.unknown;
   final current = now ?? DateTime.now();
   final diff = current.difference(lastSeen);

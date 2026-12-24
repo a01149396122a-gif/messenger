@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:messenger/data/linked_devices_failure.dart';
 import 'package:messenger/data/chat_repository.dart';
 import 'package:messenger/data/message_delivery.dart';
 import 'package:messenger/data/contact_match_service.dart';
@@ -958,9 +959,14 @@ class FakeRepository implements ChatRepository {
   /// أجهزة الحساب في التست — بيتحكم فيها من بره.
   List<LinkedDevice> devices = <LinkedDevice>[];
 
+  /// لو اتحط، `listDevices()` بترمي بدل ما ترجّع قايمة — لاختبار حالة الفشل.
+  LinkedDevicesUnavailable? devicesFailure;
+
   @override
   Future<List<LinkedDevice>> listDevices() async {
     calls.add('listDevices');
+    final LinkedDevicesUnavailable? failure = devicesFailure;
+    if (failure != null) throw failure;
     return devices;
   }
 

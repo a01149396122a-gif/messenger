@@ -8,10 +8,9 @@ import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
-import 'package:messenger/features/chat/widgets/message_context_overlay.dart';
+import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
-import 'package:messenger/theme/design_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'avatar_fixtures.dart';
@@ -174,42 +173,6 @@ FakeRepository _chatRepo() {
 /// الفقاعة المرفوعة — نفس شكل فقاعة الشات، بنفس المقاس اللي اتقاس من
 /// الشجرة. الودجت بتاعت القائمة بتاخد مقاسها من [bubbleGlobalRect]،
 /// فالمعاينة بتترسم على قد الفقاعة بالظبط.
-class _PreviewBubble extends StatelessWidget {
-  const _PreviewBubble({required this.text, required this.mine});
-
-  final String text;
-  final bool mine;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppChatColors c = AppChatColors.of(context);
-    return Container(
-      key: const Key('preview-bubble'),
-      alignment: AlignmentDirectional.centerStart,
-      padding: const EdgeInsetsDirectional.only(
-        start: Space.u12,
-        end: Space.u12,
-        top: Space.u6,
-        bottom: Space.u6,
-      ),
-      decoration: BoxDecoration(
-        color: mine ? c.outgoingBubble : c.incomingBubble,
-        borderRadius: BorderRadius.circular(Radii.r12),
-      ),
-      child: Text(
-        text,
-        textDirection: TextDirection.rtl,
-        style: TextStyle(
-          fontFamily: 'NotoSansArabic',
-          color: mine ? c.outgoingText : c.incomingText,
-          fontSize: 16,
-          height: 1.5,
-        ),
-      ),
-    );
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
@@ -259,96 +222,17 @@ void main() {
     // الرسالة المختارة: من نص المحادثة، وفوقها وتحتها رسايل.
     final Finder target = find.byKey(const ValueKey<String>('enter-m9'));
     expect(target, findsOneWidget);
-    final Rect bubbleRect = tester.getRect(target);
-    final BuildContext bubbleContext = tester.element(target);
 
-    final List<MessageContextAction> actions =
-        MessageContextAction.buildStandardActions(
-      isMine: true,
-      hasText: true,
-      isPinned: false,
-      isStarred: false,
-      createdAt: DateTime.now(),
-      editWindowSeconds: 900,
-      deleteEveryoneSeconds: 3600,
-    );
-
-    unawaited(
-      showMessageContextOverlay(
-        context: bubbleContext,
-        bubbleGlobalRect: bubbleRect,
-        bubblePreview: const _PreviewBubble(
-          text: 'يب اليوم خلصت الامتحانات',
-          mine: true,
-        ),
-        reactionPalette: const <String>[
-          '👍',
-          '❤️',
-          '😂',
-          '😮',
-          '😢',
-          '🙏',
-          '🔥',
-          '😍',
-        ],
-        selectedReactions: const <String>{},
-        actions: actions,
-        accentColor: bubbleContext.colors.primary,
-        onReactionSelected: (String _) {},
-        onActionSelected: (String _) {},
-      ),
-    );
+    // الضغط المطول الحقيقي هو اللي بيفتح القائمة دلوقتي (showMenu جوّه
+    // ChatScreen). الـoverlay اللي كان بيتنادى مباشرة اتشال من lib،
+    // فاللقطة بتتصوّر من نفس المسار اللي المستخدم بيمشيه.
+    await tester.longPress(target);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
-    final Rect drawnBubble =
-        tester.getRect(find.byKey(const Key('preview-bubble')));
-    final Rect back = tester.getRect(find.byIcon(Icons.arrow_back).last);
-    final Rect plus = tester.getRect(find.byIcon(Icons.add));
-    final double barTop =
-        plus.center.dy - MessageOverlayMetrics.reactionBarHeight / 2;
-    // ignore: avoid_print
-    print(
-      'MEASURE source=${bubbleRect.left.toStringAsFixed(1)},'
-      '${bubbleRect.top.toStringAsFixed(1)},'
-      '${bubbleRect.width.toStringAsFixed(1)}x'
-      '${bubbleRect.height.toStringAsFixed(1)} '
-      'drawn=${drawnBubble.left.toStringAsFixed(1)},'
-      '${drawnBubble.top.toStringAsFixed(1)},'
-      '${drawnBubble.width.toStringAsFixed(1)}x'
-      '${drawnBubble.height.toStringAsFixed(1)} '
-      'backIconTop=${back.top.toStringAsFixed(1)} '
-      'barTop=${barTop.toStringAsFixed(1)} '
-      'barHeight=${MessageOverlayMetrics.reactionBarHeight} '
-      'gap=${(barTop - drawnBubble.bottom).toStringAsFixed(1)} '
-      'plusDiameter=${plus.width.toStringAsFixed(1)}',
-    );
-
-    // ترتيب أيقونات الشريط من الشجرة المرسومة: الأعلى في الإحداثي x هو
-    // الأقرب لسهم الرجوع في العربي. الأيقونة بتتعرف من كود الحرف بتاعها،
-    // مش من شكلها في اللقطة.
-    final Map<int, String> idByCode = <int, String>{
-      for (final MessageContextAction a in actions) a.icon.codePoint: a.id,
-    };
-    final List<(double, String)> hits = <(double, String)>[];
-    for (final Element e in find.byType(Icon).evaluate()) {
-      final Icon w = e.widget as Icon;
-      final String? id = idByCode[w.icon?.codePoint ?? -1];
-      if (id == null) continue;
-      final RenderBox box = e.renderObject! as RenderBox;
-      hits.add((box.localToGlobal(Offset.zero).dx, id));
-    }
-    hits.sort(((double, String) a, (double, String) b) => b.$1.compareTo(a.$1));
-    // ignore: avoid_print
-    print(
-      'BAR_ORDER right-to-left: '
-      '${hits.map(((double, String) r) => r.$2).join(" | ")}',
-    );
-
-    // الفقاعة المرفوعة في مكانها بالظبط: نفس الـRenderBox اللي اتقاس من
-    // الشات، مش إزاحة ثابتة.
-    expect(drawnBubble.left, closeTo(bubbleRect.left, 0.5));
-    expect(drawnBubble.top, closeTo(bubbleRect.top, 0.5));
-    expect(drawnBubble.width, closeTo(bubbleRect.width, 0.5));
+    // لازم القائمة تكون مفتوحة فعلًا: شريط الأزرار نفسه في الشجرة.
+    expect(find.byType(MessageActionsOverlay), findsOneWidget);
 
     await expectLater(
       find.byType(MaterialApp),

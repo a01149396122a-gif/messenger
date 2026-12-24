@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/haptics/app_haptics.dart';
+import '../../core/settings/app_settings_store.dart';
 import 'call_sound_prefs.dart';
 
 /// نغمة الرنين والاهتزاز وقت الرنين.
@@ -44,10 +45,17 @@ class CallRinger {
     _haptics?.cancel();
     // الاهتزاز على الموبايل بس: الويب مش بيدعمه بشكل موثوق.
     if (kIsWeb) return;
+    // المستخدم قافل الاهتزاز من إعدادات المكالمات: صوت بس.
+    if (!vibrationAllowed()) return;
     _haptics = Timer.periodic(const Duration(milliseconds: 1500), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       AppHaptics.trigger(AppHaptic.heavy);
     });
   }
+
+  /// هل الاهتزاز مسموح؟ (مفتاح «اهتزاز عند الرنين» في إعدادات المكالمات)
+  @visibleForTesting
+  static bool vibrationAllowed() =>
+      AppSettingsStore.instance.callVibrate.value;
 
   Future<void> stop() async {
     _haptics?.cancel();

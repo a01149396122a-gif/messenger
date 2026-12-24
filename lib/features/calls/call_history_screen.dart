@@ -10,7 +10,7 @@ import 'call_button.dart';
 import 'call_dialer_screen.dart';
 import 'favourites_store.dart';
 import 'call_diagnostics_screen.dart';
-import 'call_kit_service.dart';
+import 'call_settings_screen.dart';
 import 'call_models.dart';
 import 'call_repository.dart';
 import 'call_screen.dart' show formatCallDuration;
@@ -90,17 +90,6 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
       content: Text(added ? 'اتضاف للمفضلة' : 'اتشال من المفضلة'),
-    ));
-  }
-
-  /// إعدادات النظام اللي المكالمات محتاجاها (أندرويد 14+: شاشة القفل).
-  Future<void> _openCallSettings() async {
-    final ok = await CallKitService.instance.ensureFullScreenPermission();
-    if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-      content: Text(ok
-          ? 'شاشة المكالمة مسموح لها تظهر على قفل الشاشة'
-          : 'لو التليفون أندرويد ١٤ أو أحدث، فعّل "الإشعارات على الشاشة الكاملة" من إعدادات النظام'),
     ));
   }
 
@@ -277,14 +266,14 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
               ),
             ),
           ),
-          // الزر ده مش بيفتح شاشة إعدادات: بيسأل النظام عن إذن «الإشعارات
-          // على الشاشة الكاملة» (أندرويد ١٤+) ويقول النتيجة في سنيكبار.
-          // الأيقونة والتولتيب بقوا يتكلموا عن اللي بيحصل فعلًا بدل ما
-          // يوعدوا بشاشة مش موجودة.
+          // الشاشة بقت موجودة فعلًا: نغمة الرنين والاهتزاز وشكل الإشعار،
+          // وإذن الشاشة الكاملة جوّاها.
           IconButton(
-            tooltip: 'شاشة المكالمة على قفل الشاشة',
-            icon: const Icon(Icons.fullscreen_rounded),
-            onPressed: _openCallSettings,
+            tooltip: 'إعدادات المكالمات',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              AppPageRoute<void>(builder: (_) => const CallSettingsScreen()),
+            ),
           ),
         ],
       ),

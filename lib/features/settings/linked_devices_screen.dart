@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/linked_devices_failure.dart';
 import '../../data/models/linked_device.dart';
 import '../../data/push_service.dart';
+import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import 'settings_widgets.dart';
@@ -42,6 +44,10 @@ class LinkedDevicesScreen extends StatefulWidget {
 
 class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
   List<LinkedDevice>? _devices;
+
+  /// فشل جلب الأجهزة — مختلف عن «مفيش أجهزة». طالما مش null، الشاشة بتقول
+  /// إنها مش قادرة تجيب الأجهزة وبتدّي «حاول تاني»، مش بتدّعي إن القايمة فاضية.
+  LinkedDevicesUnavailable? _error;
   String? _myDeviceId;
   bool _busy = false;
 
@@ -59,12 +65,31 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
     } catch (_) {
       mine = null;
     }
-    final devices = await widget.repository.listDevices();
-    if (!mounted) return;
-    setState(() {
-      _myDeviceId = mine;
-      _devices = devices;
-    });
+    if (mounted) {
+      setState(() {
+        _myDeviceId = mine;
+        // بنعرض السبينر من جديد مع كل محاولة (بما فيها «حاول تاني»).
+        _devices = null;
+        _error = null;
+      });
+    }
+    try {
+      final devices = await widget.repository.listDevices();
+      if (!mounted) return;
+      setState(() {
+        _devices = devices;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _devices = null;
+        _error = error is LinkedDevicesUnavailable
+            ? error
+            : LinkedDevicesUnavailable(linkedDevicesReasonOf(error),
+                cause: error);
+      });
+    }
   }
 
   bool _isCurrent(LinkedDevice device) =>
@@ -176,7 +201,16 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
         ],
       ),
       body: DesktopSettingsBody(
-        child: devices == null
+        child: _error != null
+            ? AppEmptyState(
+                isError: true,
+                icon: Icons.cloud_off_rounded,
+                title: 'مش قادر أجيب الأجهزة',
+                description: _error!.arabicReason,
+                actionLabel: 'حاول تاني',
+                onAction: () => unawaited(_load()),
+              )
+            : devices == null
             ? const Center(child: CircularProgressIndicator())
             : Column(
                 children: <Widget>[
@@ -298,7 +332,7 @@ class _DeviceRow extends StatelessWidget {
     if (diff.inHours < 24) return 'آخر نشاط: من ${_ar(diff.inHours)} ساعة';
     if (diff.inDays < 30) return 'آخر نشاط: من ${_ar(diff.inDays)} يوم';
     final local = at;
-    return 'آخر نشاط: ${_ar(local.day)}/${_ar(local.month)}/${local.year}';
+    return 'آخر نشاط: ${Ar.number(local.day)}/${Ar.number(local.month)}/${Ar.number(local.year)}';
   }
 
   static String _ar(int n) =>

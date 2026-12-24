@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
+import '../../core/settings/app_settings_store.dart';
 import '../../data/crash_reporting.dart';
 import 'call_service.dart';
 
@@ -77,37 +78,11 @@ class CallKitService {
   }) async {
     if (kIsWeb || callId.isEmpty) return;
     try {
-      await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
-        id: callId,
-        nameCaller: callerName.isEmpty ? 'مستخدم' : callerName,
-        appName: _appName,
-        handle: 'مكالمة صوتية',
-        type: 0,
-        duration: _ringMs,
-        extra: <String, dynamic>{
-          'call_id': callId,
-          'chat_id': chatId,
-          'caller_id': callerId,
-        },
-        android: const AndroidParams(
-          isShowLogo: false,
-          isShowFullLockedScreen: true,
-          backgroundColor: '#0B1220',
-          textAccept: 'قبول',
-          textDecline: 'رفض',
-          incomingCallNotificationChannelName: _incomingChannel,
-          missedCallNotificationChannelName: _missedChannel,
-        ),
-        ios: const IOSParams(
-          handleType: 'generic',
-          supportsVideo: false,
-          maximumCallGroups: 1,
-          maximumCallsPerCallGroup: 1,
-          audioSessionMode: 'voiceChat',
-          audioSessionActive: true,
-          configureAudioSession: true,
-          includesCallsInRecents: true,
-        ),
+      await FlutterCallkitIncoming.showCallkitIncoming(incomingParams(
+        callId: callId,
+        chatId: chatId,
+        callerId: callerId,
+        callerName: callerName,
       ));
     } catch (error, stack) {
       // لو CallKit فشل في صمت، التليفون التاني مبينورش خالص والمتصل قاعد
@@ -121,6 +96,53 @@ class CallKitService {
         callId: callId,
       );
     }
+  }
+
+  /// باراميترز الإشعار الوارد. مفصولة عن الإرسال عشان الاختبار يتأكد إن
+  /// «شكل الإشعار» بيوصل للبلجن فعلًا مش بس بيتحفظ.
+  @visibleForTesting
+  static CallKitParams incomingParams({
+    required String callId,
+    required String chatId,
+    required String callerId,
+    required String callerName,
+  }) {
+    final bool fullScreen =
+        AppSettingsStore.instance.callNotificationStyle.value ==
+            CallNotificationStyle.fullScreen;
+    return CallKitParams(
+      id: callId,
+      nameCaller: callerName.isEmpty ? 'مستخدم' : callerName,
+      appName: _appName,
+      handle: 'مكالمة صوتية',
+      type: 0,
+      duration: _ringMs,
+      extra: <String, dynamic>{
+        'call_id': callId,
+        'chat_id': chatId,
+        'caller_id': callerId,
+      },
+      android: AndroidParams(
+        isShowLogo: false,
+        // «شريط أعلى» = من غير شاشة كاملة على القفل.
+        isShowFullLockedScreen: fullScreen,
+        backgroundColor: '#0B1220',
+        textAccept: 'قبول',
+        textDecline: 'رفض',
+        incomingCallNotificationChannelName: _incomingChannel,
+        missedCallNotificationChannelName: _missedChannel,
+      ),
+      ios: const IOSParams(
+        handleType: 'generic',
+        supportsVideo: false,
+        maximumCallGroups: 1,
+        maximumCallsPerCallGroup: 1,
+        audioSessionMode: 'voiceChat',
+        audioSessionActive: true,
+        configureAudioSession: true,
+        includesCallsInRecents: true,
+      ),
+    );
   }
 
   /// أندرويد 14+ بيمنع شاشة المكالمة الكاملة على القفل من غير إذن خاص.

@@ -114,6 +114,7 @@ class _FakeSink implements StickerPackSink {
   Future<void> uploadSticker({
     required String path,
     required Uint8List bytes,
+    String contentType = 'image/webp',
   }) async {
     final index = uploadedPaths.length - 1;
     if (index == failUploadAt) {

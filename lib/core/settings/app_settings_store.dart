@@ -76,6 +76,12 @@ class AppSettingsStore {
   /// إرسال إيصالات القراءة (الصحّين).
   static const String keyReadReceipts = 'privacy.read_receipts';
 
+  /// اهتزاز الموبايل وقت رنين مكالمة واردة.
+  static const String keyCallVibrate = 'calls.vibrate.v1';
+
+  /// شكل إشعار المكالمة الواردة: شاشة كاملة أو شريط فوق.
+  static const String keyCallNotificationStyle = 'calls.notification_style.v1';
+
   /// المفتاح القديم لمعاينة الإشعار (`notif_preview_v1` في `AppSettings`).
   ///
   /// بيتقرا **مرة واحدة** لو المفتاح الجديد مش موجود، عشان اختيار المستخدم
@@ -127,6 +133,14 @@ class AppSettingsStore {
 
   /// المعاينة ظاهرة افتراضيًا: إشعار من غير نص تنبيه أعمى.
   static const bool defaultHidePreview = false;
+
+  /// الاهتزاز مفتوح افتراضيًا: مكالمة من غير اهتزاز مش مكالمة في الجيب.
+  static const bool defaultCallVibrate = true;
+
+  /// الشاشة الكاملة افتراضيًا: ده اللي واتساب بيعمله، والمستخدم متعوّد
+  /// إن المكالمة بتاخد الشاشة. الشريط اختيار لمن ما بيحبش يتقطع.
+  static const CallNotificationStyle defaultCallNotificationStyle =
+      CallNotificationStyle.fullScreen;
 
   static const bool defaultPresenceVisible = true;
   static const bool defaultTypingBroadcast = true;
@@ -187,6 +201,19 @@ class AppSettingsStore {
   final ValueNotifier<bool> typingBroadcast =
       ValueNotifier<bool>(defaultTypingBroadcast);
 
+  /// اهتزاز وقت رنين مكالمة واردة.
+  ///
+  /// مستهلك: `CallRinger.start` — بيوقف نبضة الاهتزاز لما يتقفل.
+  final ValueNotifier<bool> callVibrate =
+      ValueNotifier<bool>(defaultCallVibrate);
+
+  /// شكل إشعار المكالمة الواردة.
+  ///
+  /// مستهلك: `CallKitService.incomingParams` — بيمرّر
+  /// `isShowFullLockedScreen` للبلجن.
+  final ValueNotifier<CallNotificationStyle> callNotificationStyle =
+      ValueNotifier<CallNotificationStyle>(defaultCallNotificationStyle);
+
   /// لسه من غير مستهلك: الإيصالات بتتحكم من السيرفر
   /// (`privacy_settings.read_receipts`) لأنها لازم تتفق على كل الأجهزة.
   final ValueNotifier<bool> readReceipts =
@@ -226,6 +253,9 @@ class AppSettingsStore {
           prefs.getBool(keyTypingBroadcast) ?? defaultTypingBroadcast;
       readReceipts.value =
           prefs.getBool(keyReadReceipts) ?? defaultReadReceipts;
+      callVibrate.value = prefs.getBool(keyCallVibrate) ?? defaultCallVibrate;
+      callNotificationStyle.value =
+          _parseCallStyle(prefs.getString(keyCallNotificationStyle));
     } catch (_) {
       // مفيش تخزين (أول تشغيل أو بلجن مش جاهز): الافتراضيات فوق كفاية.
     }
@@ -330,6 +360,13 @@ class AppSettingsStore {
     return value;
   }
 
+  static CallNotificationStyle _parseCallStyle(String? raw) {
+    if (raw == CallNotificationStyle.banner.name) {
+      return CallNotificationStyle.banner;
+    }
+    return defaultCallNotificationStyle;
+  }
+
   static VoiceBitrateMode _parseBitrate(String? raw) {
     if (raw == VoiceBitrateMode.high.name) return VoiceBitrateMode.high;
     return defaultBitrateMode;
@@ -362,6 +399,16 @@ class AppSettingsStore {
   void _reassertMotion() {
     if (activeDesign.value.motionEnabled == !reduceMotion.value) return;
     setMotionEnabled(!reduceMotion.value);
+  }
+
+  Future<void> setCallVibrate(bool value) async {
+    callVibrate.value = value;
+    await _saveBool(keyCallVibrate, value);
+  }
+
+  Future<void> setCallNotificationStyle(CallNotificationStyle value) async {
+    callNotificationStyle.value = value;
+    await _saveString(keyCallNotificationStyle, value.name);
   }
 
   Future<void> _saveBool(String key, bool value) async {
@@ -407,8 +454,17 @@ class AppSettingsStore {
     dynamicNotifications.value = defaultDynamicNotifications;
     hidePreview.value = defaultHidePreview;
     presenceVisible.value = defaultPresenceVisible;
+    callVibrate.value = defaultCallVibrate;
+    callNotificationStyle.value = defaultCallNotificationStyle;
     typingBroadcast.value = defaultTypingBroadcast;
     readReceipts.value = defaultReadReceipts;
     setMotionEnabled(!defaultReduceMotion);
   }
 }
+
+
+/// شكل إشعار المكالمة الواردة.
+///
+/// `fullScreen`: شاشة كاملة فوق القفل (زي واتساب).
+/// `banner`: شريط فوق الشاشة، والمستخدم يفتح المكالمة بنفسه.
+enum CallNotificationStyle { fullScreen, banner }

@@ -11,6 +11,8 @@ import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'models/app_user.dart';
 import 'models/linked_device.dart';
+import 'linked_devices_failure.dart';
+import 'privacy_presence_cache.dart';
 import 'wall_clock.dart';
 import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
@@ -422,16 +424,26 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<List<LinkedDevice>> listDevices() async {
+    // الفشل **مش** قايمة فاضية: «مفيش أجهزة» و«مش قادر أجيب الأجهزة» حاجتين
+    // مختلفتين، والشاشة ليها كلام مختلف لكل واحدة. بنرمي سبب معروف واللي
+    // فوق بيقرر يعرض إيه.
     try {
       final rows = await _db.rpc('list_my_devices');
-      if (rows is! List) return const <LinkedDevice>[];
+      if (rows is! List) {
+        throw const LinkedDevicesUnavailable(
+          LinkedDevicesFailureReason.unknown,
+        );
+      }
       return rows
           .map(LinkedDevice.fromJson)
           .whereType<LinkedDevice>()
           .toList();
-    } catch (_) {
-      // الدالة لسه ما اتنشرتش: قايمة فاضية أصدق من استثناء بيقفل الشاشة.
-      return const <LinkedDevice>[];
+    } catch (error) {
+      if (error is LinkedDevicesUnavailable) rethrow;
+      throw LinkedDevicesUnavailable(
+        linkedDevicesReasonOf(error),
+        cause: error,
+      );
     }
   }
 
@@ -744,10 +756,14 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<PrivacySettings> loadPrivacySettings() async {
+    // بنخزّن «آخر ظهور» محليًا عشان نطبق التبادل في العرض (شوف
+    // PrivacyPresenceCache).
+
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
     final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
     final settings = PrivacySettings.fromMap(row);
+    PrivacyPresenceCache.instance.updateFrom(settings);
     // العمود القديم كان بيحفظ شبكات تنزيل صور الشات بس. بنستخدمه مرة
     // واحدة كبذرة لإعداد التنزيل التلقائي المحلي لو المستخدم غيّره بنفسه.
     unawaited(AutoDownloadSettings.instance
@@ -763,6 +779,7 @@ class SupabaseChatRepository implements ChatRepository {
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
+    PrivacyPresenceCache.instance.updateFrom(PrivacySettings.fromMap(row));
     unawaited(AutoDownloadSettings.instance
         .seedFromLegacy(PrivacySettings.fromMap(row).mediaAutoDownload));
     // خصوصية الحالة: صفوف privacy_settings محمية بـRLS (كل واحد بيقرا صفه)،
