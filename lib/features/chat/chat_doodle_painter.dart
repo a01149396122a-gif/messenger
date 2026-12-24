@@ -264,13 +264,15 @@ class DoodleTile {
       <double>[34, 44],
       <double>[22, 30],
       <double>[12, 18],
-      <double>[7, 11],
+      <double>[6, 10],
     ];
-    const List<int> attempts = <int>[1400, 3600, 9000, 16000];
+    const List<int> attempts = <int>[900, 2600, 9000, 22000];
     final List<List<double>> placed = <List<double>>[]; // x, y, r
 
-    double wrapDist(double a, double b) {
-      double d = (a - b).abs() % t;
+    /// مسافة دورية (toroidal) إقليدية: أقرب صورة للأيقونة على البلاطة
+    /// المتكررة، فمفيش تراكم عند الحواف ولا أيقونات بتلتصق عبر الحد.
+    double toro(double a, double b) {
+      final double d = (a - b).abs() % t;
       return d > t / 2 ? t - d : d;
     }
 
@@ -284,8 +286,10 @@ class DoodleTile {
         final double y = _hash(seed + 7919) * t;
         bool ok = true;
         for (final List<double> q in placed) {
-          if (wrapDist(x, q[0]) < r + q[2] + 0.8 &&
-              wrapDist(y, q[1]) < r + q[2] + 0.8) {
+          final double dx = toro(x, q[0]);
+          final double dy = toro(y, q[1]);
+          final double need = r + q[2] + 0.2;
+          if (dx * dx + dy * dy < need * need) {
             ok = false;
             break;
           }
