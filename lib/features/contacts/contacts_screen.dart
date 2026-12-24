@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
+import '../../data/contacts_consent.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/supabase_chat_repository.dart';
@@ -78,6 +79,51 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final list = await _store.load();
     if (!mounted) return;
     setState(() => _all = list);
+    unawaited(_loadMatches(list));
+  }
+
+  /// مين من جهات الدفتر عنده حساب على رسايل: مفتاحها بصمة الرقم.
+  ///
+  /// فاضية معناها «مش عارفين» (موافقة مقفولة أو المطابقة لسه ما جاتش)،
+  /// مش معناها إن مفيش حد على التطبيق.
+  Map<String, ContactMatch> _matches = <String, ContactMatch>{};
+  bool _matchesLoading = false;
+
+  /// بيحترم [ContactsConsent]: من غير موافقة صريحة مفيش بصمات بتتحسب ولا
+  /// بتتبعت. الموافقة بتتقرا في كل نداء، فسحبها بيسري فورًا.
+  Future<void> _loadMatches(List<AppContact> contacts) async {
+    if (contacts.isEmpty) return;
+    if (!await ContactsConsent.isEnabled()) {
+      if (mounted && _matches.isNotEmpty) {
+        setState(() => _matches = <String, ContactMatch>{});
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _matchesLoading = true);
+    try {
+      final Map<String, AppContact> byHash = <String, AppContact>{};
+      for (final AppContact c in contacts) {
+        final String? hash = ContactMatchService.hashPhone(c.phone);
+        if (hash != null) byHash[hash] = c;
+      }
+      if (byHash.isEmpty) return;
+      // مرة واحدة لكل الأرقام: نداء واحد مش نداء لكل جهة.
+      final ChatRepository repo = widget.repository ?? SupabaseChatRepository();
+      final List<ContactMatch> found =
+          await repo.matchContacts(byHash.keys.toList());
+      if (!mounted) return;
+      setState(() {
+        _matches = <String, ContactMatch>{
+          for (final ContactMatch m in found)
+            if (m.hash != null && byHash.containsKey(m.hash)) m.hash!: m,
+        };
+      });
+    } on Object catch (_) {
+      // المطابقة رفاهية: فشلها ما يمنعش الدفتر من الشغل.
+    } finally {
+      if (mounted) setState(() => _matchesLoading = false);
+    }
   }
 
   List<AppContact> get _shown {
@@ -382,18 +428,50 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               title: 'مفيش نتايج',
                               description: 'مفيش جهة اتصال بالاسم أو الرقم ده.',
                             )
-                          : ListView.separated(
-                              itemCount: shown.length,
-                              separatorBuilder: (_, __) =>
-                                  const Divider(height: 1),
-                              itemBuilder: (BuildContext context, int index) {
-                                final contact = shown[index];
-                                return _ContactRow(
-                                  contact: contact,
-                                  onTap: () => _openContact(contact),
-                                );
-                              },
-                            ),
+                          : Builder(builder: (BuildContext context) {
+                              // قسمين زي واتساب: اللي على التطبيق الأول،
+                              // وبعدهم الباقي، والفواصل زي ما كانت بالحرف.
+                              final List<AppContact> onApp = <AppContact>[];
+                              final List<AppContact> others = <AppContact>[];
+                              for (final AppContact c in shown) {
+                                final String? hash =
+                                    ContactMatchService.hashPhone(c.phone);
+                                if (hash != null && _matches.containsKey(hash)) {
+                                  onApp.add(c);
+                                } else {
+                                  others.add(c);
+                                }
+                              }
+                              return ListView(
+                                children: <Widget>[
+                                  if (onApp.isNotEmpty) ...<Widget>[
+                                    _SectionHeader(
+                                      'على رسايل',
+                                      loading: _matchesLoading,
+                                    ),
+                                    for (int i = 0; i < onApp.length; i++) ...<Widget>[
+                                      _ContactRow(
+                                        contact: onApp[i],
+                                        onApp: true,
+                                        onTap: () => _openContact(onApp[i]),
+                                      ),
+                                      if (i != onApp.length - 1)
+                                        const Divider(height: 1),
+                                    ],
+                                    if (others.isNotEmpty)
+                                      const _SectionHeader('جهات تانية'),
+                                  ],
+                                  for (int i = 0; i < others.length; i++) ...<Widget>[
+                                    _ContactRow(
+                                      contact: others[i],
+                                      onTap: () => _openContact(others[i]),
+                                    ),
+                                    if (i != others.length - 1)
+                                      const Divider(height: 1),
+                                  ],
+                                ],
+                              );
+                            }),
             ),
           ],
         ),
@@ -403,10 +481,55 @@ class _ContactsScreenState extends State<ContactsScreen> {
 }
 
 /// صف جهة اتصال: 76dp ارتفاع أدنى، صورة 48dp، 16dp من الجنب.
+/// فاصل قسم في الدفتر («على رسايل» / «جهات تانية»).
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title, {this.loading = false});
+
+  final String title;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16, Space.u8, Space.u16, Space.u8),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              title,
+              // تباين صريح: labelLarge الافتراضي كان باهت على الخلفية الغامقة.
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+            ),
+          ),
+          if (loading)
+            const SizedBox(
+              width: ContactsTokens.loaderBox,
+              height: ContactsTokens.loaderBox,
+              child: CircularProgressIndicator(
+                  strokeWidth: ContactsTokens.loaderStroke),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ContactRow extends StatelessWidget {
-  const _ContactRow({required this.contact, required this.onTap});
+  const _ContactRow({
+    required this.contact,
+    required this.onTap,
+    this.onApp = false,
+  });
 
   final AppContact contact;
+
+  /// عنده حساب على رسايل؟ الشارة بتوضّح ده في الصف.
+  final bool onApp;
   final VoidCallback onTap;
 
   @override
@@ -444,6 +567,25 @@ class _ContactRow extends StatelessWidget {
                 ],
               ),
             ),
+            // شارة «رسايل»: بتفرّق الجهة اللي عندها حساب من غيرها من غير
+            // ما تغيّر ارتفاع الصف.
+            if (onApp)
+              Container(
+                key: const Key('contact_on_app_badge'),
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u8,
+                  vertical: Space.u2,
+                ),
+                decoration: BoxDecoration(
+                  color: context.colors.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                ),
+                child: Text(
+                  'رسايل',
+                  style: context.texts.labelSmall
+                      ?.copyWith(color: context.colors.primary),
+                ),
+              ),
           ],
         ),
       ),
