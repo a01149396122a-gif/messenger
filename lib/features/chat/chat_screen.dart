@@ -90,6 +90,7 @@ import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
 import 'media_viewer.dart';
+import 'message_info_sheet.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
@@ -4169,6 +4170,14 @@ class _ChatScreenState extends State<ChatScreen>
           _replyingTo = message;
           _privateReplyUid = null;
         });
+      case MessageContextAction.idInfo:
+        unawaited(showMessageInfoSheet(
+          context: context,
+          message: message,
+          repository: widget.repository,
+          chat: widget.chat,
+          me: widget.me,
+        ));
       case MessageContextAction.idReplyPrivately:
         setState(() {
           _replyingTo = message;

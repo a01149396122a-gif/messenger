@@ -40,6 +40,10 @@ class MessageContextAction {
   /// نفسي)، ولا على رسالة متحذوفة.
   static const String idReport = 'report';
 
+  /// «معلومات الرسالة»: شيت التفاصيل (مين، امتى، نوعها، حجمها) + زر
+  /// «احتفظ بالرسالة».
+  static const String idInfo = 'info';
+
   final String id;
   final String label;
   final IconData icon;
@@ -118,6 +122,11 @@ class MessageContextAction {
           label: 'مشاركة',
           icon: Icons.ios_share_rounded,
         ),
+      MessageContextAction(
+        id: idInfo,
+        label: 'معلومات الرسالة',
+        icon: Icons.info_outline_rounded,
+      ),
       if (!isDeleted)
         MessageContextAction(
           id: isStarred ? idUnstar : idStar,
