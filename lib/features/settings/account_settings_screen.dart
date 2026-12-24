@@ -99,32 +99,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
   /// تغيير كلمة السر من غير ما تسيب الشاشة (نفس مسار الاسترجاع).
   Future<void> _changePassword() async {
-    final controller = TextEditingController();
     final result = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تغيير كلمة السر'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          obscureText: true,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(labelText: 'كلمة السر الجديدة'),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('حفظ'),
-          ),
-        ],
+      builder: (_) => const _SingleFieldDialog(
+        title: 'تغيير كلمة السر',
+        label: 'كلمة السر الجديدة',
+        obscure: true,
       ),
     );
-    controller.dispose();
     if (!mounted || result == null || result.isEmpty) return;
     if (result.length < 6) {
       _toast('كلمة السر قصيرة');
@@ -163,46 +145,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   }
 
   Future<void> _editName() async {
-    final controller = TextEditingController(text: _name);
-    final form = GlobalKey<FormState>();
     final result = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('الاسم'),
-        content: SizedBox(
-          width: 300,
-          height: 110,
-          child: Form(
-          key: form,
-          child: ArabicCountedField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 40,
-            labelText: 'الاسم الظاهر',
-            validator: (value) =>
-                (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
-          ),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () {
-              if (form.currentState?.validate() ?? false) {
-                Navigator.of(dialogContext).pop(controller.text.trim());
-              }
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
+      builder: (_) => _SingleFieldDialog(
+        title: 'الاسم',
+        initialValue: _name,
+        maxLength: 40,
+        label: 'الاسم الظاهر',
+        validator: (value) =>
+            (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
       ),
     );
-    // الكونترولر بيتقفل مع الحوار: قبل كده كان بيفضل ماسك مستمع للـFocus
-    // بعد ما الشاشة تقفل.
-    controller.dispose();
     if (!mounted || result == null || result.isEmpty || result == _name) return;
     setState(() => _busy = true);
     try {
@@ -390,6 +343,89 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// حوار حقل واحد (اسم / كلمة سر).
+///
+/// الحوار هو اللي بيملك الـ`TextEditingController` وبيعمله `dispose` في
+/// `dispose` بتاعه. قبل كده الشاشة كانت بتعمله dispose بعد ما الحوار
+/// يرجع بالنتيجة — والحوار لسه بيعمل أنيميشن الخروج — فالكونترولر كان
+/// بيتستخدم بعد ما اتقفل ويرمي
+/// «A TextEditingController was used after being disposed».
+class _SingleFieldDialog extends StatefulWidget {
+  const _SingleFieldDialog({
+    required this.title,
+    required this.label,
+    this.initialValue,
+    this.maxLength,
+    this.obscure = false,
+    this.validator,
+  });
+
+  final String title;
+  final String label;
+  final String? initialValue;
+
+  /// لو متبعت، الحقل بيستخدم العدّاد العربي وبياخد حد أقصى.
+  final int? maxLength;
+
+  final bool obscure;
+  final FormFieldValidator<String>? validator;
+
+  @override
+  State<_SingleFieldDialog> createState() => _SingleFieldDialogState();
+}
+
+class _SingleFieldDialogState extends State<_SingleFieldDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialValue ?? '');
+  final GlobalKey<FormState> _form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_form.currentState?.validate() ?? false) {
+      Navigator.of(context).pop(_controller.text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxLength = widget.maxLength;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Form(
+        key: _form,
+        child: maxLength == null
+            ? TextField(
+                controller: _controller,
+                autofocus: true,
+                obscureText: widget.obscure,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(labelText: widget.label),
+                onSubmitted: (_) => _submit(),
+              )
+            : ArabicCountedField(
+                controller: _controller,
+                autofocus: true,
+                maxLength: maxLength,
+                labelText: widget.label,
+                validator: widget.validator,
+              ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(onPressed: _submit, child: const Text('حفظ')),
+      ],
     );
   }
 }
