@@ -10,6 +10,7 @@ import '../../data/media_cache.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/avatar_palette.dart';
 
 /// هل القيمة دي مسار تخزين حقيقي (avatar/<uid>/<file> أو chat/...)؟
 ///
@@ -171,22 +172,49 @@ class _UserAvatarState extends State<UserAvatar> {
     setState(() => _imageSource = source);
   }
 
-  /// الافتراضي: جروب = حرفين بلون الاسم، شخص = أيقونة شخص على سطح الثيم.
-  /// الافتراضي زي واتساب بالظبط: دايرة رمادية فاتحة وأيقونة شخص رمادية.
-  /// مفيش حروف ولا ألوان مشتقة من الاسم — للشخص والجروب الاتنين.
+  /// الافتراضي: صورة ← حرف أول على لون هادئ حسب [UserAvatar.uid] ← أيقونة
+  /// (شخص/مجموعة) لو الاسم فاضي.
+  ///
+  /// قبل كده كان دايرة رمادية فاضية في كل الشاشات: صورة مش متاحة =
+  /// دائرة مختفية، والمستخدم مش عارف مين مين.
   Widget _fallback(BuildContext context) {
+    final double diameter = widget.radius * 2;
+    final String label = widget.name.trim();
+    if (label.isEmpty) {
+      return Container(
+        width: diameter,
+        height: diameter,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: context.colors.border,
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          widget.isGroup ? Icons.groups : Icons.person,
+          size: widget.radius * 1.15,
+          color: context.colors.textSecondary,
+        ),
+      );
+    }
+    final AvatarColorPair pair =
+        AvatarPalette.colorForUser(widget.uid ?? label);
     return Container(
-      width: widget.radius * 2,
-      height: widget.radius * 2,
+      width: diameter,
+      height: diameter,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: context.colors.border,
+        color: pair.background,
       ),
       alignment: Alignment.center,
-      child: Icon(
-        widget.isGroup ? Icons.groups : Icons.person,
-        size: widget.radius * 1.15,
-        color: context.colors.textSecondary,
+      child: Text(
+        AvatarPalette.initial(label),
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          color: pair.foreground,
+          fontSize: widget.radius * 0.95,
+          fontWeight: FontWeight.w600,
+          height: 1,
+        ),
       ),
     );
   }

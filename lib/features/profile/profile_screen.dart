@@ -33,6 +33,7 @@ import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
+import '../../widgets/design/avatar_edit_badge.dart';
 
 /// حالة رقم الموبايل كما نعرفها الآن — مش كما نفترضها.
 enum _PhoneState { unknown, linked, unlinked, failed }
@@ -799,36 +800,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       PositionedDirectional(
                         bottom: -Space.u4,
                         end: -Space.u4,
-                        child: GestureDetector(
-                          onTap: _avatarBusy ? null : _avatarOptions,
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            width: Sizes.touchTargetMin,
-                            height: Sizes.touchTargetMin,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: context.colors.surface,
-                              border: Border.all(
-                                color: context.colors.border,
-                                width: Sizes.borderWidth,
-                              ),
-                            ),
-                            child: _avatarBusy
-                                ? Padding(
-                                    padding: const EdgeInsets.all(Space.u12),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: Sizes.focusBorderWidth,
-                                      color: context.colors.onAccentGold,
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.camera_alt_outlined,
-                                    semanticLabel: 'تغيير الصورة',
-                                    size: Sizes.iconSm,
-                                    color: context.colors.accentGold,
+                        child: _avatarBusy
+                            ? Container(
+                                width: Sizes.touchTargetMin,
+                                height: Sizes.touchTargetMin,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: context.colors.surface,
+                                  border: Border.all(
+                                    color: context.colors.border,
+                                    width: Sizes.borderWidth,
                                   ),
-                          ),
-                        ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(Space.u12),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: Sizes.focusBorderWidth,
+                                    color: context.colors.onAccentGold,
+                                  ),
+                                ),
+                              )
+                            : AvatarEditBadge(
+                                onTap: _avatarOptions,
+                                ringColor: context.colors.bg,
+                                tooltip: 'تغيير الصورة',
+                              ),
                       ),
                     ],
                   ),

@@ -16,6 +16,7 @@ import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import '../../widgets/handle_meta_row.dart';
+import '../../widgets/design/avatar_edit_badge.dart';
 import 'group_name_screen.dart';
 import 'group_invite_sheet.dart';
 import 'group_photo.dart';
@@ -1715,21 +1716,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           PositionedDirectional(
             bottom: -Space.u2,
             end: -Space.u2,
-            child: Material(
-              color: context.colors.primary,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: _changePhoto,
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.u6),
-                  child: Icon(
-                    Icons.photo_camera,
-                    size: Sizes.iconXs,
-                    color: context.colors.onPrimary,
-                  ),
-                ),
-              ),
+            child: AvatarEditBadge(
+              onTap: _changePhoto,
+              ringColor: context.colors.bg,
+              tooltip: 'تغيير صورة المجموعة',
             ),
           ),
       ],

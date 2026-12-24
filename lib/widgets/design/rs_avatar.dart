@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_palette.dart';
+import '../../theme/avatar_palette.dart';
 import '../../theme/design_tokens.dart';
 
 /// مقاس الأفاتار من التوكنز، فالشاشة ما بتكتبش رقم.
@@ -75,13 +76,18 @@ class RsAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.p;
     final diameter = size.diameter;
+    // لون الأفاتار من الـاسم نفسه: نفس الشخص بياخد نفس اللون في كل شاشة،
+    // ومفيش دايرة رمادية فاضية تختفي على الخلفية.
+    final String label = (name ?? '').trim();
+    final AvatarColorPair? pair =
+        label.isEmpty ? null : AvatarPalette.colorForUser(label);
 
     final core = Container(
       width: diameter,
       height: diameter,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: palette.elevated,
+        color: pair?.background ?? palette.elevated,
         shape: BoxShape.circle,
       ),
       child: customChild != null
@@ -89,10 +95,10 @@ class RsAvatar extends StatelessWidget {
           : image == null
               ? Center(
                   child: Text(
-                    _initial(name),
+                    AvatarPalette.initial(name),
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      color: palette.textPrimary,
+                      color: pair?.foreground ?? palette.textPrimary,
                       fontSize: diameter * Sizes.avatarInitialRatio,
                       fontWeight: FontWeight.w600,
                       height: 1.28,
@@ -154,18 +160,4 @@ class RsAvatar extends StatelessWidget {
         RsPresence.away => palette.gold,
         RsPresence.offline || RsPresence.none => palette.textMuted,
       };
-
-  /// أول حرف فعلي من الاسم. بنشيل المسافات والعلامات اللي مش حروف
-  /// (زي «~» أو «+» في أسماء مستعارة) عشان ما نرسمش رمز بدل حرف.
-  static String _initial(String? name) {
-    final trimmed = (name ?? '').trim();
-    if (trimmed.isEmpty) return '؟';
-    for (final rune in trimmed.runes) {
-      final char = String.fromCharCode(rune);
-      if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(char)) {
-        return char.toUpperCase();
-      }
-    }
-    return String.fromCharCode(trimmed.runes.first);
-  }
 }
