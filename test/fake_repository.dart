@@ -84,10 +84,16 @@ class FakeRepository implements ChatRepository {
 
   final Map<String, Map<String, dynamic>?> wallpapers = <String, Map<String, dynamic>?>{};
 
+  /// أعلام المحادثات زي ما السيرفر بيرجّعها. الكتم/التثبيت/الأرشفة
+  /// بيكتبوا هنا، فالشاشة اللي بتقرأ الأعلام بعد الفعل بتشوف الجديد —
+  /// زي السيرفر بالظبط. (قبل كده كانت بترجّع خريطة فاضية دايمًا، فأي
+  /// اختبار للكتم ماكانش بيشوف الأثر.)
+  final Map<String, ChatFlags> chatFlags = <String, ChatFlags>{};
+
   @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
     calls.add('loadChatFlags');
-    return <String, ChatFlags>{};
+    return Map<String, ChatFlags>.from(chatFlags);
   }
 
   /// الاختبار بيتحكم فيها لو حب يمتحن مسار التعافي.
@@ -548,6 +554,13 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> setChatMute(String chatId, DateTime? until) async {
     calls.add('setChatMute:$chatId');
+    final ChatFlags cur = chatFlags[chatId] ?? const ChatFlags();
+    chatFlags[chatId] = ChatFlags(
+      mutedUntil: until,
+      pinnedAt: cur.pinnedAt,
+      wallpaper: cur.wallpaper,
+      archivedAt: cur.archivedAt,
+    );
   }
 
   @override

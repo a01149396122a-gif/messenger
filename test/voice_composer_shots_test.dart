@@ -200,6 +200,7 @@ Widget _bar({
                   onFinishRecording: () {},
                   onOpenStickers: () {},
                   onOpenAttachments: () {},
+                  onOpenCamera: () {},
                   voice: voice,
                 ),
               ),

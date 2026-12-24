@@ -31,6 +31,11 @@ class MessageContextAction {
   static const String idEdit = 'edit';
   static const String idDelete = 'delete';
 
+  /// حذف عندي بس: الرسالة بتتشال من قايمتي أنا، والطرف التاني بيفضل شايفها.
+  /// واتساب بيحط البندين مع بعض: «حذف عندي» دايمًا، و«حذف للجميع» جوه
+  /// النافذة وبس.
+  static const String idDeleteForMe = 'deleteMe';
+
   final String id;
   final String label;
   final IconData icon;
@@ -120,12 +125,20 @@ class MessageContextAction {
           label: 'تعديل',
           icon: Icons.edit_outlined,
         ),
+      // البندين زي واتساب: للجميع (لما تكون مسموحة) وعندي (دايمًا).
+      // الترتيب: الأشد خطرًا الأول، وبعده المحلي.
       if (canDeleteEveryone || canDeleteOther)
         const MessageContextAction(
           id: idDelete,
-          label: 'حذف',
-          icon: Icons.delete_outline,
+          label: 'حذف للجميع',
+          icon: Icons.delete_sweep_outlined,
           isDestructive: true,
+        ),
+      if (!isDeleted)
+        const MessageContextAction(
+          id: idDeleteForMe,
+          label: 'حذف عندي',
+          icon: Icons.delete_outline,
         ),
     ];
   }

@@ -34,6 +34,9 @@ void main() {
             seq: 1,
             senderId: 'me',
             content: 'رسالة رقم 1',
+            // جوه نافذة «حذف للجميع» (ساعة) — الرسالة القديمة مالهاش
+            // غير «حذف عندي».
+            createdAt: DateTime.now().subtract(const Duration(minutes: 1)),
           ),
         ],
       },
@@ -52,9 +55,9 @@ void main() {
     // زي ما المستخدم بيعمل.
     await tester.longPress(find.text('رسالة رقم 1'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('حذف'));
+    await tester.ensureVisible(find.text('حذف للجميع'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف'));
+    await tester.tap(find.text('حذف للجميع'));
     // مش pumpAndSettle: بيقدّم الوقت وممكن يعدّي الست ثواني.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

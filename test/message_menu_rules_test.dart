@@ -119,7 +119,8 @@ void main() {
 
     expect(find.text('تعديل'), findsNothing,
         reason: 'نافذة التعديل ١٥ دقيقة والسيرفر بيرفض بعدها');
-    expect(find.text('حذف'), findsNothing);
+    // بعد نافذة الساعة: الحذف للجميع بيختفي، والحذف عندي بيفضل.
+    expect(find.text('حذف للجميع'), findsNothing);
     expect(find.text('حذف عندي'), findsOneWidget);
 
     await _tapItem(tester, 'حذف عندي');
@@ -135,8 +136,10 @@ void main() {
     final repo = await _open(tester, _msg());
     await _openMenu(tester, 'النص');
 
-    expect(find.text('حذف'), findsOneWidget);
-    await _tapItem(tester, 'حذف');
+    // الرسالة الجديدة: البندين موجودين زي واتساب.
+    expect(find.text('حذف للجميع'), findsOneWidget);
+    expect(find.text('حذف عندي'), findsOneWidget);
+    await _tapItem(tester, 'حذف للجميع');
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
     expect(repo.calls.where((c) => c == 'deleteMessage:m1').length, 1);
@@ -153,7 +156,7 @@ void main() {
     );
     await _openMenu(tester, 'رسالة محذوفة');
 
-    expect(find.text('حذف'), findsNothing);
+    expect(find.text('حذف للجميع'), findsNothing);
     expect(find.text('حذف عندي'), findsNothing);
     expect(find.text('تعديل'), findsNothing);
     expect(find.text('احفظ الرسالة'), findsNothing);

@@ -170,7 +170,7 @@ void main() {
 
     expect(find.text('تعديل'), findsNothing,
         reason: 'مينفعش تعدّل كلام حد تاني');
-    expect(find.text('حذف'), findsOneWidget,
+    expect(find.text('حذف للجميع'), findsOneWidget,
         reason: 'القائمة نفسها لازم تكون فتحت');
   });
 

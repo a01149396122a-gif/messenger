@@ -47,6 +47,7 @@ class ChatComposerBar extends StatelessWidget {
     required this.onFinishRecording,
     required this.onOpenStickers,
     required this.onOpenAttachments,
+    required this.onOpenCamera,
     this.voice,
   });
 
@@ -93,6 +94,11 @@ class ChatComposerBar extends StatelessWidget {
   final VoidCallback onFinishRecording;
   final VoidCallback onOpenStickers;
   final VoidCallback onOpenAttachments;
+
+  /// زرار الكاميرا بيفتح الكاميرا نفسها، مش شيت المرفقات. قبل كده كان
+  /// بينادي onOpenAttachments، فكان بيعمل نفس اللي بيعمله زرار المشبك
+  /// تحت أيقونة كاميرا.
+  final VoidCallback onOpenCamera;
 
   /// ماكينة التسجيل السبع حالات (null = السلوك القديم بالضغط).
   ///
@@ -293,7 +299,7 @@ class ChatComposerBar extends StatelessWidget {
                       c,
                       Icons.photo_camera_outlined,
                       'كاميرا',
-                      sendingMedia ? null : onOpenAttachments,
+                      sendingMedia ? null : onOpenCamera,
                     ),
                   ],
                 ),

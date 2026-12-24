@@ -47,6 +47,7 @@ Widget _composer({
           onFinishRecording: () {},
           onOpenStickers: () {},
           onOpenAttachments: () {},
+          onOpenCamera: () {},
         ),
       ),
     ),

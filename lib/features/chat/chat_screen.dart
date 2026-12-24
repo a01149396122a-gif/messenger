@@ -3774,33 +3774,12 @@ class _ChatScreenState extends State<ChatScreen>
     ));
     if (message.isDeleted) {
       // رسالة متحذوفة أصلًا: مفيش حذف تاني عليها.
-      actions.removeWhere(
-          (MessageContextAction a) => a.id == MessageContextAction.idDelete);
-    } else if (!actions
-        .any((MessageContextAction a) => a.id == MessageContextAction.idDelete)) {
-      // نافذة «حذف للجميع» قفلت (ساعة): الحذف عندي لسه حق للمستخدم،
-      // وبيتشال من قايمته هو بس.
-      actions.add(const MessageContextAction(
-        id: MessageContextAction.idDelete,
-        label: 'حذف عندي',
-        icon: Icons.delete_outline,
-      ));
+      actions.removeWhere((MessageContextAction a) =>
+          a.id == MessageContextAction.idDelete ||
+          a.id == MessageContextAction.idDeleteForMe);
     }
 
     return actions.map((MessageContextAction action) {
-      // «حذف» لازم يقول الحقيقة: للجميع ولا عندي بس. النافذة بتقفل بعد
-      // ساعة، وبعدها النداء بيروح لـdeleteMyMessages بدل deleteMessage.
-      final bool deleteForEveryone = action.id == MessageContextAction.idDelete &&
-          (canDeleteOther ||
-              (mine &&
-                  DateTime.now()
-                          .difference(message.createdAt)
-                          .inSeconds <
-                      limits.deleteEveryoneSeconds));
-      final String label = action.id == MessageContextAction.idDelete &&
-              !deleteForEveryone
-          ? 'حذف عندي'
-          : action.label;
       return ListTile(
         leading: Icon(
           action.icon,
@@ -3810,18 +3789,14 @@ class _ChatScreenState extends State<ChatScreen>
           color: action.isDestructive ? context.colors.danger : null,
         ),
         title: Text(
-          label,
+          action.label,
           style: action.isDestructive
               ? TextStyle(color: context.colors.danger)
               : null,
         ),
         onTap: () {
           Navigator.of(menuContext).pop();
-          _runMessageAction(
-            action.id,
-            message,
-            deleteForEveryone: deleteForEveryone,
-          );
+          _runMessageAction(action.id, message);
         },
       );
     }).toList();
@@ -3829,11 +3804,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// تنفيذ بند من قائمة الرسالة. القائمة بتقفل قبل النداء، فمفيش
   /// context بيتقفل تحت إيدينا.
-  void _runMessageAction(
-    String id,
-    ChatMessage message, {
-    bool deleteForEveryone = true,
-  }) {
+  void _runMessageAction(String id, ChatMessage message) {
     switch (id) {
       case MessageContextAction.idSelect:
         setState(() {
@@ -3857,11 +3828,9 @@ class _ChatScreenState extends State<ChatScreen>
       case MessageContextAction.idEdit:
         _editMessage(message);
       case MessageContextAction.idDelete:
-        if (deleteForEveryone) {
-          _deleteMessage(message);
-        } else {
-          _deleteForMe(message);
-        }
+        _deleteMessage(message);
+      case MessageContextAction.idDeleteForMe:
+        _deleteForMe(message);
     }
   }
 
@@ -6971,6 +6940,7 @@ class _ChatScreenState extends State<ChatScreen>
       onFinishRecording: () => unawaited(_finishRecording()),
       onOpenStickers: _openStickerPicker,
       onOpenAttachments: _showAttachSheet,
+      onOpenCamera: _capturePhoto,
       voice: FeatureFlags.voiceLockAndPause ? _voice : null,
     );
   }
@@ -7202,10 +7172,12 @@ class _ChatScreenState extends State<ChatScreen>
           tooltip: 'دوّر في المحادثة',
           onPressed: _openSearch,
         ),
+      // زرار القائمة بيفضل ⋮ مهما كانت حالة الكتم. قبل كده كان بيتحول
+      // لجرس مكتوم، فكان بيوعد بحاجة تانية غير اللي بيعملها — واتساب
+      // بيسيب ⋮ وبتحط الجرس المشطوب جنب الاسم.
       AppHeaderAction(
-        icon: _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
+        icon: Icons.more_vert,
         tooltip: 'خيارات المحادثة',
-        color: _flags.muted ? c.online : null,
         onPressed: _openChatMenu,
       ),
     ];
@@ -7280,6 +7252,10 @@ class _ChatScreenState extends State<ChatScreen>
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
         title: selecting ? '${Ar.number(_selection.length)} محدد' : title,
+        // المحادثة المكتومة: جرس مشطوب صغير جنب الاسم، زي واتساب.
+        titleIcon: !selecting && _flags.muted
+            ? Icons.notifications_off_outlined
+            : null,
         // بيّلة التاريخ بتحل مكان العنوان بالتدريج وهو بيسكرول لفوق.
         titleWidget: selecting || !showDay
             ? null
