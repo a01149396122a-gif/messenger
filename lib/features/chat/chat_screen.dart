@@ -7867,8 +7867,11 @@ class _WhatsAppBubblePainter extends CustomPainter {
         // الذيل بره الصندوق: بيطلع لبرّه (x سالب) وبياخد 8dp من هامش
         // الشات، مش من عرض النص. والزاوية العلوية على ناحية الذيل مربعة
         // (مفيش قوس) عشان الذيل ما يطلعش من تحت استدارة.
-        ..quadraticBezierTo(-_tailW * 0.95, joinY * 0.42, -_tailW + 0.6, 1.6)
-        ..quadraticBezierTo(-_tailW + 0.9, 0, -_tailW + 3.8, 0)
+        // الذيل لهب مش لسان: بيطلع من السطر العلوي ويتّسع لبرّه وهو نازل
+        // لحد حرف الفقاعة عند y=joinY — مش شريط ماشي موازي للحرف وبعدين
+        // بيلف عند الطرف.
+        ..quadraticBezierTo(-_tailW + 0.6, joinY * 0.85, -_tailW + 0.6, joinY * 0.45)
+        ..quadraticBezierTo(-_tailW + 0.6, 0, -_tailW + 3.2, 0)
         ..lineTo(w - r, 0)
         ..close();
     } else {
