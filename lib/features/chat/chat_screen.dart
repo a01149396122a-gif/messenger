@@ -4648,8 +4648,16 @@ class _ChatScreenState extends State<ChatScreen>
         // سؤال الإعدادات نفسه فشل: ما نمنعش الميديا على المستخدم بسببه.
         allowed = true;
       }
-      if (allowed || !mounted) return;
-      setState(() => _manualMedia[message.id] = const _ManualMediaState());
+      if (!mounted) return;
+      if (!allowed) {
+        // مقفول: مربع «نزّل» بالنوع والحجم، مستني دوسة المستخدم.
+        setState(() => _manualMedia[message.id] = const _ManualMediaState());
+        return;
+      }
+      // مسموح: بننزّلها من هنا بنفس مسار الدوس اليدوي عشان الفقاعة تعرض
+      // نسبة حقيقية وشريط بدل سبينر مالوش آخر. [_downloadManual] بيحط
+      // حالة التقدم بنفسه، فمفيش setState مكرر.
+      unawaited(_downloadManual(message));
     });
   }
 
