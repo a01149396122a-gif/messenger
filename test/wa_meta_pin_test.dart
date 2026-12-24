@@ -127,7 +127,13 @@ Future<void> _loadFonts() async {
 Rect _glyphRect(WidgetTester tester, Finder text) {
   final RenderParagraph para =
       tester.renderObject<RenderParagraph>(find.byWidget(text.evaluate().first.widget));
-  final String plain = para.text.toPlainText();
+  String plain = para.text.toPlainText();
+  // المساحة اللي بيحجزها الوقت مش حروف: آخر عنصر في النص هو WidgetSpan
+  // فاضي (U+FFFC) عرضه بعرض الوقت بالظبط. لو حسبة "الحروف" ضمّته، تبقى
+  // بتقيس مكان الوقت نفسه وتقول إنه راكب على الكلام — وده مش قياس صح.
+  while (plain.isNotEmpty && plain.codeUnitAt(plain.length - 1) == 0xFFFC) {
+    plain = plain.substring(0, plain.length - 1);
+  }
   final List<TextBox> boxes = para.getBoxesForSelection(
     TextSelection(baseOffset: 0, extentOffset: plain.length),
   );
@@ -179,7 +185,7 @@ void main() {
     await pumpChat(tester);
 
     // فقاعة الرد: النص «تمام» جوه ChatTextBubble، والاقتباس فوقه.
-    final Finder replyText = find.text('تمام');
+    final Finder replyText = find.textContaining('تمام', findRichText: true);
     expect(replyText, findsOneWidget);
     final Finder replyBubble =
         find.ancestor(of: replyText, matching: find.byType(ChatTextBubble));
@@ -216,7 +222,7 @@ void main() {
       (WidgetTester tester) async {
     await pumpChat(tester);
 
-    final Finder text = find.text('هتيجي القعدة النهاردة؟');
+    final Finder text = find.textContaining('هتيجي القعدة النهاردة؟', findRichText: true);
     expect(text, findsOneWidget);
     final Finder bubble =
         find.ancestor(of: text, matching: find.byType(ChatTextBubble));
