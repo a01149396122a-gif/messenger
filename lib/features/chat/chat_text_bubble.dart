@@ -160,9 +160,12 @@ class ChatTextBubble extends StatelessWidget {
                   textAlign: TextAlign.start,
                 ),
               ),
+              // الوقت بينزل 2dp تحت خط أساس آخر سطر (مقاس من لقطة
+              // المستخدم). سالب مش بيطوّل الفقاعة: المساحة دي موجودة
+              // أصلاً في حشوة الـ5dp اللي تحت النص.
               PositionedDirectional(
                 end: 0,
-                bottom: 0,
+                bottom: -ChatTypography.timeBaselineOffset,
                 child: meta,
               ),
             ],

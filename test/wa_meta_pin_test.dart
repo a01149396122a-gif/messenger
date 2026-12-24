@@ -10,6 +10,7 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/chat_text_bubble.dart';
+import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -252,6 +253,23 @@ void main() {
           'الحروف ${glyphs.top}..${glyphs.bottom} '
           'والميتا ${metaRect.top}..${metaRect.bottom}',
     );
+    // الوقت بينزل 2dp تحت خط أساس آخر سطر (مقاس من لقطة المستخدم)،
+    // والنزول ده جوه حشوة الفقاعة فمش بيطوّلها. بنقيس الإزاحة نفسها من
+    // الشجرة، لأن مستطيل النص بيشيل نازل السطر فالفرق بين المستطيلين
+    // مش بيفرّق بين 0 و2.
+    final Positioned metaSlot = tester.widget<Positioned>(
+      find.ancestor(
+        of: meta,
+        matching: find.byType(Positioned),
+      ).first,
+    );
+    expect(
+      metaSlot.bottom,
+      -ChatTypography.timeBaselineOffset,
+      reason: 'الوقت مش نازل ${ChatTypography.timeBaselineOffset}dp '
+          'تحت آخر سطر (الإزاحة ${metaSlot.bottom})',
+    );
+
     // والفقاعة نفسها مش أوسع من اللازم: الحروف + الوقت بس.
     expect(
       bubbleRect.width < 412 * 0.80,
