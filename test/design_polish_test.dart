@@ -19,7 +19,6 @@ void main() {
     test('كل المدد صفر وكل المنحنيات linear', () {
       final locked = activeDesign.value.copyWith(motionEnabled: false);
       final theme = AppTheme.build(
-        preset: ThemePreset.emerald,
         brightness: Brightness.dark,
         design: locked,
       );

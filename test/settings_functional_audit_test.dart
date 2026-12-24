@@ -11,7 +11,8 @@ import 'package:messenger/data/app_lock_service.dart';
 import 'package:messenger/data/theme_mode_service.dart';
 import 'package:messenger/features/profile/blocked_users_screen.dart';
 import 'package:messenger/features/settings/app_lock_settings_screen.dart';
-import 'package:messenger/data/theme_preset_service.dart';
+import 'package:messenger/theme/app_palette.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/design/app_design.dart';
 import 'package:messenger/features/settings/account_settings_screen.dart';
 import 'package:messenger/features/settings/appearance_screen.dart';
@@ -269,13 +270,13 @@ void main() {
   });
 
   testWidgets('اختيار باليت في المظهر بيغيّر الباليت النشط', (tester) async {
+    PaletteStore.current.value = AppPalette.waDark;
     await _pump(tester, const AppearanceScreen(), height: 1400);
-    final before = activePreset.value;
-    final other =
-        before == ThemePreset.emerald ? ThemePreset.ocean : ThemePreset.emerald;
-    await tester.tap(find.text(ThemePresetService.label(other)));
+    final other = AppPalette.all.firstWhere(
+        (AppPalette p) => p.name != PaletteStore.current.value.name);
+    await tester.tap(find.text(paletteLabels[other.name]!));
     await tester.pumpAndSettle();
-    expect(activePreset.value, other,
+    expect(PaletteStore.current.value.name, other.name,
         reason: 'اختيار الباليت لازم يغيّر الباليت النشط فعلًا');
   });
 

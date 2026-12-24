@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
@@ -9,15 +11,8 @@ import 'palette_store.dart';
 
 export 'design_tokens.dart';
 
-/// السمة النشطة للتطبيق كله — التبديل من هنا بس.
-final ValueNotifier<ThemePreset> activePreset =
-    ValueNotifier<ThemePreset>(ThemePreset.emerald);
-
-/// Switch the whole app appearance by adding/selecting a preset here.
-enum ThemePreset {
-  emerald,
-  ocean,
-}
+/// ألوان السمة بتتغيّر من `PaletteStore.current` (شوف `AppPalette`)،
+/// والتخطيط/الحركة من `activeDesign`. مفيش محور تالت للثيم.
 
 /// ثيم شاشة المحادثة: نفس الثيم بس بخط Noto Naskh للعربي.
 ///
@@ -339,58 +334,96 @@ class AppTheme {
     );
   }
 
-  static AppColors colorsFor({
-    required ThemePreset preset,
+  static AppColors colorsFor({required Brightness brightness}) =>
+      brightness == Brightness.dark ? emeraldDark : emeraldLight;
+
+  /// أنسب لون للنص فوق لون معيّن: الأغمق المعطى أو الأبيض، أيهما أعلى تباينًا.
+  static Color _onColor(Color background, {required Color dark}) {
+    final double withDark = _contrastRatio(dark, background);
+    final double withWhite = _contrastRatio(const Color(0xFFFFFFFF), background);
+    return withWhite > withDark ? const Color(0xFFFFFFFF) : dark;
+  }
+
+  /// نسبة التباين (WCAG) بين لونين.
+  static double _contrastRatio(Color a, Color b) {
+    final double la = _relativeLuminance(a);
+    final double lb = _relativeLuminance(b);
+    final double hi = la > lb ? la : lb;
+    final double lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  static double _relativeLuminance(Color c) {
+    double channel(double v) =>
+        v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return 0.2126 * channel(c.r) +
+        0.7152 * channel(c.g) +
+        0.0722 * channel(c.b);
+  }
+
+  /// ألوان التطبيق الفعلية: أساس التصميم + الأدوار اللي الباليت المختارة
+  /// بتعيد تعريفها. دي الحقيقة الواحدة اللي `build()` والشاشات بتقراها.
+  ///
+  /// `palette` اختياري للاختبارات: تقدر تقيس باليتة معيّنة من غير ما تغيّر
+  /// اختيار المستخدم.
+  static AppColors colors({
     required Brightness brightness,
+    AppDesign? design,
+    AppPalette? palette,
   }) {
-    final isDark = brightness == Brightness.dark;
-    return switch (preset) {
-      ThemePreset.emerald => isDark ? emeraldDark : emeraldLight,
-      ThemePreset.ocean => isDark ? oceanDark : oceanLight,
-    };
+    final baseColors =
+        (design ?? activeDesign.value).colorsFor(brightness);
+    final p = palette ?? PaletteStore.current.value;
+    return baseColors.copyWith(
+      surface: p.surface,
+      chatCanvas: p.bg,
+      card: p.elevated,
+      border: p.divider,
+      textPrimary: p.textPrimary,
+      textSecondary: p.textSecondary,
+      textDisabled: p.textMuted,
+      primary: p.accent,
+      // النص/الأيقونة فوق اللون الأساسي: بنختار الأغمق اللي يعدّي 4.5:1.
+      // الأبيض على #00A884 كان ٣.٠٣:١.
+      onPrimary: _onColor(p.accent, dark: p.bg),
+      accentGold: p.accent,
+      onAccentGold: _onColor(p.accent, dark: p.bg),
+      accentGoldBorder: p.divider,
+      accentGoldSubtle: p.accentSoft,
+      // اللون ده بيتحط فوق الفقاعة الصادرة نفسها، فلازم يقرا عليها.
+      accentGoldOnBubbleOut: p.bubbleOutText ?? p.textPrimary,
+      danger: p.danger,
+      bubbleIncomingBg: p.bubbleIn,
+      bubbleIncomingText: p.textPrimary,
+      // نفس اختيار الجسر في `AppPalette.toChatColors`: وقت الرسالة على
+      // الفقاعة ليه لون مخصّص لو الباليتة محدّداه، وإلا البديل.
+      bubbleIncomingMeta: p.metaIn ?? p.textMuted,
+      bubbleOutgoingBg: p.bubbleOut,
+      // الفقاعة الصادرة ممكن تكون فاتحة (الباليتة الذهبية)، والنص لازم
+      // ييجي من الباليتة نفسها مش من نص الواجهة.
+      bubbleOutgoingText: p.bubbleOutText ?? p.textPrimary,
+      bubbleOutgoingMeta: p.metaOut ?? p.textSecondary,
+      // اللينك على الفقاعة الصادرة لازم يقرا عليها (فقاعة الباليتة الذهبية
+      // كريمي، واللينك الفاتح كان ١.١٢:١).
+      bubbleOutgoingLink: p.bubbleOutText ?? p.textPrimary,
+      tickSent: p.tickSent,
+      tickDelivered: p.tickSent,
+      tickRead: p.tickRead,
+      scrim: p.scrim,
+      pressedOverlay: p.accentSoft,
+      selectedRowBg: p.accentSoft,
+    );
   }
 
   static ThemeData build({
-    required ThemePreset preset,
     required Brightness brightness,
     AppDesign? design,
+    AppPalette? palette,
   }) {
     final isDark = brightness == Brightness.dark;
-    final baseColors =
-        design?.colorsFor(brightness) ?? colorsFor(preset: preset, brightness: brightness);
-    // الجسر: الباليت المختارة بتعيد تعريف الأدوار اللي كانت ذهبية أو
-    // زمردية. مفيش شاشة بتتعدّل — كلها بتقرا AppColors زي ما هي، بس
-    // القيم بقت من الباليت.
-    final AppPalette palette = PaletteStore.current.value;
-    final colors = baseColors.copyWith(
-      surface: palette.surface,
-      chatCanvas: palette.bg,
-      card: palette.elevated,
-      border: palette.divider,
-      textPrimary: palette.textPrimary,
-      textSecondary: palette.textSecondary,
-      textDisabled: palette.textMuted,
-      primary: palette.accent,
-      onPrimary: const Color(0xFFFFFFFF),
-      accentGold: palette.accent,
-      onAccentGold: const Color(0xFFFFFFFF),
-      accentGoldBorder: palette.divider,
-      accentGoldSubtle: palette.accentSoft,
-      accentGoldOnBubbleOut: palette.accent,
-      danger: palette.danger,
-      bubbleIncomingBg: palette.bubbleIn,
-      bubbleIncomingText: palette.textPrimary,
-      bubbleIncomingMeta: palette.textMuted,
-      bubbleOutgoingBg: palette.bubbleOut,
-      bubbleOutgoingText: palette.textPrimary,
-      bubbleOutgoingMeta: palette.textSecondary,
-      tickSent: palette.tickSent,
-      tickDelivered: palette.textSecondary,
-      tickRead: palette.tickRead,
-      scrim: palette.scrim,
-      pressedOverlay: palette.accentSoft,
-      selectedRowBg: palette.accentSoft,
-    );
+    final AppPalette p = palette ?? PaletteStore.current.value;
+    final colors =
+        AppTheme.colors(brightness: brightness, design: design, palette: p);
     final typography = design?.typography ?? AppTypography.standard();
     final spacing = design?.spacing ?? AppSpacing.base;
     final radii = design?.radii ?? AppRadii.base;
@@ -629,7 +662,7 @@ class AppTheme {
         // ألوان الشات بتيجي من الباليت المختارة، والباقي من AppColors.
         // الجسر في AppPalette.toChatColors هو المكان الوحيد اللي بيعمل
         // التحويل، فأي شاشة بتقرا AppChatColors بتتغير مع الباليت.
-        PaletteStore.current.value.toChatColors(),
+        p.toChatColors(),
         StatusTokens.from(colors, brightness: brightness),
         colors,
         typography,
@@ -638,7 +671,7 @@ class AppTheme {
         shadows,
         sizes,
         motion,
-        PaletteStore.current.value,
+        p,
       ],
     );
   }
@@ -647,11 +680,8 @@ class AppTheme {
 
   static const Color seed = Color(0xFF0F7A52);
 
-  static ColorScheme schemeFor({
-    required ThemePreset preset,
-    required Brightness brightness,
-  }) =>
-      _scheme(colorsFor(preset: preset, brightness: brightness), brightness);
+  static ColorScheme schemeFor({required Brightness brightness}) =>
+      _scheme(colorsFor(brightness: brightness), brightness);
 
   static ColorScheme _scheme(AppColors c, Brightness brightness) {
     return ColorScheme(
@@ -671,17 +701,15 @@ class AppTheme {
   }
 
   static ColorScheme get lightColorScheme =>
-      schemeFor(preset: activePreset.value, brightness: Brightness.light);
+      schemeFor(brightness: Brightness.light);
   static ColorScheme get darkColorScheme =>
-      schemeFor(preset: activePreset.value, brightness: Brightness.dark);
+      schemeFor(brightness: Brightness.dark);
 
   static ThemeData light() => build(
-        preset: activePreset.value,
         brightness: Brightness.light,
         design: activeDesign.value,
       );
   static ThemeData dark() => build(
-        preset: activePreset.value,
         brightness: Brightness.dark,
         design: activeDesign.value,
       );

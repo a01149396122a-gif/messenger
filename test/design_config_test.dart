@@ -15,7 +15,6 @@ void main() {
     );
 
     final theme = AppTheme.build(
-      preset: ThemePreset.emerald,
       brightness: Brightness.light,
       design: tweaked,
     );
@@ -30,7 +29,6 @@ void main() {
   test('تقفيل الحركة من الإعداد بيخلي كل المدد صفر', () {
     final base = appDesigns['emerald']!;
     final theme = AppTheme.build(
-      preset: ThemePreset.emerald,
       brightness: Brightness.dark,
       design: base.copyWith(motionEnabled: false),
     );

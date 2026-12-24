@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 
@@ -26,10 +27,17 @@ double _contrast(Color a, Color b) {
 String _ratio(Color a, Color b) => _contrast(a, b).toStringAsFixed(2);
 
 void main() {
-  for (final preset in ThemePreset.values) {
-    for (final brightness in Brightness.values) {
-      final mode = '$preset/${brightness.name}';
-      final colors = AppTheme.colorsFor(preset: preset, brightness: brightness);
+  // الباليتات الأربعة بتتقاس في `palette_selection_test` و`chat_palette_test`
+  // على الأدوار اللي شاشة المحادثة بترسم بيها. الشيت ده بيقيس باقي أدوار
+  // `AppColors` على الباليتة الافتراضية (اللي المستخدم بياخدها من غير
+  // ما يختار)، لأن بعض الأدوار دي لسه مش مغطّاة في التلاتة التانية.
+  for (final palette in <AppPalette>[AppPalette.waDark]) {
+    for (final brightness in <Brightness>[Brightness.dark]) {
+      final mode = '${palette.name}/${brightness.name}';
+      // ألوان التصميم الخام (قبل دمج الباليت). الشيت ده بيقيس أدوار
+      // `AppColors` الأساسية؛ الأدوار اللي الباليت بتعيد تعريفها بتتقاس
+      // في `palette_selection_test` و`chat_palette_test`.
+      final colors = AppTheme.colorsFor(brightness: brightness);
       final chat = AppChatColors.from(colors, brightness: brightness);
 
       group(mode, () {

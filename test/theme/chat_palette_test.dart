@@ -3,35 +3,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/palette_store.dart';
+import 'package:messenger/theme/app_palette.dart';
 
 /// ألوان شاشة المحادثة لازم تتبع نفس نظام الألوان الواحد: تغيير البريست أو
 /// الوضع بيغيّر الفقاعات والوقت والعلامات معاه، مش لوحة تانية منفصلة.
 void main() {
-  test('ألوان المحادثة بتتبع البريست والوضع', () {
-    for (final preset in ThemePreset.values) {
+  test('ألوان المحادثة هي الباليت المختارة بالحرف', () {
+    // الجسر الوحيد بين الباليت وشاشة المحادثة هو `toChatColors`، فالمقارنة
+    // الصح هي مع نفس الدالة — مش مع أعضاء الباليت الخام (بعضها بيرجع
+    // لبدائل، زي وقت الرسالة اللي بيرجع `metaIn ?? textMuted`).
+    for (final palette in AppPalette.all) {
       for (final brightness in Brightness.values) {
-        final theme = AppTheme.build(preset: preset, brightness: brightness);
+        final theme = AppTheme.build(brightness: brightness, palette: palette);
         final chat = theme.extension<AppChatColors>();
-        // المصدر اللي الجسر بيقرا منه فعلاً هو الباليت المختارة، مش
-        // colorsFor(): دي بترجّع الثوابت الخام قبل الجسر. المقارنة القديمة
-        // كانت بتعدي بالصدفة لأن باليت waOled القديمة كان فقاعتها
-        // الصادرة بنفس رقم emeraldDark بالظبط. أول ما الافتراضي بقى
-        // waDark (#005C4B) بان إن التست بيقيس الحاجة الغلط.
-        //
-        // النتيجة المقصودة: ألوان المحادثة بقت واحدة لكل بريست ووضع،
-        // لأن الباليت هي المصدر الوحيد. يعني شاشة المحادثة مش بتفتح
-        // فاتحة في الوضع الفاتح — دي نتيجة مقصودة لمطابقة واتساب
-        // الداكنة، ومسجّلة في KNOWN_BUGS كمفتوحة لحد ما يتقرر غير كده.
-        final palette = PaletteStore.current.value;
-        expect(chat, isNotNull, reason: '$preset/$brightness');
-        expect(chat!.outgoingBubble, palette.bubbleOut);
-        expect(chat.incomingBubble, palette.bubbleIn);
-        expect(chat.outgoingText, palette.textPrimary);
-        expect(chat.outgoingTime, palette.tickSent);
-        expect(chat.incomingTime, palette.textSecondary);
-        expect(chat.statusRead, palette.tickRead);
-        expect(chat.sendBtnBg, palette.accent);
-        expect(chat.chatBackground, palette.bg);
+        expect(chat, isNotNull, reason: '${palette.name}/$brightness');
+        final expected = palette.toChatColors();
+        final String tag = '${palette.name}/$brightness';
+        // `AppChatColors` مالوش ==، فبنقارن الأدوار اللي الشاشة بترسم بيها.
+        expect(chat!.chatBackground, expected.chatBackground, reason: tag);
+        expect(chat.incomingBubble, expected.incomingBubble, reason: tag);
+        expect(chat.outgoingBubble, expected.outgoingBubble, reason: tag);
+        expect(chat.incomingText, expected.incomingText, reason: tag);
+        expect(chat.outgoingText, expected.outgoingText, reason: tag);
+        expect(chat.incomingTime, expected.incomingTime, reason: tag);
+        expect(chat.outgoingTime, expected.outgoingTime, reason: tag);
+        expect(chat.statusSent, expected.statusSent, reason: tag);
+        expect(chat.statusRead, expected.statusRead, reason: tag);
+        expect(chat.sendBtnBg, expected.sendBtnBg, reason: tag);
+        expect(chat.sendBtnIcon, expected.sendBtnIcon, reason: tag);
+        expect(chat.topBarBg, expected.topBarBg, reason: tag);
       }
     }
   });

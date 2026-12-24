@@ -79,7 +79,7 @@ Set<String> _bootKeys() => <String>{
       'video_original_v1',
       'image_original_v1',
       'theme_mode',
-      'theme_preset',
+      'app_palette_preset',
     };
 
 /// سيرفر مرفوض: الجدول مش موجود (زي `patch_133_linked_devices.sql` اللي
@@ -106,8 +106,17 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   final auth = AuthService();
-  FakeRepository repo() =>
-      FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+  FakeRepository repo() {
+    final FakeRepository r =
+        FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    // نفس اللي السيرفر بيرجّعه لما patch_132/135 يكونوا متطبّقين: من غير
+    // الأعمدة دي صفوف الخصوصية بتتخفي (تصميم مقصود).
+    r.privacy = const PrivacySettings(
+      hasGroupsAdd: true,
+      hasDefaultDisappearing: true,
+    );
+    return r;
+  }
 
   /// كل سويتش في الشاشة: بيتقلب، وبيتكتب في مفتاح الإقلاع، والقيمة
   /// المكتوبة هي اللي السويتش بيعرضها.
@@ -370,6 +379,11 @@ void main() {
   testWidgets('claim: تقليل الحركة بيقفل حركة التطبيق', (t) async {
     await _pump(t, const AppearanceScreen());
     final before = activeMotion;
+    // الشاشة بقت أطول (أربع باليتات فوق سويتش الحركة)، والقايمة بتتبني
+    // بالجزء الظاهر — فبنعمل سكرول لحد السويتش بدل ما نفترض إنه مبني.
+    await t.scrollUntilVisible(find.byType(Switch), 200,
+        scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
     await t.tap(find.byType(Switch).first, warnIfMissed: false);
     await _settle(t);
     final after = activeMotion;

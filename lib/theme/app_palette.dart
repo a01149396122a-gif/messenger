@@ -182,6 +182,14 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final bool doodle;
 
 
+  /// كل الباليتات المتاحة في «المظهر»، بترتيب العرض.
+  static const List<AppPalette> all = <AppPalette>[
+    waDark,
+    waOled,
+    imperialOled,
+    golden,
+  ];
+
   /// واتساب داكن كلاسيكي — طبق الأصل.
   static const AppPalette waDark = AppPalette(
     name: 'waDark',
@@ -196,7 +204,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     accent: Color(0xFF00A884),
     accentSoft: Color(0x2800A884),
     gold: Color(0xFFD4AF37),
-    danger: Color(0xFFF15C6D),
+    // ٤.٤٢:١ على الكارت — فتّحناه شوية.
+    danger: Color(0xFFF56071),
     divider: Color(0x268696A0),
     textPrimary: Color(0xFFE9EDEF),
     textSecondary: Color(0xFF8696A0),
@@ -236,10 +245,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
     divider: Color(0x1FFFFFFF),
     textPrimary: Color(0xFFF1F4F7),
     textSecondary: Color(0xFF8D98A3),
+    // وقت الرسالة على الفقاعات: لازم يعدّي 4.5:1 على الفقاعة نفسها.
+    // من غيرهم كان بيرجع لـ`textMuted` ويطلع ٣.٠٠:١ على الواردة.
+    metaOut: Color(0xFF95A0AB),
+    metaIn: Color(0xFF8D98A3),
     textMuted: Color(0xFF5D6771),
     reactionBg: Color(0xFF1A2128),
     tickRead: Color(0xFF4CC9FF),
-    tickSent: Color(0xFF8D98A3),
+    // التيك الرمادي على #0A3D32 كان ٤.١٤:١.
+    tickSent: Color(0xFF95A0AB),
     scrim: Color(0xB3000000),
     doodle: false,
     badge: Color(0xFF21C063),
@@ -265,6 +279,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     divider: Color(0x17FFFFFF),
     textPrimary: Color(0xFFF3F6FA),
     textSecondary: Color(0xFF8C99A8),
+    // وقت الرسالة الواردة على #111822 — من غير كده كان ٣.٢٣:١.
+    metaIn: Color(0xFF8C99A8),
     textMuted: Color(0xFF5D6A78),
     reactionBg: Color(0xFF151E28),
     tickRead: Color(0xFF28E0FF),
@@ -300,8 +316,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textSecondary: Color(0xFF8696A0),
     textMuted: Color(0xFF667781),
     reactionBg: Color(0xFF20272B),
-    tickRead: Color(0xFF846F32),
-    tickSent: Color(0xFF846F32),
+    // علامة القراءة على الفقاعة الكريمي — ٤.٣٣:١ كانت أقل من الحد.
+    tickRead: Color(0xFF806B2E),
+    // التيك على الفقاعة الكريمي كان ٤.٣٣:١.
+    tickSent: Color(0xFF806B2E),
     scrim: Color(0x99000000),
     doodle: false,
     metaOut: Color(0xFF6B5A28),

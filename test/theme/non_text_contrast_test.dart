@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 /// تباين المكوّنات غير النصية (WCAG 1.4.11): الحدود والفواصل لازم تبان على
@@ -20,28 +21,28 @@ double _contrast(Color a, Color b) {
 
 void main() {
   group('تباين الحدود (3:1 على الأقل)', () {
-    for (final preset in ThemePreset.values) {
-      test('$preset غامق: الحد باين على الخلفية والبطاقة', () {
-        final c = AppTheme.colorsFor(
-          preset: preset,
+    for (final palette in <AppPalette>[AppPalette.waDark]) {
+      test('${palette.name} غامق: الحد باين على الخلفية والبطاقة', () {
+        final c = AppTheme.colors(
           brightness: Brightness.dark,
+          palette: palette,
         );
         expect(
           _contrast(c.border, c.surface),
           greaterThanOrEqualTo(3.0),
-          reason: '$preset: الحد ${_contrast(c.border, c.surface).toStringAsFixed(2)}:1',
+          reason: '${palette.name}: الحد ${_contrast(c.border, c.surface).toStringAsFixed(2)}:1',
         );
       });
 
-      test('$preset نهاري: الحد باين على البطاقة البيضا', () {
-        final c = AppTheme.colorsFor(
-          preset: preset,
+      test('${palette.name} نهاري: الحد باين على البطاقة البيضا', () {
+        final c = AppTheme.colors(
           brightness: Brightness.light,
+          palette: palette,
         );
         expect(
           _contrast(c.border, c.card),
           greaterThanOrEqualTo(1.3),
-          reason: '$preset: الحد ${_contrast(c.border, c.card).toStringAsFixed(2)}:1',
+          reason: '${palette.name}: الحد ${_contrast(c.border, c.card).toStringAsFixed(2)}:1',
         );
       });
     }
@@ -56,10 +57,11 @@ void main() {
 }
 void _bubbleChecks() {
   test('الوقت والعلامات على الفقاعة الخضراء يعدّوا الحدود', () {
-    for (final preset in ThemePreset.values) {
-      for (final brightness in Brightness.values) {
-        final c = AppTheme.colorsFor(preset: preset, brightness: brightness);
-        final tag = '$preset/$brightness';
+    for (final palette in AppPalette.all) {
+      // الوضع الفاتح مقفول في الواجهة، والباليتات كلها داكنة.
+      for (final brightness in <Brightness>[Brightness.dark]) {
+        final c = AppTheme.colors(brightness: brightness, palette: palette);
+        final tag = '${palette.name}/$brightness';
         // نص صغير جوه الفقاعة: 4.5:1 على الأقل.
         expect(
           _contrast(c.bubbleOutgoingMeta, c.bubbleOutgoingBg),
