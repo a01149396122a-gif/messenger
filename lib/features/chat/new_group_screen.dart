@@ -1,0 +1,700 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../data/contact_match_service.dart';
+import '../../data/contacts_consent.dart';
+import '../../data/models/app_user.dart';
+import '../../data/models/chat_summary.dart';
+import '../../design/app_motion.dart';
+import '../../theme/tokens.dart';
+import '../common/user_avatar.dart';
+import '../settings/settings_widgets.dart';
+import 'group_info_screen.dart' show atHandle;
+import 'group_photo.dart';
+
+/// أرقام شاشة «مجموعة جديدة» — كلها من layouts الـAPK.
+///
+/// - صف جهة الاتصال: `contactpicker_row_container` في
+///   `res/layout/APKTOOL_RENAMED_0x7f0e0522.xml` → `minHeight = 76dp`
+///   (`0x7f070507`).
+/// - أفاتار الصف: `contactpicker_row_photo` في نفس الـlayout → `48dp`
+///   (`0x7f0703a4`).
+/// - علامة الاختيار: `selection_check` → `24dp` (`0x7f070f56`) وبعدها عن
+///   تحت `10dp` (`0x7f0703c2`).
+/// - نهاية نص الصف: `contactpicker_text_container` →
+///   `paddingEnd = 16dp` (`0x7f07093a`).
+/// - عنوان القسم: ستايل `0x7f15025b` (14sp) + صف `0x7f150258`
+///   (`paddingTop = 12dp`)، وفي `0x7f0e0aab` عنوان الأعضاء نفسه
+///   `paddingTop = 16dp` / `paddingBottom = 12dp`.
+/// - كارت: `InfoCard` ستايل `0x7f1502b0` → حشو رأسي `4dp` (`0x7f070874`).
+abstract final class NewGroupMetrics {
+  static const double rowMinHeight = Sizes.listTileMinHeight;
+  static const double rowAvatar = Sizes.listAvatar;
+  static const double checkSize = Space.u24;
+  static const double rowEndPadding = Space.u16;
+  static const double sectionTitleSize = 14;
+  static const double nameTitleSize = 17;
+  static const double secondarySize = 14;
+}
+
+/// خطوة اختيار الأعضاء: بترجّع قايمة الأصحاب من دفتر التليفونات.
+typedef GroupContactsLoader = Future<List<ContactMatch>> Function(
+  BuildContext context,
+);
+
+/// إنشاء مجموعة: اختيار الأعضاء، بعدين الاسم والصورة، بعدين الإنشاء.
+///
+/// كان قبل كده حوار بحقلين: «اسم» و«أعضاء» بأسماء مستخدمين مفصولة بفاصلة.
+/// يعني المستخدم لازم يحفظ يوزرنيم كل واحد ويكتبهم بالإنجليزي، ومفيش صورة
+/// ولا قايمة يختار منها — وواتساب بيعملها اختيار من قايمة، بعدين اسم.
+class NewGroupScreen extends StatefulWidget {
+  const NewGroupScreen({
+    super.key,
+    required this.repository,
+    required this.me,
+    this.contactsLoader,
+  });
+
+  final ChatRepository repository;
+  final AppUser me;
+
+  /// خطّاف للاختبارات: قراءة دفتر التليفونات بتحتاج بلجن أصلي.
+  final GroupContactsLoader? contactsLoader;
+
+  @override
+  State<NewGroupScreen> createState() => _NewGroupScreenState();
+}
+
+enum _Step { members, name }
+
+class _NewGroupScreenState extends State<NewGroupScreen> {
+  final TextEditingController _search = TextEditingController();
+  final TextEditingController _title = TextEditingController();
+
+  _Step _step = _Step.members;
+  List<ContactMatch> _contacts = const <ContactMatch>[];
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  /// المختارين بالترتيب اللي اختارهم بيه — الترتيب بيبان في الشرائح.
+  final List<ContactMatch> _picked = <ContactMatch>[];
+
+  /// صورة المجموعة: بتتقص وتتضغط قبل الإنشاء، وبتترفع بعد ما المجموعة
+  /// تتعمل (مسار الرفع محتاج `chat_id`).
+  Uint8List? _photo;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadContacts();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _title.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadContacts() async {
+    final loader = widget.contactsLoader;
+    if (loader == null && !await ContactsConsent.isEnabled()) {
+      // الإذن لسه ما اتطلبش: الشاشة بتفتح على البحث باليوزرنيم، وفيها
+      // زرار واضح لقراءة الدفتر. طلب الإذن جوه التحميل كان بيخلّي
+      // الشاشة واقفة على سبينر وحوار في نفس الوقت.
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final list = loader != null ? await loader(context) : await _loadFromPhone();
+      if (!mounted) return;
+      setState(() {
+        _contacts = list;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      // دفتر التليفونات مش متاح: الشاشة بتفضل شغالة بالبحث باليوزرنيم
+      // بدل ما تقفل الطريق على المستخدم.
+      setState(() {
+        _contacts = const <ContactMatch>[];
+        _loading = false;
+      });
+    }
+  }
+
+  /// قراءة الدفتر بعد موافقة المستخدم — من الزرار اللي في الحالة الفاضية.
+  Future<void> _enableContacts() async {
+    if (_busy) return;
+    final agreed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تلاقي أصحابك من التليفونات؟'),
+        content: const Text(
+          'بنقرا أرقام التليفونات على جهازك، وبنحوّل كل رقم لبصمة على الموبايل نفسه — الرقم نفسه مش بيطلع ولا بيتخزن في أي مكان، والبصمات بس هي اللي بتطلع.\n\n'
+          'مش بنبعت الأسماء ولا أي حاجة تانية. الغرض حاجة واحدة: نلاقي أصحابك اللي عندهم حساب في التطبيق. تقدر تقفلها في أي وقت من البروفايل.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا شكراً'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('موافق'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true || !mounted) return;
+    await ContactsConsent.enable();
+    if (!mounted) return;
+    setState(() => _loading = true);
+    await _loadContacts();
+  }
+
+  /// نفس مصدر «من الأصحاب» في قايمة المحادثات: بصمات، مطابقة على
+  /// السيرفر، وبعدها الأسماء من الدفتر.
+  Future<List<ContactMatch>> _loadFromPhone() async {
+    final read = await ContactMatchService.instance.readContacts();
+    if (read.denied || read.names.isEmpty) return const <ContactMatch>[];
+    final found =
+        await widget.repository.matchContacts(read.names.keys.toList());
+    return found
+        .map((m) => ContactMatch(
+              userId: m.userId,
+              username: m.username,
+              displayName: m.displayName,
+              contactName: read.names[m.hash] ?? '',
+              hash: m.hash,
+            ))
+        .toList();
+  }
+
+  List<ContactMatch> get _visible {
+    final q = _search.text.trim().toLowerCase();
+    if (q.isEmpty) return _contacts;
+    return _contacts
+        .where((c) =>
+            c.displayName.toLowerCase().contains(q) ||
+            c.username.toLowerCase().contains(q) ||
+            c.contactName.toLowerCase().contains(q))
+        .toList();
+  }
+
+  bool _isPicked(String uid) => _picked.any((c) => c.userId == uid);
+
+  void _toggle(ContactMatch contact) {
+    setState(() {
+      _error = null;
+      if (_isPicked(contact.userId)) {
+        _picked.removeWhere((c) => c.userId == contact.userId);
+      } else {
+        _picked.add(contact);
+      }
+    });
+  }
+
+  /// البحث باليوزرنيم: صف بيظهر لما مفيش نتيجة مطابقة في القايمة، وبيعمل
+  /// بحث حقيقي على السيرفر (`findByUsername`).
+  Future<void> _addByUsername(String username) async {
+    final name = username.trim().replaceFirst('@', '').toLowerCase();
+    if (name.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final user = await widget.repository.findByUsername(name);
+      if (!mounted) return;
+      if (user == null) {
+        // فحص كود الدعوة ثانوي: لو فشل، الرسالة تفضل «مفيش حد بالاسم ده»
+        // بدل ما تتحول لخطأ عام مضلّل.
+        bool? activated;
+        try {
+          activated = await AuthService().inviteActivated();
+        } catch (_) {
+          activated = null;
+        }
+        if (!mounted) return;
+        setState(() {
+          _error = activated == false
+              ? 'فعّل كود الدعوة الأول عشان تقدر تلاقي حد.'
+              : 'مفيش حد بالاسم ده';
+        });
+        return;
+      }
+      if (user.id == widget.me.id) {
+        setState(() => _error = 'انت عضو في المجموعة أصلًا');
+        return;
+      }
+      if (_isPicked(user.id)) {
+        setState(() => _error = 'العضو ده مختار بالفعل');
+        return;
+      }
+      setState(() {
+        _picked.add(ContactMatch(
+          userId: user.id,
+          username: user.username,
+          displayName: user.displayName,
+          contactName: '',
+        ));
+        _search.clear();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    final bytes = await GroupPhoto.pick(context);
+    if (bytes == null || !mounted) return;
+    setState(() => _photo = bytes);
+  }
+
+  Future<void> _create() async {
+    if (_busy) return;
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'اكتب اسم للمجموعة');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final chatId = await widget.repository.createGroupChat(
+        title,
+        _picked.map((c) => c.userId).toList(),
+      );
+      final photo = _photo;
+      if (photo != null) {
+        await GroupPhoto.upload(
+          repository: widget.repository,
+          chatId: chatId,
+          uid: widget.me.id,
+          jpeg: photo,
+        );
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        ChatSummary(
+          id: chatId,
+          type: ChatType.group,
+          title: title,
+          myRole: ChatRole.owner,
+          seq: 0,
+          members: <ChatMemberInfo>[
+            ChatMemberInfo(
+              userId: widget.me.id,
+              role: ChatRole.owner,
+              username: widget.me.username,
+              displayName: widget.me.displayName,
+            ),
+            for (final c in _picked)
+              ChatMemberInfo(
+                userId: c.userId,
+                role: ChatRole.member,
+                username: c.username,
+                displayName: c.displayName.isEmpty ? c.username : c.displayName,
+              ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        final text = AuthService.arabicError(e);
+        _error = text.trim().isEmpty
+            ? 'مش قادر أنشئ المجموعة. جرّب تاني.'
+            : text;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: SettingsAppBar(
+        _step == _Step.members ? 'مجموعة جديدة' : 'اسم المجموعة',
+        actions: _step == _Step.name
+            ? <Widget>[
+                TextButton(
+                  onPressed: _busy ? null : _create,
+                  child: const Text('إنشاء'),
+                ),
+              ]
+            : null,
+      ),
+      body: DesktopSettingsBody(
+        child: _step == _Step.members ? _membersStep() : _nameStep(),
+      ),
+    );
+  }
+
+  Widget _membersStep() {
+    final visible = _visible;
+    final query = _search.text.trim();
+    final showUsernameRow = query.isNotEmpty && visible.isEmpty;
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u16,
+            Space.u12,
+            Space.u16,
+            Space.u8,
+          ),
+          child: TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: const InputDecoration(
+              hintText: 'اسم أو @يوزرنيم',
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+        ),
+        if (_picked.isNotEmpty) _pickedChips(),
+        if (_loading)
+          const Expanded(
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (visible.isEmpty && !showUsernameRow)
+          Expanded(child: _emptyContacts())
+        else
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: <Widget>[
+                if (showUsernameRow) _usernameRow(query) else
+                  for (final c in visible) _contactRow(c),
+              ],
+            ),
+          ),
+        if (_error != null) _errorLine(_error!),
+        _nextBar(),
+      ],
+    );
+  }
+
+  Widget _pickedChips() {
+    // شريط المختارين: أفاتار 40 + سطر الاسم تحته. 88 عشان الاسم ما يتقصش
+    // عند تكبير خط النظام (72 كانت بتفوض 8px).
+    return SizedBox(
+      height: Space.u88,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16,
+          Space.u8,
+          Space.u16,
+          Space.u8,
+        ),
+        itemCount: _picked.length,
+        separatorBuilder: (_, __) => const SizedBox(width: Space.u12),
+        itemBuilder: (context, i) {
+          final c = _picked[i];
+          return SizedBox(
+            width: Space.u64,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                UserAvatar(
+                  uid: c.userId,
+                  name: c.displayName.isEmpty ? c.username : c.displayName,
+                  radius: Space.u20,
+                  onTap: () => _toggle(c),
+                ),
+                const SizedBox(height: Space.u2),
+                Text(
+                  c.displayName.isEmpty ? c.username : c.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: context.typography.subtitle,
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _contactRow(ContactMatch c) {
+    final picked = _isPicked(c.userId);
+    final name = c.displayName.isEmpty ? c.username : c.displayName;
+    return InkWell(
+      onTap: () => _toggle(c),
+      child: ConstrainedBox(
+        constraints:
+            const BoxConstraints(minHeight: NewGroupMetrics.rowMinHeight),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: Space.u16,
+            end: NewGroupMetrics.rowEndPadding,
+          ),
+          child: Row(
+            children: <Widget>[
+              UserAvatar(
+                uid: c.userId,
+                name: name,
+                radius: NewGroupMetrics.rowAvatar / 2,
+              ),
+              const SizedBox(width: Space.u16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.listTitle.copyWith(
+                        fontSize: NewGroupMetrics.nameTitleSize,
+                        color: context.colors.textPrimary,
+                      ),
+                    ),
+                    if (c.username.isNotEmpty)
+                      Text(
+                        atHandle(c.username),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.typography.subtitle.copyWith(
+                          fontSize: NewGroupMetrics.secondarySize,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.u12),
+              SizedBox(
+                width: NewGroupMetrics.checkSize,
+                height: NewGroupMetrics.checkSize,
+                child: picked
+                    ? Icon(
+                        Icons.check_circle,
+                        size: NewGroupMetrics.checkSize,
+                        color: context.colors.primary,
+                      )
+                    : Icon(
+                        Icons.radio_button_unchecked,
+                        size: NewGroupMetrics.checkSize,
+                        color: context.colors.textSecondary,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _usernameRow(String query) {
+    return ListTile(
+      minTileHeight: NewGroupMetrics.rowMinHeight,
+      leading: const CircleAvatar(child: Icon(Icons.person_search)),
+      title: Text('أضف @${query.replaceFirst('@', '')}'),
+      subtitle: const Text('بحث باليوزرنيم'),
+      onTap: _busy ? null : () => _addByUsername(query),
+    );
+  }
+
+  Widget _emptyContacts() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(Space.u24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'مفيش حد من أصحابك ظاهر هنا. اكتب @يوزرنيم فوق وضيفه، أو دوّر على أصحابك من التليفونات.',
+              textAlign: TextAlign.center,
+              style: context.typography.subtitle.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: Space.u16),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _enableContacts,
+              icon: const Icon(Icons.contacts_outlined, size: Sizes.iconSm),
+              label: const Text('دوّر على أصحابك'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _errorLine(String text) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u8,
+        Space.u16,
+        Space.u8,
+      ),
+      child: Text(
+        text,
+        style: context.typography.subtitle.copyWith(
+          color: context.colors.danger,
+        ),
+      ),
+    );
+  }
+
+  Widget _nextBar() {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.u16),
+        child: SizedBox(
+          width: double.infinity,
+          height: Sizes.touchTargetMin,
+          child: FilledButton(
+            onPressed: _picked.isEmpty
+                ? null
+                : () => setState(() {
+                      _step = _Step.name;
+                      _error = null;
+                    }),
+            child: Text('التالي (${_picked.length})'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _nameStep() {
+    final title = _title.text.trim();
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: Space.u24),
+      children: <Widget>[
+        Center(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              GestureDetector(
+                onTap: _busy ? null : _pickPhoto,
+                child: _photo == null
+                    ? UserAvatar(
+                        isGroup: true,
+                        name: title.isEmpty ? 'مجموعة' : title,
+                        radius: Sizes.avatarLg / 2,
+                      )
+                    : ClipOval(
+                        child: Image.memory(
+                          _photo!,
+                          width: Sizes.avatarLg,
+                          height: Sizes.avatarLg,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+              ),
+              PositionedDirectional(
+                bottom: -Space.u2,
+                end: -Space.u2,
+                child: Material(
+                  color: context.colors.primary,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: _busy ? null : _pickPhoto,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.u6),
+                      child: Icon(
+                        Icons.photo_camera,
+                        size: Sizes.iconXs,
+                        color: context.colors.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.u16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+          child: TextField(
+            controller: _title,
+            autofocus: true,
+            maxLength: 25,
+            onChanged: (_) => setState(() => _error = null),
+            decoration: const InputDecoration(
+              labelText: 'اسم المجموعة',
+              helperText: 'الأعضاء بيشوفوا الاسم ده',
+            ),
+          ),
+        ),
+        const SizedBox(height: Space.u8),
+        SettingsSectionLabel('الأعضاء (${_picked.length + 1})'),
+        SettingsCard(
+          children: <Widget>[
+            for (final c in _picked)
+              ListTile(
+                minTileHeight: NewGroupMetrics.rowMinHeight,
+                leading: UserAvatar(
+                  uid: c.userId,
+                  name: c.displayName.isEmpty ? c.username : c.displayName,
+                  radius: NewGroupMetrics.rowAvatar / 2,
+                ),
+                title: Text(
+                  c.displayName.isEmpty ? c.username : c.displayName,
+                  style: context.typography.listTitle.copyWith(
+                    fontSize: NewGroupMetrics.nameTitleSize,
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+                subtitle: c.username.isEmpty
+                    ? null
+                    : Text(
+                        atHandle(c.username),
+                        style: context.typography.subtitle.copyWith(
+                          fontSize: NewGroupMetrics.secondarySize,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                trailing: IconButton(
+                  tooltip: 'شيله',
+                  icon: const Icon(Icons.close),
+                  onPressed:
+                      _busy ? null : () => setState(() => _picked.remove(c)),
+                ),
+              ),
+          ],
+        ),
+        if (_error != null) _errorLine(_error!),
+        Padding(
+          padding: const EdgeInsets.all(Space.u16),
+          child: SizedBox(
+            width: double.infinity,
+            height: Sizes.touchTargetMin,
+            child: FilledButton(
+              onPressed: _busy ? null : _create,
+              child: _busy
+                  ? const SizedBox(
+                      width: Space.u20,
+                      height: Space.u20,
+                      child: CircularProgressIndicator(strokeWidth: Sizes.borderWidth * 2),
+                    )
+                  : const Text('إنشاء المجموعة'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

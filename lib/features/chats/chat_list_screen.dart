@@ -23,6 +23,7 @@ import '../../data/supabase_status_repository.dart';
 import '../permissions/permission_prompt.dart';
 import '../chat/chat_snack.dart';
 import '../chat/sticker_import_sheet.dart';
+import '../chat/new_group_screen.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
@@ -1573,78 +1574,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<void> _startGroup() async {
-    // الإنشاء بقى جوه الحوار نفسه: قبل كده الحوار كان بيقفل الأول، وأي
-    // فشل بعد كده كان بيطلع توست بيطير في ثانية — يعني فشل صامت.
-    final ChatSummary? created = await showAppDialog<ChatSummary>(
-      context: context,
-      builder: (_) => _GroupDialog(onCreate: _createGroup),
+    // الإنشاء بقى شاشة كاملة: اختيار الأعضاء من قايمة الأصحاب، بعدين
+    // الاسم والصورة، بعدين الإنشاء — زي واتساب. الحوار القديم (اسم +
+    // أسماء مستخدمين بفواصل) اتشال، ومنطق الإنشاء نفسه بقى في الشاشة،
+    // فالملف ده ما بقاش فيه غير الفتحة.
+    final ChatSummary? created = await Navigator.of(context).push<ChatSummary>(
+      appVerticalPageRoute<ChatSummary>(
+        (_) => NewGroupScreen(repository: widget.repository, me: widget.me),
+      ),
     );
     if (created == null || !mounted) return;
     await _open(created);
     // القايمة تتحدّث لما نرجع من المحادثة، عشان المجموعة تبان حتى لو
     // المستخدم رجع على طول.
     if (mounted) unawaited(_load(silent: true));
-  }
-
-  /// بينشئ المجموعة فعليًا. بترجّع (المحادثة، نص الخطأ) — واحد منهم بس
-  /// بيكون مليان، والحوار بيعرض الخطأ جوه نفسه بدل ما يقفل ويختفي.
-  Future<(ChatSummary?, String?)> _createGroup(
-    String title,
-    List<String> usernames,
-  ) async {
-    try {
-      final members = <AppUser>[];
-      for (final name in usernames) {
-        final user = await widget.repository.findByUsername(name);
-        if (user == null) {
-          // نفس تمييز _startDirect: حساب مش مفعّل = البحث بيرجع فاضي.
-          final bool? activated = await _inviteActivated();
-          return (
-            null,
-            activated == false
-                ? 'فعّل كود الدعوة الأول عشان تقدر تلاقي حد.'
-                : 'مش لاقي: $name',
-          );
-        }
-        if (user.id != widget.me.id) members.add(user);
-      }
-      if (members.isEmpty) return (null, 'محتاج عضو واحد على الأقل');
-
-      final chatId = await widget.repository.createGroupChat(
-        title,
-        members.map((m) => m.id).toList(),
-      );
-      return (
-        ChatSummary(
-          id: chatId,
-          type: ChatType.group,
-          title: title,
-          myRole: ChatRole.owner,
-          seq: 0,
-          members: [
-            ChatMemberInfo(
-              userId: widget.me.id,
-              role: ChatRole.owner,
-              username: widget.me.username,
-              displayName: widget.me.displayName,
-            ),
-            for (final m in members)
-              ChatMemberInfo(
-                userId: m.id,
-                role: ChatRole.member,
-                username: m.username,
-                displayName: m.displayName,
-              ),
-          ],
-        ),
-        null,
-      );
-    } catch (e) {
-      final String message = AuthService.arabicError(e);
-      return (null, message.trim().isEmpty
-          ? 'مش قادر أنشئ المجموعة. جرّب تاني.'
-          : message);
-    }
   }
 
   /// شيت «محادثة جديدة»: مقبض سحب مركزي 36×4، كل أيقونة في دايرة ناعمة
@@ -2573,131 +2516,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         },
         ),
       ),
-    );
-  }
-}
-
-class _GroupDialog extends StatefulWidget {
-  const _GroupDialog({required this.onCreate});
-
-  /// بتعمل المجموعة وبترجّع (المحادثة، نص الخطأ).
-  final Future<(ChatSummary?, String?)> Function(
-    String title,
-    List<String> usernames,
-  ) onCreate;
-
-  @override
-  State<_GroupDialog> createState() => _GroupDialogState();
-}
-
-class _GroupDialogState extends State<_GroupDialog> {
-  final TextEditingController _title = TextEditingController();
-  final TextEditingController _names = TextEditingController();
-
-  /// رسالة بتفضل جوه الحوار. قبل كده الدوسة على «أنشئ» باسم فاضي أو
-  /// من غير أعضاء كانت بتقفل الحوار من غير أي كلمة، والمستخدم يفتكر
-  /// إن المجموعة اتعملت.
-  String? _error;
-
-  /// الإنشاء شغال: الزرار بيتقفل وبانل التحميل بيبان.
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _names.dispose();
-    super.dispose();
-  }
-
-  /// أي كتابة بتشيل رسالة الخطأ القديمة: رسالة «اكتب اسم للمجموعة» كانت
-  /// بتفضل ظاهرة بعد ما المستخدم يكتب الاسم.
-  void _clearError() {
-    if (_error == null) return;
-    setState(() => _error = null);
-  }
-
-  Future<void> _submit() async {
-    if (_busy) return;
-    final list = _names.text
-        .split(',')
-        .map((e) => e.trim().toLowerCase())
-        .where((e) => e.isNotEmpty)
-        .toList();
-    final title = _title.text.trim();
-    if (title.isEmpty) {
-      setState(() => _error = 'اكتب اسم للمجموعة');
-      return;
-    }
-    if (list.isEmpty) {
-      setState(() => _error = 'اكتب اسم عضو واحد على الأقل');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final (ChatSummary? chat, String? error) = await widget.onCreate(title, list);
-    if (!mounted) return;
-    if (chat == null) {
-      setState(() {
-        _busy = false;
-        _error = error ?? 'مش قادر أنشئ المجموعة. جرّب تاني.';
-      });
-      return;
-    }
-    Navigator.of(context).pop(chat);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('مجموعة جديدة'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _title,
-            onChanged: (_) => _clearError(),
-            decoration: const InputDecoration(labelText: 'اسم المجموعة'),
-          ),
-          const SizedBox(height: Space.u10),
-          TextField(
-            controller: _names,
-            onChanged: (_) => _clearError(),
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(
-              labelText: 'أعضاء',
-              helperText: 'افصل بينهم بفاصلة: ali, sara',
-            ),
-          ),
-          if (_error != null) ...<Widget>[
-            const SizedBox(height: Space.u10),
-            Text(
-              _error!,
-              style: context.texts.bodySmall
-                  ?.copyWith(color: context.colors.danger),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('إلغاء'),
-        ),
-        TextButton(
-          onPressed: _busy ? null : _submit,
-          child: _busy
-              ? const SizedBox(
-                  width: Space.u16,
-                  height: Space.u16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2, // design-lint: ok (سُمك مؤشر صغير جوه زرار)
-                  ),
-                )
-              : const Text('أنشئ'),
-        ),
-      ],
     );
   }
 }

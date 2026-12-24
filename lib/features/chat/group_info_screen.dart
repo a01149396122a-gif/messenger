@@ -14,6 +14,7 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
+import 'group_photo.dart';
 import 'media_gallery_screen.dart';
 import '../../design/numerals.dart';
 
@@ -76,6 +77,199 @@ String groupActionErrorText(Object error) {
 /// محايد فبيتقفّل آخر الاسم («webtestqa2261@»)؛ العزل (LRI/PDI) حوالين
 /// التوكن كله بيخليه «@webtestqa2261» من غير ما نلمس أي عربي حواليه.
 String atHandle(String username) => '\u2066@$username\u2069';
+
+/// أرقام شاشة معلومات المجموعة — كلها من layouts الـAPK.
+///
+/// - صف العضو: `res/layout/APKTOOL_RENAMED_0x7f0e0a6a.xml` → ارتفاع
+///   `68dp` (`0x7f070fc7`)، حشو بداية `16dp` (`0x7f070fc5`) ونهاية `14dp`
+///   (`0x7f070950`)، أفاتار `40dp` (`0x7f070fc6`)، الاسم ستايل `0x7f1502e4`
+///   (١٧sp عن `0x7f15011c`)، والحالة `0x7f1502e3` (١٤sp).
+/// - صف «أضف عضو» و«الخروج»: `add_participant_button` في
+///   `0x7f0e0aab.xml` → `68dp`، والأيقونة دايرة `40dp`
+///   (`pending_participants_icon` + ستايل `0x7f1502df`).
+/// - صف قائمة بأيقونة (`ListItemWithLeftIcon`): `0x7f0e0dc8.xml` → حشو
+///   `16dp`، أيقونة `24dp` (`0x7f070948`) بهامش بداية `8dp`
+///   (`0x7f070fe2`) ونهاية `24dp` (`0x7f070fe9`)، العنوان ١٧sp، والوصف
+///   `15sp` (`0x7f07094c`).
+/// - عنوان القسم: ستايل `0x7f15025c` → ١٤sp، والحشو في `0x7f0e0aab`
+///   (`participants_title`) → أعلى `16dp` وأسفل `12dp`.
+/// - الكارت: `InfoCard` ستايل `0x7f1502b0` → حشو رأسي `4dp`
+///   (`0x7f070874`).
+abstract final class GroupInfoMetrics {
+  static const double rowHeight = 68;
+  static const double rowStartPadding = Space.u16;
+  static const double rowEndPadding = Space.u14;
+  static const double avatar = Space.u40;
+  static const double iconCircle = Space.u40;
+  static const double icon = Sizes.iconLg;
+  static const double iconStartGap = Space.u8;
+  static const double iconEndGap = Space.u24;
+  static const double nameSize = 17;
+  static const double secondarySize = 14;
+  static const double descriptionSize = 15;
+  static const double sectionTitleSize = 14;
+  static const double sectionTop = Space.u16;
+  static const double sectionBottom = Space.u12;
+  static const double cardVerticalPadding = Space.u4;
+}
+
+/// صف معلومات المجموعة: أيقونة في دايرة 40، عنوان 17sp، شرح 14sp.
+class GroupRow extends StatelessWidget {
+  const GroupRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.color,
+    this.showChevron = true,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Color? color;
+  final bool showChevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleText = subtitle;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: GroupInfoMetrics.rowHeight),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: GroupInfoMetrics.rowStartPadding,
+            end: GroupInfoMetrics.rowEndPadding,
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: GroupInfoMetrics.iconCircle,
+                height: GroupInfoMetrics.iconCircle,
+                decoration: BoxDecoration(
+                  color: color?.withValues(alpha: Opacities.a12) ??
+                      context.colors.selectedRowBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
+                  size: GroupInfoMetrics.icon,
+                  color: color ?? context.colors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: Space.u16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.listTitle.copyWith(
+                        fontSize: GroupInfoMetrics.nameSize,
+                        color: color ?? context.colors.textPrimary,
+                      ),
+                    ),
+                    if (subtitleText != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.u2),
+                        child: Text(
+                          subtitleText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.typography.subtitle.copyWith(
+                            fontSize: GroupInfoMetrics.secondarySize,
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (showChevron)
+                Icon(
+                  Icons.chevron_right,
+                  size: GroupInfoMetrics.icon,
+                  color: context.colors.textSecondary,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// كارت قسم في شاشة المعلومات: فواصل شعرية بعرض الكارت، وحشو رأسي 4dp.
+class GroupCard extends StatelessWidget {
+  const GroupCard({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) {
+        rows.add(Divider(
+          height: Sizes.hairlineDivider,
+          thickness: Sizes.hairlineDivider,
+          color: context.colors.border,
+        ));
+      }
+      rows.add(children[i]);
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: Space.u16,
+        vertical: GroupInfoMetrics.cardVerticalPadding,
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: context.colors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.r16),
+          side: BorderSide(color: context.colors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: rows),
+      ),
+    );
+  }
+}
+
+/// عنوان قسم: 14sp، وحشو 16/12 زي `participants_title` في الـAPK.
+class GroupSectionLabel extends StatelessWidget {
+  const GroupSectionLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: GroupInfoMetrics.rowStartPadding,
+        end: GroupInfoMetrics.rowEndPadding,
+        top: GroupInfoMetrics.sectionTop,
+        bottom: GroupInfoMetrics.sectionBottom,
+      ),
+      child: Text(
+        text,
+        style: context.typography.sectionHeader.copyWith(
+          fontSize: GroupInfoMetrics.sectionTitleSize,
+          color: context.colors.textSecondary,
+        ),
+      ),
+    );
+  }
+}
 
 /// معلومات المحادثة/المجموعة: الأعضاء بأدوارهم، إضافة، إزالة، وخروج.
 ///
@@ -441,14 +635,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             children: <Widget>[
               SizedBox(height: context.spacing.lg),
               Center(
-                child: UserAvatar(
-                  uid: null,
-                  chatId: _chat.id,
-                  isGroup: _chat.isGroup,
-                  name: title,
-                  path: _chat.photoUrl,
-                  radius: context.sizes.avatarLg / 2,
-                ),
+                child: _photoHeader(title),
               ),
               SizedBox(height: context.spacing.md),
               Center(
@@ -480,9 +667,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 ),
               ),
               SizedBox(height: context.spacing.lg),
-              if (_chat.isGroup) ...<Widget>[
-                SettingsCard(children: <Widget>[
-                  SettingsTile(
+              if (_chat.isGroup)
+                GroupCard(children: <Widget>[
+                  GroupRow(
                     icon: Icons.notes_rounded,
                     title: 'وصف المجموعة',
                     subtitle: _description ??
@@ -492,15 +679,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                     onTap: _isAdmin && !_busy ? _editDescription : null,
                   ),
                 ]),
-                SizedBox(height: context.spacing.lg),
-              ],
               if (_chat.isGroup) _actions(canLeave: canLeave),
-              SizedBox(height: context.spacing.lg),
               _mediaCard(),
-              SizedBox(height: context.spacing.lg),
-              SettingsSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
-              SettingsCard(
-                  children: <Widget>[for (final m in _members) _memberTile(m)]),
+              if (_chat.isGroup)
+                GroupSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
+              GroupCard(
+                  children: <Widget>[
+                    for (final m in _members)
+                      GroupMemberRow(
+                        member: m,
+                        isMe: m.userId == widget.me.id,
+                        canManage: _canManage(m),
+                        canPromote: _isOwner,
+                        onAction: (action) => _memberAction(action, m),
+                      ),
+                  ]),
               SizedBox(height: context.spacing.xl),
             ],
           ),
@@ -511,9 +704,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   /// مدخل معرض الوسائط — صور، فيديو، ملفات، روابط، صوت.
   Widget _mediaCard() {
-    return SettingsCard(
+    return GroupCard(
       children: <Widget>[
-        SettingsTile(
+        GroupRow(
           icon: Icons.photo_library_outlined,
           title: 'الوسائط والملفات',
           subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
@@ -530,10 +723,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Widget _actions({required bool canLeave}) {
-    return SettingsCard(
+    return GroupCard(
       children: <Widget>[
         if (_isAdmin)
-          SettingsTile(
+          GroupRow(
             icon: Icons.person_add_alt_1,
             title: 'أضف عضو',
             subtitle: _isFull
@@ -542,12 +735,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             onTap: _busy || _isFull ? null : _addMember,
           ),
         if (canLeave)
-          SettingsTile(
+          GroupRow(
             icon: Icons.logout_rounded,
             title: 'خروج من المجموعة',
             subtitle: 'هتفضل تقدر ترجع لو حد ضافك',
-            iconColor: context.colors.danger,
-            titleColor: context.colors.danger,
+            color: context.colors.danger,
             showChevron: false,
             onTap: _busy ? null : _leaveGroup,
           ),
@@ -555,69 +747,183 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  Widget _memberTile(ChatMemberInfo m) {
-    final isMe = m.userId == widget.me.id;
-    // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز بترفض.
-    // والأدمن ما يقدرش يمس أدمن تاني ولا يرقّي حد لأدمن: ده للمالك بس.
-    // قبل كده القايمة كانت بتتعرض له وكل اختيار بيرجع خطأ من السيرفر.
-    // والمنيو نفسه بيتقفل وانت في نص عملية: نفس سبب الحارس في
-    // _runMemberCall، بس من ناحية الشكل — الزرار ما يبانش قابل للضغط
-    // وانت مستني رد السيرفر.
-    final canManage = _isAdmin &&
-        !_busy &&
-        !isMe &&
-        m.role != ChatRole.owner &&
-        (_isOwner || m.role != ChatRole.admin);
-    return ListTile(
-      contentPadding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.md,
-      ),
-      leading: UserAvatar(
-        uid: m.userId,
-        name: _nameOf(m),
-        path: m.avatarUrl,
-        radius: context.sizes.avatarSm / 2,
-      ),
-      title: Text(
-        _nameOf(m),
-        style: context.texts.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: context.colors.textPrimary,
+  /// صورة المجموعة + كاميرا. الصورة كانت بتتعرض من غير أي وسيلة
+  /// لتغييرها، مع إن الرفع والحفظ موجودين أصلًا في `chats.photo_url`.
+  Widget _photoHeader(String title) {
+    final canEdit = _chat.isGroup && _isAdmin && !_busy;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        UserAvatar(
+          uid: null,
+          chatId: _chat.id,
+          isGroup: _chat.isGroup,
+          name: title,
+          path: _chat.photoUrl,
+          radius: context.sizes.avatarLg / 2,
+          onTap: canEdit ? _changePhoto : null,
+        ),
+        if (canEdit)
+          PositionedDirectional(
+            bottom: -Space.u2,
+            end: -Space.u2,
+            child: Material(
+              color: context.colors.primary,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _changePhoto,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.u6),
+                  child: Icon(
+                    Icons.photo_camera,
+                    size: Sizes.iconXs,
+                    color: context.colors.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _changePhoto() async {
+    if (_busy) return;
+    final bytes = await GroupPhoto.pick(context);
+    if (bytes == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final path = await GroupPhoto.upload(
+        repository: widget.repository,
+        chatId: _chat.id,
+        uid: widget.me.id,
+        jpeg: bytes,
+      );
+      if (!mounted) return;
+      setState(() => _chat = _chat.copyWith(photoUrl: path));
+      _toast('اتغيرت');
+    } catch (e) {
+      _toast(_errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// مين يقدر يتصرف في مين: المالك مش بيتشال ولا بيتنزّل، والأدمن ما
+  /// يقدرش يمس أدمن تاني ولا يرقّي حد — دي قواعد الداتابيز نفسها، والشاشة
+  /// ما تعرضش اختيار السيرفر هيرفضه. والمنيو بيتقفل وانت في نص عملية.
+  bool _canManage(ChatMemberInfo m) =>
+      _isAdmin &&
+      !_busy &&
+      m.userId != widget.me.id &&
+      m.role != ChatRole.owner &&
+      (_isOwner || m.role != ChatRole.admin);
+
+}
+
+/// صف عضو في شاشة معلومات المجموعة — الأرقام من `0x7f0e0a6a.xml`.
+class GroupMemberRow extends StatelessWidget {
+  const GroupMemberRow({
+    super.key,
+    required this.member,
+    required this.isMe,
+    required this.canManage,
+    required this.canPromote,
+    required this.onAction,
+  });
+
+  final ChatMemberInfo member;
+  final bool isMe;
+  final bool canManage;
+
+  /// الترقية لأدمن للمالك بس — الأدمن ما يقدرش يعمل أدمن تاني.
+  final bool canPromote;
+  final ValueChanged<String> onAction;
+
+  String get _name =>
+      member.displayName.isEmpty ? member.username : member.displayName;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: GroupInfoMetrics.rowHeight),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: GroupInfoMetrics.rowStartPadding,
+          end: GroupInfoMetrics.rowEndPadding,
+        ),
+        child: Row(
+          children: <Widget>[
+            UserAvatar(
+              uid: member.userId,
+              name: _name,
+              path: member.avatarUrl,
+              radius: GroupInfoMetrics.avatar / 2,
+            ),
+            const SizedBox(width: Space.u16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    _name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.typography.listTitle.copyWith(
+                      fontSize: GroupInfoMetrics.nameSize,
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.u2),
+                    child: Text(
+                      '${atHandle(member.username)} · '
+                      '${roleToArabic(member.role)}${isMe ? ' · انت' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.subtitle.copyWith(
+                        fontSize: GroupInfoMetrics.secondarySize,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (canManage) ...<Widget>[
+              const SizedBox(width: Space.u4),
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert, color: context.colors.textSecondary),
+                onSelected: onAction,
+                itemBuilder: (_) => <PopupMenuEntry<String>>[
+                  if (canPromote && member.role != ChatRole.admin)
+                    const PopupMenuItem<String>(
+                      value: 'admin',
+                      child: Text('خليه أدمن'),
+                    ),
+                  if (member.role != ChatRole.member)
+                    const PopupMenuItem<String>(
+                      value: 'member',
+                      child: Text('خليه عضو'),
+                    ),
+                  if (member.role != ChatRole.reader)
+                    const PopupMenuItem<String>(
+                      value: 'reader',
+                      child: Text('خليه قارئ (يقرأ بس)'),
+                    ),
+                  const PopupMenuItem<String>(
+                    value: 'remove',
+                    child: Text('شيله من المجموعة'),
+                  ),
+                ],
+              ),
+            ],
+          ],
         ),
       ),
-      subtitle: Text(
-        '${atHandle(m.username)} · ${roleToArabic(m.role)}'
-        '${isMe ? ' · انت' : ''}',
-        style: context.typography.meta,
-      ),
-      trailing: canManage
-          ? PopupMenuButton<String>(
-              icon: Icon(Icons.more_vert, color: context.colors.textSecondary),
-              onSelected: (value) => _memberAction(value, m),
-              itemBuilder: (_) => <PopupMenuEntry<String>>[
-                if (_isOwner && m.role != ChatRole.admin)
-                  PopupMenuItem<String>(
-                    value: 'admin',
-                    child: Text('خليه أدمن'),
-                  ),
-                if (m.role != ChatRole.member)
-                  const PopupMenuItem<String>(
-                    value: 'member',
-                    child: Text('خليه عضو'),
-                  ),
-                if (m.role != ChatRole.reader)
-                  const PopupMenuItem<String>(
-                    value: 'reader',
-                    child: Text('خليه قارئ (يقرأ بس)'),
-                  ),
-                const PopupMenuItem<String>(
-                  value: 'remove',
-                  child: Text('شيله من المجموعة'),
-                ),
-              ],
-            )
-          : null,
     );
   }
 }

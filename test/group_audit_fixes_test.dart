@@ -91,9 +91,11 @@ void main() {
 
     // صف الأدمن التاني مفيهوش قايمة إدارة: السيرفر بيرفض أي تغيير عليه
     // («only an owner can remove an admin»).
+    // الصف بقى `GroupMemberRow` (أرقام الـAPK: 68dp وأفاتار 40) بدل
+    // `ListTile`، فالفايندر بيتابع النوع الجديد.
     final row = find.ancestor(
       of: find.text('عمر'),
-      matching: find.byType(ListTile),
+      matching: find.byType(GroupMemberRow),
     );
     expect(row, findsOneWidget);
     expect(
@@ -104,7 +106,7 @@ void main() {
     // والعضو العادي لسه بيتدار عادي.
     final memberRow = find.ancestor(
       of: find.text('هدى'),
-      matching: find.byType(ListTile),
+      matching: find.byType(GroupMemberRow),
     );
     expect(
       find.descendant(
@@ -132,9 +134,11 @@ void main() {
     final repo = FakeRepository(chats: <ChatSummary>[chat]);
     await open(tester, repo, chat);
 
+    // الصف بقى `GroupMemberRow` (أرقام الـAPK: 68dp وأفاتار 40) بدل
+    // `ListTile`، فالفايندر بيتابع النوع الجديد.
     final row = find.ancestor(
       of: find.text('عمر'),
-      matching: find.byType(ListTile),
+      matching: find.byType(GroupMemberRow),
     );
     expect(
       find.descendant(of: row, matching: find.byType(PopupMenuButton<String>)),

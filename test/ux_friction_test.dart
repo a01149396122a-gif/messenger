@@ -62,8 +62,12 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('حوار المجموعة بيفضل مفتوح ويقول المطلوب بدل ما يقفل',
+  testWidgets('إنشاء المجموعة بقى شاشة اختيار مش حوار اسمين',
       (tester) async {
+    // الحوار القديم (اسم + أسماء مستخدمين بفواصل) اتشال وبقى شاشة:
+    // اختيار أعضاء من القايمة، بعدين الاسم والصورة. اللي بيتأكد هنا إن
+    // الفتحة بتوصل للشاشة الصح، وإن الشاشة ما بتنشئش مجموعة من غير
+    // أعضاء — والتفاصيل كلها في `new_group_flow_test.dart`.
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
@@ -72,36 +76,25 @@ void main() {
       statusRepository: FakeStatusRepository(),
     )));
     await settleHome(tester);
-    int groupsCreated() =>
+    final groupsBefore =
         repo.calls.where((c) => c.startsWith('createGroupChat:')).length;
-    final groupsBefore = groupsCreated();
 
     await tester.tap(find.byIcon(Icons.chat_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.text('مجموعة جديدة'));
     await tester.pumpAndSettle();
-    expect(find.text('اسم المجموعة'), findsOneWidget);
 
-    // اسم فاضي: الحوار بيفضل مفتوح ومبيتعملش حاجة.
-    await tester.tap(find.text('أنشئ'));
-    await tester.pumpAndSettle();
-    expect(find.text('اكتب اسم للمجموعة'), findsOneWidget);
-    expect(find.text('اسم المجموعة'), findsOneWidget);
-    expect(groupsCreated(), groupsBefore);
+    // الشاشة فتحت: عنوانها + حقل البحث عن عضو.
+    expect(find.text('مجموعة جديدة'), findsWidgets);
+    expect(find.text('اسم أو @يوزرنيم'), findsOneWidget);
 
-    // اسم بس من غير أعضاء: رسالة تانية والحوار لسه مفتوح.
-    await tester.enterText(find.byType(TextField).first, 'أصحابي');
-    await tester.tap(find.text('أنشئ'));
-    await tester.pumpAndSettle();
-    expect(find.text('اكتب اسم عضو واحد على الأقل'), findsOneWidget);
-    expect(groupsCreated(), groupsBefore);
-
-    // البيانات كاملة: الحوار بيقفل والمجموعة بتتعمل.
-    await tester.enterText(find.byType(TextField).last, 'sara');
-    await tester.tap(find.text('أنشئ'));
-    await tester.pumpAndSettle();
-    expect(groupsCreated(), groupsBefore + 1);
-    expect(repo.calls, contains('createGroupChat:أصحابي'));
+    // مفيش أعضاء: زرار «التالي» مقفول، ومفيش أي إنشاء بيحصل.
+    final next = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(next.onPressed, isNull);
+    expect(
+      repo.calls.where((c) => c.startsWith('createGroupChat:')).length,
+      groupsBefore,
+    );
   });
 
   testWidgets('الرسالة المحفوظة صفها بيفتح مش صف ميت', (tester) async {
