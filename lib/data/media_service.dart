@@ -833,7 +833,12 @@ class MediaService {
       // البايتات التالفة بتوصل للطرف التاني كفقاعة مكسورة، والمستخدم بيدوس
       // «إعادة» على الفاضي لأن نفس الملف هيفشل كل مرة.
       if (payload.isImage && !await imageDecodes(payload)) {
-        throw ImageFormatUnsupported(payload.name);
+        // فشل دائم: نفس الملف هيفشل كل مرة، فالرسالة بتوصل للمستخدم على
+        // طول من غير زرار «إعادة» ولا طابور — `chat_screen` بيعامل
+        // [MediaUploadRejected] كفشل دائم وبيعرض رسالته زي ما هي.
+        throw const MediaUploadRejected(
+          'الصورة دي مش بتتفتح — يمكن تكون تالفة. جرّب صورة تانية.',
+        );
       }
       if (payload.size > limitFor(mime: payload.mime, isVideo: payload.isVideo)) {
         throw MediaTooLarge(payload.size);
@@ -883,12 +888,21 @@ class MediaService {
     }
     final File? file = media.localFile;
     if (file != null) {
-      final CompressedImage? stripped = await ImageCompressor.stripMetadata(
-        file: file,
-        name: media.name,
-        mime: media.mime,
-        size: media.size,
-      );
+      CompressedImage? stripped;
+      try {
+        stripped = await ImageCompressor.stripMetadata(
+          file: file,
+          name: media.name,
+          mime: media.mime,
+          size: media.size,
+        );
+      } on MetadataStripFailed {
+        // التجريد وقع — مش «مفيش ميتاداتا». إعادة الترميز بتطلع ملف جديد
+        // من الصفر، فمفيش EXIF/GPS ينتقل معاه: بنستخدمها بدل ما نرفع
+        // الأصل بموقع المستخدم.
+        stripped = await _reencodeWithoutMetadata(file, media);
+        if (stripped == null) throw _metadataStripBlocked;
+      }
       final File? out = stripped?.file;
       if (stripped == null || out == null) return null;
       return PickedMedia(
@@ -904,7 +918,19 @@ class MediaService {
     }
     final Uint8List? bytes = media.bytes;
     if (bytes == null) return null;
-    final Uint8List? clean = ImageMetadataStripper.strip(bytes);
+    Uint8List? clean;
+    try {
+      clean = ImageMetadataStripper.strip(bytes);
+    } catch (_) {
+      // بايتات مش قابلة للتحليل: إعادة ترميز بدل رفع صورة بموقعها.
+      final CompressedImage? re = await ImageCompressor.compressBytes(
+        bytes: bytes,
+        name: media.name,
+        mime: media.mime,
+      );
+      clean = re?.bytes;
+      if (clean == null) throw _metadataStripBlocked;
+    }
     if (clean == null || clean.length >= bytes.length) return null;
     return PickedMedia.fromBytes(
       bytes: clean,
@@ -916,6 +942,33 @@ class MediaService {
       originalSize: media.originalSize ?? bytes.length,
     );
   }
+
+  /// إعادة ترميز الصورة عشان تطلع من غير ميتاداتا.
+  ///
+  /// الخطة البديلة لما [ImageCompressor.stripMetadata] يقع: الإنكودر
+  /// بيكتب ملف جديد من الصفر، فمفيش EXIF ولا GPS ينتقل معاه.
+  static Future<CompressedImage?> _reencodeWithoutMetadata(
+    File file,
+    PickedMedia media,
+  ) async {
+    try {
+      return await ImageCompressor.compressFile(
+        file: file,
+        name: media.name,
+        mime: media.mime,
+        size: media.size,
+        maxEdge: sendMaxEdge,
+        quality: sendQuality,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// فشل دائم: الصورة مش بتتجرد من موقعها، ومش بنرفعها بموقعها.
+  static const MediaUploadRejected _metadataStripBlocked = MediaUploadRejected(
+    'مش قادر أجهّز الصورة من غير بيانات موقعها — جرّب صورة تانية.',
+  );
 
   /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.
   Future<String?> signedUrl(String path, {String? bucketId}) async {

@@ -35,12 +35,29 @@ class OutboxFlusher {
   /// التطبيق يتقفل ويتفتح. العدّاد بيخلّينا نفكّ القفل بعد مهلة معقولة.
   static final Stopwatch _runningFor = Stopwatch();
 
-  /// العناصر اللي بيتشغل عليها دلوقتي.
+  /// العناصر اللي بيتشغل عليها دلوقتي: clientMsgId → حجز المحاولة.
   ///
   /// قفل `_running` لوحده مش كفاية: بيتفكّ بعد [maxFlushAge] لمحاولة
   /// عالقة، ومحاولة تانية بتقرا نفس عناصر الطابور وتبعت نفس الرسالة تاني.
   /// القفل هنا لكل عنصر عشان التشغيل المتوازي ما يبعتش حاجة مرتين.
-  static final Set<String> _inFlight = <String>{};
+  ///
+  /// الحجز فيه رمز ووقت بداية: الرمز بيمنع محاولة قديمة علّقت إنها تشيل
+  /// حجز المحاولة اللي أخدت العنصر بعدها، والوقت هو اللي بيسقّط الحجز
+  /// الميت (شوف [maxItemAge]).
+  static final Map<String, ({int token, DateTime since})> _inFlight =
+      <String, ({int token, DateTime since})>{};
+
+  static int _claimSeq = 0;
+
+  /// أقصى مدة يفضل فيها العنصر محجوز لمحاولة واحدة.
+  ///
+  /// قبل كده الحجز ما كانش بيسقط خالص: طلب علّق (سوكت نص مفتوح، رفع على
+  /// شبكة ميتة) بيسيب العنصر في [_inFlight] للأبد، وكل تفريغ بعده بيتخطاه
+  /// من غير ما يبصّ على الطابور — يعني الرسالة مش بتتبعت غير لما التطبيق
+  /// يتقفل ويتفتح. ٣٠ دقيقة أطول من أي رفع/إرسال مسموح في المشروع، وأقصر
+  /// بكتير من «للأبد».
+  static Duration maxItemAge =
+      const Duration(minutes: 30); // design-lint: ok (مهلة، مش حركة)
 
   /// أقصى مدة نقبلها من غير تقدم قبل ما نعتبر المحاولة عالقة.
   /// ٣ دقايق مش ربع ساعة: رفع واحد عالق على شبكة متقطعة كان بيجمّد
@@ -70,6 +87,36 @@ class OutboxFlusher {
   static Duration backoffFor(int attempts) {
     final seconds = 10 * pow(2, min(attempts, 6)).toInt();
     return Duration(seconds: min(seconds, 600)); // design-lint: ok
+  }
+
+  /// بتحجز العنصر للمحاولة الحالية وبترجّع رمز الحجز، أو null لو فيه محاولة
+  /// حيّة شغالة عليه.
+  ///
+  /// الحجز اللي عدّى [maxItemAge] من غير ما يتشال = محاولة ما رجعتش. بناخده
+  /// بالرمز الجديد، والمحاولة القديمة لو رجعت بعد كده بتفكّ حجزها هي بس
+  /// (شوف [_release]) — فمفيش حجز بيتشال بالغلط من تحت محاولة شغالة.
+  ///
+  /// إعادة المحاولة آمنة: السيرفر عنده unique على (sender_id, client_msg_id)
+  /// وبيرجّع الصف الموجود بدل ما يكرر الرسالة.
+  static int? _claim(String clientMsgId) {
+    final existing = _inFlight[clientMsgId];
+    if (existing != null) {
+      if (DateTime.now().difference(existing.since) < maxItemAge) return null;
+      CrashReporting.record(
+        StateError('outbox item claim stuck for '
+            '${DateTime.now().difference(existing.since)}'),
+        StackTrace.current,
+        reason: 'outbox:item-stuck',
+      );
+    }
+    final token = ++_claimSeq;
+    _inFlight[clientMsgId] = (token: token, since: DateTime.now());
+    return token;
+  }
+
+  /// بتفكّ الحجز — بس لو لسه بتاع المحاولة دي.
+  static void _release(String clientMsgId, int token) {
+    if (_inFlight[clientMsgId]?.token == token) _inFlight.remove(clientMsgId);
   }
 
   /// المصغرة اللي اتحفظت على الجهاز وقت ما الفيديو دخل الطابور (مفيش نت
@@ -202,7 +249,7 @@ class OutboxFlusher {
         if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
         // عنصر شغال في تفريغ تاني: منأجّلهوش، هو بيعرف يخلص لوحده.
-        if (_inFlight.contains(item.clientMsgId)) continue;
+        if (_inFlight.containsKey(item.clientMsgId)) continue;
         // حد سرعة اتضرب في الدورة دي: باقي العناصر بتتأجل من غير طلب.
         // (بيتأجل قبل أي رفع، فصورة أو فيديو مستني في الطابور ما بيروحش
         // B2 ويتقابل بالرفض بعد ما يرفع.)
@@ -214,7 +261,9 @@ class OutboxFlusher {
           );
           continue;
         }
-        _inFlight.add(item.clientMsgId);
+        // حجز العنصر بالرمز: من هنا لحد الـfinally هو ملك المحاولة دي.
+        final claim = _claim(item.clientMsgId);
+        if (claim == null) continue;
         // نبضة تقدم: القفل بيتفكّ على «مفيش تقدم»، مش على مدة المحاولة —
         // رفع ١٥٠ ميجا شغال مش محاولة عالقة.
         _runningFor
@@ -413,7 +462,7 @@ class OutboxFlusher {
           break;
         }
         } finally {
-          _inFlight.remove(item.clientMsgId);
+          _release(item.clientMsgId, claim);
         }
       }
     } finally {

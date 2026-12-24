@@ -1912,22 +1912,41 @@ class SupabaseChatRepository implements ChatRepository {
   Future<List<ChatMessage>> pinnedMessages(String chatId) async {
     final rows = await _db.rpc('my_pinned_messages', params: {'p_chat': chatId});
     if (rows is! List) return <ChatMessage>[];
-    final out = <ChatMessage>[];
+    // `my_pinned_messages` بترجّع أعمدة مختصرة بس (message_id, content, seq…) —
+    // مفيش metadata ولا reply_to ولا revision ولا client_msg_id. بناء
+    // ChatMessage من الصف ده بإيدنا كان بيضيّع مرفق الرسالة المثبتة: الفيديو
+    // المثبت كان بيبان «ملف» لأن isVideo بيقرا metadata['mime']
+    // (models/message.dart:117-120)، واسم المرفق بيرجع null.
+    //
+    // الحل: المعرّفات بترتيب التثبيت من الدالة، والصفوف الكاملة من messages
+    // بنفس fromMap اللي كل مسارات القراءة التانية بتستخدمه — فالـmetadata
+    // والرد والتعديل بيوصلوا زي ما هي. (النداء التاني بيدور على RLS الرسايل
+    // نفسها، فمفيش صف بيظهر لعضو مش في المحادثة.)
+    final ids = <String>[];
     for (final row in rows) {
       if (row is! Map) continue;
-      final map = Map<String, dynamic>.from(row);
-      out.add(ChatMessage(
-        id: (map['message_id'] ?? '') as String,
-        chatId: (map['chat_id'] ?? chatId) as String,
-        seq: (map['seq'] as num?)?.toInt() ?? 0,
-        senderId: (map['sender_id'] as String?) ?? '',
-        content: (map['content'] as String?) ?? '',
-        type: (map['type'] as String?) ?? 'text',
-        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
-            DateTime.now(),
-      ));
+      final id = row['message_id'];
+      if (id is String && id.isNotEmpty && !ids.contains(id)) ids.add(id);
     }
-    return out;
+    if (ids.isEmpty) return <ChatMessage>[];
+    final full = await _db.from('messages').select().inFilter('id', ids);
+    if (full is! List) return <ChatMessage>[];
+    final byId = <String, ChatMessage>{};
+    for (final row in full) {
+      if (row is! Map) continue;
+      try {
+        final message = ChatMessage.fromMap(Map<String, dynamic>.from(row));
+        byId[message.id] = message;
+      } catch (_) {
+        // صف بشكل غير متوقع: بنسقطه بدل ما شريط المثبت يقع كله.
+      }
+    }
+    // الترتيب ترتيب التثبيت (pinned_at desc) اللي الدالة رجّعته، مش ترتيب
+    // الرد من messages.
+    return <ChatMessage>[
+      for (final id in ids)
+        if (byId[id] != null) byId[id]!,
+    ];
   }
 
   @override

@@ -460,6 +460,10 @@ class VoiceService {
   /// بيشغّل رابط صوت. لو نفس الرابط شغال دلوقتي بيوقف.
   /// تشغيل ملف من الكاش المحلي (مفيش نت ولا لينك موقّع).
   Future<bool> playFile(String path) async {
+    // الخطأ بيتكتب من المحاولة الجديدة بس. من غير التصفير ده، أول فشل
+    // بيفضل معلّق على الخدمة، والشات بيعتمد على إنه `null` عشان يرجّع
+    // الزرار من «شغّال» لـ«شغّل» — فكان بيفضل شغّال للأبد بعد أول فشل.
+    _lastPlaybackError = null;
     try {
       if (_player.playing && _playingUrl == path) {
         await _player.pause();
@@ -494,6 +498,8 @@ class VoiceService {
   String? get lastPlaybackError => _lastPlaybackError;
 
   Future<bool> play(String url) async {
+    // نفس السبب: الخطأ مالوش لازمة بعد ما محاولة جديدة تبدأ.
+    _lastPlaybackError = null;
     try {
       if (_player.playing && _playingUrl == url) {
         await _player.pause();

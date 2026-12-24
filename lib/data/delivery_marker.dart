@@ -71,7 +71,14 @@ class DeliveryMarker {
     _uid = null;
   }
 
-  void _onSignal(Map<String, dynamic> payload) {
+  void _onSignal(Map<String, dynamic> raw) {
+    // الشكل مش مضمون: UserRealtime بيفك مستوى واحد، وممكن توصل الحمولة
+    // متداخلة جوه `payload` حسب مسار البث. قبل كده كنا بنقرا الجذر بس —
+    // لو الشكل المتداخل هو اللي وصل، seq بتطلع 0 والسطر اللي بيرجع بيرمي
+    // البلاغ بصمت، والعلامة ✓✓ تفضل مكانها. notification_service بيفكّ
+    // الاتنين، فالفرق بين المسارين كان ممكن يخفي عيب زي ده.
+    final payload = _signalOf(raw);
+    if (payload == null) return;
     final chatId = payload['chat_id'];
     final seq = (payload['seq'] as num?)?.toInt() ?? 0;
     final sender = payload['sender_id'];
@@ -81,6 +88,22 @@ class DeliveryMarker {
     if (seq <= (_reported[chatId] ?? 0)) return;
     if (seq > (_pending[chatId] ?? 0)) _pending[chatId] = seq;
     _schedule();
+  }
+
+  /// الحمولة نفسها، سواء جت مسطّحة أو متداخلة جوه `payload`.
+  ///
+  /// بننزل لحد ٣ مستويات وبنسيب أول خريطة فيها `chat_id` أو `seq`؛ حمولة
+  /// مسطّحة بترجع زي ما هي من أول لفة (نفس السلوك القديم)، والمتداخلة
+  /// بتتفك بدل ما تترمي.
+  Map<String, dynamic>? _signalOf(Map<String, dynamic> payload) {
+    var map = payload;
+    for (var depth = 0; depth < 3; depth++) {
+      if (map.containsKey('seq') || map.containsKey('chat_id')) return map;
+      final nested = map['payload'];
+      if (nested is! Map) return null;
+      map = Map<String, dynamic>.from(nested);
+    }
+    return null;
   }
 
   /// هل فيه catch-up شغال دلوقتي؟ (إعادة الاتصال بتيجي متكررة)

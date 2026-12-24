@@ -326,6 +326,9 @@ class _VideoBubbleState extends State<VideoBubble>
       _progress = null;
     });
     _watchLoading();
+    // المشغّل اللي لسه ما اتسلّلمش للودجت: لو التهيئة فشلت لازم يتقفل،
+    // وإلا الفيديو و الـplatform view بيفضلوا ماسكين موارد.
+    VideoPlayerController? pending;
     try {
       final VideoPlayerController controller;
       if (kIsWeb) {
@@ -352,16 +355,21 @@ class _VideoBubbleState extends State<VideoBubble>
         );
         if (file == null || !await file.exists()) {
           if (!mounted) return;
+          // مش أي فشل تنزيل معناه «مفيش نت»: 403 و404 والملف اللي اتشال
+          // من التخزين كانوا بيتقال عليهم «مفيش نت»، والمستخدم يدوس
+          // «جرّب تاني» على الفاضي. السبب المسجّل في الكاش بيفرّق بينهم.
+          final String? why = MediaCache.instance.lastFailureFor(path);
           setState(() {
             _loading = false;
             _failed = true;
             _progress = null;
-            _failure = VideoFailureReason.offline;
+            _failure = videoFailureFromDownload(why);
           });
           return;
         }
         controller = VideoPlayerController.file(file);
       }
+      pending = controller;
       await controller.initialize();
       // فيديو قصير (أقل من ٦ ثواني) بيتشغّل في لوب زي GIF واتساب، من غير
       // زرار تشغيل ولا صوت.
@@ -379,6 +387,8 @@ class _VideoBubbleState extends State<VideoBubble>
         _controller = controller;
         _loading = false;
       });
+      // اتسلّم للودجت: من هنا المسؤولية عليه هو مش على الـcatch.
+      pending = null;
       // على الويب بنثبّت مكان الـslot بعد ما العنصر يترسم.
       WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
       if (VideoPlayback.instance.expanded.value == _id) {
@@ -390,6 +400,10 @@ class _VideoBubbleState extends State<VideoBubble>
       }
       await controller.play();
     } catch (error) {
+      // المشغّل اللي فشلت تهيئته بيتقفل هنا: مسار النجاح كان بيعمل
+      // dispose في حالة القفل بس، والـcatch كان بيسيب الفيديو شغّال.
+      final VideoPlayerController? leaked = pending;
+      if (leaked != null) unawaited(leaked.dispose());
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -964,6 +978,28 @@ VideoFailureReason videoFailureReason(Object error) {
     return VideoFailureReason.broken;
   }
   return VideoFailureReason.unknown;
+}
+
+/// سبب فشل تنزيل الفيديو من كاش الميديا.
+///
+/// [MediaCache.lastFailureFor] بيرجّع زي `http_404` أو
+/// `signed_url_unavailable`. قبل كده الكود ما كانش بيقراه أصلاً، وكل
+/// فشل — حتى الملف اللي اتشال من التخزين — كان بيطلع «مفيش نت».
+VideoFailureReason videoFailureFromDownload(String? reason) {
+  switch (reason) {
+    case 'signed_url_unavailable':
+    case 'http_401':
+    case 'http_403':
+      return VideoFailureReason.denied;
+    case 'not_found':
+    case 'http_404':
+    case 'corrupt_webp':
+    case 'range_not_satisfiable':
+      return VideoFailureReason.broken;
+    default:
+      // شبكة وقعت، مهلة، 5xx: إعادة المحاولة معقولة.
+      return VideoFailureReason.offline;
+  }
 }
 
 /// السطر اللي بيقوله للمستخدم.

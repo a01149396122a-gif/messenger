@@ -43,6 +43,20 @@ class CompressedImage {
   }
 }
 
+/// فشل تجريد الميتاداتا نفسه — مش «مفيش ميتاداتا تتشال».
+///
+/// [ImageCompressor.stripMetadata] كان بيمسك أي خطأ ويرجّع `null`، و`null`
+/// معناها عند اللي بينادي «الصورة نضيفة، ابعت الأصل». النتيجة: صورة فيها
+/// GPS كانت بتترفع بأصلها من غير ما حد يعرف.
+class MetadataStripFailed implements Exception {
+  const MetadataStripFailed(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'MetadataStripFailed($cause)';
+}
+
 /// ضغط الصور قبل الرفع — المكان الوحيد اللي بيعرف المقاسات والجودة.
 ///
 /// ليه أصلاً؟ النت عند صاحب المشروع محدود، والتخزين حسابين مجانيين
@@ -177,6 +191,9 @@ class ImageCompressor {
   /// نسخة من الملف من غير ميتاداتا (EXIF/GPS/نص/وقت) — أو null لو مفيش
   /// حاجة تتشال.
   ///
+  /// بيرمي [MetadataStripFailed] لو التجريد نفسه وقع: `null` معناها
+  /// «مفيش ميتاداتا» بس، واللي بينادي لازم يفرّق بينهم.
+  ///
   /// الملف الأصلي بيتقرا بس ومش بيتعدّل: هو ملف المستخدم من المعرض أو
   /// الكاميرا، ومش من حقنا نغيّره. الناتج ملف مؤقت بيتحذف بعد الإرسال.
   static Future<CompressedImage?> stripMetadata({
@@ -202,9 +219,11 @@ class ImageCompressor {
         size: clean.length,
         originalSize: size,
       );
-    } catch (_) {
+    } catch (error) {
       if (out != null) await _delete(out);
-      return null;
+      // الفشل ده مش «مفيش حاجة تتشال»: بنقولها للنادي عشان ما يرفعش
+      // الأصل بموقع المستخدم.
+      throw MetadataStripFailed(error);
     }
   }
 

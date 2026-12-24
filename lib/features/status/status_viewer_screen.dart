@@ -507,10 +507,28 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         ),
       ),
     );
-    final message = await widget.repository.saveStatus(
-      _item,
-      onProgress: (progress) => _saveProgress.value = progress,
-    );
+    final String message;
+    // النداء ممكن يرمي (الشبكة قطعت وسط التنزيل). من غير الـtry ده كان
+    // `_saving` بيفضل true للأبد، فالزرار بيموت والمستخدم مش عارف ليه.
+    try {
+      message = await widget.repository.saveStatus(
+        _item,
+        onProgress: (progress) => _saveProgress.value = progress,
+      );
+    } catch (_) {
+      _saving = false;
+      if (!mounted) return;
+      // «بيتم الحفظ…» ليه مهلة ٥ دقايق؛ لو ما اتشالش، المستخدم يفضل شايف
+      // تنزيل شغال بعد ما الحفظ فشل.
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          duration: statusDur3s,
+          content: const Text('الحفظ ماحصلش، جرّب تاني'),
+        ),
+      );
+      return;
+    }
     _saving = false;
     if (!mounted) return;
     messenger.hideCurrentSnackBar();
@@ -524,7 +542,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   }
 
   Future<void> _toggleMute() async {
+    // الشخص اللي بنكتمه بيتثبت هنا مرة واحدة. الكتم بينقّل العارض للي
+    // بعده (سطر `_nextPerson` تحت)، والـ«تراجع» كان بيقرا `_group.author.id`
+    // وقت الضغط — يعني معرّف شخص تاني، فيكتم/يفك كتم اللي انتقلنا ليه.
     final authorId = _group.author.id;
+    final authorName = _group.author.displayName;
     bool muted;
     // قبل كده مفيش try هنا: لو الشبكة قطعت، الاستثناء كان بيطلع للسيرفس
     // والمستخدم يشوف القائمة بتتقفل ومفيش أي حاجة حصلت — من غير رسالة
@@ -545,19 +567,37 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         duration: statusDur4s,
         content: Text(
           muted
-              ? 'تم إلغاء كتم حالات ${_group.author.displayName}'
-              : 'تم كتم حالات ${_group.author.displayName}',
+              ? 'تم إلغاء كتم حالات $authorName'
+              : 'تم كتم حالات $authorName',
         ),
         action: SnackBarAction(
           label: 'تراجع',
-          onPressed: () => unawaited(
-            widget.repository.setAuthorMuted(_group.author.id, muted),
-          ),
+          onPressed: () => unawaited(_undoMute(authorId, muted)),
         ),
       ),
     );
     if (mounted) setState(() => _authorMuted = !muted);
     if (!muted) _nextPerson();
+  }
+
+  /// تراجع الكتم: بيلزق على الشخص اللي الكتم اتعمل عليه بالظبط، حتى لو
+  /// العارض اتنقل منه. من غير الـtry، فشل الشبكة هنا كان بيطلع كاستثناء
+  /// غير معالج من زرار الـSnackBar.
+  Future<void> _undoMute(String authorId, bool muted) async {
+    try {
+      await widget.repository.setAuthorMuted(authorId, muted);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('التراجع ماحصلش، جرّب تاني')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    // لو لسه واقفين على نفس الشخص، الحالة المعروضة ترجع زي ما كانت.
+    if (_groups.isNotEmpty && _group.author.id == authorId) {
+      setState(() => _authorMuted = muted);
+    }
   }
 
   Future<void> _report() async {

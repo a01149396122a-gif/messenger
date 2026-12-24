@@ -2101,7 +2101,13 @@ class _ChatScreenState extends State<ChatScreen>
     final index = ordered.indexWhere((m) => m.seq == seq);
     if (index < 0) return;
     final fromBottom = ordered.length - 1 - index;
-    final estimate = (fromBottom * 64.0)
+    // متوسط ارتفاع الصف من أبعاد السكرول الحقيقية، مش 64px ثابتة: الفيديو
+    // والألبوم والنص الطويل بيعملوا صفوف أطول بكتير، فالتقدير الثابت كان
+    // بيحط المكان بعيد ويخلّي الفقاعة ما تدخلش نطاق البناء.
+    final double contentExtent =
+        _scroll.position.maxScrollExtent + _scroll.position.viewportDimension;
+    final double average = (contentExtent / ordered.length).clamp(24.0, 600.0);
+    final estimate = (fromBottom * average)
         .clamp(0.0, _scroll.position.maxScrollExtent);
     _scroll.jumpTo(estimate);
   }
@@ -3488,8 +3494,14 @@ class _ChatScreenState extends State<ChatScreen>
   /// الاقتباس بيرسم من الأصل لو موجود عند القارئ. لو الأصل خرج من
   /// الرسايل المحمّلة (رد على رسالة قديمة) اللمحة دي هي اللي بتتعرض.
   Map<String, dynamic>? _replyMetadata(String? replyTo) {
-    final target = _replyingTo;
-    if (replyTo == null || target == null || target.id != replyTo) return null;
+    if (replyTo == null) return null;
+    // الهدف بيتجاب بالـid من الرسايل المحمّلة، مش من `_replyingTo`:
+    // رفع الميديا بياخد ثواني، ولو المستخدم لغى الرد أو ردّ على رسالة
+    // تانية في الوقت ده، الحالة المتغيّرة كانت بتخلي اللمحة تتشال
+    // (أو تتحفظ لرسالة غلط).
+    final ChatMessage? target = _byId(replyTo) ??
+        (_replyingTo?.id == replyTo ? _replyingTo : null);
+    if (target == null) return null;
     final snapshot = ReplySnapshot.of(
       target,
       widget.chat.nameOf(target.senderId),
@@ -6796,7 +6808,22 @@ class _ChatScreenState extends State<ChatScreen>
     // dispose كان بيتراكم مع كل رسالة بتترسم، والرام بتكبر مع السكرول.
     tp.dispose();
     double width = clockWidth + 2; // عرض الأرقام في Cairo أوسع شوية من الحساب
-    if (message.editedAt != null) width += 44; // «تم تعديل» + مسافتها
+    if (message.editedAt != null) {
+      // «تم تعديل» بيتقاس زي الوقت بدل رقم ثابت: النص بيتغيّر مع تكبير
+      // الخط وفي خط تاني، و44 كانت بتسيب فراغ أو تقصّه.
+      final TextPainter edited = TextPainter(
+        text: TextSpan(
+          text: 'تم تعديل',
+          style: DefaultTextStyle.of(ctx)
+              .style
+              .merge(const TextStyle(fontSize: 10)), // design-lint: ok (نفس مقاس الودجت)
+        ),
+        textDirection: TextDirection.rtl,
+        textScaler: MediaQuery.textScalerOf(ctx),
+      )..layout();
+      width += edited.width + Space.u6;
+      edited.dispose();
+    }
     if (mine) width += 4 + TickMark.width;
     return width;
   }

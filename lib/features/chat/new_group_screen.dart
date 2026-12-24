@@ -92,6 +92,18 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
   /// تتعمل (مسار الرفع محتاج `chat_id`).
   Uint8List? _photo;
 
+  /// معرّف المجموعة بعد ما اتعملت على السيرفر.
+  ///
+  /// رفع الصورة بييجي بعد الإنشاء، ولو فشل (شبكة قطعت مثلًا) الشاشة بتفضل
+  /// على خطوة الاسم — والدوسة التانية لازم تكرّر الرفع بس. من غير التثبيت
+  /// ده كان الفشل بيرجّع `_busy` لـfalse من غير ما يسجّل إن المجموعة
+  /// اتعملت، فالضغطة التانية بتنشئ مجموعة تانية بنفس الأعضاء.
+  String? _createdChatId;
+
+  /// المجموعة اتعملت خلاص: الاسم والأعضاء اتقفلوا على السيرفر، فتغييرهم
+  /// هنا بيبقى وهمي — القايمة الراجعة لازم تطابق اللي اتعمل فعلًا.
+  bool get _locked => _createdChatId != null;
+
   @override
   void initState() {
     super.initState();
@@ -285,10 +297,14 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       _error = null;
     });
     try {
-      final chatId = await widget.repository.createGroupChat(
-        title,
-        _picked.map((c) => c.userId).toList(),
-      );
+      // الإنشاء مرة واحدة بس: بعد ما المجموعة تتعمل، إعادة المحاولة بترفع
+      // الصورة بس على نفس المجموعة.
+      final chatId = _createdChatId ??
+          await widget.repository.createGroupChat(
+            title,
+            _picked.map((c) => c.userId).toList(),
+          );
+      _createdChatId = chatId;
       final photo = _photo;
       if (photo != null) {
         await GroupPhoto.upload(
@@ -327,10 +343,13 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        final text = AuthService.arabicError(e);
-        _error = text.trim().isEmpty
-            ? 'مش قادر أنشئ المجموعة. جرّب تاني.'
-            : text;
+        final text = AuthService.arabicError(e).trim();
+        _error = _locked
+            // المجموعة موجودة خلاص: الرسالة لازم تقول كده، وإلا المستخدم
+            // فاكر إن الإنشاء فشل وبيجرّب من الأول.
+            ? 'المجموعة اتعملت، بس الصورة مرفعتش. جرّب ترفعها تاني، '
+                'مش هيتعمل مجموعة جديدة.${text.isEmpty ? '' : '\n$text'}'
+            : (text.isEmpty ? 'مش قادر أنشئ المجموعة. جرّب تاني.' : text);
       });
     }
   }
@@ -344,7 +363,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             ? <Widget>[
                 TextButton(
                   onPressed: _busy ? null : _create,
-                  child: const Text('إنشاء'),
+                  child: Text(_locked ? 'رفع' : 'إنشاء'),
                 ),
               ]
             : null,
@@ -646,6 +665,9 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
           child: TextField(
             controller: _title,
             autofocus: true,
+            // الاسم اتقفل على السيرفر وقت الإنشاء؛ تعديله هنا بعد كده
+            // بيدّي عنوان مش مطابق للمجموعة اللي اتفتحت.
+            enabled: !_locked,
             maxLength: 25,
             onChanged: (_) => setState(() => _error = null),
             decoration: const InputDecoration(
@@ -685,8 +707,11 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
                 trailing: IconButton(
                   tooltip: 'شيله',
                   icon: const Icon(Icons.close),
-                  onPressed:
-                      _busy ? null : () => setState(() => _picked.remove(c)),
+                  // بعد الإنشاء، الشيل هنا مش بيوصل للسيرفر — بيقفل بدل ما
+                  // يوعد بحاجة مش هتحصل.
+                  onPressed: _busy || _locked
+                      ? null
+                      : () => setState(() => _picked.remove(c)),
                 ),
               ),
           ],
@@ -705,7 +730,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
                       height: Space.u20,
                       child: CircularProgressIndicator(strokeWidth: Sizes.borderWidth * 2),
                     )
-                  : const Text('إنشاء المجموعة'),
+                  : Text(_locked ? 'إعادة رفع الصورة' : 'إنشاء المجموعة'),
             ),
           ),
         ),

@@ -205,6 +205,19 @@ class SupabaseStatusRepository implements StatusRepository {
         row = await _insertStatus(base).timeout(statusUploadTimeoutFor(0));
       }
       return StatusItem.fromMap(row);
+    } on TimeoutException {
+      // المهلة مش رفض: النداء ممكن يكون نجح على السيرفر والرد بس هو اللي
+      // اتأخر. قبل كده كنا بنمسح الملف هنا زي أي فشل، فلو الصف اتكتب بعد
+      // المهلة كانت الحالة تتنشر بمسار ميديا مش موجود — صورتها أو فيديوها
+      // مش هيفتحوا خالص، ومسح الملف عمال على بطال.
+      //
+      // بنسأل السيرفر بالمسار (هو هوية الملف) قبل أي قرار: لو الصف موجود
+      // يبقى النشر نجح، وبنرجّعه بدل ما نقول للمستخدم إنه فشل.
+      final existing = await _findStatusByMediaPath(path);
+      if (existing != null) return StatusItem.fromMap(existing);
+      // مش متأكدين إن الصف مش موجود — النداء ممكن يكون لسه في الطريق.
+      // الملف بيفضل، ورسالة الفشل بتطلع زي ما هي.
+      rethrow;
     } catch (error) {
       // الصف مش اتعمل: الملف مالوش لازمة، وبنشيله عشان الباكت ما يتكومش.
       await _statusMedia.delete(path);
@@ -215,6 +228,26 @@ class SupabaseStatusRepository implements StatusRepository {
   Future<Map<String, dynamic>> _insertStatus(Map<String, dynamic> row) async {
     final inserted = await _db.from('statuses').insert(row).select().single();
     return Map<String, dynamic>.from(inserted);
+  }
+
+  /// هل الصف اتعمل فعلًا بعد مهلة؟ بحث بمسار الميديا — هو هوية الملف.
+  ///
+  /// أي فشل في البحث بيرجع null من غير ما يرمي: «مش عارفين» مش دليل على إن
+  /// الصف مش موجود، والقرار اللي بعدها (نسيب الملف) هو الصح في الحالتين.
+  Future<Map<String, dynamic>?> _findStatusByMediaPath(String path) async {
+    try {
+      final rows = await _db
+          .from('statuses')
+          .select()
+          .eq('user_id', _me)
+          .eq('media_path', path)
+          .limit(1);
+      if (rows is! List || rows.isEmpty) return null;
+      final row = rows.first;
+      return row is Map ? Map<String, dynamic>.from(row) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

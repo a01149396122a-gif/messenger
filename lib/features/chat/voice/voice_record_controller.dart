@@ -562,6 +562,12 @@ class VoiceRecordController extends ChangeNotifier {
     _armTimer?.cancel();
     _sampleTimer?.cancel();
     unawaited(_safeCancelRecorder());
+    // `cancel` بيوقف التسجيل ويسيب الملف المؤقت على القرص، و
+    // `_resetToIdle` بتنسى المسار — فكان بيفضل ملف صوت يتيم في مجلد
+    // المؤقت كل ما الشات يتقفل والتسجيل شغال.
+    final String? leftover = _activePath;
+    _activePath = null;
+    unawaited(_deleteTempFile(leftover));
     elapsed.dispose();
     cancelProgress.dispose();
     lockProgress.dispose();
