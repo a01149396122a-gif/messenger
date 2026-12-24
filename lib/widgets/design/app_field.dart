@@ -97,7 +97,7 @@ class _AppFieldState extends State<AppField> {
         : _focused
             ? (widget.focusRing
                 ? tokens.primary
-                : tokens.primary.withValues(alpha: Opacities.a40))
+                : context.p.accent.withValues(alpha: Opacities.a40))
             : tokens.border;
     // الحلقة السميكة اختيارية: الافتراضي حد رفيع بلون أهدى، و[focusRing]
     // بيرجّع الحلقة القديمة للحقول اللي عايزة تنبيه أقوى.
