@@ -115,6 +115,15 @@ void main() {
         reason: 'التلميح فوق الشرائح: ${banner.bottom} > ${chips.top}');
   });
 
+  testWidgets('الكتابة بترجّع التلميح يختفي', (tester) async {
+    await openChat(tester, dismissHint: false);
+    expect(find.text('اضغط مع الاستمرار عشان تسجل'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'أ');
+    await tester.pumpAndSettle();
+    expect(find.text('اضغط مع الاستمرار عشان تسجل'), findsNothing,
+        reason: 'أول حرف = تفاعل، والتلميح بيمشي');
+  });
+
   testWidgets('SHOT شرائح المرفقات', (tester) async {
     await openChat(tester);
     await tester.tap(find.byTooltip('مرفقات').first);

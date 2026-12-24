@@ -7305,9 +7305,26 @@ class _ChatScreenState extends State<ChatScreen>
                 style: context.typography.meta,
               ),
             ),
-            TextButton(
-              onPressed: () => setState(() => _voiceHint = false),
-              child: const Text('فهمت'),
+            // مش TextButton: زر Material بيحرّك ستايل النص (lerp) بين
+            // labelLarge بتاع الثيم والستايل العربي، والـlerp بين inherit
+            // مختلفين بيرمي assertion في الاختبارات. InkWell بنص صريح
+            // بيعمل نفس الحاجة من غير أي حركة على الستايل.
+            InkWell(
+              onTap: () => setState(() => _voiceHint = false),
+              borderRadius: BorderRadius.circular(Radii.r8),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u8,
+                  vertical: Space.u4,
+                ),
+                child: Text(
+                  'فهمت',
+                  style: context.typography.meta.copyWith(
+                    color: context.colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -7413,6 +7430,8 @@ class _ChatScreenState extends State<ChatScreen>
           _send();
           return;
         }
+        // أول حرف = تفاعل: التلميح بيمشي (زي أي كنترول تاني في الكومبوزر).
+        if (_voiceHint) setState(() => _voiceHint = false);
         _signalTyping();
         _saveDraftSoon();
         unawaited(_maybeOpenMentionPicker(value));
