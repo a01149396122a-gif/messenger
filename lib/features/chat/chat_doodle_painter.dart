@@ -19,7 +19,7 @@ class DoodleTile {
 
   /// مقاس البلاطة بالـdp. **360** من مواصفة المستخدم: التكرار لازم يبان
   /// منتظم على 360dp. (كان 560 — على 412 كان بيدّي دور أطول من اللازمة.)
-  static const double size = 560;
+  static const double size = 512;
 
   static final Map<String, Future<ui.Image>> _cache =
       <String, Future<ui.Image>>{};
@@ -236,7 +236,7 @@ class DoodleTile {
     final Paint stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
+      ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final Paint solid = Paint()..color = color;

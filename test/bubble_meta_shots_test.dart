@@ -198,8 +198,8 @@ FakeRepository _mixedRepo() {
 }
 
 Future<void> _pumpForShot(WidgetTester tester, GlobalKey boundary) async {
-  tester.view.physicalSize = const Size(360, 800);
-  tester.view.devicePixelRatio = 1.0;
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     RepaintBoundary(
@@ -241,13 +241,13 @@ void main() {
     final RenderRepaintBoundary render =
         boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final Uint8List? bytes = await tester.runAsync<Uint8List?>(() async {
-      final ui.Image image = await render.toImage(pixelRatio: 1);
+      final ui.Image image = await render.toImage(pixelRatio: 3);
       final ByteData? data =
           await image.toByteData(format: ui.ImageByteFormat.png);
       return data?.buffer.asUint8List();
     });
     expect(bytes, isNotNull);
     Directory('test/shots').createSync(recursive: true);
-    File('test/shots/bubble_meta_360.png').writeAsBytesSync(bytes!);
+    File('test/shots/bubble_meta_1080.png').writeAsBytesSync(bytes!);
   });
 }

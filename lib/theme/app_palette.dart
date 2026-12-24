@@ -203,7 +203,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     bg: Color(0xFF0B1014),
     surface: Color(0xFF0B1014),
     elevated: Color(0xFF1F272A),
-    bubbleOut: Color(0xFF134D37),
+    bubbleOut: Color(0xFF144D37),
     bubbleIn: Color(0xFF1F272A),
     // أخضر واتساب ٢٠٢٦: #21C063 (مقاس من زرار المايك في لقطة المستخدم).
     // كان #00A884 — تركوازي قديم.
@@ -225,16 +225,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // JPEG (الحد الحاد بيغمّق)، فالقيمة النضيفة أقرب لـ#8FAEA2. قبل كده
     // كان #A6C4BE — أفتح وأخضر من اللي واتساب بيرسمه.
     metaOut: Color(0xFF8FAEA2),
-    metaIn: Color(0xFF8696A0),
-    dateChip: Color(0xFF182229),
+    metaIn: Color(0xFF8A969C),
+    dateChip: Color(0xFF181F23),
+    dateChipText: Color(0xFF8A969C),
 
     // شريط الكتابة **شفاف**: في واتساب الشريط ده هو خلفية الشات نفسها
     // (النقشة بتبان وراه)، والكبسولة لوحدها #1F272A. قبل كده كان شريط
     // مصمت #202C33 + حقل أبيض ١٠٪ فكان بيطلع #374248.
-    bar: Color(0xFF202C33),
+    bar: Color(0x00000000),
     // كبسولة الكتابة: نفس لون الشريط #1F272A بالظبط (مقاس من لقطته:
     // الشريط والكبسولة الاتنين #1F272A). كانت أبيض ١٠٪ فوق الشريط.
-    field: Color(0x1AFFFFFF),
+    field: Color(0xFF1F272A),
     badge: Color(0xFF21C063),
     link: Color(0xFF53BDEB),
     wallpaper: Color(0xFF0B1014),
