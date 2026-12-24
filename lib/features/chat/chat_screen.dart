@@ -6836,8 +6836,8 @@ class _ChatScreenState extends State<ChatScreen>
                         start: 8, // design-lint: ok (padding_start من الـAPK)
                         end: mine ? 4 : 0, // design-lint: ok (padding_end من الـAPK)
                         // الحشوة الرأسية من لقطة ٢٠٢٦: (37.7 − 27.7) / 2 = 5dp.
-                        top: 5, // design-lint: ok (بدل paddingTop 8 للصف)
-                        bottom: 5, // design-lint: ok (حشوة تحت من اللقطة)
+                        top: 6.35, // design-lint: ok (P/2 من معادلة H(n)=nL+P)
+                        bottom: 6.35, // design-lint: ok (P/2 من معادلة H(n)=nL+P)
                       ),
                 child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

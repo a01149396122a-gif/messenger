@@ -431,7 +431,7 @@ abstract final class ChatTypography {
   /// مقاس من لقطة المستخدم بمعامل الكثافة الصح (dp = px / 3، شاشته
   /// 1080px على 3x = 360dp): المسافة بين سطرين 83px = **27.7dp**،
   /// و27.7 / 16 = 1.73.
-  static const double? messageHeight = 1.73;
+  static const double? messageHeight = 1.374;
 
   /// وزن نص الرسالة: المرجع أتقل من 400 العادي.
   static const FontWeight messageWeight = FontWeight.w500;
