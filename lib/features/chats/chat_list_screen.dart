@@ -2106,6 +2106,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         backgroundColor: palette.bg,
         title: _showArchived ? 'المؤرشفة' : appBranding.appName,
         // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
+        // البار بيكبر مع تكبير نص النظام (نفس اللي شاشات تانية بتعمله)،
+        // وإلا حقل البحث على ٣٢٠×١.٣ بيفيض ٤px في الفريم الانتقالي.
+        scale: MediaQuery.textScalerOf(context).scale(1),
         titleStyle: WaHeaderText.title.copyWith(color: context.colors.textPrimary),
         titleBottomPadding: WaHeaderText.bottomPadding,
         titleLogo: _showArchived ? null : const AppLogo(size: 26),

@@ -165,5 +165,5 @@ void main() {
   testWidgets('البحث بنتايج على ٣٢٠ ومقياس ١.٣', (t) async {
     await shoot(t, 'wa_list_search_320_s13',
         query: 'سارة', size: const Size(320, 700), scale: 1.3);
-  }, skip: true);
+  });
 }
