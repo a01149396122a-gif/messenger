@@ -396,6 +396,22 @@ abstract class ChatRepository {
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
 
+  /// حالة رابط دعوة المجموعة (patch_142).
+  ///
+  /// [available] = الدوال موجودة على السيرفر. لو الترحيل ما اتطبّقش،
+  /// `available` بتبقى false و[code] null، والكلاينت مابيعرضش بند
+  /// «رابط الدعوة» خالص.
+  Future<ChatInviteState> chatInviteState(String chatId);
+
+  /// بيعمل كود دعوة للمجموعة أو بيرجّع الحيّ الموجود (مشرف/مالك بس).
+  Future<String> createChatInvite(String chatId);
+
+  /// بيلغي كل أكواد الدعوة الحيّة للمجموعة (مشرف/مالك بس).
+  Future<void> revokeChatInvite(String chatId);
+
+  /// انضمام بكود دعوة. بيرجّع معرّف المحادثة اللي انضم لها.
+  Future<String> joinChatByInvite(String code);
+
   /// مين يقدر يبعت رسايل في المجموعة: `all` (كل المشاركين) أو `admins`
   /// (المشرفين بس) — patch_137. المشرف/المالك بس اللي يقدر يغيّرها.
   Future<void> setChatSendPermission(String chatId, String mode);
@@ -544,4 +560,21 @@ String newClientMessageId() {
   final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+/// حالة رابط دعوة المجموعة: متاح على السيرفر؟ وفيه كود حيّ؟
+class ChatInviteState {
+  const ChatInviteState({required this.available, this.code});
+
+  /// الدوال موجودة على السيرفر.
+  final bool available;
+
+  /// الكود الحيّ، أو null لو مفيش رابط شغّال دلوقتي.
+  final String? code;
+
+  /// الترحيل ما اتطبّقش.
+  static const ChatInviteState unavailable =
+      ChatInviteState(available: false);
+
+  bool get hasCode => code != null && code!.isNotEmpty;
 }

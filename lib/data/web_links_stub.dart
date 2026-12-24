@@ -8,5 +8,8 @@ class WebLinks {
 
   Stream<String> get opens => const Stream<String>.empty();
 
+  /// أكواد دعوة المجموعات — مفيش روابط على غير الويب.
+  Stream<String> get inviteOpens => const Stream<String>.empty();
+
   void start() {}
 }

@@ -14,8 +14,13 @@ class WebLinks {
   static final WebLinks instance = WebLinks._();
 
   final StreamController<String> _opens = StreamController<String>.broadcast();
+  final StreamController<String> _invites =
+      StreamController<String>.broadcast();
 
   Stream<String> get opens => _opens.stream;
+
+  /// أكواد دعوة المجموعات من `#/join/<code>` (patch_142).
+  Stream<String> get inviteOpens => _invites.stream;
 
   bool _started = false;
 
@@ -29,8 +34,11 @@ class WebLinks {
 
   void _check() {
     try {
-      final id = chatIdFromWebUrl(web.window.location.href);
+      final href = web.window.location.href;
+      final id = chatIdFromWebUrl(href);
       if (id != null && !_opens.isClosed) _opens.add(id);
+      final code = inviteCodeFromWebUrl(href);
+      if (code != null && !_invites.isClosed) _invites.add(code);
     } catch (_) {
       // URL غريب: مفيش حاجة تتعمل.
     }

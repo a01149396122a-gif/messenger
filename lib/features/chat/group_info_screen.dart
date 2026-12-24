@@ -16,6 +16,7 @@ import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import 'group_name_screen.dart';
+import 'group_invite_sheet.dart';
 import 'group_photo.dart';
 import 'new_group_screen.dart';
 import '../report/report_screen.dart';
@@ -361,6 +362,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   int _mediaTotal = 0;
   bool _mediaLoading = true;
 
+  /// رابط الدعوة (patch_142): حالته من السيرفر. `null` = لسه ما اتسألناش،
+  /// و`available = false` = الترحيل ما اتطبّقش فالبند مابيتعرضش.
+  ChatInviteState? _invite;
+
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
@@ -387,6 +392,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     unawaited(_refreshChat());
     unawaited(_loadFlags());
     if (_chat.isGroup) unawaited(_loadDescription());
+    if (_chat.isGroup && _isAdmin) unawaited(_loadInviteState());
     unawaited(_loadMediaPreview());
   }
 
@@ -413,6 +419,19 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفعّلة».
     }
+  }
+
+  /// بيقرا وجود ميزة رابط الدعوة + الكود الحيّ. أي فشل = «مش متاح»
+  /// (البند بيختفي) بدل بند بيفتح على خطأ.
+  Future<void> _loadInviteState() async {
+    ChatInviteState state;
+    try {
+      state = await widget.repository.chatInviteState(_chat.id);
+    } catch (_) {
+      state = ChatInviteState.unavailable;
+    }
+    if (!mounted) return;
+    setState(() => _invite = state);
   }
 
   Future<void> _loadDescription() async {
@@ -1429,6 +1448,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             unawaited(_editDescription());
           case 'similar':
             unawaited(_createSimilarGroup());
+          case 'invite':
+            unawaited(_openInviteSheet());
         }
       },
       itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -1447,8 +1468,27 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             value: 'similar',
             child: Text('إنشاء مجموعة مشابهة'),
           ),
+        // رابط الدعوة: مشرف/مالك بس، وبيظهر بس لو الدوال موجودة على
+        // السيرفر (patch_142). سيرفر قديم = مفيش بند.
+        if (_chat.isGroup && _isAdmin && _invite?.available == true)
+          const PopupMenuItem<String>(
+            value: 'invite',
+            child: Text('رابط الدعوة'),
+          ),
       ],
     );
+  }
+
+  /// شيت «رابط الدعوة»، وبعد ما يقفل بنعيد قراءة الحالة (ممكن يكون
+  /// المستخدم عمل رابط أو لغاه).
+  Future<void> _openInviteSheet() async {
+    await showGroupInviteSheet(
+      context,
+      repository: widget.repository,
+      chatId: _chat.id,
+      initialCode: _invite?.code,
+    );
+    if (mounted) unawaited(_loadInviteState());
   }
 
   /// تعديل الاسم — شاشة كاملة زي واتساب (`g_074`).

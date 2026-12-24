@@ -120,6 +120,23 @@ class IncomingIntent {
     return null;
   }
 
+  /// كود دعوة المجموعة من `messenger://join/<code>` أو من رابط الويب
+  /// `https://<الدومين>/#/join/<code>`.
+  String? get inviteCode {
+    final raw = url;
+    if (raw == null) return null;
+    final uri = Uri.tryParse(raw);
+    if (uri == null) return null;
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      return inviteCodeFromWebUrl(raw);
+    }
+    if (uri.scheme != 'messenger') return null;
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (uri.host == 'join') return segments.isEmpty ? null : segments.first;
+    if (segments.length >= 2 && segments.first == 'join') return segments[1];
+    return null;
+  }
+
   /// كل ملفات المشاركة كميديا جاهزة للإرسال.
   List<PickedMedia> asPickedMediaList() {
     final single = asPickedMedia();

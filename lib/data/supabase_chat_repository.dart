@@ -1665,6 +1665,43 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<ChatInviteState> chatInviteState(String chatId) async {
+    try {
+      final rows = await _db.rpc('chat_invite_peek', params: {'p_chat': chatId});
+      final code = rows is String ? rows : null;
+      return ChatInviteState(
+        available: true,
+        code: (code == null || code.isEmpty) ? null : code,
+      );
+    } on PostgrestException catch (error) {
+      // PGRST202 / 42883 = الدالة لسه مش موجودة (patch_142 ما اتطبّقش).
+      // بنقول «مش متاح» بدل ما نرمي: البند بيختفي بدل ما الشاشة تقع.
+      if (error.code == 'PGRST202' || error.code == '42883') {
+        return ChatInviteState.unavailable;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> createChatInvite(String chatId) async {
+    final code = await _db.rpc('create_chat_invite', params: {'p_chat': chatId});
+    return code is String ? code : '';
+  }
+
+  @override
+  Future<void> revokeChatInvite(String chatId) async {
+    await _db.rpc('revoke_chat_invite', params: {'p_chat': chatId});
+  }
+
+  @override
+  Future<String> joinChatByInvite(String code) async {
+    // اسم الباراميتر بالحرف (`p_code`): أي اسم تاني بيرجع PGRST202.
+    final chatId = await _db.rpc('join_chat_by_invite', params: {'p_code': code});
+    return chatId is String ? chatId : '';
+  }
+
+  @override
   Future<void> setChatSendPermission(String chatId, String mode) async {
     // اسم الباراميترين بالحرف (`p_chat` / `p_mode`): أي اسم تاني بيرجع
     // PGRST202 والنداء بيعدّي كأنه نجح من غير ما الإعداد يتغير.

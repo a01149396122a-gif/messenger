@@ -7,6 +7,7 @@ import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/avatar_update.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:messenger/data/models/linked_device.dart';
 import 'package:messenger/data/saved_chat.dart';
 import 'package:messenger/data/models/message.dart';
@@ -601,6 +602,52 @@ class FakeRepository implements ChatRepository {
 
   /// مين يقدر يبعت في المجموعة (patch_137). بيسجّل النداء وبيحدّث
   /// المحادثة في القايمة، زي السيرفر.
+  /// رابط الدعوة (patch_142). false = السيرفر لسه ما اترقّاش (البند
+  /// بيختفي)، والخرايط بتحاكي الأكواد الحيّة.
+  bool chatInviteAvailable = true;
+  final Map<String, String> inviteCodes = <String, String>{};
+  final Map<String, String> inviteChats = <String, String>{};
+  Exception Function()? inviteFailure;
+
+  @override
+  Future<ChatInviteState> chatInviteState(String chatId) async {
+    calls.add('chatInviteState:$chatId');
+    if (!chatInviteAvailable) return ChatInviteState.unavailable;
+    return ChatInviteState(available: true, code: inviteCodes[chatId]);
+  }
+
+  @override
+  Future<String> createChatInvite(String chatId) async {
+    calls.add('createChatInvite:$chatId');
+    final Exception Function()? fail = inviteFailure;
+    if (fail != null) throw fail();
+    final String code = inviteCodes[chatId] ?? 'code-$chatId';
+    inviteCodes[chatId] = code;
+    inviteChats[code] = chatId;
+    return code;
+  }
+
+  @override
+  Future<void> revokeChatInvite(String chatId) async {
+    calls.add('revokeChatInvite:$chatId');
+    final Exception Function()? fail = inviteFailure;
+    if (fail != null) throw fail();
+    final String? code = inviteCodes.remove(chatId);
+    if (code != null) inviteChats.remove(code);
+  }
+
+  @override
+  Future<String> joinChatByInvite(String code) async {
+    calls.add('joinChatByInvite:$code');
+    final Exception Function()? fail = inviteFailure;
+    if (fail != null) throw fail();
+    final String? chatId = inviteChats[code];
+    if (chatId == null) {
+      throw PostgrestException(message: 'invite not found', code: 'P0001');
+    }
+    return chatId;
+  }
+
   @override
   Future<void> setChatSendPermission(String chatId, String mode) async {
     calls.add('setChatSendPermission:$chatId:$mode');
