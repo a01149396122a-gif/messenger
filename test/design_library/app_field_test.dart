@@ -39,6 +39,26 @@ void main() {
     final after = borderOf();
 
     expect(after.top.color, isNot(before.top.color));
+    // الحلقة السميكة بقت اختيارية بـ`focusRing` (وهو false افتراضيًا،
+    // والبحث في الهيدر بيمرّره false صريح): الفوكس بيتميّز باللون بس.
+    expect(after.top.width, before.top.width);
+  });
+
+  testWidgets('focusRing بيعمّق الحد لما الحقل ياخد التركيز', (tester) async {
+    await pumpDesign(tester, const AppField(hintText: 'اكتب', focusRing: true));
+
+    Border borderOf() {
+      final container = tester.widget<Container>(
+        find.descendant(of: find.byType(AppField), matching: find.byType(Container)).first,
+      );
+      return (container.decoration! as BoxDecoration).border! as Border;
+    }
+
+    final before = borderOf();
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    final after = borderOf();
+
     expect(after.top.width, greaterThan(before.top.width));
   });
 

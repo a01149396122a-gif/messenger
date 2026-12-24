@@ -11,6 +11,7 @@ import 'package:messenger/theme/chat_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'package:messenger/theme/palette_store.dart';
 
 Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
       theme: AppTheme.dark(),
@@ -25,6 +26,11 @@ ChatMessage mine({required int seq, String content = 'رسالتي'}) => ChatMes
       content: content,
       createdAt: DateTime(2026, 12, 20, 10, 30),
     );
+
+/// ألوان الشات بقت بتيجي من الباليت المختارة — نفس اللي `AppTheme.build`
+/// بيسجّله في `ThemeExtension`، ومش من `AppChatColors.light/dark` القديمة
+/// اللي كانت بتتحسب من بريست emerald ومبقى مفيش شاشة بتقرا منها.
+AppChatColors chatColors() => PaletteStore.current.value.toChatColors();
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -137,14 +143,14 @@ void main() {
 
     // لسه محدش قال إن جهاز الطرف التاني استلم: صح واحدة زي واتساب.
     expect(tick().count, 1);
-    expect(tick().color, AppChatColors.dark.statusSent);
+    expect(tick().color, chatColors().statusSent);
 
     // جهاز الطرف التاني استلم الرسالة (سقف التسليم بقى ١).
     repo.deliveredCeiling = 1;
     await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
     expect(tick().count, 2);
-    expect(tick().color, AppChatColors.dark.statusDelivered);
+    expect(tick().color, chatColors().statusDelivered);
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
@@ -152,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tick().count, 2);
-    expect(tick().color, AppChatColors.dark.statusRead);
+    expect(tick().color, chatColors().statusRead);
   });
 
   testWidgets('عنوان المحادثة الفردية بيقول متصل الآن', (tester) async {

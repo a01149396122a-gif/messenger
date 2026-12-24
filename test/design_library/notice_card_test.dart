@@ -23,7 +23,9 @@ void main() {
   });
 
   testWidgets('الشريط الجانبي بياخد لون الحالة في الأربعة', (tester) async {
-    final AppColors tokens = AppTheme.emeraldLight;
+    // نفس اللي الثيم بيسجّله: `build` بيعيد تعريف الأدوار من الباليت
+    // (primary بقى accent الباليت #00A884)، فـemeraldLight مش المصدر.
+    final AppColors tokens = AppTheme.light().extension<AppColors>()!;
     final Map<AppNoticeTone, Color> expected = <AppNoticeTone, Color>{
       AppNoticeTone.primary: tokens.primary,
       AppNoticeTone.success: tokens.success,

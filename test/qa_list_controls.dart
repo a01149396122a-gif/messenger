@@ -6,7 +6,7 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
-import 'package:messenger/features/profile/profile_screen.dart';
+import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,7 +78,7 @@ void main() {
 
   testWidgets('H1 الهيدر: البحث بيفتح حقل وبيقفل', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.text('ابحث'));
+    await tester.tap(find.text('ابحث').first);
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     await tester.tap(find.byTooltip('إغلاق البحث'));
@@ -86,38 +86,37 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('H2 ⋮ فيها البروفايل والمحفوظات والإعدادات',
+  testWidgets('H2 ⋮ فيها خمس بنود كلها بشاشات',
       (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('المزيد'));
+    await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
     for (final String item in <String>[
       'مجموعة جديدة',
-      'المميزة بنجمة',
+      'مميزة بنجمة',
       'قراءة الكل',
-      'بروفايلك',
+      'المكالمات',
       'الإعدادات',
     ]) {
-      expect(find.text(item), findsOneWidget, reason: 'عنصر ⋮: $item');
+      // «المكالمات» موجودة كمان كتسمية تبويب تحت، فمش بنقفلها على واحد.
+      expect(find.text(item), findsWidgets, reason: 'عنصر ⋮: $item');
     }
-    expect(find.text('الأجهزة المرتبطة'), findsNothing,
-        reason: 'مفيش شاشة أجهزة مرتبطة');
-    await tester.tap(find.text('بروفايلك'));
+    expect(find.text('مجتمع جديد'), findsNothing,
+        reason: 'مفيش شاشة مجتمعات');
+    await tester.tap(find.text('الإعدادات'));
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
-  testWidgets('H3 الهيدر: بحث + ⋮ بس ومفيش كاميرا',
+  testWidgets('H3 الهيدر: كاميرا + ⋮ بس والبحث شريط تحته',
       (WidgetTester tester) async {
     await _pump(tester);
     expect(find.byIcon(Icons.more_vert), findsOneWidget);
-    expect(find.byIcon(Icons.camera_alt_outlined), findsNothing,
-        reason: 'مفيش شاشة كاميرا فمفيش زرار');
-    // مفيش أيقونات تانية في الهيدر غير البحث و⋮.
+    expect(find.byTooltip('الكاميرا'), findsOneWidget,
+        reason: 'الكاميرا بقى ليها شاشة');
     expect(find.byTooltip('بروفايلك'), findsNothing);
-    expect(find.byTooltip('المحفوظات'), findsNothing);
-    expect(find.byTooltip('الكاميرا'), findsOneWidget);
     expect(find.byTooltip('دوّر'), findsNothing, reason: 'البحث بقى شريط');
+    expect(find.text('ابحث'), findsWidgets, reason: 'شريط البحث تحت الهيدر');
   });
 
   testWidgets('R1 الصف: الدوسة بتفتح المحادثة', (WidgetTester tester) async {
@@ -197,7 +196,7 @@ void main() {
 
   testWidgets('S1 نتيجة بحث الرسالة بتوديك للمحادثة', (WidgetTester tester) async {
     final repo = await _pump(tester);
-    await tester.tap(find.text('ابحث'));
+    await tester.tap(find.text('ابحث').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'نتقابل');
     // البحث بيتبعت بعد debounce ٤٠٠ms.
@@ -228,7 +227,7 @@ void main() {
   testWidgets('H4 «قراءة الكل» بتعلّم المحادثات مقروءة',
       (WidgetTester tester) async {
     final repo = await _pump(tester);
-    await tester.tap(find.byTooltip('المزيد'));
+    await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('قراءة الكل'));
     await tester.pumpAndSettle();

@@ -5,8 +5,14 @@ import 'package:messenger/theme/design_tokens.dart';
 import 'package:messenger/widgets/design/design_library.dart';
 
 import 'design_harness.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/widgets/design/message_bubble.dart'
     show MessageStatus;
+
+/// ألوان الشات بقت بتيجي من الباليت المختارة — نفس اللي `AppTheme.build`
+/// بيسجّله في `ThemeExtension`، ومش من `AppChatColors.light/dark` القديمة
+/// اللي كانت بتتحسب من بريست emerald ومبقى مفيش شاشة بتقرا منها.
+AppChatColors chatColors() => PaletteStore.current.value.toChatColors();
 
 void main() {
   testWidgets('الصف ارتفاعه ٧٢ والافاتار ٥٢', (tester) async {
@@ -70,7 +76,7 @@ void main() {
     );
 
     final tick = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
-    expect(tick.color, AppChatColors.light.statusRead);
+    expect(tick.color, chatColors().statusRead);
   });
 
   testWidgets('الضغط بينده onTap، وفي الغامق بترسم', (tester) async {

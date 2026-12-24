@@ -120,7 +120,7 @@ void main() {
 
   testWidgets('shot: البحث', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.text('ابحث'));
+    await tester.tap(find.text('ابحث').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'ساره');
     await tester.pumpAndSettle();

@@ -5,8 +5,14 @@ import 'package:messenger/theme/design_tokens.dart';
 import 'package:messenger/widgets/design/design_library.dart';
 
 import 'design_harness.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/widgets/design/message_bubble.dart'
     show MessageStatus;
+
+/// ألوان الشات بقت بتيجي من الباليت المختارة — نفس اللي `AppTheme.build`
+/// بيسجّله في `ThemeExtension`، ومش من `AppChatColors.light/dark` القديمة
+/// اللي كانت بتتحسب من بريست emerald ومبقى مفيش شاشة بتقرا منها.
+AppChatColors chatColors() => PaletteStore.current.value.toChatColors();
 
 void main() {
   testWidgets('الفقاعة بتاخد ألوانها وحشوتها من التوكنز', (tester) async {
@@ -21,7 +27,7 @@ void main() {
           .first,
     );
     final decoration = container.decoration! as BoxDecoration;
-    final chat = AppChatColors.light;
+    final chat = chatColors();
 
     expect(decoration.color, chat.incomingBubble);
     expect(
@@ -47,7 +53,7 @@ void main() {
         )
         .decoration! as BoxDecoration;
 
-    expect(decoration.color, AppChatColors.light.outgoingBubble);
+    expect(decoration.color, chatColors().outgoingBubble);
 
     // في RTL الصادرة بتبقى على الشمال (ناحية end).
     final align = tester.widget<Align>(
@@ -71,7 +77,7 @@ void main() {
       ),
     );
 
-    expect(tick.color, AppChatColors.light.statusRead);
+    expect(tick.color, chatColors().statusRead);
     expect(tick.size, Sizes.tickIconInline);
   });
 
@@ -153,7 +159,7 @@ void main() {
         )
         .decoration! as BoxDecoration;
 
-    expect(decoration.color, AppChatColors.dark.incomingBubble);
+    expect(decoration.color, chatColors().incomingBubble);
   });
 
   testWidgets('بتكبر مع تكبير الخط من غير ما تفقص', (tester) async {
