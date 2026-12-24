@@ -46,6 +46,11 @@ class VideoBackfillService {
     _queue = Future<void>.value();
   }
 
+  /// سقف الكاش: كل مدخل بيحمل بايتات مصغّرة، والسكرول في شات طويل كان
+  /// بيخليها تكبر للأبد في الرام (جهاز 2 جيجا بيقفل). أول ما نعدّي السقف
+  /// بنطرد أقدم مسار، واللي بيتطرد بيتحسب تاني لو رجع للشاشة.
+  static const int maxCached = 120;
+
   final Map<String, VideoBackfill> _done = <String, VideoBackfill>{};
   final Map<String, Future<VideoBackfill?>> _inflight =
       <String, Future<VideoBackfill?>>{};
@@ -67,7 +72,12 @@ class VideoBackfillService {
     Future<VideoBackfill?> run() async {
       try {
         final result = await _load(path, sizeBytes);
-        if (result != null && !result.isEmpty) _done[path] = result;
+        if (result != null && !result.isEmpty) {
+          _done[path] = result;
+          while (_done.length > maxCached) {
+            _done.remove(_done.keys.first);
+          }
+        }
         return result;
       } catch (_) {
         return null;
@@ -88,7 +98,11 @@ class VideoBackfillService {
       if (sizeBytes > maxDownloadBytes) return null;
       final url = await MediaService.instance.signedUrl(path);
       if (url == null || url.isEmpty) return null;
-      final response = await http.get(Uri.parse(url));
+      // مهلة: طلب عالق على الويب كان بيوقف الطابور كله (كل فيديو بعده
+      // مستني)، فالمصغّرات ما بتظهرش أبدًا في الجلسة دي.
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
       if (response.statusCode != 200) return null;
       final probe = await probeVideoBytes(response.bodyBytes, mime: 'video/mp4');
       return VideoBackfill(

@@ -235,6 +235,11 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   @override
   void initState() {
     super.initState();
+    // التسجيل بيتعمل هنا كمان مش في `_webUrl` بس: على الموبايل مفيش
+    // لينكات موقّعة، فالدالة دي ما كانتش بتتنادى أبدًا، وكاش الملفات
+    // التالفة (`_corrupt`) ما كانش بيتسجّل في سجل التنظيف — يعني ما
+    // بيتمسحش مع تسجيل الخروج ولا مع مسح الكاش.
+    _registerClearOnce();
     CachedMediaImage.debugMounts++;
     _future = _load();
     _networkSub = NetworkStatus.instance.changes.listen((online) {

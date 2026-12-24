@@ -576,6 +576,10 @@ class MediaCache {
         }
         await part.rename(file.path);
         _present[_keyFor(path, bucketId)] = file;
+        // سقف الرام: `lookup` بينده `_trimPresent`، لكن مسارات التنزيل
+        // كانت بتضيف من غير سقف — فتح شات فيه ألف صورة كان بيكبّر
+        // الخريطة بلا نهاية في الرام.
+        _trimPresent();
         // عدّاد استهلاك الشبكة اللي بيتعرض في الإعدادات
         try {
           unawaited(AppSettings.instance.addNetworkBytes(await file.length()));
@@ -646,6 +650,7 @@ class MediaCache {
       }
       await tmp.rename(file.path);
       _present[_keyFor(path, bucketId)] = file;
+      _trimPresent();
       _failures.remove(path);
       unawaited(_evictIfNeeded());
       return file;
@@ -740,6 +745,7 @@ class MediaCache {
       }
       await tmp.rename(file.path);
       _present[_keyFor(path, storeAsBucket)] = file;
+      _trimPresent();
       _failures.remove(path);
       unawaited(AppSettings.instance.addNetworkBytes(data.length));
       unawaited(_evictIfNeeded());

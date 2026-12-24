@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'sticker_store.dart';
 
@@ -14,6 +15,22 @@ class RecentStickersStore {
 
   static const String _storageKey = 'recent_stickers_v1';
 
+  /// المفتاح الفعلي: مربوط بمعرّف المستخدم.
+  ///
+  /// قبل كده كان ثابت، فحساب تاني على نفس الجهاز بيشوف آخر ملصقات الحساب
+  /// الأول — ودي بيانات استخدام مش بيانات جهاز. لو مفيش مستخدم (اختبار
+  /// أو قبل تسجيل الدخول) بنرجع للمفتاح القديم عشان السلوك ما يتغيّرش.
+  String get _key {
+    String? uid;
+    try {
+      uid = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      // Supabase لسه ما اتهيّأش (اختبار): مفيش مفتاح مستخدم.
+    }
+    if (uid == null || uid.isEmpty) return _storageKey;
+    return '${_storageKey}_$uid';
+  }
+
   /// سقف القايمة. ٣٦ = ٦ صفوف في شبكة الملصقات بمقاس ٨٨.
   static const int maxItems = 36;
 
@@ -26,7 +43,7 @@ class RecentStickersStore {
   /// من الأحدث للأقدم. أي صف تالف بيتشال بدل ما يوقّع الشيت.
   Future<List<StickerItem>> load() async {
     final prefs = await _instance();
-    final raw = prefs.getString(_storageKey);
+    final raw = prefs.getString(_key);
     if (raw == null || raw.isEmpty) return const <StickerItem>[];
     try {
       final decoded = jsonDecode(raw);
@@ -66,7 +83,7 @@ class RecentStickersStore {
 
     final prefs = await _instance();
     await prefs.setString(
-      _storageKey,
+      _key,
       jsonEncode(<Map<String, String>>[
         for (final item in capped)
           <String, String>{

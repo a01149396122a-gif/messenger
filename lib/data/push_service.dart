@@ -165,6 +165,16 @@ class PushService {
         saved = await _save(userId, token, repository);
       }
 
+      // محاولة تانية بعد فشل: بنشيل المستمعين القدام الأول.
+      //
+      // من غير كده `retryIfNeeded` (اللي بيتنادى مع كل رجوع للمقدمة)
+      // كان بيضيف ٣ مستمعين جداد كل مرة ويسيب القدام شغالين — إشعارات
+      // مكررة وتوكن بيتسجل كذا مرة.
+      for (final sub in _subs) {
+        await sub.cancel();
+      }
+      _subs.clear();
+
       // التوكن بيتغير لوحده أحيانًا — لازم نحدّثه
       _subs.add(messaging.onTokenRefresh.listen((fresh) {
         _token = fresh;
@@ -209,11 +219,16 @@ class PushService {
 
   Future<void> unregister(ChatRepository repository) async {
     final token = _token;
-    if (token == null || token.isEmpty) return;
-    try {
-      await repository.unregisterDeviceToken(token: token);
-    } catch (_) {
-      // لو فشل (نت مثلًا) التوكن هيتشال في أول تسجيل دخول تاني
+    // **مش بنرجع بدري لو التوكن فاضي.** قبل كده كان `return` هنا بيسيب
+    // `_subs` و`_userId` زي ما هم: مستمع onTokenRefresh بيفضل شغّال
+    // بالـuserId القديم، فأول توكن جديد للحساب التاني بيتسجّل تحت الحساب
+    // اللي خرج — يعني إشعارات حساب تروح لحساب تاني على نفس الجهاز.
+    if (token != null && token.isNotEmpty) {
+      try {
+        await repository.unregisterDeviceToken(token: token);
+      } catch (_) {
+        // لو فشل (نت مثلًا) التوكن هيتشال في أول تسجيل دخول تاني
+      }
     }
     _token = null;
     _started = false;

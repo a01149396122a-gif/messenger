@@ -207,6 +207,13 @@ class PrivacySettings {
       other.about == about &&
       other.status == status &&
       other.readReceipts == readReceipts &&
+      // الحقول دي كانت ناقصة من المقارنة: إعدادات «من يقدر يضيفني
+      // للمجموعات» و«مدة اختفاء الرسايل الافتراضية» ما كانش تغييرها
+      // بيعتبر تغيير، فالحفظ بيتخطى والشاشة بتفضل بقيمة قديمة.
+      other.groupsAdd == groupsAdd &&
+      other.hasGroupsAdd == hasGroupsAdd &&
+      other.defaultDisappearingSeconds == defaultDisappearingSeconds &&
+      other.hasDefaultDisappearing == hasDefaultDisappearing &&
       other.autoDownloadLabel == autoDownloadLabel;
 
   @override
@@ -216,6 +223,10 @@ class PrivacySettings {
         about,
         status,
         readReceipts,
+        groupsAdd,
+        hasGroupsAdd,
+        defaultDisappearingSeconds,
+        hasDefaultDisappearing,
         autoDownloadLabel,
       );
 }

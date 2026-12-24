@@ -9,7 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
 import 'media_stalled.dart';
-import 'put_bytes_stub.dart' if (dart.library.html) 'put_bytes_web.dart';
+import 'put_bytes_stub.dart' if (dart.library.js_interop) 'put_bytes_web.dart';
 import 'video_media.dart';
 
 /// لينك قراءة مؤقت لمرفق.
@@ -459,7 +459,8 @@ class B2MediaStorage implements MediaStorage {
     }
   }
 
-  @override
+  /// مش override: `MediaStorage` مش بتعرّف الدالة دي — دي تفصيلة
+  /// داخلية لـB2 (الـSupabase بيقرأ عن طريق الـSDK مباشرة).
   Future<FunctionResponse> _invokeReadUrl(String path) {
     return _client.functions.invoke(
       'media-read-url',

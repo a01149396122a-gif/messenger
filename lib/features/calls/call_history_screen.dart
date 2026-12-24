@@ -357,7 +357,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                     endIndent: Space.u16,
                   ),
                   itemBuilder: (context, index) {
-                    if (index >= calls.length) {
+                    if (index >= shown.length) {
                       return ListTile(
                         onTap: _loadingMore ? null : _loadMore,
                         title: Center(
@@ -527,6 +527,16 @@ class _CallRow extends StatelessWidget {
                             : (outgoing
                                 ? context.colors.primary
                                 : context.colors.success),
+                      ),
+                      const SizedBox(width: Space.u2),
+                      // نوع المكالمة جانب السهم، زي واتساب: كل مكالمات
+                      // التطبيق صوتية دلوقتي (supportsVideo: false)، فالأيقونة
+                      // الصوتية هي الصح مش اختراع نوع مش موجود.
+                      Icon(
+                        Icons.call,
+                        size: CallTokens.historyIconSize,
+                        color: context.colors.textSecondary,
+                        semanticLabel: 'مكالمة صوتية',
                       ),
                       const SizedBox(width: Space.u4),
                       Flexible(

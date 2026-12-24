@@ -191,6 +191,10 @@ class ContentReport {
   }) =>
       ContentReport(
         id: id,
+        // `chatId` كان ناقص هنا: أول تحديث لحالة بلاغ (مراجعة/رفض) كان
+        // بينسخ البلاغ من غير معرّف المحادثة، فالمكان اللي البلاغ جاي منه
+        // بيضيع من العرض.
+        chatId: chatId,
         targetKind: targetKind,
         reason: reason,
         createdAt: createdAt,

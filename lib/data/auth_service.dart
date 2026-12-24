@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/oauth.dart';
+import '../design/numerals.dart';
 import 'avatar_service.dart';
 import 'media_cache.dart';
 import 'offline_error.dart';
@@ -166,7 +167,8 @@ class AuthService {
     }
     final detail = data is Map ? (data['detail']?.toString() ?? '') : '';
     return AuthException(
-      detail.isEmpty ? 'السيرفر رفض الحذف (كود $status)' : detail,
+      // أرقام عربية زي باقي التطبيق: الكود بيتعرض للمستخدم في رسالة.
+      detail.isEmpty ? 'السيرفر رفض الحذف (كود ${Ar.number(status)})' : detail,
     );
   }
 
@@ -187,18 +189,26 @@ class AuthService {
         const Duration(seconds: 20); // design-lint: ok (نافذة زمنية، مش حركة)
   }
 
+  /// بيفصل حساب جوجل المحلي (لو فيه) قبل خروج Supabase.
+  ///
+  /// من غيره، الدخول بجوجل بعدين بيدخّل نفس الحساب تلقائيًا من غير ما
+  /// يسأل — لأن جلسة GoogleSignIn المحلية لسه مفتوحة.
+  ///
+  /// على الويب مفيش GoogleSignIn شغّال (شوف signInWithGoogle)، فبنحاول
+  /// نقفله على الموبايل بس بدل ما نرمي استثناء كل خروج.
+  Future<void> _signOutGoogleLocally() async {
+    if (kIsWeb) return;
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {
+      // مش مسجل بجوجل أصلاً — مش مشكلة
+    }
+  }
+
   Future<void> signOut() async {
     signingOutManually = true;
     lastManualSignOutAt = DateTime.now();
-    // على الويب مفيش GoogleSignIn شغّال (شوف signInWithGoogle)، فبنحاول
-    // نقفله على الموبايل بس بدل ما نرمي استثناء كل خروج.
-    if (!kIsWeb) {
-      try {
-        await GoogleSignIn().signOut();
-      } catch (_) {
-        // مش مسجل بجوجل أصلاً — مش مشكلة
-      }
-    }
+    await _signOutGoogleLocally();
     try {
       await _clientOrThrow.auth.signOut();
     } finally {
@@ -231,6 +241,9 @@ class AuthService {
   Future<void> signOutEverywhere() async {
     signingOutManually = true;
     lastManualSignOutAt = DateTime.now();
+    // نفس اللي بيحصل في الخروج العادي: جلسة جوجل المحلية بتتقفل كمان،
+    // وإلا الضغط على «الدخول بجوجل» بيرجّع نفس الحساب من غير سؤال.
+    await _signOutGoogleLocally();
     try {
       await _clientOrThrow.auth.signOut(scope: SignOutScope.global);
     } finally {
@@ -307,7 +320,7 @@ class AuthService {
   /// مفهومة عن جوجل بدل الرسالة العامة اللي مش بتفيد المستخدم.
   static String googleError(Object error) {
     if (error is GoogleLaunchFailed) {
-      return 'مفتدرناش نفتح صفحة جوجل. جرّب تاني، أو ادخل بالإيميل.';
+      return 'مقدرناش نفتح صفحة جوجل. جرّب تاني، أو ادخل بالإيميل.';
     }
     final msg = arabicError(error);
     if (msg == unexpectedError) {

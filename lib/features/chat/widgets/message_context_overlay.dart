@@ -98,12 +98,11 @@ class MessageContextAction {
         label: 'رد على الرسالة',
         icon: Icons.reply_outlined,
       ),
-      if (canReplyPrivately)
-        const MessageContextAction(
-          id: idReplyPrivately,
-          label: 'رد خاص',
-          icon: Icons.person_outline,
-        ),
+      // «رد خاص» متشال من القائمة مؤقتًا: الكود كان بيكتب `private_to` في
+      // الميتاداتا ومفيش أي حاجة بتقراه، فالرسالة كانت بتظهر لكل أعضاء
+      // الجروب والمستخدم فاكرها خاصة. الرد اللي الكل بيقراه أسوأ من عدم
+      // وجوده. الحقل والثابت باقيين في الموديل، والتفعيل محتاج فلترة على
+      // مستوى الاستعلام/RLS الأول — مش تعديل واجهة.
       if (!isDeleted && canPin)
         MessageContextAction(
           id: isPinned ? idUnpin : idPin,

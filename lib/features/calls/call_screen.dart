@@ -360,11 +360,17 @@ class CallView extends StatelessWidget {
                             child: child,
                           ),
                         ),
-                        child: Text(
-                          statusLine,
-                          textAlign: TextAlign.center,
-                          style: typo.subtitle
-                              .copyWith(color: CallTokens.callStatusText),
+                        // liveRegion: سطر الحالة بيتغيّر لوحده («بيرن…» ←
+                        // «متصل» ← «انقطع الاتصال»). من غيره قارئ الشاشة
+                        // بيفضل ساكت، والمكفوف ما يعرفش إن المكالمة اتصلت.
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            statusLine,
+                            textAlign: TextAlign.center,
+                            style: typo.subtitle
+                                .copyWith(color: CallTokens.callStatusText),
+                          ),
                         ),
                       ),
                       // APK: `header_text` تحته 16dp وبعده `divider` 0.5dp

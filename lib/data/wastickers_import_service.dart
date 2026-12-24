@@ -1,5 +1,7 @@
 
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
@@ -24,18 +26,75 @@ typedef StickerImageConverter = Future<Uint8List?> Function(Uint8List bytes);
 /// الشاشة تقول «مقدرناش نحوله» بدل رفع بيفشل في النص.
 Future<Uint8List?> compressToStickerWebp(Uint8List bytes) async {
   try {
+    // المقاس بيتحسب من أبعاد الصورة نفسها.
+    //
+    // قبل كده كان بيتبعت `minWidth: 512, minHeight: 512` لأي صورة،
+    // والبلجن بيكبّر الضلع الأقصر لحد ٥١٢ وبيسيب النسبة — فصورة ١٠٠٠×٥٠٠
+    // كانت بتطلع ١٠٢٤×٥١٢، و`validateSticker` بيرفضها لأن ضلعها الأطول
+    // أكبر من ٥١٢. يعني أي ملصق مستطيل كان بيترفض دايمًا.
+    final ({int width, int height})? dims = await _imageDimensions(bytes);
+    if (dims == null) return null;
+    final int longest = dims.width > dims.height ? dims.width : dims.height;
+    final double scale =
+        longest > stickerMaxSide ? stickerMaxSide / longest : 1.0;
+    final int targetW =
+        (dims.width * scale).round().clamp(1, stickerMaxSide);
+    final int targetH =
+        (dims.height * scale).round().clamp(1, stickerMaxSide);
+
     for (var quality = 90; quality >= 30; quality -= 15) {
       final out = await FlutterImageCompress.compressWithList(
         bytes,
-        minWidth: stickerMaxSide,
-        minHeight: stickerMaxSide,
+        minWidth: targetW,
+        minHeight: targetH,
         quality: quality,
         format: CompressFormat.webp,
       );
       if (out.isEmpty) return null;
+      // فحص أخير بالهيدر: لو الضلع الأطول طلع أكبر من ٥١٢ لأي سبب،
+      // بنعيد بمقاس أصغر بدل ما نرجّع ملف هيترفض بعدين.
+      final info = parseWebpHeader(out);
+      if (info == null) return null;
+      if (info.width > stickerMaxSide || info.height > stickerMaxSide) {
+        final int over =
+            info.width > info.height ? info.width : info.height;
+        final double fix = stickerMaxSide / over;
+        final retry = await FlutterImageCompress.compressWithList(
+          bytes,
+          minWidth: (targetW * fix).round().clamp(1, stickerMaxSide),
+          minHeight: (targetH * fix).round().clamp(1, stickerMaxSide),
+          quality: quality,
+          format: CompressFormat.webp,
+        );
+        if (retry.isEmpty) return null;
+        final retryInfo = parseWebpHeader(retry);
+        if (retryInfo == null ||
+            retryInfo.width > stickerMaxSide ||
+            retryInfo.height > stickerMaxSide) {
+          return null;
+        }
+        if (retry.length <= stickerMaxBytes) return retry;
+        continue;
+      }
       if (out.length <= stickerMaxBytes) return out;
     }
     return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// أبعاد الصورة من بايتاتها — من غير أي باكدج زيادة.
+Future<({int width, int height})?> _imageDimensions(Uint8List bytes) async {
+  try {
+    final ui.Codec codec = await ui.instantiateImageCodec(bytes);
+    final ui.FrameInfo frame = await codec.getNextFrame();
+    final int width = frame.image.width;
+    final int height = frame.image.height;
+    frame.image.dispose();
+    codec.dispose();
+    if (width <= 0 || height <= 0) return null;
+    return (width: width, height: height);
   } catch (_) {
     return null;
   }

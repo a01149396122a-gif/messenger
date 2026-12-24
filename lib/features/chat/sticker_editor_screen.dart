@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/crash_reporting.dart';
+import '../../data/offline_error.dart';
 import '../../data/sticker_pack_sink.dart';
 import '../../data/sticker_store.dart';
 import '../../theme/app_theme.dart';
@@ -75,16 +77,51 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
     _decode();
   }
 
+  /// أطول ضلع بنفكّ عنده الصورة الداخلة.
+  ///
+  /// المحرّر بيرسم الملصق على [outputSize] (٥١٢) بس، فالملف الأصلي مالوش
+  /// لازمة بكامل دقّته. قبل كده `instantiateImageCodec` كان بيفك الصورة
+  /// بالحجم الكامل: صورة موبايل ١٢ ميجابكسل = ~٤٨ م.ب في الرام (RGBA)
+  /// عشان نستخدم منها مربّع ٥١٢. الحد ده بيسيب هامش للزووم والتقصّ
+  /// وبيمنع الانهيار على الصور الكبيرة.
+  static const int maxDecodeSide = 2048;
+
   Future<void> _decode() async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
     try {
       final Uint8List bytes = await widget.image.readAsBytes();
-      final ui.Codec codec = await ui.instantiateImageCodec(bytes);
+      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final int w = descriptor.width;
+      final int h = descriptor.height;
+      final int longest = w > h ? w : h;
+      // بنحدّ الضلع الأطول بس: تحديد الاتنين مع بعض بيمطّ الصورة وبيغيّر
+      // نسبة أبعادها، وده بيخرّب القصّ.
+      codec = longest > maxDecodeSide
+          ? await descriptor.instantiateCodec(
+              targetWidth: w >= h ? maxDecodeSide : null,
+              targetHeight: h > w ? maxDecodeSide : null,
+            )
+          : await descriptor.instantiateCodec();
       final ui.FrameInfo frame = await codec.getNextFrame();
       if (!mounted) return;
       setState(() => _image = frame.image);
-    } catch (_) {
+    } catch (error, stack) {
+      // صورة تالفة نتيجة متوقعة؛ أي حاجة تانية (نوع غلط، فك ترميز رجع
+      // فاضي) لازم تبان في التقارير.
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'sticker.decode');
+      }
       if (!mounted) return;
       setState(() => _error = 'مش قادر أقرا الصورة دي.');
+    } finally {
+      // الوصف والكوديك بيتقفلوا بعد الفريم الأول: الصورة نفسها اتحلّت
+      // خلاص، وسايبينهم معناه رام محجوزة على الفاضي.
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer?.dispose();
     }
   }
 
@@ -148,7 +185,10 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
       final CreatedSticker sticker = await _persist(bytes);
       if (!mounted) return;
       Navigator.of(context).pop(sticker);
-    } catch (_) {
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'sticker.save');
+      }
       if (!mounted) return;
       setState(() {
         _saving = false;
@@ -176,8 +216,11 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
           break;
         }
       }
-    } catch (_) {
+    } catch (error, stack) {
       // القراءة فشلت (نت/صلاحيات): بنكمّل بحزمة جديدة بدل ما نقف.
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'sticker.packs');
+      }
     }
     final bool fresh = packId == null;
     packId ??= await sink.createPack(

@@ -15,6 +15,10 @@ import '../design/numerals.dart';
 /// عميل HTTP واحد لرفع/تنزيل صور البروفايل (نفس سبب media_cache).
 final HttpClient _sharedHttp = HttpClient();
 
+/// مهلة رفع صورة البروفايل (اتصال + إرسال + استقبال الرد).
+const Duration avatarUploadTimeout =
+    Duration(seconds: 45); // design-lint: ok (مهلة شبكة، مش حركة)
+
 /// صورة مرفوضة برسالة جاهزة للمستخدم (حجم/نوع/صلاحية).
 class AvatarRejected implements Exception {
   const AvatarRejected(this.message);
@@ -103,12 +107,14 @@ class B2AvatarUploader implements AvatarUploader {
     }
     final client = _sharedHttp;
     try {
-      final request = await client.putUrl(url);
+      // مهل على الخطوات التلاتة: من غيرها رفع صورة البروفايل كان ممكن
+      // يعلّق للأبد (سوكت مفتوح ومفيش رد)، والشاشة تفضل على «بيتم الرفع».
+      final request = await client.putUrl(url).timeout(avatarUploadTimeout);
       headers.forEach(request.headers.set);
       request.headers.contentLength = jpeg.length;
       request.add(jpeg);
-      final response = await request.close();
-      await response.drain<void>();
+      final response = await request.close().timeout(avatarUploadTimeout);
+      await response.drain<void>().timeout(avatarUploadTimeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw AvatarUploadFailed('upload ${response.statusCode}');
       }
@@ -116,7 +122,6 @@ class B2AvatarUploader implements AvatarUploader {
       rethrow;
     } catch (e) {
       throw AvatarUploadFailed('$e');
-    } finally {
     }
 
     return _verify(path, jpeg);

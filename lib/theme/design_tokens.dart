@@ -61,7 +61,12 @@ abstract final class AppFonts {
   /// نسخة من الثيم بخط المحادثة بدل خط النظام. الشاشات بتستخدم الدالة دي
   /// بدل ما تكتب اسم الخط بنفسها.
   static ThemeData withChatFont(ThemeData base) => base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: chatFontOverride ?? chatFamily),
+    textTheme: base.textTheme.apply(
+      fontFamily: chatFontOverride ?? chatFamily,
+      // البدائل ضرورية: Naskh مفيهوش حروف لاتينية، ومن غيرها المتصفح
+      // بيرسم «QA Test» بخط سيريف (Times) جوّه واجهة عربية.
+      fontFamilyFallback: chatFallback,
+    ),
   );
 
   /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
@@ -77,6 +82,10 @@ abstract final class AppFonts {
     'Arial',
     'sans-serif',
   ];
+
+  /// البدائل لخط المحادثة (Naskh). Cairo أولها لأنه بيغطّي اللاتيني
+  /// والأرقام، فالنص الإنجليزي جوّه واجهة عربية يطلع بخط التطبيق مش سيريف.
+  static const List<String> chatFallback = <String>['Cairo', ...fallback];
 }
 
 

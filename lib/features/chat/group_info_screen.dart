@@ -8,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
+import '../../data/crash_reporting.dart';
+import '../../data/offline_error.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
@@ -416,8 +418,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         _chat = fresh;
         _members = List<ChatMemberInfo>.from(fresh.members);
       });
-    } catch (_) {
-      // الشبكة وقعت: بنكمل بالنسخة اللي معانا بدل شاشة فاضية.
+    } catch (error, stack) {
+      // الشبكة وقعت: بنكمل بالنسخة اللي معانا بدل شاشة فاضية. أي فشل
+      // تاني بيتسجل بتصنيف بدل ما يبان كأن الشاشة «مافيش فيها حاجة».
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'groupInfo.refreshChat');
+      }
     }
   }
 
@@ -426,8 +432,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       final flags = await widget.repository.loadChatFlags();
       if (!mounted) return;
       setState(() => _flags = flags[_chat.id] ?? const ChatFlags());
-    } catch (_) {
+    } catch (error, stack) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفعّلة».
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'groupInfo.loadFlags');
+      }
     }
   }
 
@@ -436,8 +445,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     bool ok;
     try {
       ok = await widget.repository.chatCanDelete(_chat.id);
-    } catch (_) {
+    } catch (error, stack) {
       ok = false;
+      // «مش متاح» نتيجة متوقعة (الدالة لسه ما اترفعتش)، بس خطأ تاني
+      // (صلاحيات/برمجة) لازم يبان.
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'groupInfo.canDelete');
+      }
     }
     if (!mounted) return;
     setState(() => _canDeleteChat = ok);
@@ -449,8 +463,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     bool ok;
     try {
       ok = await widget.repository.chatCanTransferOwnership(_chat.id);
-    } catch (_) {
+    } catch (error, stack) {
       ok = false;
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'groupInfo.canTransfer');
+      }
     }
     if (!mounted) return;
     setState(() => _canTransferOwnership = ok);
@@ -462,8 +479,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     ChatInviteState state;
     try {
       state = await widget.repository.chatInviteState(_chat.id);
-    } catch (_) {
+    } catch (error, stack) {
       state = ChatInviteState.unavailable;
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'groupInfo.inviteState');
+      }
     }
     if (!mounted) return;
     setState(() => _invite = state);
@@ -473,9 +493,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     try {
       final text = await widget.repository.chatDescription(_chat.id);
       if (mounted) setState(() => _description = text);
-    } catch (_) {
+    } catch (error, stack) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفيش وصف» والأدمن
       // يقدر يكتب واحد جديد.
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'groupInfo.description');
+      }
     }
   }
 

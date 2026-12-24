@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../design/numerals.dart';
+import 'wall_clock.dart';
 
 /// قفل التطبيق: رقم سري + بصمة، بفترة سماح، وحالة بتعيش بعد ما النظام يقتل
 /// التطبيق.
@@ -239,7 +240,7 @@ class AppLockService {
   /// بيسجّل رقم سري ويفعّل القفل. الرقم نفسه مش بيتخزن.
   Future<void> enableWithPin(String pin) async {
     final salt = _randomSalt();
-    final hash = _hashPin(pin, salt, _iterations);
+    final hash = await _hashPinAsync(pin, salt, _iterations);
     _salt = base64Encode(salt);
     _hash = base64Encode(hash);
     _iter = _iterations;
@@ -266,6 +267,11 @@ class AppLockService {
     await prefs.setBool(_enabledKey, false);
     await prefs.remove(_hashKey);
     await prefs.remove(_saltKey);
+    // البصمة بتتشال مع القفل: كانت بتفضل متسجّلة، فأول ما المستخدم
+    // يفعّل رقم سري جديد بعد شهور البصمة ترجع شغالة من غير ما يطلبها،
+    // والمفتاح في الإعدادات يبان مفتوح والقفل مقفول.
+    await prefs.setBool(_bioKey, false);
+    biometricEnabled.value = false;
     await prefs.setInt(_failCountKey, 0);
     await prefs.remove(_failAtKey);
     _hash = null;
@@ -293,7 +299,12 @@ class AppLockService {
     final last = _lastFailAt;
     if (last == null || _failCount < freeAttempts) return 0;
     final wait = _waitFor(_failCount);
-    final passed = DateTime.now().difference(last);
+    // `WallClock` مش `DateTime.now`: المستخدم يقدر يقدّم ساعة الجهاز
+    // للأمام فيتخطى الـcooldown كله (٥ محاولات كل ٣٠ ثانية، وتصاعد
+    // لحد ١٠ دقايق). الساعة دي بتتجاهل القفزات الكبيرة، وبترجع للساعة
+    // الحقيقية في الحالة العادية — يعني بعد إعادة التشغيل المقارنة
+    // بالوقت المحفوظ على القرص بتفضل صحيحة.
+    final passed = WallClock.now().difference(last);
     final left = wait.inSeconds - passed.inSeconds;
     return left > 0 ? left : 0;
   }
@@ -315,7 +326,7 @@ class AppLockService {
     if (cooldownSeconds > 0) {
       return UnlockResult.cooldown(cooldownSeconds);
     }
-    final ok = verifyPin(pin);
+    final ok = await verifyPin(pin);
     if (ok) {
       await _clearFailures();
       locked.value = false;
@@ -326,12 +337,14 @@ class AppLockService {
   }
 
   /// فحص الرقم السري من غير ما يفتح القفل (لتغيير الإعدادات مثلًا).
-  bool verifyPin(String pin) {
+  ///
+  /// بقت async لأن الحساب اتنقل لـisolate تاني (شوف `_hashPinAsync`).
+  Future<bool> verifyPin(String pin) async {
     final salt = _salt;
     final hash = _hash;
     if (salt == null || hash == null) return false;
     final expected = base64Decode(hash);
-    final actual = _hashPin(pin, base64Decode(salt), _iter);
+    final actual = await _hashPinAsync(pin, base64Decode(salt), _iter);
     // مقارنة ثابتة الوقت: الفرق في التوقيت ما يقولش للمهاجم كام بايت صح.
     if (actual.length != expected.length) return false;
     var diff = 0;
@@ -348,7 +361,8 @@ class AppLockService {
 
   Future<void> _recordFailure() async {
     _failCount++;
-    _lastFailAt = DateTime.now();
+    // نفس الساعة اللي بنقيس بيها (شوف `cooldownSeconds`).
+    _lastFailAt = WallClock.now();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_failCountKey, _failCount);
@@ -441,6 +455,19 @@ class AppLockService {
     return List<int>.generate(16, (_) => rnd.nextInt(256));
   }
 
+  /// نفس الحساب بس برة الـUI isolate.
+  ///
+  /// PBKDF2 بـ٣٠ ألف دورة بياخد في حدود ١٠٠–٣٠٠ مللي ثانية على الموبايل،
+  /// وده كان بيتنفّذ على الـUI isolate فبيجمّد الشاشة عند كل فتح أو تغيير
+  /// رقم سري. `compute` بينقله لـisolate تاني؛ على الويب مفيش isolates
+  /// فبيرجع ينفّذ على نفس الخيط (نفس السلوك القديم، من غير كسر).
+  static Future<List<int>> _hashPinAsync(
+    String pin,
+    List<int> salt,
+    int iterations,
+  ) =>
+      compute(_hashPinEntry, <Object>[pin, salt, iterations]);
+
   static List<int> _hashPin(String pin, List<int> salt, int iterations) {
     final password = utf8.encode(pin);
     final hmac = Hmac(sha256, password);
@@ -498,3 +525,10 @@ class UnlockResult {
 }
 
 enum UnlockStatus { success, wrongPin, cooldown, cancelled, unavailable }
+
+/// مدخل الـisolate — لازم يكون top-level عشان `compute` يلاقيه.
+List<int> _hashPinEntry(List<Object> args) => AppLockService._hashPin(
+      args[0] as String,
+      args[1] as List<int>,
+      args[2] as int,
+    );

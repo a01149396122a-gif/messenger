@@ -1,6 +1,9 @@
 import '../../design/numerals.dart';
 import '../../data/models/chat_summary.dart';
 
+/// النص اللي بيتخزّن مكان محتوى الرسالة المحذوفة (وممكن يجي معاه وقت).
+const String deletedMessageLabel = 'رسالة محذوفة';
+
 /// أقصى طول لمعاينة رسالة واحدة — نفس حد السيرفر (`left(content, 140)`).
 const int previewLimit = 140;
 
@@ -81,6 +84,9 @@ String chatListSubtitle({
   final mine = chat.lastSenderId == meId;
   final trimmedDraft = draft.trim();
   if (trimmedDraft.isNotEmpty) return 'مسودة: $trimmedDraft';
+  // الرسالة المحذوفة في القايمة: واتساب بيقول «تم حذف هذه الرسالة» من غير
+  // «أنت:» ومن غير الوقت. قبل كده كانت بتطلع «أنت: رسالة محذوفة ٢:١٢ م».
+  if (preview.startsWith(deletedMessageLabel)) return 'تم حذف هذه الرسالة';
   if (preview.isEmpty) {
     if (saved) return 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك';
     if (chat.isGroup) return Ar.membersLabel(chat.members.length);

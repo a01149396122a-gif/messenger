@@ -133,10 +133,14 @@ class AppConfigService {
     // الأحدث هو اللي بيحكم: الصف اليدوي ممكن يكون قديم، والملف بيتكتب
     // تلقائي مع كل نشر.
     if (fromFeed.latestBuild > fromDb.latestBuild) {
-      return fromFeed.copyWith(
-        sizeBytes: fromDb.sizeBytes,
-        sha256: fromDb.sha256,
-      );
+      // النسخة الأحدث بتحكم بحجمها وبصمتها هي.
+      //
+      // قبل كده كان بياخد `sizeBytes`/`sha256` من صف الداتابيز — وده صف
+      // بيوصف نسخة **أقدم** — ويلزقهم على نسخة الـfeed الأحدث، فالبصمة
+      // اللي التنزيل بيتحقق بيها مش بتاعة الملف اللي بيتنزّل. لو الـfeed
+      // مبعتهاش، التحقق بيرجع لملف الـrelease على GitHub في
+      // `_resolveVerification` — وده المسار الصح.
+      return fromFeed;
     }
     return fromDb;
   }

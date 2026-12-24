@@ -1,3 +1,5 @@
+import '../../design/numerals.dart';
+
 /// أدوار العضو في المحادثة.
 enum ChatRole { owner, admin, member, reader }
 
@@ -43,15 +45,13 @@ abstract final class ChatSendPermission {
       value == admins ? 'المشرفين فقط' : 'كل المشاركين';
 }
 
-/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوان» / «5 أعضاء».
+/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوين» / «٣ أعضاء» / «١١ عضو».
 ///
-/// العربي مالوش «1 أعضاء»، والعدد ده في هيدر كل جروب وفي شاشة معلوماتها
-/// فالعيب بيبان فورًا.
-String groupMembersLabel(int count) => switch (count) {
-      1 => 'عضو واحد',
-      2 => 'عضوان',
-      final n => '$n أعضاء',
-    };
+/// بتفوّض لـ`Ar.membersLabel` بدل ما تكرّر الصيغة: النسخة القديمة كانت
+/// بتطلع أرقام لاتينية («5 أعضاء») وبصيغة غلط فوق العشرة («11 أعضاء»
+/// بدل «١١ عضو»)، والفرق كان بيبان في نفس الشاشة — هيدر الجروب بيستخدم
+/// النسخة دي وشاشة معلوماته بتستخدم `Ar.membersLabel`.
+String groupMembersLabel(int count) => Ar.membersLabel(count);
 
 enum ChatType { direct, group }
 

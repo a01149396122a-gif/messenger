@@ -8,7 +8,9 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import '../../data/crash_reporting.dart';
 import '../../data/media_service.dart';
+import '../../data/offline_error.dart';
 import '../../data/video_media.dart';
 import '../../theme/tokens.dart';
 
@@ -218,7 +220,12 @@ class _CameraDialogState extends State<_CameraDialog> {
         width: width,
         height: height,
       ));
-    } catch (_) {
+    } catch (error, stack) {
+      // فشل التقاط الصورة: المستخدم شايف «فشل»، والسجل لازم يقول ليه
+      // (قيود المتصفح، صلاحية، كانفس فاضي).
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'cameraWeb.capturePhoto');
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -267,7 +274,10 @@ class _CameraDialogState extends State<_CameraDialog> {
         _recordMime = mime;
         _recording = true;
       });
-    } catch (_) {
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'cameraWeb.startRecording');
+      }
       setState(() => _stage = _Stage.failed);
     }
   }
@@ -291,7 +301,13 @@ class _CameraDialogState extends State<_CameraDialog> {
     try {
       await stopped.future
           .timeout(const Duration(seconds: 10)); // design-lint: ok (مهلة، مش حركة)
-    } catch (_) {}
+    } catch (error, stack) {
+      // مهلة/فشل في إيقاف المسجّل: من غير تسجيل ده بيبان كأن الكاميرا
+      // علّقت من غير سبب.
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'cameraWeb.stopRecording');
+      }
+    }
     _recorder = null;
     if (_chunks.isEmpty) {
       if (!mounted) return;
@@ -310,7 +326,10 @@ class _CameraDialogState extends State<_CameraDialog> {
     try {
       final buffer = await blob.arrayBuffer().toDart;
       bytes = buffer.toDart.asUint8List();
-    } catch (_) {
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'cameraWeb.readBlob');
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;

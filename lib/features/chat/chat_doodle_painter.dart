@@ -284,13 +284,50 @@ class DoodleTile {
       <double>[6, 10],
     ];
     const List<int> attempts = <int>[1600, 4500, 14000, 34000];
-    final List<List<double>> placed = <List<double>>[]; // x, y, r
+
+    /// فهرسة مكانية بدل مسح كل الموضوع.
+    ///
+    /// قبل كده كل محاولة كانت بتلف على **كل** اللي اتحط قبلها (54,100
+    /// محاولة × مئات الموضوعات = ملايين المقارنات على الـUI isolate)،
+    /// فأول إطار بعد تغيير الثيم كان بيهنّج الشات. الخلية 48dp أكبر من
+    /// أوسع أيقونة (44dp)، فالجيران 3×3 بيكفوا وبيغطوا أقصى مسافة تصادم
+    /// ممكنة — نفس النتيجة بالظبط، بس بمقارنات قليلة.
+    const double cell = 48;
+    final int cells = (t / cell).ceil();
+    final Map<int, List<List<double>>> grid = <int, List<List<double>>>{};
+
+    int cellIndex(double v) {
+      final int i = (v / cell).floor() % cells;
+      return i < 0 ? i + cells : i;
+    }
 
     /// مسافة دورية (toroidal) إقليدية: أقرب صورة للأيقونة على البلاطة
     /// المتكررة، فمفيش تراكم عند الحواف ولا أيقونات بتلتصق عبر الحد.
     double toro(double a, double b) {
       final double d = (a - b).abs() % t;
       return d > t / 2 ? t - d : d;
+    }
+
+    /// تصادم مع الجيران بس: الخلايا الـ3×3 حوالين النقطة، مع اللف الدوري
+    /// على الحواف.
+    bool collides(double x, double y, double r) {
+      final int cx = cellIndex(x);
+      final int cy = cellIndex(y);
+      for (int ox = -1; ox <= 1; ox++) {
+        for (int oy = -1; oy <= 1; oy++) {
+          final int nx = (cx + ox + cells) % cells;
+          final int ny = (cy + oy + cells) % cells;
+          final List<List<double>>? bucket = grid[ny * cells + nx];
+          if (bucket == null) continue;
+          for (final List<double> q in bucket) {
+            final double dx = toro(x, q[0]);
+            final double dy = toro(y, q[1]);
+            final double need = r + q[2];
+            if (dx * dx + dy * dy < need * need) return true;
+          }
+        }
+      }
+      return false;
     }
 
     for (int ti = 0; ti < tiers.length; ti++) {
@@ -301,18 +338,9 @@ class DoodleTile {
         final double r = (lo + _hash(seed) * (hi - lo)) / 2;
         final double x = _hash(seed + 101) * t;
         final double y = _hash(seed + 7919) * t;
-        bool ok = true;
-        for (final List<double> q in placed) {
-          final double dx = toro(x, q[0]);
-          final double dy = toro(y, q[1]);
-          final double need = r + q[2];
-          if (dx * dx + dy * dy < need * need) {
-            ok = false;
-            break;
-          }
-        }
-        if (!ok) continue;
-        placed.add(<double>[x, y, r]);
+        if (collides(x, y, r)) continue;
+        (grid[cellIndex(y) * cells + cellIndex(x)] ??= <List<double>>[])
+            .add(<double>[x, y, r]);
         final double sizeDp = r * 2;
         final double angle = (_hash(seed + 31) - 0.5) * 1.32; // ±38°
         final DoodleIcon icon =
@@ -338,23 +366,40 @@ class DoodleTile {
 
 /// بترسم البلاطة المتكررة. لو الصورة لسه بتترسم، مفيش رسم (الخلفية اللون بس).
 class ChatDoodlePainter extends CustomPainter {
-  const ChatDoodlePainter({required this.image, required this.dpr});
+  ChatDoodlePainter({required this.image, required this.dpr});
 
   final ui.Image? image;
   final double dpr;
+
+  /// الشيدر بيتبني مرة واحدة لكل (صورة، dpr) بدل كل إطار.
+  ///
+  /// `ImageShader` مش رخيص، وقبل كده كان بيتبني في كل `paint()` — يعني
+  /// مع كل سكرول في المحادثة. البلاطة نفسها متخزّنة أصلًا في `_cache`،
+  /// فالفاضل كان الشيدر بس.
+  Paint? _cachedPaint;
+  ui.Image? _cachedFor;
+  double? _cachedDpr;
 
   @override
   void paint(Canvas canvas, Size size) {
     final ui.Image? img = image;
     if (img == null) return;
-    final Paint paint = Paint()
-      ..filterQuality = FilterQuality.low
-      ..shader = ImageShader(
-        img,
-        TileMode.repeated,
-        TileMode.repeated,
-        Matrix4.diagonal3Values(1 / dpr, 1 / dpr, 1).storage,
-      );
+    Paint? paint = _cachedPaint;
+    if (paint == null ||
+        !identical(_cachedFor, img) ||
+        _cachedDpr != dpr) {
+      paint = Paint()
+        ..filterQuality = FilterQuality.low
+        ..shader = ImageShader(
+          img,
+          TileMode.repeated,
+          TileMode.repeated,
+          Matrix4.diagonal3Values(1 / dpr, 1 / dpr, 1).storage,
+        );
+      _cachedPaint = paint;
+      _cachedFor = img;
+      _cachedDpr = dpr;
+    }
     canvas.drawRect(Offset.zero & size, paint);
   }
 

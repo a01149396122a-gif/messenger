@@ -41,7 +41,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     }
     final pin = await _askPin(context, title: 'اكتب الرقم السري');
     if (pin == null) return;
-    if (!_service.verifyPin(pin)) {
+    if (!await _service.verifyPin(pin)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الرقم غلط — القفل فضل شغال.')),
@@ -59,7 +59,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
   Future<void> _changePin() async {
     final current = await _askPin(context, title: 'الرقم السري الحالي');
     if (current == null) return;
-    if (!_service.verifyPin(current)) {
+    if (!await _service.verifyPin(current)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الرقم الحالي غلط.')),

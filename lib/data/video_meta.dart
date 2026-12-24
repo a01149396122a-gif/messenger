@@ -50,7 +50,13 @@ int? _durationMs(ByteData data, _Box moov) {
   if (version == 1) {
     if (start + 32 > mvhd.end) return null;
     timescale = data.getUint32(start + 20);
-    duration = data.getUint64(start + 24);
+    // `getUint64` بيرمي UnsupportedError على Dart Web (JS مفيش ٦٤-بت
+    // صحيح): بنقرا النصين العلوي والسفلي كـ32-بت ونركّبهم. فيديو أطول من
+    // ٤٩ يوم مش موجود عمليًا، فالسقف ده كفاية وبيتجاهل الجزء العلوي لو
+    // أكبر من صفر بطريقة آمنة.
+    final int hi = data.getUint32(start + 24);
+    final int lo = data.getUint32(start + 28);
+    duration = hi > 0 ? hi * 0x100000000 + lo : lo;
   } else {
     timescale = data.getUint32(start + 12);
     duration = data.getUint32(start + 16);

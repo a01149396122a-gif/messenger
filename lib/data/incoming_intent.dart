@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'media_service.dart';
@@ -191,7 +191,9 @@ class IncomingIntentService {
   @visibleForTesting
   static bool debugForceAndroid = false;
 
-  static bool get _supported => Platform.isAndroid || debugForceAndroid;
+  // على الويب مفيش intents ولا dart:io: الفحص الأول يمنع UnsupportedError.
+  static bool get _supported =>
+      !kIsWeb && (Platform.isAndroid || debugForceAndroid);
 
   final MethodChannel _channel;
   final StreamController<IncomingIntent> _events =

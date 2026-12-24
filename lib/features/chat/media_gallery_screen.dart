@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/chat_repository.dart';
+import '../../data/external_link.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
@@ -14,7 +15,7 @@ import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
 import '../../widgets/design/app_header.dart';
 import 'media_io_stub.dart'
-    if (dart.library.html) 'media_io_web.dart'
+    if (dart.library.js_interop) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import 'cached_media_image.dart';
 import 'media_viewer.dart';
@@ -727,7 +728,8 @@ class _GalleryTabState extends State<_GalleryTab>
 
   /// فتح لينك من المعرض: نفس لينك الرسالة نفسه، من غير مسار مرفق.
   Future<void> _openLink(ChatMessage message) async {
-    final Uri? uri = Uri.tryParse(message.content.trim());
+    // نص الرسالة ممكن يكون أي scheme؛ بنسمح بـhttp/https بس.
+    final Uri? uri = externalHttpUri(message.content);
     if (uri == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -921,7 +923,7 @@ class _GalleryTabState extends State<_GalleryTab>
     final path = message.attachmentPath;
     if (path == null) return;
     final url = await MediaService.instance.signedUrl(path);
-    final uri = url == null ? null : Uri.tryParse(url);
+    final uri = externalHttpUri(url);
     if (uri == null) return;
     if (!context.mounted) return;
     try {

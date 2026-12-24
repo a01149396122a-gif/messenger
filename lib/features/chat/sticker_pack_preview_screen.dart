@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../design/app_motion.dart';
+import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
@@ -44,16 +45,20 @@ class StickerPackPreviewScreen extends StatelessWidget {
               ),
               itemBuilder: (context, index) {
                 final sticker = pack.stickers[index];
+                // الاسم فيه رقم البلاطة: كل الملصقات كانت بتعلن «ملصق»
+                // وبس، فقارئ الشاشة ما بيفرّقش بينهم.
+                final String label = 'ملصق ${Ar.number(index + 1)} '
+                    'من ${Ar.number(pack.stickers.length)}';
                 return RepaintBoundary(
                   child: sticker.path.startsWith('assets/')
                       ? Image.asset(
                           sticker.path,
                           fit: BoxFit.contain,
-                          semanticLabel: 'ملصق',
+                          semanticLabel: label,
                         )
                       : CachedMediaImage(
                           path: sticker.path,
-                          semanticLabel: 'ملصق',
+                          semanticLabel: label,
                           bucket: StickerImportService.bucket,
                           fit: BoxFit.contain,
                           alwaysLoad: true,

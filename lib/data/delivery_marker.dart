@@ -102,14 +102,20 @@ class DeliveryMarker {
   Future<void> _flush() async {
     final repo = _repository;
     if (repo == null || _pending.isEmpty) return;
+    // الحساب ممكن يتغيّر وإحنا مستنيين رد السيرفر (خروج ودخول تاني).
+    // قبل كده الأرقام كانت بتتكتب في خرائط الحساب الجديد وتتبعت باسمه.
+    final String? uid = _uid;
     final batch = Map<String, int>.from(_pending);
     _pending.clear();
     for (final entry in batch.entries) {
       try {
         final value =
             await repo.markDelivered(chatId: entry.key, seq: entry.value);
+        if (_uid != uid) return;
         if (value > (_reported[entry.key] ?? 0)) _reported[entry.key] = value;
       } catch (_) {
+        // الحساب اتغيّر: مفيش معنى نرجّع أرقام الحساب القديم لقائمة الجديد.
+        if (_uid != uid) return;
         // سايبين الرقم في _pending عشان المحاولة الجاية، من غير loop سريع.
         final queued = _pending[entry.key] ?? 0;
         if (entry.value > queued) _pending[entry.key] = entry.value;

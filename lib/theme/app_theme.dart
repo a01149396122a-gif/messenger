@@ -21,7 +21,12 @@ export 'design_tokens.dart';
 ThemeData chatTheme(BuildContext context) {
   final base = Theme.of(context);
   return base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatFamily),
+    textTheme: base.textTheme.apply(
+      fontFamily: AppFonts.chatFamily,
+      // نفس سبب withChatFont: Naskh مفيهوش لاتيني، والبديل بيمنع
+      // سقوط النص الإنجليزي لخط سيريف على الويب.
+      fontFamilyFallback: AppFonts.chatFallback,
+    ),
   );
 }
 

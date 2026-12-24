@@ -9,6 +9,7 @@ import '../../data/app_lock_service.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_lists_prefs.dart';
+import '../../data/chat_lock_store.dart';
 import 'chat_favourites_store.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
@@ -44,7 +45,7 @@ import '../../data/draft_store.dart';
 import '../../data/incoming_intent.dart';
 import '../chat/group_invite_sheet.dart';
 import '../../data/web_links_stub.dart'
-    if (dart.library.html) '../../data/web_links.dart' as web_links;
+    if (dart.library.js_interop) '../../data/web_links.dart' as web_links;
 import '../chat/share_target_picker.dart';
 import '../../data/saved_chat.dart';
 import 'chat_list_preview.dart';
@@ -108,6 +109,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
   bool _showArchived = false;
+
+  /// بنعرض المحادثات المقفولة؟ بيتفتح بالرقم السري من صف «المحادثات
+  /// المقفولة» فوق القايمة، وبيرجع مقفول مع كل فتح للتطبيق.
+  bool _showLocked = false;
 
   /// التبويب الحالي: ٠ دردشات، ١ تحديثات، ٢ مكالمات (شريط سفلي زي واتساب).
   int _tab = 0;
@@ -228,6 +233,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(ChatFavouritesStore.instance.load());
     // تغيير المفضلة من صف المحادثة بيحدّث الشريحة والقايمة فورًا.
     ChatFavouritesStore.instance.ids.addListener(_onFavouritesChanged);
+    // القفل: القايمة بتسمع على المجموعة عشان قفل محادثة من «معلومات
+    // المحادثة» يشيلها من القايمة على طول من غير ما تحتاج إعادة فتح.
+    unawaited(ChatLockStore.instance.load());
+    ChatLockStore.instance.ids.addListener(_onFavouritesChanged);
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
@@ -317,6 +326,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_webLinksSub?.cancel());
     AppLockService.instance.locked.removeListener(_onLockChanged);
     ChatFavouritesStore.instance.ids.removeListener(_onFavouritesChanged);
+    ChatLockStore.instance.ids.removeListener(_onFavouritesChanged);
     super.dispose();
   }
 
@@ -909,6 +919,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // الأرشيف مش بتعرض غيرها.
       final archived = _flags[c.id]?.archived ?? false;
       if (archived != _showArchived) return false;
+      // المقفولة مش في القايمة الرئيسية: بتظهر بس بعد ما تتفتح من صف
+      // «المحادثات المقفولة». من غير الفلتر ده القفل كان بيحفظ حالة
+      // ومفيش حاجة بتخفي المحادثة فعلًا.
+      if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
       if (c.isGroup || _blocked.isEmpty) return true;
       for (final id in c.memberIds) {
         if (id != widget.me.id && _blocked.contains(id)) return false;
@@ -2753,7 +2767,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // المصدر `ChatListsPrefs`: إطفاء شريحة أو تغيير ترتيبها من شاشة
           // «القوائم» بيبان هنا فورًا، والقايمة بتفضل شغالة على نفس الفلتر
           // لو الشريحة لسه ظاهرة.
-          if (!_searching && !_showArchived && !_selecting)
+          // الشرائح بتفضل ظاهرة في وضع الأرشيف كمان، وإلا المستخدم
+          // بيدخل الأرشيف ومفيش شريحة «الكل» يرجع بيها.
+          if (!_searching && !_selecting)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u8, Space.u16, Space.u4),
@@ -2780,16 +2796,39 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                     children: <Widget>[
                       _hitChip(context,
                           label: 'الكل',
-                          selected: _listFilter == ChatListFilter.all,
-                          onTap: () =>
-                              setState(() => _listFilter = ChatListFilter.all)),
+                          // في وضع الأرشيف «الكل» مش محدّد: القايمة المعروضة
+                          // هي المؤرشفة، مش كل المحادثات.
+                          selected: !_showArchived &&
+                              _listFilter == ChatListFilter.all,
+                          onTap: () => setState(() {
+                            _listFilter = ChatListFilter.all;
+                            _showArchived = false;
+                          })),
                       for (final ChatListChip chip in visibleChips) ...<Widget>[
                         const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: _chipLabel(chip),
-                            selected: _listFilter == _filterFor(chip),
-                            onTap: () =>
-                                setState(() => _listFilter = _filterFor(chip))),
+                            selected: !_showArchived &&
+                                _listFilter == _filterFor(chip),
+                            onTap: () => setState(() {
+                              _listFilter = _filterFor(chip);
+                              _showArchived = false;
+                            })),
+                      ],
+                      // «الأرشيف»: شريحة عرض، مش إجراء. قبل كده المكان
+                      // الوحيد كان أيقونة في الهيدر بتظهر بس لما يكون فيه
+                      // مؤرشفة، فالمستخدم كان بيؤرشف محادثة ومش لاقي طريق
+                      // يرجّعها. الشريحة بتظهر لما يبقى فيه مؤرشفة أو لما
+                      // تكون في وضع الأرشيف نفسه.
+                      if (_showArchived || _archivedCount > 0) ...<Widget>[
+                        const SizedBox(width: Space.u8),
+                        _hitChip(context,
+                            label: 'الأرشيف',
+                            selected: _showArchived,
+                            onTap: () => setState(() {
+                                  _showArchived = true;
+                                  _listFilter = ChatListFilter.all;
+                                })),
                       ],
                       // شريحة «+»: بتفتح نفس شاشة القوائم اللي في الإعدادات.
                       // مربوطة بـChatListsPrefs، فالشرائح اللي تضيفها هناك
@@ -2843,6 +2882,130 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     await UpdateSheet.show(context, update: update);
+  }
+
+  /// عدد المحادثات المقفولة الظاهرة في القايمة الحالية (غير المؤرشفة).
+  int _lockedCountIn(List<ChatSummary> chats) {
+    final Set<String> ids = ChatLockStore.instance.ids.value;
+    if (ids.isEmpty) return 0;
+    int n = 0;
+    for (final ChatSummary c in chats) {
+      if (!ids.contains(c.id)) continue;
+      if (_flags[c.id]?.archived ?? false) continue;
+      n++;
+    }
+    return n;
+  }
+
+  /// صف «المحادثات المقفولة»: بيفتح القايمة المخفية بعد الرقم السري.
+  Widget _lockedRow(int n) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: Space.u48 + Space.u8),
+      child: ListTile(
+        key: const Key('chat-locked-row'),
+        onTap: _showLocked
+            ? () => setState(() => _showLocked = false)
+            : _revealLocked,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16,
+          Space.u10,
+          Space.u16,
+          Space.u10,
+        ),
+        leading: SizedBox(
+          width: Space.u40,
+          height: Space.u40,
+          child: Icon(
+            _showLocked ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+            size: Sizes.iconLg,
+            color: context.colors.textSecondary,
+          ),
+        ),
+        title: Text(
+          _showLocked ? 'اخفاء المحادثات المقفولة' : 'المحادثات المقفولة',
+          style: context.texts.titleMedium?.copyWith(
+            color: context.colors.textPrimary,
+          ),
+        ),
+        // من غير alignment: نفس سبب صف الأرشيف — ListTile بترمي
+        // «trailing consumes the entire tile width».
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: Space.u6),
+          constraints: const BoxConstraints(minHeight: Space.u22),
+          decoration: BoxDecoration(
+            color: context.colors.unreadBadgeMutedBg,
+            borderRadius: BorderRadius.circular(Radii.pill),
+          ),
+          child: Text(
+            Ar.number(n),
+            style: context.texts.labelSmall?.copyWith(
+              color: context.colors.unreadBadgeMutedText,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// فتح المقفولة: الرقم السري بتاع قفل التطبيق لو مفعّل.
+  ///
+  /// من غير رقم سري مفيش حاجة تتحقق منها، فبنفتحها وبنقول للمستخدم إن
+  /// الحماية الحقيقية محتاجة قفل التطبيق — أحسن من قفل شكله بيحمي ومش بيحمي.
+  Future<void> _revealLocked() async {
+    final AppLockService service = AppLockService.instance;
+    if (!service.hasPin) {
+      setState(() => _showLocked = true);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+              'القفل بيخفي المحادثة بس. فعّل قفل التطبيق برقم سري من الإعدادات.'),
+        ),
+      );
+      return;
+    }
+    final String? pin = await _askLockPin();
+    if (pin == null || !mounted) return;
+    // verifyPin بقت async (الحساب بقى في isolate تاني)، فمحتاج فحص
+    // mounted تاني بعد الـawait قبل ما نلمس setState/context.
+    final bool ok = await service.verifyPin(pin);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _showLocked = true);
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('الرقم السري غلط')),
+    );
+  }
+
+  Future<String?> _askLockPin() {
+    final TextEditingController pin = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('الرقم السري'),
+        content: TextField(
+          controller: pin,
+          autofocus: true,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          maxLength: AppLockService.maxPinLength,
+          decoration: const InputDecoration(counterText: ''),
+          onSubmitted: (String v) => Navigator.of(dialogContext).pop(v),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(pin.text),
+            child: const Text('فتح'),
+          ),
+        ],
+      ),
+    ).whenComplete(pin.dispose);
   }
 
   /// صف «المؤرشفة» في القايمة: بيفتح وضع الأرشيف.
@@ -3141,8 +3304,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // وانت مش في وضع الأرشيف ولا بتدوّر.
     final archiveCount =
         (!_searching && !_showArchived && _archivedCount > 0) ? 1 : 0;
+    // صف «المحادثات المقفولة»: بيظهر لو فيه مقفولة في القايمة الحالية،
+    // ويفضل ظاهر بعد الفتح عشان يبقى فيه طريق نقفلها تاني.
+    final int lockedTotal = (!_searching && !_showArchived)
+        ? _lockedCountIn(chats)
+        : 0;
+    final lockedRow = lockedTotal > 0 ? 1 : 0;
     final count = trayCount +
         archiveCount +
+        lockedRow +
         visible.length +
         hits.length +
         footer;
@@ -3175,7 +3345,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           if (archiveCount == 1 && afterTray == 0) {
             return _archiveRow();
           }
-          final listIndex = afterTray - archiveCount;
+          final afterArchive = afterTray - archiveCount;
+          if (lockedRow == 1 && afterArchive == 0) {
+            return _lockedRow(lockedTotal);
+          }
+          final listIndex = afterArchive - lockedRow;
           if (listIndex < visible.length) {
             return Column(
               mainAxisSize: MainAxisSize.min,

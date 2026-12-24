@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +9,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
+import 'media_preview_screen.dart' show previewForImage;
 
 /// شاشة الكاميرا: بتصوّر صورة/فيديو بكاميرا الجهاز، وبعدها تختار المحادثة
 /// اللي هتتبعت لها. مفيش أيقونة كاميرا من غير الشاشة دي.
@@ -37,6 +39,7 @@ class _CameraScreenState extends State<CameraScreen> {
   PickedMedia? _media;
   List<ChatSummary>? _chats;
   bool _sending = false;
+  bool _preparing = false;
 
   @override
   void initState() {
@@ -55,12 +58,47 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
+  /// الضغط قبل الإرسال — نفس مسار الشات بالظبط.
+  ///
+  /// الشات بيمرّر كل صورة على [MediaService.prepareImageForSend] عشان
+  /// الصورة تتبعت مضغوطة افتراضيًا، ومفتاح «الجودة الأصلية» في الإعدادات
+  /// بيلغي الضغط. الشاشة دي كانت بتتخطى الخطوة دي خالص، فصور الكاميرا
+  /// كانت بتوصل بحجمها الأصلي (٣-٥ ميجا للصورة) بينما نفس الصورة من
+  /// المعرض بتوصل ٣٠٠ كيلو. ولو الضغط فشل بنكمّل بالأصل — الإرسال
+  /// مايفشلش بسبب الضغط أبدًا.
+  Future<PickedMedia> _prepare(PickedMedia original) async {
+    if (!original.isImage || original.animated) return original;
+    try {
+      final prepared = await MediaService.instance.prepareImageForSend(original);
+      return prepared.preferred;
+    } catch (_) {
+      return original;
+    }
+  }
+
   Future<void> _capture() async {
     final picker = widget.capture ??
         () => MediaService.instance.pickImage(camera: true);
-    final media = await picker();
-    if (!mounted || media == null) return;
-    setState(() => _media = media);
+    // الكاميرا ممكن ترفض لأسباب كتير (إذن مرفوض، الجهاز مشغول، مفيش كاميرا).
+    // قبل كده الاستثناء كان بيطلع من غير أي رسالة، والمستخدم يحسب الزرار ميّت.
+    final PickedMedia? picked;
+    try {
+      picked = await picker();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('مش قادر أفتح الكاميرا')),
+      );
+      return;
+    }
+    if (!mounted || picked == null) return;
+    setState(() => _preparing = true);
+    final media = await _prepare(picked);
+    if (!mounted) return;
+    setState(() {
+      _preparing = false;
+      _media = media;
+    });
   }
 
   Future<void> _sendTo(ChatSummary chat) async {
@@ -74,11 +112,17 @@ class _CameraScreenState extends State<CameraScreen> {
             uid: widget.me.id,
             media: media,
           ));
+      // النوع لازم يعكس إن دي صورة: قبل كده كان 'file' ثابت، فالصورة
+      // كانت بتوصل كملف مش صورة — من غير فقاعة صورة، ومن غير معاينة
+      // ولا ضغط ولا مصغّرة في المعرض. نفس القاعدة المستخدمة في
+      // chat_screen: media.isImage ? 'image' : 'file'.
+      final bool isImage = media.isImage;
       await widget.repository.sendMessage(
         chatId: chat.id,
         senderId: widget.me.id,
-        text: media.name,
-        type: 'file',
+        // نص الرسالة زي الشات: «صورة» للصور، واسم الملف لغيرها.
+        text: isImage ? 'صورة' : media.name,
+        type: isImage ? 'image' : 'file',
         metadata: media.toMetadata(path),
       );
       if (!mounted) return;
@@ -92,6 +136,25 @@ class _CameraScreenState extends State<CameraScreen> {
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text('مش قادر أبعت: $error')));
     }
+  }
+
+  /// مصغّرة الصورة اللي لسه متصوّرة.
+  ///
+  /// قبل كده كان أيقونة صورة رمادية + اسم الملف، فالمستخدم مش شايف اللي
+  /// صوّره قبل ما يبعته. بنستخدم نفس مسار المعاينة بتاع الشات
+  /// ([previewForImage]) عشان الذاكرة على الويب والملف على الموبايل.
+  Widget _thumb(PickedMedia media) {
+    return ClipRRect(
+      borderRadius: const BorderRadius.all(Radius.circular(Radii.r8)),
+      child: SizedBox(
+        width: Space.u48,
+        height: Space.u48,
+        child: previewForImage(
+          bytes: media.bytes,
+          path: media.localFile?.path,
+        ),
+      ),
+    );
   }
 
   @override
@@ -112,9 +175,15 @@ class _CameraScreenState extends State<CameraScreen> {
                   const Text('صوّر صورة وابعتها في أي محادثة'),
                   const SizedBox(height: Space.u16),
                   FilledButton.icon(
-                    onPressed: _capture,
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text('افتح الكاميرا'),
+                    onPressed: _preparing ? null : _capture,
+                    icon: _preparing
+                        ? const SizedBox(
+                            width: Space.u16,
+                            height: Space.u16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.camera_alt),
+                    label: Text(_preparing ? 'بجهّز الصورة' : 'افتح الكاميرا'),
                   ),
                 ],
               ),
@@ -127,7 +196,7 @@ class _CameraScreenState extends State<CameraScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Row(
                         children: <Widget>[
-                          const Icon(Icons.image_outlined),
+                          _thumb(media),
                           const SizedBox(width: Space.u12),
                           Expanded(
                             child: Text(

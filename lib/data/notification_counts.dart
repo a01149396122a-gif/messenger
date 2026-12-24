@@ -26,6 +26,10 @@ class NotificationCounts {
     var counts = <String, int>{};
     try {
       final prefs = await SharedPreferences.getInstance();
+      // قراءة من القرص قبل الاستخدام: العدّادات بتتعدّل من isolate الخلفية
+      // كمان، ونسخة الذاكرة القديمة كانت بتمسح تعديلاته أول ما الواجهة
+      // تكتب (نفس اللي `NotifiedLog` بيعمله).
+      await prefs.reload();
       final raw = prefs.getString(_key);
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);

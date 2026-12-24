@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 /// خدمة أمامية (foreground service) بتخلي التطبيق عايش في الخلفية.
@@ -65,7 +66,9 @@ class KeepAliveService {
 
   /// بيشغّل الخدمة. بيرجع true لو شغالة بعد النداء.
   static Future<bool> start() async {
-    if (!Platform.isAndroid) return false;
+    // على الويب `Platform` بيرمي UnsupportedError (dart:io مش موجود)،
+    // فبنفحص الويب الأول قبل أي سؤال عن نظام التشغيل.
+    if (kIsWeb || !Platform.isAndroid) return false;
     if (_busy) return false;
     _busy = true;
     try {
@@ -87,7 +90,7 @@ class KeepAliveService {
   }
 
   static Future<void> stop() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     try {
       if (await FlutterForegroundTask.isRunningService) {
         await FlutterForegroundTask.stopService();

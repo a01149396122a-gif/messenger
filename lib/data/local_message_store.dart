@@ -60,6 +60,14 @@ class LocalMessageStore {
   /// والحفظ المعلّق ممكن يكون في مخزن الشاشة.
   static final Map<String, int> _purgeGeneration = <String, int>{};
 
+  /// جيل المسح الشامل (تسجيل الخروج): `clearAllUsers` بيزوّده.
+  ///
+  /// المسح ده بيمشي على المفاتيح واحد واحد، وأي حفظ بدأ قبله ومستني
+  /// `await` جوّه `_writeSnapshot` (قراءة التخزين أو فك الترميز) كان
+  /// بيكمّل ويكتب الرسايل تاني على القرص بعد ما الحساب اتسجّل خروجه.
+  /// فحص الجيل ده بيوقف الكتابة دي.
+  static int _globalPurge = 0;
+
   /// سقف استنى الكتابة اللي قبلها في الطابور.
   ///
   /// المنصة لو سكتت (مفيش رد على الـ`commit`)، الحفظ الجديد ما يستناش
@@ -84,6 +92,7 @@ class LocalMessageStore {
   @visibleForTesting
   static void debugResetWrites() {
     _purgeGeneration.clear();
+    _globalPurge = 0;
     stalledWrites = 0;
     writeTimeout = const Duration(seconds: 3); // design-lint: ok (مهلة كتابة)
   }
@@ -128,6 +137,7 @@ class LocalMessageStore {
     final key = _key(chatId);
     final scope = _scope;
     final purge = _purgeGeneration[chatId] ?? 0;
+    final int epoch = _globalPurge;
     final generation = (_startedGeneration[key] ?? 0) + 1;
     _startedGeneration[key] = generation;
     // الكتابة دي بتستنى اللي قبلها تخلص، فآخر لقطة بتوصل القرص هي آخر
@@ -152,6 +162,7 @@ class LocalMessageStore {
           chatId: chatId,
           generation: generation,
           purge: purge,
+          epoch: epoch,
           messages: messages,
         );
     final queued = previous.then((_) => write(), onError: (Object _) => write());
@@ -166,6 +177,7 @@ class LocalMessageStore {
     required String chatId,
     required int generation,
     required int purge,
+    required int epoch,
     required List<ChatMessage> messages,
   }) async {
     try {
@@ -173,6 +185,8 @@ class LocalMessageStore {
       if ((_writtenGeneration[key] ?? 0) > generation) return false;
       // المحادثة اتمسحت بعد ما الحفظ ده بدأ: ما نرجّعهاش.
       if ((_purgeGeneration[chatId] ?? 0) != purge) return false;
+      // تسجيل خروج حصل بعد ما الحفظ ده بدأ: ما نكتبش لحساب مش موجود.
+      if (_globalPurge != epoch) return false;
       final prefs = await debugPrefs();
       // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
       if (scope != _scope) return false;
@@ -180,6 +194,8 @@ class LocalMessageStore {
           ? messages.sublist(messages.length - maxPerChat)
           : messages;
       final raw = await _encode(trimmed);
+      // فحص تاني بعد الـawait: المسح ممكن يكون حصل وهو بيفك الترميز.
+      if (_globalPurge != epoch) return false;
       final ok = await prefs.setString(key, raw);
       if (ok) _writtenGeneration[key] = generation;
       return ok;
@@ -274,6 +290,8 @@ class LocalMessageStore {
 
   /// وقت تسجيل الخروج: كل كاش كل المستخدمين على الجهاز ده بيتشال.
   static Future<void> clearAllUsers() async {
+    // قبل أي مسح: بنقفل أي حفظ معلّق بدأ قبل الخروج.
+    _globalPurge++;
     try {
       final prefs = await debugPrefs();
       final keys = prefs

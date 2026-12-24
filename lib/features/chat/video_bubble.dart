@@ -93,44 +93,57 @@ class _VideoBubbleState extends State<VideoBubble>
  {
   /// سقف انتظار تجهيز المشغل — زمن فريمات حقيقي، من غير أي Timer.
   ///
-  /// من غير السقف ده، شبكة واقفة = سبينر بيلف للأبد. وبنقيسه من
-  /// `currentSystemFrameTimeStamp` (زمن حقيقي) مش بعدد الفريمات، عشان
-  /// معدل الشاشة ما يغيّرش المهلة، ومفيش Timer يفضل معلّق بعد إغلاق الشاشة.
+  /// من غير السقف ده، شبكة واقفة = سبينر بيلف للأبد. وبنقيسه بساعة
+  /// ([Stopwatch]) على مؤقّت، مش بعدد فريمات، والمؤقّت بيتشال في
+  /// [dispose] فما بيفضلش معلّق بعد إغلاق الشاشة.
   static const Duration _localFileTimeout =
       Duration(seconds: 60); // design-lint: ok (مهلة شبكة، مش حركة)
 
   bool _loadWatchdog = false;
-  Duration? _loadStartedAt;
 
-  /// مراقب التحميل: بيمشي مع الفريمات اللي السبينر بيرسمها، ولو عدّى
-  /// السقف بيسيب حالة التحميل ويعرض «جرّب تاني».
+  /// ساعة التحميل. [Stopwatch] مش ختم فريمات: العدّ بقى بمؤقّت، وختم
+  /// الفريمات ما بيتحركش من غير إطارات.
+  Stopwatch? _loadStartedAt;
+
+  /// مؤقّت المراقبة. بيتشال في [dispose] عشان ما يفضلش معلّق بعد قفل الشاشة.
+  Timer? _loadWatchdogTimer;
+
+  /// مراقب التحميل: مؤقّت كل ٢٥٠ms، ولو عدّى السقف بيسيب حالة التحميل
+  /// ويعرض «جرّب تاني».
+  ///
+  /// قبل كده كان بيعيد جدولة `addPostFrameCallback` كل إطار: ٦٠-١٢٠
+  /// استدعاء في الثانية على فيديو بطيء، والواجهة ما بتنامش طول التحميل
+  /// (بطارية وسخونة). المهلة ٦٠ ثانية، ف٤ فحوصات في الثانية كفاية.
   void _watchLoading() {
     if (_loadWatchdog) return;
     _loadWatchdog = true;
-    final binding = WidgetsBinding.instance;
-    _loadStartedAt ??= binding.currentSystemFrameTimeStamp;
+    final Stopwatch watch = _loadStartedAt ?? (Stopwatch()..start());
+    _loadStartedAt = watch;
     void step() {
       if (!mounted) return;
       if (!_loading) {
         _loadWatchdog = false;
         _loadStartedAt = null;
+        _loadWatchdogTimer?.cancel();
+        _loadWatchdogTimer = null;
         return;
       }
-      final started = _loadStartedAt;
-      if (started != null &&
-          binding.currentSystemFrameTimeStamp - started >= _localFileTimeout) {
+      if (watch.elapsed >= _localFileTimeout) {
         _loadWatchdog = false;
         _loadStartedAt = null;
+        _loadWatchdogTimer?.cancel();
+        _loadWatchdogTimer = null;
         setState(() {
           _loading = false;
           _failed = true;
         });
         return;
       }
-      binding.addPostFrameCallback((_) => step());
+      _loadWatchdogTimer = Timer(const Duration(milliseconds: 250), step);
     }
 
-    binding.addPostFrameCallback((_) => step());
+    _loadWatchdogTimer?.cancel();
+    _loadWatchdogTimer = Timer(const Duration(milliseconds: 250), step);
   }
 
   VideoPlayerController? _controller;
@@ -178,6 +191,8 @@ class _VideoBubbleState extends State<VideoBubble>
 
   @override
   void dispose() {
+    _loadWatchdogTimer?.cancel();
+    _loadWatchdogTimer = null;
     VideoPlayback.instance.active.removeListener(_onActiveChanged);
     VideoPlayback.instance.expanded.removeListener(_onExpandedChanged);
     VideoPlayback.instance.muted.removeListener(_onMutedChanged);
@@ -711,7 +726,10 @@ class _VideoBubbleState extends State<VideoBubble>
             PositionedDirectional(
               top: 4,
               end: 4,
-              child: _expandButton(),
+              child: _expandButton(
+                // الشيب يفضل في الكورنر بالظبط، والـ٤٨ بتتمدد جوّه الفيديو.
+                alignment: AlignmentDirectional.topEnd,
+              ),
             ),
           ],
         ),
@@ -858,30 +876,43 @@ class _VideoBubbleState extends State<VideoBubble>
     );
   }
 
-  Widget _expandButton() {
+  /// زرار «تكبير الفيديو».
+  ///
+  /// الشكل المرئي ٢٤×٢٤ (زي واتساب)، بس منطقة اللمس ٤٨×٤٨: الشيب نفسه
+  /// بيتحط في كورنر الصندوق الكبير بـ[alignment]، فالزيادة بتتمدد جوّه
+  /// الفيديو من غير ما الشكل يتحرك. قبل كده كان الهدف ٢٤×٢٤ — أصغر من
+  /// الحد الأدنى للوصول (٤٨) بمرتين.
+  Widget _expandButton({AlignmentGeometry alignment = Alignment.center}) {
     final colors = context.colors;
     return Semantics(
       button: true,
       label: 'تكبير الفيديو',
-      child: InkWell(
-        // نفس مشغّل المعرض الكامل، ومن نفس اللحظة اللي وقف عندها الفيديو
-        // هنا — مش مشغّل تاني بيبدأ من الأول.
-        onTap: () => unawaited(openVideoViewer(
-          context,
-          _msg,
-          position: _controller?.value.position,
-        )),
-        borderRadius: BorderRadius.circular(Radii.r6),
-        child: Container(
-          padding: const EdgeInsets.all(Space.u4),
-          decoration: BoxDecoration(
-            color: colors.mediaScrim,
+      child: SizedBox(
+        width: Sizes.touchTargetMin,
+        height: Sizes.touchTargetMin,
+        child: Align(
+          alignment: alignment,
+          child: InkWell(
+            // نفس مشغّل المعرض الكامل، ومن نفس اللحظة اللي وقف عندها
+            // الفيديو هنا — مش مشغّل تاني بيبدأ من الأول.
+            onTap: () => unawaited(openVideoViewer(
+              context,
+              _msg,
+              position: _controller?.value.position,
+            )),
             borderRadius: BorderRadius.circular(Radii.r6),
-          ),
-          child: Icon(
-            Icons.open_in_full_rounded,
-            size: 16,
-            color: colors.onMedia,
+            child: Container(
+              padding: const EdgeInsets.all(Space.u4),
+              decoration: BoxDecoration(
+                color: colors.mediaScrim,
+                borderRadius: BorderRadius.circular(Radii.r6),
+              ),
+              child: Icon(
+                Icons.open_in_full_rounded,
+                size: 16,
+                color: colors.onMedia,
+              ),
+            ),
           ),
         ),
       ),

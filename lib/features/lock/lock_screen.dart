@@ -231,15 +231,23 @@ class _AppLockScreenState extends State<AppLockScreen> {
                           SizedBox(
                             height: 40,
                             child: Center(
-                              child: Text(
-                                _cooldown > 0
-                                    ? 'استنى ${Ar.number(_cooldown)} ثانية'
-                                    : (_error ?? ''),
-                                textAlign: TextAlign.center,
-                                style: context.typography.caption.copyWith(
-                                  color: _cooldown > 0 || _error != null
-                                      ? context.colors.danger
-                                      : context.colors.textDisabled,
+                              // liveRegion: «الرقم غلط» و«استنى ٣٠ ثانية»
+                              // بيتغيّروا بعد ما المستخدم يدوس، ومفيش حاجة
+                              // تانية على الشاشة بتقولها. من غير الإعلان ده
+                              // المكفوف بيدوس ويفضل مستني من غير ما يعرف
+                              // إن الرقم غلط ولا إنه في كولداون.
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  _cooldown > 0
+                                      ? 'استنى ${Ar.number(_cooldown)} ثانية'
+                                      : (_error ?? ''),
+                                  textAlign: TextAlign.center,
+                                  style: context.typography.caption.copyWith(
+                                    color: _cooldown > 0 || _error != null
+                                        ? context.colors.danger
+                                        : context.colors.textDisabled,
+                                  ),
                                 ),
                               ),
                             ),

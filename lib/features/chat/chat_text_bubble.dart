@@ -14,6 +14,36 @@ import '../../theme/tokens.dart';
 ///
 /// الوقت مش جوه النص: النص بيتقاس بعرضه الكامل، والوقت بيتحط على حرف
 /// النهاية في آخر سطر (شوف التخطيط تحت). مفيش WidgetSpan خالص.
+
+/// نص الفقاعة كـ[TextSpan] بيختار الخط لكل مقطع بنفسه.
+///
+/// السبب: NotoNaskhArabic (خط الشات) عنده حروف لاتينية في الـcmap بتاعه،
+/// فمحرّك النصوص بيلاقي الحرف اللاتيني جواه وما بيوصلش لـ
+/// `fontFamilyFallback` خالص — والنتيجة لاتيني بشكل سيريف (شكل Naskh).
+/// هنا بنقسّم النص: اللاتيني والأرقام بخط الواجهة (Cairo)، والعربي بخط
+/// الشات. نفس الـspan بيتقاس بالـTextPainter وبيترسم، فالقياس والرسم
+/// متطابقين.
+TextSpan chatTextSpan(String text, TextStyle style) {
+  const TextStyle latin = TextStyle(
+    fontFamily: AppFonts.family,
+    fontFamilyFallback: AppFonts.chatFallback,
+  );
+  final RegExp latinRun =
+      RegExp(r'[A-Za-z0-9\u0020-\u0040\u005B-\u0060\u007B-\u007E]+');
+  final List<InlineSpan> spans = <InlineSpan>[];
+  int last = 0;
+  for (final RegExpMatch m in latinRun.allMatches(text)) {
+    if (m.start > last) {
+      spans.add(TextSpan(text: text.substring(last, m.start)));
+    }
+    spans.add(TextSpan(text: m.group(0), style: latin));
+    last = m.end;
+  }
+  if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
+  if (spans.isEmpty) return TextSpan(text: text, style: style);
+  return TextSpan(style: style, children: spans);
+}
+
 class ChatTextBubble extends StatelessWidget {
   const ChatTextBubble({
     super.key,
@@ -75,6 +105,8 @@ class ChatTextBubble extends StatelessWidget {
       // الواجهة (Cairo) والوقت بس هو اللي بياخد خط الشات — فالفقاعة كانت
       // بخطين مختلفين في نفس السطر، والشكل مكنش زي واتساب.
       fontFamily: AppFonts.chatFontOverride ?? AppFonts.chatFamily, // design-lint: ok (خط نص الرسالة من التوكن)
+      // البدائل: Naskh مفيهوش لاتيني، فبدونها «QA Test» بيطلع سيريف.
+      fontFamilyFallback: AppFonts.chatFallback,
       // المقاس من التوكنز، مش رقم مكتوب هنا: قبل كده كان 16/1.5 مثبّت
       // في الودجت والتوكن بيقول 17/1.37، فأي حد يغيّر التوكن ما كانش
       // بيحصل حاجة.
@@ -120,7 +152,7 @@ class ChatTextBubble extends StatelessWidget {
 
         _Metrics measureAt(double width) {
           final TextPainter tp = TextPainter(
-            text: TextSpan(text: text, style: measureStyle),
+            text: chatTextSpan(text, measureStyle),
             textDirection: TextDirection.rtl,
             maxLines: maxLines,
             textAlign: TextAlign.start,
@@ -153,9 +185,8 @@ class ChatTextBubble extends StatelessWidget {
               // حشوة النهاية بتحجز مساحة الوقت من عرض اللفّ.
               Padding(
                 padding: EdgeInsetsDirectional.only(end: metaSlot),
-                child: Text(
-                  text,
-                  style: style,
+                child: Text.rich(
+                  chatTextSpan(text, style),
                   maxLines: maxLines,
                   overflow: overflow,
                   textAlign: TextAlign.start,
@@ -242,6 +273,8 @@ class ChatReplyQuote extends StatelessWidget {
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
               child: Row(
+        mainAxisSize: MainAxisSize.min,
+
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   // الشريط جوه الصبغة نفسها وبحشوة حواليه، فمش بيلمس
@@ -264,7 +297,7 @@ class ChatReplyQuote extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Expanded(
+                  Flexible(
                     child: Padding(
                       // نفس حشوة البداية للاسم والنص: النص مش لازق في
                       // الشريط.
@@ -317,11 +350,9 @@ class ChatReplyQuote extends StatelessWidget {
 
 /// شرائح التفاعلات المعلّقة على طرف الفقاعة.
 ///
-/// الشكل والموضع مقاسين من لقطة المستخدم (1080×2400):
-///   القطر 76px = 29dp، والحلقة حواليها 6px = 2.5dp بلون خلفية الشات
-///   (#0B1014) — هي اللي بتفصل الشريحة عن الفقاعة لما تتركب على حرفها.
-///   الشريحة بتقعد على الزاوية السفلية عند نهاية الفقاعة، متداخلة معاها
-///   ~2dp، والمسافة من حرف الفقاعة 21px = 8dp.
+/// زي واتساب: شيب صغير (24dp) لازق في **حرف الفقاعة السفلي**، نصه الأعلى
+/// جوه الفقاعة وشويه لتحت، وإطاره رفيع (1dp) بلون خلفية الشات عشان يفصل
+/// الشريحة عن الفقاعة من غير ما يبان كإطار أسود تقيل.
 ///
 /// ودجت عرض بس: الأعداد والتفاعل بتاعي بيوصلوا جاهزين من الشات، والضغط
 /// بيرجع للشات يعمل اللي هو عارفه.
@@ -334,11 +365,11 @@ class ChatReactionChips extends StatelessWidget {
     required this.onLongPress,
   });
 
-  /// قطر الشريحة (76px × 412/1080).
-  static const double diameter = 29;
+  /// قطر الشريحة.
+  static const double diameter = 24;
 
-  /// حلقة بلون خلفية الشات حوالين الشريحة (6px).
-  static const double ring = 2.5;
+  /// حلقة رفيعة بلون خلفية الشات حوالين الشريحة.
+  static const double ring = 1;
 
   /// المسافة بين شرايح متعددة.
   static const double gap = 4;
@@ -413,7 +444,7 @@ class ChatReactionChips extends StatelessWidget {
           child: Text(
             withCount ? '$emoji ${Ar.number(count)}' : emoji,
             style: TextStyle(
-              fontSize: withCount ? 11 : 16, // design-lint: ok (مقاس من اللقطة)
+              fontSize: withCount ? 10 : 13, // design-lint: ok (مقاس الشيب الصغير)
               fontWeight: FontWeight.w600,
               height: 1.0,
               color: c.reactionText,

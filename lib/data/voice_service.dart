@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'crash_reporting.dart';
 import 'permission_service.dart';
 import 'voice_recorder_web_stub.dart'
-    if (dart.library.html) 'voice_recorder_web.dart';
+    if (dart.library.js_interop) 'voice_recorder_web.dart';
 
 /// رسالة صوتية جاهزة للإرسال.
 ///
@@ -99,10 +99,16 @@ class VoiceService {
   Duration get position => _player.position;
   Duration? get duration => _player.duration;
 
-  /// أقصى مدة تسجيل واحدة. 32kbps (Opus) × 10 دقايق ≈ 2.4 ميجا، وAAC
-  /// 64kbps × 10 دقايق ≈ 4.8 ميجا — الاتنين تحت حد الرفع (150 ميجا) بمساحة
+  /// أقصى مدة تسجيل واحدة — من `VoiceTokens` مش رقم تاني هنا.
+  ///
+  /// كان `Duration(minutes: 10)` مكتوب هنا، والتوكن بيقول ١٥: رقمين
+  /// لمصدر حقيقة واحد، والماكينة بتوقف عند ١٥ والشاشة عند ١٠، فاللي
+  /// بيسري فعليًا ١٠ من غير ما حد يعرف ليه.
+  ///
+  /// 15 دقيقة × 64kbps ≈ 7.2 ميجا — لسه تحت حد الرفع (150 ميجا) بمساحة
   /// كبيرة، والتسجيل بيتوقف لوحده عند السقف.
-  static const Duration maxRecording = Duration(minutes: 10); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  static const Duration maxRecording =
+      Duration(milliseconds: VoiceTokens.maxRecordingMs);
 
   /// سرعات التشغيل المتاحة. الترتيب مقصود: كل دوسة تزود، وبعد 2x ترجع 1x.
   static const List<double> speeds = <double>[1.0, 1.5, 2.0];
@@ -129,6 +135,11 @@ class VoiceService {
       final stored = prefs.getDouble('$_speedPrefsPrefix$scope');
       if (stored != null && speeds.contains(stored)) {
         await setSpeed(stored, persist: false);
+      } else {
+        // مفيش تفضيل محفوظ للحساب ده: لازم نرجّع 1x. من غير كده المشغل
+        // بيفضل على سرعة الحساب اللي قبله (2x مثلًا) والحساب الجديد
+        // بيلاقي الرسايل الصوتية طالعة بسرعة من غير ما يطلب.
+        await setSpeed(1.0, persist: false);
       }
     } catch (error) {
       debugPrint('[voice] $error');

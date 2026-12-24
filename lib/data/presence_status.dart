@@ -4,7 +4,7 @@ import 'privacy_presence_cache.dart';
 /// حالة الطرف التاني: "متصل الآن" ولا "آخر ظهور ...".
 ///
 /// مفيش websocket presence هنا: PresenceService بتنادي touch_last_seen كل
-/// 20 ثانية طول ما التطبيق مفتوح، فآخر ظهور أحدث من [presenceOnlineWindow]
+/// ٥ دقايق طول ما التطبيق مفتوح، فآخر ظهور أحدث من [presenceOnlineWindow]
 /// معناه إن التطبيق مفتوح دلوقتي. أرخص وأبسط من قناة حضور، ومش بيزوّد
 /// رسايل على الريل تايم.
 class PresenceStatus {
@@ -21,9 +21,15 @@ class PresenceStatus {
   static const PresenceStatus unknown = PresenceStatus(online: false, label: '');
 }
 
-/// 20 ثانية نبضة × 3 = 60 ثانية: بتغطي تأخير شبكة بسيط من غير ما حد
-/// يبان متصل وهو قافل التطبيق من زمان.
-const Duration presenceOnlineWindow = Duration(seconds: 60); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+/// النافذة لازم تكون أطول من نبضة `PresenceService.interval`.
+///
+/// النبضة بقت كل ٥ دقايق (كانت ٢٠ ثانية)، والنافذة فضلت ٦٠ ثانية، فمستخدم
+/// مفتوح عنده التطبيق كان بيبان «آخر ظهور قبل ٤ دقايق» بدل «متصل الآن»
+/// في أغلب الوقت — النافذة كانت أقصر من الفترة بين نبضتين.
+///
+/// ٥ دقايق + دقيقة سماحية لتأخير الشبكة. التكلفة: اللي بيقفل التطبيق
+/// بالقوة بيفضل ظاهر «متصل» لحد ٦ دقايق. أنضف من إن اللي فاتح يبان غايب.
+const Duration presenceOnlineWindow = Duration(minutes: 6); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
 /// بيحوّل آخر ظهور لنص عربي جاهز للعرض.
 PresenceStatus presenceStatusOf(

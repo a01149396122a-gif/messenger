@@ -60,6 +60,9 @@ class ChatWallpaperStore {
     final scope = _scope;
     final key = _defaultKeyFor(scope);
     final prefs = await debugPrefs();
+    // الحساب اتغير في نص الطلب: الكتابة كانت هتروح لمفتاح حساب تاني
+    // (باقي الدوال في الكلاس بتفحص ده بعد كل await).
+    if (scope != _scope) return;
     final encoded = wallpaper.toJson();
     if (encoded == null) {
       if (!await prefs.remove(key)) throw StateError('wallpaper not saved');
@@ -137,8 +140,16 @@ class ChatWallpaperStore {
     }
   }
 
+  /// بصمة SHA-256 صالحة: ٦٤ حرف hex صغير بس.
+  ///
+  /// الفحص ضروري قبل تركيب المسار: القيمة بتيجي من الـmetadata (اللي
+  /// بتتزامن من السيرفر)، وأي `../` أو `/` جواها بتخلي المسار يخرج من
+  /// مجلد الخلفيات ويقرا ملف تاني على الجهاز.
+  static final RegExp _validDigest = RegExp(r'^[0-9a-f]{64}$');
+
   Future<File?> customImageFile(String sha256) async {
     final scope = _scope;
+    if (!_validDigest.hasMatch(sha256)) return null;
     try {
       final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$scope');
       final file = File('${dir.path}/$sha256.img');

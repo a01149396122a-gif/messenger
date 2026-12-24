@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auto_download_settings.dart';
+import '../../data/external_link.dart';
 import '../../data/link_preview_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../theme/app_theme.dart';
@@ -184,8 +185,11 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
       await handler(url);
       return;
     }
+    // لينك الرسالة جاي من نص حد بعته، فمش كل scheme تتفتح: http وhttps بس.
+    final Uri? uri = externalHttpUri(url);
+    if (uri == null) return;
     try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       // لينك مكسور أو مفيش تطبيق يفتحه — مش بنكسر الشات عشانه.
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../data/media_cache.dart';
 import '../../design/numerals.dart';
 import '../../data/models/message.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'cached_media_image.dart';
 
@@ -88,12 +90,19 @@ class ChatImageBubble extends StatelessWidget {
                   return const ChatMediaBroken(width: 120, height: 90);
                 },
               ),
-              if (overlay != null)
+              if (overlay != null) ...<Widget>[
                 PositionedDirectional(
-                  end: Space.u6,
+                  start: 0,
+                  end: 0,
+                  bottom: 0,
+                  child: IgnorePointer(child: _photoScrim(context)),
+                ),
+                PositionedDirectional(
+                  end: Space.u8,
                   bottom: Space.u6,
                   child: IgnorePointer(child: overlay),
                 ),
+              ],
             ],
           ),
         ),
@@ -128,17 +137,45 @@ class ChatImageBubble extends StatelessWidget {
               );
             },
           ),
-          if (overlay != null)
+          if (overlay != null) ...<Widget>[
             PositionedDirectional(
-              end: Space.u6,
+              start: 0,
+              end: 0,
+              bottom: 0,
+              child: IgnorePointer(child: _photoScrim(context)),
+            ),
+            PositionedDirectional(
+              end: Space.u8,
               bottom: Space.u6,
               child: IgnorePointer(child: overlay),
             ),
+          ],
         ],
       ),
     );
   }
 }
+
+/// ارتفاع جراديينت آخر الصورة (وقت الرسالة بيقعد فوقه).
+const double _photoScrimHeight = 38;
+
+/// جراديينت آخر الصورة اللي وقت الرسالة بيقعد فوقه.
+///
+/// واتساب بتحط الوقت جوه الصورة على تلاشي غامق، مش في كبسولة. الطبقة دي
+/// بتخلّي الوقت مقروء على أي صورة (صورة فاتحة كانت بتخفّي الوقت).
+Widget _photoScrim(BuildContext context) => DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            context.p.scrim.withValues(alpha: 0),
+            context.p.scrim.withValues(alpha: 0.55),
+          ],
+        ),
+      ),
+      child: const SizedBox(height: _photoScrimHeight),
+    );
 
 /// فقاعة الملف: أيقونة، اسم الملف، وحجمه. الفتح نفسه مسؤولية الشات.
 class ChatFileBubble extends StatelessWidget {
@@ -344,7 +381,7 @@ double? _metadataNumber(Object? value) {
 
 /// حجم الملف. الميتاداتا هي المصدر الأول؛ لو مش موجودة (رسالة قديمة أو
 /// راوتر مابعتش الحجم) بنقرا حجم الملف من الكاش بدل ما السطر يفضل فاضي.
-class _FileSizeLabel extends StatelessWidget {
+class _FileSizeLabel extends StatefulWidget {
   const _FileSizeLabel({
     required this.sizeLabel,
     required this.path,
@@ -355,6 +392,16 @@ class _FileSizeLabel extends StatelessWidget {
   final String? path;
   final Color color;
 
+  @override
+  State<_FileSizeLabel> createState() => _FileSizeLabelState();
+}
+
+class _FileSizeLabelState extends State<_FileSizeLabel> {
+  /// المقاس اللي اتقري. بيتقرا مرة واحدة لكل مسار بدل ما الـbuild يبني
+  /// `FutureBuilder` جديد كل إعادة بناء (وكان جواه `FutureBuilder` تاني).
+  int? _bytes;
+  String? _readPath;
+
   static String format(int bytes) {
     if (bytes < 1024) return '${Ar.number(bytes)} بايت';
     if (bytes < 1024 * 1024) {
@@ -364,28 +411,50 @@ class _FileSizeLabel extends StatelessWidget {
   }
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  @override
+  void didUpdateWidget(_FileSizeLabel old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) {
+      _bytes = null;
+      _readPath = null;
+      unawaited(_read());
+    }
+  }
+
+  /// قراءة المقاس مرة واحدة: من الكاش (أو القرص لو مش موجود)، بعدها الرقم
+  /// محفوظ في الحالة. أي إعادة بناء بتعيد رسم النص بس.
+  Future<void> _read() async {
+    final String? p = widget.path;
+    if (widget.sizeLabel.isNotEmpty || p == null || p.isEmpty) return;
+    if (_readPath == p) return;
+    _readPath = p;
+    try {
+      final File? f = await MediaCache.instance.lookup(p);
+      if (f == null) return;
+      final int n = await f.length();
+      if (!mounted || widget.path != p) return;
+      setState(() => _bytes = n);
+    } catch (_) {
+      // ملف اتشال في النص: السطر بيفضل مخفي زي قبل كده.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final style = digitText(TextStyle(
       fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-      color: color,
+      color: widget.color,
     ));
-    if (sizeLabel.isNotEmpty) return Text(sizeLabel, style: style);
-    final p = path;
-    if (p == null || p.isEmpty) return const SizedBox.shrink();
-    return FutureBuilder<File?>(
-      future: MediaCache.instance.lookup(p),
-      builder: (BuildContext context, AsyncSnapshot<File?> snap) {
-        final f = snap.data;
-        if (f == null) return const SizedBox.shrink();
-        return FutureBuilder<int>(
-          future: f.length(),
-          builder: (BuildContext context, AsyncSnapshot<int> len) {
-            final bytes = len.data;
-            if (bytes == null || bytes <= 0) return const SizedBox.shrink();
-            return Text(format(bytes), style: style);
-          },
-        );
-      },
-    );
+    if (widget.sizeLabel.isNotEmpty) {
+      return Text(widget.sizeLabel, style: style);
+    }
+    final int? bytes = _bytes;
+    if (bytes == null || bytes <= 0) return const SizedBox.shrink();
+    return Text(_FileSizeLabelState.format(bytes), style: style);
   }
 }

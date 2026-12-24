@@ -34,7 +34,7 @@ import 'tab_title.dart';
 import '../core/settings/app_settings_store.dart';
 import '../core/settings/notification_alerts.dart';
 import 'web_notifications_stub.dart'
-    if (dart.library.html) 'web_notifications.dart' as web_notify;
+    if (dart.library.js_interop) 'web_notifications.dart' as web_notify;
 
 /// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
 ///
@@ -576,6 +576,10 @@ class NotificationService with WidgetsBindingObserver {
     _uid = null;
     _repository = null;
     _activeChatId = null;
+    // الشات اللي كان مفتوح قبل ما التطبيق يروح للخلفية لازم يتنسى كمان:
+    // من غير التصفير ده، حساب تاني على نفس الجهاز بيرجع للمقدمة فيلاقي
+    // شات الحساب الأول هو «النشط» — إشعاراته بتتسكّت وقراءاته تروح لغيره.
+    _pausedActiveChat = null;
     _chats.clear();
     // أفعال الإشعارات اللي لسه في الطابور بتاعة الحساب اللي خارج: تتأكّد
     // وتترمي بدل ما تتنفّذ بعدين بحساب تاني على نفس الجهاز (رد حساب حد
@@ -1431,6 +1435,10 @@ class NotificationService with WidgetsBindingObserver {
     // الـisolate الخلفي بيبدأ بإعدادات افتراضية، فبنقرا إعدادات الجهاز
     // (نغمة/اهتزاز/معاينة) قبل العرض عشان نحترم اختيار المستخدم.
     await AppSettings.instance.load();
+    // وشكل التنبيه لكل نوع (صوت / صامت / باهت) كمان: من غير التحميل ده
+    // الإشعارات اللي بتيجي والتطبيق مقتول كانت بتطلع بصوت واهتزاز دايمًا،
+    // حتى لو المستخدم اختار «صامت» — لأن الـstore بيرجع الافتراضي loud.
+    await NotificationAlertStore.instance.load();
     // وحالة القفل كمان: الإشعار بيوصل والتطبيق مقتول، فلازم نعرف إنه مقفول
     // عشان النص يفضل مخفي (load بتقرا من التخزين وتعتبره مقفول).
     await AppLockService.instance.load();

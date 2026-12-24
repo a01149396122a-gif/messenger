@@ -358,7 +358,8 @@ String statusDurationLabel(int ms) {
   final totalSeconds = (ms / 1000).round();
   final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
   final minutes = totalSeconds ~/ 60;
-  return '$minutes:$seconds';
+  // أرقام عربية زي باقي التطبيق (`Ar.clock` بيستخدم نفس الشكل).
+  return Ar.digits('$minutes:$seconds');
 }
 
 /// سقف زمني لنشر حالة فيها ملف، بيتحسب من حجم الملف مش رقم ثابت.

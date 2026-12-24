@@ -420,7 +420,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
       reactionSelectedBg: Color.alphaBlend(accentSoft, elevated),
       reactionSelectedBorder: accent,
       reactionSelectedText: textPrimary,
-      topBarBg: bar ?? surface,
+      // الهيدر مش شفاف زي الكومبوزر: في waDark الـ`bar` شفاف تمامًا
+      // (بالقصد، عشان النقشة تبان ورا الكبسولة)، وتمريره للهيدر كان بيخلي
+      // هيدر أي شاشة مش بتمرّر لون بيتسكرول تحته المحتوى ويعدّي من وراه.
+      topBarBg: (bar != null && bar!.a == 0) ? surface : (bar ?? surface),
       inputBarBg: bar ?? surface,
       barDivider: divider,
       inputFieldBg: field ?? elevated,
@@ -472,6 +475,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? link,
     Color? wallpaper,
     Color? doodleTint,
+    Color? bubbleOutText,
+    Color? bar,
+    Color? field,
     Color? extra,
   }) =>
       AppPalette(
@@ -502,6 +508,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
         link: link ?? this.link,
         wallpaper: wallpaper ?? this.wallpaper,
         doodleTint: doodleTint ?? this.doodleTint,
+        // التلاتة دول كانوا ناقصين من copyWith: أي نسخة معدّلة من باليت
+        // كانت بترجّع لون النص على الفقاعة والخلفيات لـnull، فينزل النص
+        // أبيض على فقاعة كريمي أو العكس.
+        bubbleOutText: bubbleOutText ?? this.bubbleOutText,
+        bar: bar ?? this.bar,
+        field: field ?? this.field,
         extra: extra ?? this.extra,
       );
 
@@ -540,6 +552,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
           doodleTint ?? const Color(0x00FFFFFF),
           other.doodleTint ?? const Color(0x00FFFFFF),
           t),
+      bubbleOutText: Color.lerp(bubbleOutText, other.bubbleOutText, t),
+      bar: Color.lerp(bar, other.bar, t),
+      field: Color.lerp(field, other.field, t),
       extra: Color.lerp(extra ?? elevated, other.extra ?? other.elevated, t),
     );
   }

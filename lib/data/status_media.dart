@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'image_compressor.dart';
+import 'image_metadata_stripper.dart';
 import 'media_cache.dart';
 
 /// بيشيل اللينكات المنتهية، ولو لسه فوق السقف بيشيل الأقدم.
@@ -273,14 +275,18 @@ class StatusMedia {
     if (rejection != null) throw StatusMediaUnsupported(rejection);
     final path = pathFor(uid: uid, name: media.name);
 
-    final signed = await _db.functions.invoke(
-      'media-upload-url',
-      body: <String, dynamic>{
-        'path': path,
-        'content_type': mime,
-        'size': media.size,
-      },
-    );
+    // مهلة على النداء الإداري: من غيرها لو الدالة علّقت (شبكة بطيئة أو
+    // سيرفر واقف) الشاشة تفضل على «بيتم النشر» للأبد.
+    final signed = await _db.functions
+        .invoke(
+          'media-upload-url',
+          body: <String, dynamic>{
+            'path': path,
+            'content_type': mime,
+            'size': media.size,
+          },
+        )
+        .timeout(statusUploadTimeoutFor(media.size));
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
       throw StatusMediaUploadException('upload-url', signed.status);
@@ -295,6 +301,14 @@ class StatusMedia {
       throw StatusMediaUploadException('aborted', 0);
     }
 
+    // تجريد الميتاداتا قبل الرفع: مسار الضغط بيجرّدها، بس لو الضغط رجع
+    // null (صيغة مش مدعومة أو صورة صغيرة) البايتات الخام كانت بتتبعت زي
+    // ما هي — ومعاها GPS والكاميرا والموديل في EXIF. الحالة بترفع صور
+    // من كاميرا الموبايل، فده أخطر مكان يتسرّب فيه موقع المستخدم.
+    final Uint8List payloadBytes =
+        ImageMetadataStripper.supports(mime)
+            ? (ImageMetadataStripper.strip(media.bytes) ?? media.bytes)
+            : media.bytes;
     // PUT على لينك B2 مباشرة — بدون توكن، اللينك نفسه هو التصريح.
     // package:http شغال على الويب والموبايل بنفس الكود.
     //
@@ -308,7 +322,7 @@ class StatusMedia {
           .put(
             Uri.parse(data['url'] as String),
             headers: <String, String>{'Content-Type': signedType},
-            body: media.bytes,
+            body: payloadBytes,
           )
           .timeout(statusUploadTimeoutFor(media.size));
     } on TimeoutException {
@@ -331,10 +345,12 @@ class StatusMedia {
     }
 
     // التحقق من الحجم: 200 = مقبول، 413 = الأوبجكت اتشال.
-    final verified = await _db.functions.invoke(
-      'media-verify',
-      body: <String, dynamic>{'path': path},
-    );
+    final verified = await _db.functions
+        .invoke(
+          'media-verify',
+          body: <String, dynamic>{'path': path},
+        )
+        .timeout(statusUploadTimeoutFor(media.size));
     if (verified.status != 200) {
       throw StatusMediaUploadException('verify', verified.status);
     }
@@ -385,10 +401,12 @@ class StatusMedia {
     }
     final int epoch = _cacheEpoch;
     try {
-      final response = await _db.functions.invoke(
-        'media-read-url',
-        body: <String, dynamic>{'path': path},
-      );
+      final response = await _db.functions
+          .invoke(
+            'media-read-url',
+            body: <String, dynamic>{'path': path},
+          )
+          .timeout(const Duration(seconds: 15)); // design-lint: ok (مهلة شبكة، مش حركة)
       final data = response.data;
       if (response.status != 200 || data is! Map || data['url'] is! String) {
         return null;

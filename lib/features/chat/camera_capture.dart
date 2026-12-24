@@ -5,4 +5,4 @@
 /// حصل أصلًا. الملف ده هو المسار الحقيقي: بيطلب الإذن من المتصفح، بيعرض
 /// معاينة live، وبيرجّع [PickedMedia] جاهزة لنفس مسار الإرسال.
 export 'camera_capture_stub.dart'
-    if (dart.library.html) 'camera_capture_web.dart';
+    if (dart.library.js_interop) 'camera_capture_web.dart';

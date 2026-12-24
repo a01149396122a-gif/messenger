@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dart:async';
@@ -5,6 +6,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import 'chat_repository.dart' show newClientMessageId;
 import 'status_media.dart';
 import 'models/privacy_settings.dart';
 import 'models/status.dart';
@@ -77,9 +79,12 @@ class SupabaseStatusRepository implements StatusRepository {
         .gt('expires_at', now.toIso8601String())
         .order('created_at', ascending: true);
 
+    // `is Map` مش `is Map<String, dynamic>`: الرد ممكن يرجع Map بمعاملات
+    // ديناميكية، والفحص الضيق كان بيرمي الصفوف دي بصمت (شريط فاضي من غير
+    // أي خطأ).
     final items = <StatusItem>[
       for (final row in rows as List)
-        if (row is Map<String, dynamic>) StatusItem.fromMap(row),
+        if (row is Map) StatusItem.fromMap(Map<String, dynamic>.from(row)),
     ];
     if (items.isEmpty) return const StatusFeed.empty();
 
@@ -94,8 +99,8 @@ class SupabaseStatusRepository implements StatusRepository {
           .select('id, display_name, avatar_url')
           .inFilter('id', authorIds.toList());
       for (final row in profiles as List) {
-        if (row is Map<String, dynamic>) {
-          final author = StatusAuthor.fromMap(row);
+        if (row is Map) {
+          final author = StatusAuthor.fromMap(Map<String, dynamic>.from(row));
           authors[author.id] = author;
         }
       }
@@ -285,11 +290,14 @@ class SupabaseStatusRepository implements StatusRepository {
   @override
   Future<int> viewerCount(String statusId) async {
     try {
-      final rows = await _db
+      // عدّاد على السيرفر بدل تنزيل كل صفوف المشاهدين.
+      //
+      // الحالة اللي شافها ألف واحد كانت بتنزّل ألف معرّف مستخدم لمجرد
+      // عرض رقم — نفس اللي `myBlockedCount` بيعمله في مستودع المحادثات.
+      return await _db
           .from('status_views')
-          .select('viewer_id')
+          .count(CountOption.exact)
           .eq('status_id', statusId);
-      return (rows as List).length;
     } catch (_) {
       return 0;
     }
@@ -314,6 +322,9 @@ class SupabaseStatusRepository implements StatusRepository {
     await _db.from('messages').insert(<String, dynamic>{
       'chat_id': chatId,
       'sender_id': me,
+      // معرّف العميل: من غيره أي إعادة محاولة (شبكة قطعت بعد ما الصف
+      // اتكتب) بتعمل رد مكرر في نفس المحادثة.
+      'client_msg_id': newClientMessageId(),
       'content': content,
       'type': 'text',
       // الاقتباس بيفضل مفهوم بعد ما الحالة تختفي: النص المختصر + معرّفها.
@@ -348,6 +359,12 @@ class SupabaseStatusRepository implements StatusRepository {
     StatusItem item, {
     void Function(double? progress)? onProgress,
   }) async {
+    // على الويب مفيش `dart:io`: `getApplicationDocumentsDirectory` و`File`
+    // بيرموا UnsupportedError، فالمستخدم كان بيدوس «حفظ» ومفيش أي رد.
+    // التنزيل على الويب بيتم من المتصفح، فبنرجّع رسالة مفهومة بدل الانهيار.
+    if (kIsWeb) {
+      return 'الحفظ على الجهاز مش متاح في المتصفح — افتح الملف من المشاركة';
+    }
     // الصور والفيديوهات بتتحفظ كملف في مجلد التطبيق، والنص كملف نصي.
     // الرسالة بتقول المكان بالظبط.
     //
@@ -515,7 +532,17 @@ class SupabaseStatusRepository implements StatusRepository {
       onCancel: () async {
         final current = channel;
         channel = null;
-        await current?.unsubscribe();
+        // `removeChannel` مش `unsubscribe` بس: القناة بتفضل متسجّلة في
+        // الـclient بعد الـunsubscribe، فكل فتح لحالة كان بيسيب قناة
+        // وراه (والـclient بيمنع تكرار نفس الموضوع، فالحالة التانية
+        // كانت ممكن تفضل من غير تحديثات).
+        if (current != null) {
+          try {
+            await _db.removeChannel(current);
+          } catch (_) {
+            // القناة اتقفلت خلاص
+          }
+        }
         await controller.close();
       },
     );

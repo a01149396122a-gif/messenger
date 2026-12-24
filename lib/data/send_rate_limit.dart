@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../design/numerals.dart';
+
 /// حد سرعة الإرسال اللي السيرفر بيرجّعه (53400) ومعه كم ثانية نستنى.
 ///
 /// الرسالة اللي اتقابلت بالخطأ ده **مش فاشلة**: لازم تفضل في الطابور
@@ -32,7 +34,7 @@ class SendRateLimit {
     final safe = seconds < 1 ? 1 : seconds;
     return SendRateLimit(
       retryAfter: Duration(seconds: safe),
-      message: 'استنى $safe ثانية وجرّب تاني',
+      message: 'استنى ${Ar.number(safe)} ثانية وجرّب تاني',
     );
   }
 

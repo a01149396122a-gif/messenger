@@ -294,8 +294,13 @@ class OutboxFlusher {
                 uid: uid,
               );
               if (!stillCurrent()) return;
-              work.remove('thumb_local');
-              if (thumbPath != null) work['thumb'] = thumbPath;
+              // `thumb_local` بيتشال بس لما المصغّرة تطلع فعلًا: لو الرفع
+              // فشل (شبكة)، مسحها كان بيسيب الرسالة من غير مصغّرة للأبد
+              // رغم إن الملف لسه على الجهاز.
+              if (thumbPath != null) {
+                work.remove('thumb_local');
+                work['thumb'] = thumbPath;
+              }
               await Outbox.instance.updateMetadata(item.clientMsgId, work);
             }
             metadata = work;
@@ -370,7 +375,14 @@ class OutboxFlusher {
           }
           final attempts = item.attempts + 1;
           // توكن منتهي: بيتجدد لوحده، فمش رفض — إعادة سريعة.
-          if (e is PostgrestException && !isTokenError(e)) {
+          // `!isOfflineError`: انقطاع اتصال أو deadlock أو statement timeout
+          // بيوصل كـPostgrestException برضه. قبل كده كان بيتعامل كرفض من
+          // السيرفر: تأجيل ساعة + عدّاد رفض، وبعد ٣ مرات الرسالة تتعلّم
+          // فاشلة نهائيًا — بسبب الشبكة بس.
+          final bool serverRejection = e is PostgrestException &&
+              !isTokenError(e) &&
+              !isOfflineError(e);
+          if (serverRejection) {
             // رفض من السيرفر (صلاحيات، محادثة اتشالت): الاستنيا مش هتحله.
             // بعد [Outbox.maxRejections] بيبقى failed بزر "حاول تاني" بدل
             // ما يفضل يعيد كل ساعة للأبد.

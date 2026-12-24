@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:flutter/services.dart';
 
 /// نتيجة محاولة تسليم الملف لمثبّت أندرويد.
@@ -35,7 +37,8 @@ class UpdateInstaller {
 
   /// هل النظام بيسمح للتطبيق ده يفتح مثبّت الحزم؟
   Future<bool> canInstall() async {
-    if (!Platform.isAndroid) return false;
+    // الويب الأول: `Platform` بيرمي على الويب.
+    if (kIsWeb || !Platform.isAndroid) return false;
     try {
       final allowed = await _channel.invokeMethod<bool>('canInstall');
       return allowed ?? false;

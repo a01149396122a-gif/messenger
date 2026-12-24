@@ -113,7 +113,12 @@ abstract final class Ar {
     final DateTime current = (now ?? DateTime.now()).toLocal();
     final DateTime today = DateTime(current.year, current.month, current.day);
     final DateTime day = DateTime(local.year, local.month, local.day);
-    final int diff = today.difference(day).inDays;
+    // الفرق بين يومين لازم يتحسب على تواريخ UTC-منتصف-الليل: الطرح بين
+    // تواريخ محلية بيطلع ٢٣ أو ٢٥ ساعة في يوم تغيير التوقيت الصيفي، و
+    // `inDays` بيقصّرها لصفر — فـ«أمس» كانت بتطلع «اليوم» مرتين في السنة.
+    final int diff = DateTime.utc(today.year, today.month, today.day)
+        .difference(DateTime.utc(day.year, day.month, day.day))
+        .inDays;
     if (diff == 0) return 'اليوم';
     if (diff == 1) return 'أمس';
     if (diff > 1 && diff < 7) return _weekdays[local.weekday - 1];

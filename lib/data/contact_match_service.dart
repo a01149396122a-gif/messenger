@@ -47,13 +47,18 @@ class ContactMatchService {
   /// +201012345678. أي رقم دولي بيبدأ بـ + بيفضل زي ما هو.
   /// بيرجع null لو الرقم مش منطقي.
   static String? normalizeE164(String raw, {String defaultCountry = '+20'}) {
-    var digits = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+    // الـ`+` بيتشال من النص كله وبيتسجّل بس لو كان في الأول.
+    //
+    // قبل كده الـregex كان بيسيب أي `+` في أي مكان (`[^0-9+]`)، فرقم
+    // مكتوب زي «0100+1234567» كان بيطلع «+200100+1234567» — صيغة مش
+    // E.164 أصلًا، والبصمة بتاعتها مش بتطابق أي رقم حقيقي.
+    final bool international = raw.trimLeft().startsWith('+');
+    var digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.isEmpty) return null;
 
-    if (digits.startsWith('+')) {
-      final rest = digits.substring(1);
-      if (rest.length < 8 || rest.length > 15) return null;
-      return '+$rest';
+    if (international) {
+      if (digits.length < 8 || digits.length > 15) return null;
+      return '+$digits';
     }
 
     if (digits.startsWith('00')) {

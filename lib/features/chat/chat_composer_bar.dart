@@ -291,19 +291,25 @@ class ChatComposerBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // الزرار ما بيتقفلش أبدًا: الرفع الجاري ما بيمنعش فتح
+                    // شرائح المرفقات. القفل القديم كان بيخلي الضغطة تعرض
+                    // التولتيب وبس (والرفع اللي بيموت كان بيسيبه مقفول
+                    // للأبد).
                     _icon(
                       context,
                       c,
                       Icons.attach_file_rounded,
                       'مرفقات',
-                      sendingMedia ? null : onOpenAttachments,
+                      onOpenAttachments,
                     ),
+                    // نفس السبب: الكاميرا بتفتح دايمًا، والحارس على الرفع
+                    // نفسه (بيقول للمستخدم لو فيه رفع شغال).
                     _icon(
                       context,
                       c,
                       Icons.photo_camera_outlined,
                       'كاميرا',
-                      sendingMedia ? null : onOpenCamera,
+                      onOpenCamera,
                     ),
                   ],
                 ),

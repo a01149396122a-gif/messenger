@@ -9,6 +9,7 @@ import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../design/app_motion.dart';
+import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
@@ -1153,8 +1154,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  Widget _stickerTile(StickerItem sticker) {
+  /// بلاطة ملصق.
+  ///
+  /// [index] و[total] للاسم اللي قارئ الشاشة بيقوله. قبل كده كل بلاطة كانت
+  /// بتعلن «ملصق» وبس، فمستخدم قارئ الشاشة كان بيلف على ٤٠ بلاطة كلهم
+  /// بنفس الاسم وما يقدرش يعرف هو واقف على أنهي واحد.
+  Widget _stickerTile(StickerItem sticker, {int? index, int? total}) {
     final showStar = !BuiltinStickers.isBuiltinPath(sticker.path);
+    final String label = index != null && total != null
+        ? 'ملصق ${Ar.number(index + 1)} من ${Ar.number(total)}'
+        : 'ملصق';
     return Stack(
       children: <Widget>[
         Positioned.fill(
@@ -1171,14 +1180,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               child: sticker.path.startsWith('assets/')
                   ? Image.asset(
                       sticker.path,
-                      semanticLabel: 'ملصق',
+                      semanticLabel: label,
                       width: Sizes.stickerTileMin - Space.u16,
                       height: Sizes.stickerTileMin - Space.u16,
                       fit: BoxFit.contain,
                     )
                   : CachedMediaImage(
                       path: sticker.path,
-                      semanticLabel: 'ملصق',
+                      semanticLabel: label,
                       bucket: StickerImportService.bucket,
                       width: Sizes.stickerTileMin - Space.u16,
                       height: Sizes.stickerTileMin - Space.u16,
@@ -1305,7 +1314,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     crossAxisSpacing: Space.u8,
                   ),
                   itemCount: items.length,
-                  itemBuilder: (context, index) => _stickerTile(items[index]),
+                  itemBuilder: (context, index) => _stickerTile(
+                    items[index],
+                    index: index,
+                    total: items.length,
+                  ),
                 ),
           ),
         ),

@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import 'image_compress_stub.dart'
-    if (dart.library.html) 'image_compress_web.dart' as web_codec;
+    if (dart.library.js_interop) 'image_compress_web.dart' as web_codec;
 import 'image_metadata_stripper.dart';
 
 /// صورة جاهزة للرفع: الملف/البايتات المضغوطة، وحجم الأصل للمقارنة.

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// كتم حالات أشخاص — على الجهاز.
 ///
@@ -8,12 +9,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// لسه موجودة واللي كتمها يقدر يشوفها لو فكّ الكتم. عشان كده بيتخزن محليًا
 /// (زي مسودات الرسايل والكتم عن المحادثات اللي مش محتاج سيرفر).
 class StatusMuteStore {
-  StatusMuteStore({this.key = 'status_muted_authors', Set<String>? initial})
+  StatusMuteStore({this.key = _defaultKey, Set<String>? initial})
       : _cache = initial;
 
   final String key;
 
-  String get _pendingKey => '${key}_pending';
+  /// المفتاح الفعلي: مفتاح الكلاس + معرّف المستخدم.
+  ///
+  /// قبل كده كان ثابت، فحساب تاني على نفس الجهاز بيشوف مكتومي الحساب الأول
+  /// وبيزامن تعديلاتهم المعلّقة على السيرفر تحت حسابه هو. لو فيه مفتاح
+  /// مخصّص (اختبار) أو مفيش مستخدم، بنسيب السلوك القديم زي ما هو.
+  String get _scopedKey {
+    if (key != _defaultKey) return key;
+    String? uid;
+    try {
+      uid = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      // Supabase لسه ما اتهيّأش (اختبار).
+    }
+    if (uid == null || uid.isEmpty) return key;
+    return '${key}_$uid';
+  }
+
+  static const String _defaultKey = 'status_muted_authors';
+
+  String get _pendingKey => '${_scopedKey}_pending';
 
   Set<String>? _cache;
 
@@ -22,7 +42,7 @@ class StatusMuteStore {
     if (cached != null) return cached;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final list = prefs.getStringList(key) ?? const <String>[];
+      final list = prefs.getStringList(_scopedKey) ?? const <String>[];
       final set = list.toSet();
       _cache = set;
       return set;
@@ -72,7 +92,7 @@ class StatusMuteStore {
     _cache = Set<String>.from(ids);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(key, _cache!.toList());
+      await prefs.setStringList(_scopedKey, _cache!.toList());
     } catch (_) {}
   }
 
@@ -82,7 +102,7 @@ class StatusMuteStore {
     _cache = current;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(key, current.toList());
+      await prefs.setStringList(_scopedKey, current.toList());
     } catch (_) {
       // مفيش تخزين (بيئة اختبار): الكاش في الذاكرة كفاية للجلسة.
     }
@@ -99,7 +119,7 @@ class StatusMuteStore {
     _cache = current;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(key, current.toList());
+      await prefs.setStringList(_scopedKey, current.toList());
     } catch (_) {}
   }
 }

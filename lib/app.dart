@@ -29,6 +29,10 @@ import 'data/delivery_marker.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
 import 'config/features.dart';
+import 'data/account_state.dart';
+import 'data/draft_store.dart';
+import 'data/link_preview_service.dart';
+import 'data/privacy_presence_cache.dart';
 import 'features/account/account_state_gate.dart';
 import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/invite_lock_banner.dart';
@@ -220,6 +224,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // بيسيب حقول الدخول (والباسورد) في الشجرة وبيكدّس عقد في DOM على الويب.
       // بنرجّع الستاك للجذر بعد الفريم اللي شال الجلسة.
       if (signedOut) {
+        // تنضيف حالة الحساب اللي خرج من الذاكرة.
+        //
+        // قبل كده كانت بتفضل زي ما هي، فحساب تاني على نفس الجهاز بيورث:
+        // ظهور الحضور اللي الحساب الأول ظبطه (PrivacyPresenceCache)، وحالة
+        // الحظر/التعليق (AccountStateService)، ومعاينات الروابط، ومسودات
+        // الحساب السابق (DraftStore). كلهم بيانات حساب مش بيانات جهاز.
+        PrivacyPresenceCache.instance.reset();
+        AccountStateService.instance.state.value = AccountState.active;
+        unawaited(DraftStore.clearAllUsers());
+        LinkPreviewService.instance.clearMemoryCache();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           final navigator = Navigator.of(context);
@@ -411,7 +425,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         state == AppLifecycleState.detached) {
       PresenceService.instance.stop();
     } else if (state == AppLifecycleState.resumed) {
-      PresenceService.instance.start(() => _repository.touchLastSeen());
+      // التطبيق مقفول؟ مفيش نبضة «متصل»: المستخدم قدام شاشة قفل مش قدام
+      // التطبيق، والسيرفر كان بيقول للناس إنه موجود. `_onLockChanged`
+      // بيشغّل النبضة لحظة ما القفل يتفتح.
+      if (!AppLockService.instance.isLocked) {
+        PresenceService.instance.start(() => _repository.touchLastSeen());
+      }
       unawaited(PushService.instance.retryIfNeeded());
     }
   }

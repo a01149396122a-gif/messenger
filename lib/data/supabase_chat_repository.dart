@@ -556,7 +556,7 @@ class SupabaseChatRepository implements ChatRepository {
     RealtimeChannel? channel;
     late final StreamController<AvatarUpdate> controller;
     void handle(Map<String, dynamic> row, {required bool chat}) {
-      final id = row[chat ? 'id' : 'id'];
+      final id = row['id'];
       if (id is! String || id.isEmpty || controller.isClosed) return;
       final raw = row[chat ? 'photo_url' : 'avatar_url'];
       final path = raw is String && raw.isNotEmpty ? raw : null;
@@ -583,6 +583,10 @@ class SupabaseChatRepository implements ChatRepository {
               if (id is String && id.isNotEmpty) {
                 unawaited(() async {
                   try {
+                    // الكاش القصير بتاع المسار لازم يتشال قبل الجلب،
+                    // وإلا الصورة الجديدة ما بتوصلش أبدًا: `publicAvatarPath`
+                    // بترجّع المسار القديم المحفوظ زي ما هو.
+                    forgetAvatarPath(id);
                     final path = await publicAvatarPath(id);
                     if (!controller.isClosed && controller.hasListener) {
                       controller.add(AvatarUpdate.user(id, path));
@@ -716,7 +720,7 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     final rows = await _db
         .from('messages')
-        .select()
+        .select(kMessageColumns)
         .eq('chat_id', chatId)
         .order('seq', ascending: false)
         .limit(count);
@@ -794,9 +798,10 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> _signalStatusPrivacyChange(String userId) async {
     RealtimeChannel? channel;
     try {
-      channel = _db.channel(
-        '$statusPrivacySignalTopic-${DateTime.now().microsecondsSinceEpoch}',
-      );
+      // نفس الموضوع بالظبط من غير أي لاحقة: البث على قناة بلاحقة عشوائية
+      // محدش سامع عليه (المستمعين مشتركين في `statusPrivacySignalTopic`)،
+      // فالإشارة كانت بتضيع دايمًا.
+      channel = _db.channel(statusPrivacySignalTopic);
       await channel.subscribe();
       await channel.sendBroadcastMessage(
         event: statusPrivacyChangedEvent,
@@ -806,10 +811,16 @@ class SupabaseChatRepository implements ChatRepository {
       // القناة مش حرجة: الشريط هيعيد القراءة أول ما يفتح تاني على أي حال.
       CrashReporting.record(error, stack, reason: 'realtime:typing_channel');
     } finally {
-      try {
-        await channel?.unsubscribe();
-      } catch (error, stack) {
-        CrashReporting.record(error, stack, reason: 'realtime:unsubscribe');
+      // `removeChannel` مش `unsubscribe`: القناة بتفضل متسجّلة في الـclient
+      // بعد الـunsubscribe، وكل تغيير خصوصية كان بيسيب قناة وراه.
+      final current = channel;
+      channel = null;
+      if (current != null) {
+        try {
+          await _db.removeChannel(current);
+        } catch (error, stack) {
+          CrashReporting.record(error, stack, reason: 'realtime:unsubscribe');
+        }
       }
     }
   }
@@ -1158,23 +1169,6 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
-    // ignore: unused_element
-    Future<void> fetchSeq(int seq) async {
-      try {
-        final row = await _db
-            .from('messages')
-            .select(kMessageColumns)
-            .eq('chat_id', chatId)
-            .eq('seq', seq)
-            .maybeSingle();
-        if (row == null) return;
-        state.applySingle(ChatMessage.fromMap(row));
-        push();
-      } catch (_) {
-        // نت وقع أو الرسالة اتحذفت — المحاولة الجاية
-      }
-    }
-
     /// بتطبّق الرسالة اللي جوه حدث البث. بترجّع `true` لو اتحطت في المخزن.
     ///
     /// الصلاحية زي ما هي: القناة `chat:<id>` خاصة، و RLS على
@@ -1425,7 +1419,7 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     final rows = await _db
         .from('messages')
-        .select()
+        .select(kMessageColumns)
         .eq('chat_id', chatId)
         .gt('seq', afterSeq)
         .order('seq', ascending: true)
@@ -1456,14 +1450,14 @@ class SupabaseChatRepository implements ChatRepository {
     // استعلامين بدل واحد: PostgREST مش بيعرف "قبل وبعد" في نفس النداء.
     final older = await _db
         .from('messages')
-        .select()
+        .select(kMessageColumns)
         .eq('chat_id', chatId)
         .lte('seq', anchor)
         .order('seq', ascending: false)
         .limit(before + 1);
     final newer = await _db
         .from('messages')
-        .select()
+        .select(kMessageColumns)
         .eq('chat_id', chatId)
         .gt('seq', anchor)
         .order('seq', ascending: true)
@@ -1485,7 +1479,7 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     final rows = await _db
         .from('messages')
-        .select()
+        .select(kMessageColumns)
         .eq('chat_id', chatId)
         .lt('seq', beforeSeq)
         .order('seq', ascending: false)
@@ -1503,7 +1497,7 @@ class SupabaseChatRepository implements ChatRepository {
     try {
       final row = await _db
           .from('messages')
-          .select()
+          .select(kMessageColumns)
           .eq('chat_id', chatId)
           .eq('id', messageId)
           .maybeSingle();
@@ -1998,9 +1992,13 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     final rows = await _db
         .from('messages')
-        .select()
+        .select(kMessageColumns)
         .eq('chat_id', chatId)
         .neq('type', 'text')
+        // الرسالة المحذوفة مش عنصر ميديا: نفس قاعدة `_galleryQuery`. من غير
+        // الفلتر ده، صورة اتحذفت بتفضل تظهر في «وسائط المحادثة» بمحتوى
+        // فاضي وبتفتح على مشهد مكسور.
+        .isFilter('deleted_at', null)
         .order('seq', ascending: false)
         .limit(limit);
     return rows

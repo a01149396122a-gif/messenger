@@ -57,10 +57,16 @@ class OfflineStrip extends StatelessWidget {
           ),
           const SizedBox(width: Space.u8),
           Expanded(
-            child: Text(
-              message,
-              style: context.typography.meta
-                  .copyWith(color: colors.textSecondary),
+            // liveRegion: الشريط بيظهر لوحده لما النت يقطع، وبيختفي لما
+            // يرجع. من غير الإعلان ده قارئ الشاشة ما بيقولش للمستخدم إن
+            // اللي بيشوفه مش محدّث — وهو مش هيلاحظ شريط ظهر في نص الشاشة.
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                style: context.typography.meta
+                    .copyWith(color: colors.textSecondary),
+              ),
             ),
           ),
           if (tappable)

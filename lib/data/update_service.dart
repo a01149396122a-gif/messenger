@@ -70,7 +70,10 @@ class UpdateService {
     }
 
     final uri = Uri.tryParse(config.downloadUrl);
-    if (uri == null || !uri.hasScheme) {
+    // https بس: التحديث ملف بيتنزّل ويتفتح ويتثبّت، ورابط http عادي معناه
+    // إن أي حد على الشبكة يقدر يبدّل الملف في الطريق. `config.downloadUrl`
+    // جاي من ملف تحديث خارجي، فمينفعش نثق في الـscheme اللي فيه.
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       return UpdateCheck(
         installedBuild: installed,
         config: config,

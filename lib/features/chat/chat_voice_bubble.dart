@@ -122,6 +122,15 @@ class ChatVoiceBubble extends StatelessWidget {
   /// في [_files] لطول عمر التطبيق، فأي محاولة بعد كده كانت بتشوف نفس
   /// الـ`null` للأبد. دلوقتي المفتاح بيتشال لما النتيجة تفشل، والفشل نفسه
   /// بيتسجّل بمهلة صغيرة عشان ما نضربش الشبكة مع كل إعادة بناء.
+  /// نفس [_fileFor] بس الميمو **متزامن**.
+  ///
+  /// [_fileFor] دالة `async`، فكل نداء بيرجّع كائن `Future` جديد حتى لو
+  /// الشغل نفسه متخزّن في `_files`. [FutureBuilder] بيقارن الـfuture باللي
+  /// قبله، فكان بيشوفه اتغيّر في كل إعادة بناء ويرجّع الموجة لحالة
+  /// الانتظار. الدالة دي بترجّع نفس الكائن للنداءات المتكررة.
+  static Future<File?> _fileForCached(String path) =>
+      _files[path] ??= _fileFor(path);
+
   static Future<File?> _fileFor(String path) async {
     _registerClearOnce();
     final DateTime? failed = _failedAt[path];
@@ -347,7 +356,7 @@ class ChatVoiceBubble extends StatelessWidget {
     return FutureBuilder<File?>(
       // الـfuture محفوظ لكل مسار: بناء واحد جديد مع كل إعادة رسم كان
       // بيرجّع الموجة لأيقونة وتاني، نفس علة الرفّة.
-      future: _fileFor(path),
+      future: _fileForCached(path),
       builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
         final file = snapshot.data;
         if (file == null) {
@@ -500,17 +509,32 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
         color: foreground,
       );
     }
-    return GestureDetector(
-      onTap: widget.loading ? null : (_failed ? _retry : widget.onToggle),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        height: Sizes.voicePlayButton,
-        width: Sizes.voicePlayButton,
-        decoration: BoxDecoration(
-          color: context.p.accent,
-          shape: BoxShape.circle,
+    // الاسم بيتغيّر مع الحالة: «تشغيل» / «إيقاف» / «إعادة محاولة» /
+    // «بيحمّل». قبل كده الزر كان أيقونة عريانة من غير أي Semantics، فقارئ
+    // الشاشة كان بيقول «زرار» وخلاص.
+    final String label = widget.loading
+        ? 'بيحمّل الرسالة الصوتية'
+        : _failed
+            ? 'إعادة محاولة تشغيل الرسالة الصوتية'
+            : widget.playing
+                ? 'إيقاف الرسالة الصوتية'
+                : 'تشغيل الرسالة الصوتية';
+    return Semantics(
+      button: true,
+      enabled: !widget.loading,
+      label: label,
+      child: GestureDetector(
+        onTap: widget.loading ? null : (_failed ? _retry : widget.onToggle),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          height: Sizes.voicePlayButton,
+          width: Sizes.voicePlayButton,
+          decoration: BoxDecoration(
+            color: context.p.accent,
+            shape: BoxShape.circle,
+          ),
+          child: child,
         ),
-        child: child,
       ),
     );
   }

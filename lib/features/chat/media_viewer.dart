@@ -12,7 +12,7 @@ import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'media_io_stub.dart'
-    if (dart.library.html) 'media_io_web.dart'
+    if (dart.library.js_interop) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../design/numerals.dart';
 import 'sticker_editor_screen.dart';
@@ -346,6 +346,10 @@ class _MediaViewerState extends State<MediaViewer>
 
   @override
   void dispose() {
+    for (final Timer t in _waitTimers.values) {
+      t.cancel();
+    }
+    _waitTimers.clear();
     _dragAnim.dispose();
     for (final c in _zoom.values) {
       c.dispose();
@@ -359,9 +363,33 @@ class _MediaViewerState extends State<MediaViewer>
   TransformationController _controllerFor(int index) =>
       _zoom.putIfAbsent(index, () => TransformationController());
 
+  /// عدد الصفحات اللي بنجهّز لينكها حوالين الصفحة الحالية.
+  ///
+  /// **ليه نافذة مش المعرض كله؟** قبل كده [_warmThumbUrls] و[_warmUrls]
+  /// كانوا بيلفّوا على كل عناصر المعرض وبيطلبوا لينك موقّع لكل واحد مرة
+  /// واحدة. معرض فيه ٢٠٠٠ صورة = ٢٠٠٠ طلب شبكة للأصل + ٢٠٠٠ للمصغّرات في
+  /// أول ثانية، كلهم على نفس الـ`resolveUrl` — واللينك الموقّع ليه صلاحية
+  /// قصيرة، فمعظم اللي بيتجاب في الأول بيبقى منتهي وقت ما المستخدم يوصل
+  /// له. النافذة بتخلي تكلفة الفتح ثابتة (٧ عناصر)، والباقي بيتحلّ لما
+  /// المستخدم يقرّب منه.
+  static const int _warmRadius = 3;
+
+  /// مدى الصفحات اللي بنجهّزها دلوقتي (حوالين [index]).
+  ({int from, int to}) _warmWindow(int index) {
+    final int n = widget.items.length;
+    if (n == 0) return (from: 0, to: -1);
+    final int at = index.clamp(0, n - 1);
+    return (
+      from: (at - _warmRadius).clamp(0, n - 1),
+      to: (at + _warmRadius).clamp(0, n - 1),
+    );
+  }
+
   void _warmThumbUrls() {
     if (!kIsWeb || widget.resolveUrl == null) return;
-    for (var i = 0; i < widget.items.length; i++) {
+    final w = _warmWindow(_safeIndex);
+    for (var i = w.from; i <= w.to; i++) {
+      if (_thumbUrls.containsKey(i)) continue;
       final thumb = widget.items[i].thumbPath;
       if (thumb == null || thumb.isEmpty) continue;
       unawaited(widget.resolveUrl!(thumb).then((url) {
@@ -372,7 +400,9 @@ class _MediaViewerState extends State<MediaViewer>
 
   void _warmUrls() {
     if (!kIsWeb || widget.resolveUrl == null) return;
-    for (var i = 0; i < widget.items.length; i++) {
+    final w = _warmWindow(_safeIndex);
+    for (var i = w.from; i <= w.to; i++) {
+      if (_urls.containsKey(i)) continue;
       final path = widget.items[i].path;
       unawaited(widget.resolveUrl!(path).then((url) {
         _queueResolvedUrl(i, url, thumb: false);
@@ -586,9 +616,15 @@ class _MediaViewerState extends State<MediaViewer>
                   ),
                   itemCount: widget.items.length,
                   // العداد ما يعديش الإجمالي أبدًا: أي index برّه المدى بيتقص.
-                  onPageChanged: (i) => setState(
-                    () => _index = i.clamp(0, widget.items.length - 1),
-                  ),
+                  onPageChanged: (i) {
+                    setState(
+                      () => _index = i.clamp(0, widget.items.length - 1),
+                    );
+                    // الصفحة اتغيّرت: نافذة اللينكات بتتحرك معاها بدل ما
+                    // تفضل على مكان الفتح الأول.
+                    _warmThumbUrls();
+                    _warmUrls();
+                  },
                   itemBuilder: (context, index) {
                     final item = widget.items[index];
                     // Listener مش GestureDetector: الـInteractiveViewer بيمسك
@@ -1411,37 +1447,44 @@ class _MediaViewerState extends State<MediaViewer>
 
   /// المسارات اللي فيه لها سلسلة عدّ شغالة (سلسلة واحدة لكل مسار).
   final Set<String> _waitChains = <String>{};
-  final Map<String, Duration> _waitStartedAt = <String, Duration>{};
+
+  /// ساعة لكل مسار بدل ختم الفريمات: العدّ بقى بمؤقّت، و`currentSystemFrameTimeStamp`
+  /// ما بيتحركش من غير إطارات، فمينفعش يبقى مصدر الوقت هنا.
+  final Map<String, Stopwatch> _waitStartedAt = <String, Stopwatch>{};
+
+  /// مؤقّت العدّ لكل مسار. بيتشال في [dispose] عشان ما يفضلش معلّق (ده
+  /// اللي كان بيكسر `!timersPending` في الاختبارات).
+  final Map<String, Timer> _waitTimers = <String, Timer>{};
 
   /// مهلة انتظار الصورة — زمن حقيقي مش عدد فريمات.
   static const Duration _resolveTimeout =
       Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
 
-  /// سبينر التحميل بسقف زمني، من غير أي Timer.
+  /// سبينر التحميل بسقف زمني، بمؤقّت واحد كل ٢٥٠ms.
   ///
-  /// ليه مش `Future.timeout`؟ لأنها بتعمل Timer جوّاه، والTimer بيفضل معلّق
-  /// لو الشاشة اتقفلت قبل ما التحميل يخلص (وده اللي ضرب `!timersPending`).
-  /// وليه مش عدّ فريمات؟ لأن عدد الفريمات بيتغير مع معدل الشاشة (١٢٠ هرتز
-  /// يعني نص المهلة). بنقيس زمن الفريمات نفسه من `currentSystemFrameTimeStamp`
-  /// — ده زمن حقيقي على الجهاز، وفي الاختبارات بيتقدّم مع كل pump، فالسقف
-  /// ٢٠ ثانية في الحالتين.
+  /// قبل كده كان بيجدول `addPostFrameCallback` **كل إطار** طوال مدة
+  /// التحميل: ٦٠-١٢٠ استدعاء في الثانية، والشاشة مش محتاجة تعرف إن الصورة
+  /// لسه ما وصلتش غير ٤ مرات في الثانية. الأسوأ إن الإطارات المستمرة
+  /// بتمنع الواجهة من السكون فبتستهلك بطارية وتسخّن الجهاز على معرض بطيء.
+  ///
+  /// المؤقّت بيتشال في [dispose] وفي [_retryCurrent]، فمفيش `Timer` معلّق
+  /// بعد قفل الشاشة (نفس السبب اللي كان مخلي العدّ على الفريمات في الأول).
   Widget _waiting(BuildContext context, String path) {
     if (_gaveUpPaths.contains(path)) return _broken(context);
-    final binding = WidgetsBinding.instance;
     if (_waitChains.add(path)) {
-      _waitStartedAt[path] = binding.currentSystemFrameTimeStamp;
+      final Stopwatch watch = Stopwatch()..start();
+      _waitStartedAt[path] = watch;
       void step() {
         if (!mounted || _gaveUpPaths.contains(path)) return;
-        final started = _waitStartedAt[path];
-        if (started == null) return;
-        if (binding.currentSystemFrameTimeStamp - started >= _resolveTimeout) {
+        if (watch.elapsed >= _resolveTimeout) {
+          _waitTimers.remove(path);
           setState(() => _gaveUpPaths.add(path));
           return;
         }
-        binding.addPostFrameCallback((_) => step());
+        _waitTimers[path] = Timer(const Duration(milliseconds: 250), step);
       }
 
-      binding.addPostFrameCallback((_) => step());
+      _waitTimers[path] = Timer(const Duration(milliseconds: 250), step);
     }
     return _spinner(context);
   }
@@ -1499,6 +1542,7 @@ class _MediaViewerState extends State<MediaViewer>
     _gaveUpPaths.remove(path);
     _waitChains.remove(path);
     _waitStartedAt.remove(path);
+    _waitTimers.remove(path)?.cancel();
     setState(() {});
   }
 
@@ -1696,6 +1740,7 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
                               context,
                               key: ViewerVideoControls.replayKey,
                               icon: Icons.replay_rounded,
+                              label: 'إعادة تشغيل الفيديو',
                               onTap: widget.onReplay,
                               size: Sizes.iconHero,
                             )
@@ -1705,6 +1750,9 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
                               icon: widget.playing
                                   ? Icons.pause_rounded
                                   : Icons.play_arrow_rounded,
+                              label: widget.playing
+                                  ? 'إيقاف الفيديو مؤقتًا'
+                                  : 'تشغيل الفيديو',
                               onTap: widget.onPlayPause,
                               size: Sizes.iconHero,
                             ),
@@ -1717,6 +1765,7 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
                           context,
                           key: ViewerVideoControls.skipBackKey,
                           icon: Icons.replay_10_rounded,
+                          label: 'رجوع ١٠ ثواني',
                           onTap: () => widget.onSkip(-10),
                         ),
                       ),
@@ -1729,6 +1778,7 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
                           context,
                           key: ViewerVideoControls.skipForwardKey,
                           icon: Icons.forward_10_rounded,
+                          label: 'تقديم ١٠ ثواني',
                           onTap: () => widget.onSkip(10),
                         ),
                       ),
@@ -1770,6 +1820,9 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
                                 _roundButton(
                                   context,
                                   key: ViewerVideoControls.muteKey,
+                                  label: widget.muted
+                                      ? 'إلغاء كتم الصوت'
+                                      : 'كتم الصوت',
                                   icon: widget.muted
                                       ? Icons.volume_off_rounded
                                       : Icons.volume_up_rounded,
@@ -1806,15 +1859,22 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
     return '١×';
   }
 
+  /// زرار دائري في طبقة تحكم الفيديو.
+  ///
+  /// [label] إجباري: الأزرار دي أيقونات بس، ومن غير اسم قارئ الشاشة بيقول
+  /// «زرار» لأربعة أزرار متتالية. الـtooltip بيدي الاسم للقارئ كمان،
+  /// والـIconButton بيفضل بيفرد منطقة اللمس لـ48dp حتى لو الدايرة 44.
   Widget _roundButton(
     BuildContext context, {
     required Key key,
     required IconData icon,
+    required String label,
     required VoidCallback onTap,
     double size = 44,
   }) {
     return IconButton(
       key: key,
+      tooltip: label,
       onPressed: onTap,
       icon: Icon(icon, color: context.colors.onMedia),
       iconSize: size * 0.6,

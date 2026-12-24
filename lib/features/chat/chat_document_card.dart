@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -127,8 +128,17 @@ class ChatDocumentCard extends StatelessWidget {
               padding: EdgeInsetsDirectional.fromSTEB(pad, pad, pad, 0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(DocCardMetrics.previewRadius),
-                child: AspectRatio(
-                  aspectRatio: DocCardMetrics.previewAspect,
+                // سقف صريح للارتفاع: مع AspectRatio لوحده، أي سياق بيدي
+                // عرض غير محدود بيخلّي المعاينة تاخد ارتفاع الشاشة كلها
+                // (المستطيل الرمادي ٢٥٤×٥٠٠ اللي المستخدم شافه). السقف ده
+                // بيضمن إن البطاقة دايمًا بمقاسها مهما كانت القيود.
+                // ارتفاع **ثابت** مش أقصى ارتفاع: ConstrainedBox جوه عمود
+                // جوه قايمة بياخد أقصى ارتفاع متاح (لا نهائي في القايمة)،
+                // وAspectRatio بيتوسّع معاه — فالفقاعة كانت توصل ٦٤٥px
+                // والقايمة ٨٦٦ ألف px. SizedBox بارتفاع محسوب مستحيل يتمدد.
+                child: SizedBox(
+                  width: DocCardMetrics.width,
+                  height: DocCardMetrics.width / DocCardMetrics.previewAspect,
                   child: _Preview(
                     path: path,
                     mime: mime,
@@ -289,7 +299,7 @@ class _Preview extends StatelessWidget {
 ///
 /// عدد الصفحات بيتقرا من الملف لو موجود (PDF)؛ لو مش معروف السطر بيتعرض
 /// من غيره بدل ما يبان «؟ صفحة».
-class _MetaLine extends StatelessWidget {
+class _MetaLine extends StatefulWidget {
   const _MetaLine({
     required this.pageCount,
     required this.path,
@@ -305,8 +315,47 @@ class _MetaLine extends StatelessWidget {
   final Color color;
 
   @override
+  State<_MetaLine> createState() => _MetaLineState();
+}
+
+class _MetaLineState extends State<_MetaLine> {
+  /// عدد الصفحات اللي اتحسب. بيبدأ من اللي جاهز (من برّه أو من الكاش)،
+  /// وبيتحدّث لما القراءة تخلص — من غير ما الـbuild يستنى قرص.
+  int? _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = widget.pageCount ?? cachedDocumentPageCount(widget.path);
+    unawaited(_loadPages());
+  }
+
+  @override
+  void didUpdateWidget(_MetaLine old) {
+    super.didUpdateWidget(old);
+    if (old.path == widget.path && old.pageCount == widget.pageCount) return;
+    _pages = widget.pageCount ?? cachedDocumentPageCount(widget.path);
+    unawaited(_loadPages());
+  }
+
+  /// قراءة عدد الصفحات في الخلفية مرة واحدة لكل مسار.
+  ///
+  /// قبل كده كان [documentPageCountAsync] بيتنادى من الـbuild وبيقرا لحد
+  /// ٥١٢ ك.ب **متزامن**: أول رسم لفقاعة PDF كان بيقف على القرص، ومع كل
+  /// rebuild بيتقرا تاني لو الكاش اتفضّى.
+  Future<void> _loadPages() async {
+    if (_pages != null || widget.pageCount != null) return;
+    final int? n = await documentPageCountAsync(widget.path);
+    if (!mounted || n == null || n == _pages) return;
+    setState(() => _pages = n);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final int? pages = pageCount ?? documentPageCount(path);
+    final int? pages = _pages;
+    final String format = widget.format;
+    final String sizeLabel = widget.sizeLabel;
+    final Color color = widget.color;
     final List<String> parts = <String>[
       if (pages != null && pages > 0) '${Ar.number(pages)} صفحة',
       if (sizeLabel.isNotEmpty) sizeLabel,
@@ -447,30 +496,32 @@ String fileFormatLabel(String name, String? mime) {
 /// `/Type /Page`. تقديري بطبيعته: لو الرقم مش واضح بنرجّع null والسطر
 /// بيتعرض من غيره بدل ما يعرض رقم غلط.
 ///
-/// القراءة متزامنة عن قصد: الكمية محدودة (٥١٢ ك.ب في أسوأ حالة) والنتيجة
-/// متخزّنة لكل مسار، والبديل (Future في ودجت) بيخلي السطر يقفز من
-/// «٢٠٨ م.ب • PDF» لـ«٣٦ صفحة • ٢٠٨ م.ب • PDF» بعد ما الفقاعة تترسم.
-int? documentPageCount(String? path, {int window = 256 << 10}) {
+/// القراءة غير متزامنة: الكمية محدودة (٥١٢ ك.ب في أسوأ حالة) بس مش
+/// المفروض تتقرا جوه الـbuild. قبل كده كانت `readSync` بتوقف أول رسم
+/// لفقاعة PDF على القرص. دلوقتي [_MetaLine] بيقرا في الخلفية وبيتحدّث
+/// لما الرقم يوصل، والكاش لكل مسار بيمنع أي قراءة تانية.
+Future<int?> documentPageCountAsync(String? path, {int window = 256 << 10}) async {
   if (path == null || path.isEmpty) return null;
   if (_pageCountCache.containsKey(path)) return _pageCountCache[path];
   int? pages;
   try {
     final File f = File(path);
-    if (f.existsSync()) {
-      final int len = f.lengthSync();
+    if (await f.exists()) {
+      final int len = await f.length();
       if (len > 0) {
-        final RandomAccessFile raf = f.openSync();
+        final RandomAccessFile raf = await f.open();
         try {
           final int head = len < window ? len : window;
-          pages = _pdfPages(latin1.decode(raf.readSync(head), allowInvalid: true));
+          pages = _pdfPages(
+              latin1.decode(await raf.read(head), allowInvalid: true));
           if (pages == null && len > head) {
-            raf.setPositionSync(len - window);
+            await raf.setPosition(len - window);
             pages = _pdfPages(
-              latin1.decode(raf.readSync(window), allowInvalid: true),
+              latin1.decode(await raf.read(window), allowInvalid: true),
             );
           }
         } finally {
-          raf.closeSync();
+          await raf.close();
         }
       }
     }
@@ -479,20 +530,37 @@ int? documentPageCount(String? path, {int window = 256 << 10}) {
     pages = null;
   }
   _pageCountCache[path] = pages;
+  // سقف للكاش: كل ملف بيتفتح بيسيب مسار للأبد، والمسار بيشاور على ملف
+  // ممكن يكون اتمسح من زمان. أول ما نعدّي السقف بنطرد أقدم مسار.
+  while (_pageCountCache.length > _maxPageCountEntries) {
+    _pageCountCache.remove(_pageCountCache.keys.first);
+  }
   return pages;
 }
 
+/// اللي اتحسب خلاص بس — للـbuild. مش بيفتح أي ملف: قبل ما القراءة تخلص
+/// بيرجع null والسطر بيتعرض من غير عدد الصفحات.
+int? cachedDocumentPageCount(String? path) =>
+    path == null ? null : _pageCountCache[path];
+
+/// أقصى عدد ملفات محفوظة في كاش عدد الصفحات.
+const int _maxPageCountEntries = 200;
+
 final Map<String, int?> _pageCountCache = <String, int?>{};
 
+// الأنماط مرة واحدة على مستوى الملف: بناء [RegExp] جوه الـbuild لكل فقاعة
+// PDF كان بيكمّل النمط كل مرة.
+final RegExp _pdfCountPattern = RegExp(r'/Count\s+(\d+)');
+final RegExp _pdfPagePattern = RegExp(r'/Type\s*/Page[^s]');
+
 int? _pdfPages(String text) {
-  final RegExp count = RegExp(r'/Count\s+(\d+)');
   int? max;
-  for (final RegExpMatch m in count.allMatches(text)) {
+  for (final RegExpMatch m in _pdfCountPattern.allMatches(text)) {
     final int? n = int.tryParse(m.group(1) ?? '');
     if (n != null && (max == null || n > max)) max = n;
   }
   if (max != null && max > 0) return max;
   // مفيش /Count: عدّ الصفحات نفسها (/Type /Page مش /Pages).
-  final int n = RegExp(r'/Type\s*/Page[^s]').allMatches(text).length;
+  final int n = _pdfPagePattern.allMatches(text).length;
   return n > 0 ? n : null;
 }

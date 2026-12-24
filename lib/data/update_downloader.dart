@@ -42,6 +42,10 @@ class UpdateVerificationException implements Exception {
   String toString() => message;
 }
 
+/// مهلة الاتصال بطلب التنزيل (قبل ما السيرفر يبدأ يبعت بايتات).
+const Duration downloadConnectTimeout =
+    Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
+
 /// تنزيل الـAPK جوه التطبيق، قابل للاستكمال.
 ///
 /// النت عند المستخدم محدود، فالتنزيل بيبدأ بس لما هو يدوس، وبيحفظ اللي نزل
@@ -94,7 +98,6 @@ class UpdateDownloader {
     final meta = await _metaFile(update);
 
     var attempt = 0;
-    Object? lastError;
     var completed = false;
     while (attempt < maxAttempts) {
       if (_cancelled) throw const UpdateCancelled();
@@ -116,16 +119,17 @@ class UpdateDownloader {
         await _deleteQuietly(part);
         await _deleteQuietly(meta);
         rethrow;
-      } catch (error) {
-        lastError = error;
+      } catch (_) {
         if (attempt >= maxAttempts) break;
         await Future<void>.delayed(Duration(seconds: attempt * 2));
       }
     }
     if (!completed) {
-      final size = await part.exists() ? await part.length() : 0;
+      // بدون نص الخطأ الخام: الرسالة دي بتتعرض للمستخدم، وكانت بتوريه
+      // «SocketException: ...» بالإنجليزي وأرقام لاتينية جوه جملة عربية.
+      // المستخدم محتاج يعرف يعمل إيه، مش نوع الاستثناء.
       throw UpdateDownloadException(
-        'التنزيل وقف بعد $attempt محاولات (نزل $size بايت). جرّب تاني وهيكمّل من نفس المكان. ${lastError ?? ''}',
+        'التنزيل وقف بعد $attempt محاولات. جرّب تاني وهيكمّل من نفس المكان.',
       );
     }
 
@@ -178,7 +182,9 @@ class UpdateDownloader {
         request.headers['If-Range'] = etag;
       }
     }
-    final response = await _client.send(request);
+    // مهلة على الاتصال: من غيرها طلب عالق بيسيب شاشة التحديث على
+    // «بيتم التنزيل» بلا نهاية (والحلقة بتعيد المحاولة على طلب عالق).
+    final response = await _client.send(request).timeout(downloadConnectTimeout);
 
     if (response.statusCode == 416) {
       // السيرفر شايف إن الملف خلص خلاص.

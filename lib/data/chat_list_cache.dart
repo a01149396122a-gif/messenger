@@ -46,6 +46,20 @@ class ChatListCache {
         ..write(chat.myLastReadSeq)
         ..write(':')
         ..write(chat.title)
+        ..write(':')
+        // البصمة لازم تشمل أي حقل بيظهر في الصف: من غير النص الأخير ونوعه
+        // وصورة المحادثة والصلاحيات، تعديل الرسالة الأخيرة أو تغيير الصورة
+        // أو منع الإرسال ما كانش بيعتبر تغيير — والكاش ما بيتكتبش، فالقايمة
+        // بتفضل بنسخة قديمة لحد ما حاجة تانية تغيّر البصمة.
+        ..write(chat.lastMessageText)
+        ..write(':')
+        ..write(chat.lastMessageType ?? '')
+        ..write(':')
+        ..write(chat.photoUrl ?? '')
+        ..write(':')
+        ..write(chat.sendPermission ?? '')
+        ..write(':')
+        ..write(chat.addPermission ?? '')
         ..write(';');
     }
     return buffer.toString();

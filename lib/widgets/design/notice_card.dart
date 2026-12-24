@@ -239,7 +239,9 @@ class _InitialAvatar extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          initial.characters.first,
+          // اسم فاضي (أو مسافات) بيخلّي `characters.first` يرمي StateError
+          // ويكسر الكارت كله — بنرجع لنقطة بدل ما نقع.
+          initial.characters.isEmpty ? '•' : initial.characters.first,
           style: context.typography.bodyStrong.copyWith(color: tone),
         ),
       ),
