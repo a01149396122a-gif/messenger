@@ -292,12 +292,14 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
               ),
             ),
             // فلتر الوقت: سطر لوحده، ٤ شيبس بارتفاع مضغوط.
+            // الـAPK (`0x7f0e08e8`): مجموعة الشيبس هامشها 16dp على الجنبين
+            // وحشوها 8dp فوق وتحت.
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                 context.spacing.lg,
-                0,
+                context.spacing.sm,
                 context.spacing.lg,
-                context.spacing.xs,
+                context.spacing.sm,
               ),
               child: Wrap(
                 spacing: context.spacing.xs,
