@@ -32,12 +32,19 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('العداد واسم المرسل بيظهروا', (tester) async {
+  testWidgets('العداد واسم المرسل وأيقونات الشريط العلوي بيظهروا',
+      (tester) async {
     await pump(tester, 5, initial: 1);
     expect(find.text('٢ من ٥'), findsOneWidget);
     expect(find.text('عمر'), findsOneWidget);
-    expect(find.text('حفظ على الجهاز'), findsOneWidget);
-    expect(find.text('مشاركة'), findsOneWidget);
+    // الشريط العلوي زي الفيديو المرجعي: تدوير + تحميل + ⋮ دايمًا،
+    // والنجمة بتيجي من الشات (onStar) فمش موجودة هنا.
+    expect(find.byTooltip('تدوير'), findsOneWidget);
+    expect(find.byTooltip('تحميل'), findsOneWidget);
+    expect(find.byTooltip('خيارات'), findsOneWidget);
+    expect(find.byTooltip('تمييز بنجمة'), findsNothing);
+    // شريط التفاعل و«رد» بيتحكموا بالكول-باكات: من غيرها ما بيتبنوش.
+    expect(find.text('رد'), findsNothing);
   });
 
   // العداد في واجهة عربية بيتقري من اليمين للشمال: «8 / 9» كان بيبان

@@ -71,7 +71,7 @@ void main() {
       return true;
     });
 
-    await tester.tap(find.text('حفظ على الجهاز'));
+    await tester.tap(find.byTooltip('تحميل'));
     await tester.pumpAndSettle();
 
     expect(resolved, <String>['uid-1/photo.png'],
@@ -89,6 +89,8 @@ void main() {
       return true;
     });
 
+    await tester.tap(find.byTooltip('خيارات'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('مشاركة'));
     await tester.pumpAndSettle();
 
@@ -99,7 +101,7 @@ void main() {
   testWidgets('فشل الحفظ بيقول للمستخدم، مش بيسكت', (tester) async {
     await pump(tester, onSave: (File f, String name) async => false);
 
-    await tester.tap(find.text('حفظ على الجهاز'));
+    await tester.tap(find.byTooltip('تحميل'));
     await tester.pumpAndSettle();
 
     expect(find.text('مش قادر أحفظ الصورة في المعرض'), findsOneWidget);
@@ -108,6 +110,8 @@ void main() {
   testWidgets('فشل المشاركة بيقول للمستخدم', (tester) async {
     await pump(tester, onShare: (File f, String name) async => false);
 
+    await tester.tap(find.byTooltip('خيارات'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('مشاركة'));
     await tester.pumpAndSettle();
 
@@ -140,7 +144,9 @@ void main() {
       onShare: (File f, String name) async => true,
     );
 
-    await tester.tap(find.text('حفظ على الجهاز'));
+    await tester.tap(find.byTooltip('تحميل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('مشاركة'));
     await tester.pumpAndSettle();

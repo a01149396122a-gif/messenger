@@ -86,7 +86,7 @@ void main() {
 
   testWidgets('الضغط المطول بيفتح وضع التحديد بعدّاد 1', (tester) async {
     await open(tester);
-    expect(find.text('الوسائط والملفات'), findsOneWidget);
+    expect(find.text('جميع الوسائط'), findsOneWidget);
 
     await tester.longPress(tile('a'));
     await tester.pumpAndSettle();
@@ -95,7 +95,7 @@ void main() {
     expect(find.byTooltip('إلغاء التحديد'), findsOneWidget);
     expect(find.byTooltip('مشاركة'), findsOneWidget);
     expect(find.byTooltip('حذف'), findsOneWidget);
-    expect(find.text('الوسائط والملفات'), findsNothing);
+    expect(find.text('جميع الوسائط'), findsNothing);
   });
 
   testWidgets('الدوسة بتزوّد العدّاد وبتشيل التحديد لما تفضل لوحدها',
@@ -113,7 +113,7 @@ void main() {
 
     await tester.tap(tile('b'));
     await tester.pumpAndSettle();
-    expect(find.text('الوسائط والملفات'), findsOneWidget);
+    expect(find.text('جميع الوسائط'), findsOneWidget);
   });
 
   testWidgets('القفل بيرجّع الشريط لعنوان الشاشة', (tester) async {
@@ -122,7 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إلغاء التحديد'));
     await tester.pumpAndSettle();
-    expect(find.text('الوسائط والملفات'), findsOneWidget);
+    expect(find.text('جميع الوسائط'), findsOneWidget);
     expect(find.byTooltip('حذف'), findsNothing);
   });
 
@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls.where((c) => c.startsWith('deleteMessage')).length, 1);
-    expect(find.text('الوسائط والملفات'), findsOneWidget);
+    expect(find.text('جميع الوسائط'), findsOneWidget);
   });
 
   testWidgets('شارة مدة الفيديو 32dp زي أوفرلاي الـAPK', (tester) async {
@@ -142,7 +142,7 @@ void main() {
       // الفيك بيرجّع الفيديو في تبويب «فيديو» لما النوع file والميم فيديو.
       media('v', 1, type: 'file', seconds: 95),
     ]);
-    await tester.tap(find.textContaining('فيديو').first);
+    await tester.tap(find.byKey(const ValueKey<String>('gallery-chip-video')));
     await tester.pumpAndSettle();
     // ignore: avoid_print
     print('videotile=${tile('v').evaluate().length}');

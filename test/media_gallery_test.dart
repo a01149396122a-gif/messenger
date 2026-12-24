@@ -78,11 +78,12 @@ void main() {
 
     await openGallery(tester, repository);
 
-    expect(find.textContaining('صور'), findsWidgets);
+    expect(find.text('الصور'), findsOneWidget);
     // الطلب الأول: صفحة الصور من أول عنصر.
     expect(repository.calls, contains('loadGallery:image:0'));
-    // خمس صور في المحادثة → العدّاد في التبويب بيقول ٥.
-    expect(find.textContaining('٥'), findsWidgets);
+    // شريحة الصور هي المختارة أول ما الشاشة تفتح.
+    expect(find.byKey(const ValueKey<String>('gallery-chip-image')),
+        findsOneWidget);
   });
 
   testWidgets('تبويب الملفات بيعرض الاسم والحجم والتاريخ', (tester) async {
@@ -92,13 +93,8 @@ void main() {
     ]);
 
     await openGallery(tester, repository);
-    // التاب بس — عنوان الشاشة «الوسائط والملفات» فيه نفس الكلمة.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text('ملفات'),
-      ),
-    );
+    // الشريحة بس — عنوان الشاشة «جميع الوسائط» مفيهوش نفس الكلمة.
+    await tester.tap(find.byKey(const ValueKey<String>('gallery-chip-file')));
     // تبديل التاب أنيميشن (300ms): قبل ما يخلص الصفحة الجديدة بتكون
     // offstage وfind.text الافتراضي بيتخطاها.
     await tester.pump();

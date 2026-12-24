@@ -20,6 +20,32 @@ import 'cached_media_image.dart';
 import 'media_viewer.dart';
 import 'video_player_screen.dart';
 
+/// أسماء الشهور العربية لعناوين مجموعات المعرض.
+const List<String> _galleryMonths = <String>[
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+
+/// عنوان مجموعة في المعرض، زي الفيديو المرجعي: «الحديثة» لآخر أسبوع،
+/// «الشهر الماضي» للشهر اللي فات، وبعد كده اسم الشهر — وبالسنة كمان لو
+/// مش نفس السنة الحالية.
+///
+/// قبل كده كان عنوان اليوم («اليوم»/«أمس»/اسم اليوم) فوق كل مجموعة.
+String gallerySectionLabel(DateTime at, {DateTime? now}) {
+  final DateTime local = at.toLocal();
+  final DateTime current = (now ?? DateTime.now()).toLocal();
+  final DateTime day = DateTime(local.year, local.month, local.day);
+  final DateTime today = DateTime(current.year, current.month, current.day);
+  final int days = today.difference(day).inDays;
+  if (days < 7) return 'الحديثة';
+  final DateTime lastMonth = DateTime(current.year, current.month - 1, 1);
+  if (local.year == lastMonth.year && local.month == lastMonth.month) {
+    return 'الشهر الماضي';
+  }
+  final String name = _galleryMonths[local.month - 1];
+  return local.year == current.year ? name : '$name ${Ar.digits(local.year.toString())}';
+}
+
 /// معرض وسائط المحادثة: صور، فيديو، ملفات، روابط، صوت.
 ///
 /// كل تبويب بيقرأ صفحة واحدة من السيرفر ([_pageSize] عنصر) وبيزود لما
@@ -56,10 +82,14 @@ class ChatMediaGalleryScreen extends StatefulWidget {
 
 class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     with SingleTickerProviderStateMixin {
+  /// شرائح المعرض بنفس أسماء الفيديو المرجعي (الصور / مقاطع الفيديو /
+  /// مستندات / روابط). آخر شريحة «صوت» مش «ملصقات»: الـgallery API
+  /// (`loadGallery`) مفيهاش نوع ملصقات، فشريحة ملصقات كانت هتفتح على شاشة
+  /// فاضية — والصوت نوع حقيقي في التطبيق وبيتعرض.
   static const List<_GalleryTabSpec> _tabs = <_GalleryTabSpec>[
-    _GalleryTabSpec(GalleryKind.image, 'صور', Icons.photo_outlined),
-    _GalleryTabSpec(GalleryKind.video, 'فيديو', Icons.videocam_outlined),
-    _GalleryTabSpec(GalleryKind.file, 'ملفات', Icons.insert_drive_file_outlined),
+    _GalleryTabSpec(GalleryKind.image, 'الصور', Icons.photo_outlined),
+    _GalleryTabSpec(GalleryKind.video, 'مقاطع الفيديو', Icons.videocam_outlined),
+    _GalleryTabSpec(GalleryKind.file, 'مستندات', Icons.insert_drive_file_outlined),
     _GalleryTabSpec(GalleryKind.link, 'روابط', Icons.link_rounded),
     _GalleryTabSpec(GalleryKind.voice, 'صوت', Icons.mic_none_rounded),
   ];
@@ -67,8 +97,18 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   late final TabController _tabsController =
       TabController(length: _tabs.length, vsync: this);
 
-  /// عدد كل تبويب لما يوصف من أول تحميل — بيظهر جنب اسم التبويب.
-  final Map<GalleryKind, int> _counts = <GalleryKind, int>{};
+  @override
+  void initState() {
+    super.initState();
+    // الشرائح بترسم من `_tabsController.index`، فلازم تعيد البناء لما
+    // التبويب يتغيّر (سواء من الشريحة نفسها أو بالسحب على الصفحة).
+    _tabsController.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
 
   /// وضع التحديد مملوك للشاشة الأم: الشريط العلوي هو اللي بيتحول، والتبويب
   /// بيقرأ منه ويعرض العلامات. لو التبويب كان مالك الحالة، الشريط كان لازم
@@ -151,13 +191,9 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
 
   @override
   void dispose() {
+    _tabsController.removeListener(_onTabChanged);
     _tabsController.dispose();
     super.dispose();
-  }
-
-  void _onTotal(GalleryKind kind, int total) {
-    if (_counts[kind] == total) return;
-    setState(() => _counts[kind] = total);
   }
 
   @override
@@ -186,46 +222,18 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
                 ),
               ],
             )
-          : const SettingsAppBar('الوسائط والملفات'),
+          : const SettingsAppBar('جميع الوسائط'),
       body: Column(
         children: <Widget>[
-          Material(
-            color: context.colors.surface,
-            child: SizedBox(
-              height: Space.u48,
-              child: TabBar(
-              controller: _tabsController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              indicatorColor: context.colors.accentGold,
-              indicatorWeight: Sizes.progressBarHeight,
-              // هامش التبويب مضغوط عشان الخمسة يدخلوا في 412 من غير ما
-              // آخر تاب يتقص من نصه؛ على 320 بيفضل سكرول زي ما هو.
-              labelPadding: const EdgeInsets.symmetric(
-                horizontal: Space.u8,
-              ),
-              labelColor: context.colors.accentGold,
-              unselectedLabelColor: context.colors.textSecondary,
-              labelStyle: context.typography.button,
-              tabs: <Widget>[
-                for (final spec in _tabs)
-                  Tab(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(spec.icon, size: context.sizes.iconSm),
-                        SizedBox(width: context.spacing.xs),
-                        Text(
-                          _counts[spec.kind] == null
-                              ? spec.label
-                              : '${spec.label} ${Ar.number(_counts[spec.kind]!)}',
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              ),
-            ),
+          // شريط شرائح قابل للتمرير زي الفيديو المرجعي (كان TabBar ثابت
+          // بأسماء تانية: صور/فيديو/ملفات/روابط/صوت).
+          _ChipStrip(
+            tabs: _tabs,
+            index: _tabsController.index,
+            onSelected: (int index) {
+              _tabsController.animateTo(index);
+              setState(() {});
+            },
           ),
           Expanded(
             child: TabBarView(
@@ -237,7 +245,6 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
                     repository: widget.repository,
                     chatId: widget.chatId,
                     kind: spec.kind,
-                    onTotal: (total) => _onTotal(spec.kind, total),
                     onItems: (items) => _loaded[spec.kind] = items,
                     selecting: _selecting,
                     selectedIds: _selected,
@@ -248,6 +255,87 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// شريط الشرائح: أقراص قابلة للتمرير أفقيًا، المختار منها بلون العلامة.
+class _ChipStrip extends StatelessWidget {
+  const _ChipStrip({
+    required this.tabs,
+    required this.index,
+    required this.onSelected,
+  });
+
+  final List<_GalleryTabSpec> tabs;
+  final int index;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ColoredBox(
+      color: c.surface,
+      child: SizedBox(
+        height: Space.u48 + Space.u8,
+        child: ListView.separated(
+          key: const ValueKey<String>('gallery-chips'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u12,
+            Space.u4,
+            Space.u12,
+            Space.u8,
+          ),
+          itemCount: tabs.length,
+          separatorBuilder: (_, __) => const SizedBox(width: Space.u8),
+          itemBuilder: (BuildContext context, int i) {
+            final spec = tabs[i];
+            final selected = i == index;
+            return Material(
+              color: selected
+                  ? c.accentGold.withValues(alpha: 0.16)
+                  : Colors.transparent,
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: selected ? c.accentGold : c.border,
+                  width: context.sizes.borderWidth,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey<String>('gallery-chip-${spec.kind.name}'),
+                onTap: () => onSelected(i),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u12,
+                    Space.u6,
+                    Space.u12,
+                    Space.u6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        spec.icon,
+                        size: context.sizes.iconSm,
+                        color: selected ? c.accentGold : c.textSecondary,
+                      ),
+                      const SizedBox(width: Space.u6),
+                      Text(
+                        spec.label,
+                        style: context.typography.button.copyWith(
+                          color: selected ? c.accentGold : c.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -268,7 +356,6 @@ class _GalleryTab extends StatefulWidget {
     required this.repository,
     required this.chatId,
     required this.kind,
-    required this.onTotal,
     this.onItems,
     this.selecting = false,
     this.selectedIds = const <String>{},
@@ -279,7 +366,6 @@ class _GalleryTab extends StatefulWidget {
   final ChatRepository repository;
   final String chatId;
   final GalleryKind kind;
-  final ValueChanged<int> onTotal;
 
   /// آخر عناصر محمّلة — الشاشة الأم بتستخدمها للمشاركة/الحذف.
   final ValueChanged<List<ChatMessage>>? onItems;
@@ -386,7 +472,6 @@ class _GalleryTabState extends State<_GalleryTab>
         _loading = false;
         _firstLoad = false;
       });
-      widget.onTotal(page.total);
       widget.onItems?.call(List<ChatMessage>.unmodifiable(_items));
     } catch (_) {
       if (!mounted) return;
@@ -399,7 +484,9 @@ class _GalleryTabState extends State<_GalleryTab>
   }
 
   bool get _isGrid =>
-      widget.kind == GalleryKind.image || widget.kind == GalleryKind.video;
+      widget.kind == GalleryKind.image ||
+      widget.kind == GalleryKind.video ||
+      widget.kind == GalleryKind.link;
 
   @override
   Widget build(BuildContext context) {
@@ -420,14 +507,19 @@ class _GalleryTabState extends State<_GalleryTab>
     // `_items` مرتبة من الأحدث، فالمجموعات بتطلع بالترتيب من غير فرز تاني.
     final groups = <String, List<int>>{};
     for (var index = 0; index < _items.length; index++) {
-      final label = Ar.dayLabel(_items[index].createdAt.toLocal());
+      final label = gallerySectionLabel(_items[index].createdAt);
       groups.putIfAbsent(label, () => <int>[]).add(index);
     }
     return CustomScrollView(
       controller: _scroll,
       slivers: <Widget>[
-        for (final entry in groups.entries) ...<Widget>[
-          SliverToBoxAdapter(child: _DayHeader(label: entry.key)),
+        for (int g = 0; g < groups.length; g++) ...<Widget>[
+          SliverToBoxAdapter(
+            child: _DayHeader(
+              label: groups.keys.elementAt(g),
+              first: g == 0,
+            ),
+          ),
           SliverPadding(
             padding: const EdgeInsetsDirectional.fromSTEB(
               Space.u2,
@@ -442,8 +534,9 @@ class _GalleryTabState extends State<_GalleryTab>
                 crossAxisSpacing: Space.u2,
               ),
               delegate: SliverChildBuilderDelegate(
-                (context, position) => _tile(context, entry.value[position]),
-                childCount: entry.value.length,
+                (context, position) =>
+                    _tile(context, groups.values.elementAt(g)[position]),
+                childCount: groups.values.elementAt(g).length,
               ),
             ),
           ),
@@ -464,6 +557,7 @@ class _GalleryTabState extends State<_GalleryTab>
   Widget _tile(BuildContext context, int index) {
     _prefetchFromIndex(index);
     final message = _items[index];
+    if (widget.kind == GalleryKind.link) return _linkTile(context, message);
     final selected = widget.selectedIds.contains(message.id);
     final thumbPath = message.isVideo
         ? (message.thumbnailPath ?? message.attachmentPath)
@@ -527,6 +621,105 @@ class _GalleryTabState extends State<_GalleryTab>
         ),
       ),
     );
+  }
+
+  /// بلاطة اللينك زي الفيديو المرجعي: نص اللينك فوق وأيقونة لينك تحت،
+  /// مش صف ListTile.
+  ///
+  /// والضغط بيفتح اللينك فعلًا — قبل كده `_open` كانت بترجع على طول لأن
+  /// اللينك ملهوش `attachmentPath`، فالبلاطة كانت ميتة.
+  Widget _linkTile(BuildContext context, ChatMessage message) {
+    final c = context.colors;
+    final bool selected = widget.selectedIds.contains(message.id);
+    final String raw = message.content.trim();
+    return GestureDetector(
+      key: ValueKey<String>('media-tile-${message.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.selecting
+          ? () => widget.onToggleSelected?.call(message.id)
+          : () => _openLink(message),
+      onLongPress: () => widget.onToggleSelected?.call(message.id),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Radii.r4),
+        child: ColoredBox(
+          color: c.card,
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(Space.u8),
+                // اللينك بيتقري من الشمال لليمين حتى في واجهة RTL.
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: Text(
+                      raw,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.meta.copyWith(
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: AlignmentDirectional.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.u4),
+                  child: Icon(
+                    Icons.link_rounded,
+                    size: context.sizes.iconSm,
+                    color: c.textSecondary,
+                  ),
+                ),
+              ),
+              if (widget.selecting) ...<Widget>[
+                ColoredBox(
+                  color: selected
+                      ? c.mediaScrim
+                      : c.mediaScrim.withValues(alpha: Opacities.a35),
+                ),
+                if (selected)
+                  Align(
+                    alignment: AlignmentDirectional.topEnd,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.u4),
+                      child: Icon(Icons.check_circle, color: c.accentGold),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// فتح لينك من المعرض: نفس لينك الرسالة نفسه، من غير مسار مرفق.
+  Future<void> _openLink(ChatMessage message) async {
+    final Uri? uri = Uri.tryParse(message.content.trim());
+    if (uri == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('اللينك مش صالح')));
+      return;
+    }
+    try {
+      final bool opened =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('مش قادر أفتح اللينك')));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('مش قادر أفتح اللينك')));
+    }
   }
 
   /// صور المعرض اللي ليها مسار مرفق — بتتحسب لحظة الفتح بس.
@@ -717,25 +910,39 @@ class _GalleryTabState extends State<_GalleryTab>
 /// شارة مدة الفيديو على المصغّرة.
 /// عنوان اليوم فوق مجموعته في شبكة الوسائط.
 class _DayHeader extends StatelessWidget {
-  const _DayHeader({required this.label});
+  const _DayHeader({required this.label, this.first = false});
 
   final String label;
 
+  /// أول مجموعة في الشاشة: من غير فاصل فوقها.
+  final bool first;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        Space.u12,
-        Space.u12,
-        Space.u12,
-        Space.u4,
-      ),
-      child: Text(
-        label,
-        style: context.typography.meta.copyWith(
-          color: context.colors.textSecondary,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (!first)
+          Divider(
+            height: context.sizes.dividerThickness,
+            thickness: context.sizes.dividerThickness,
+            color: context.colors.border,
+          ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u12,
+            Space.u12,
+            Space.u12,
+            Space.u4,
+          ),
+          child: Text(
+            label,
+            style: context.typography.meta.copyWith(
+              color: context.colors.textSecondary,
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }

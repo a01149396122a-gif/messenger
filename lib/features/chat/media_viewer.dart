@@ -64,6 +64,12 @@ class MediaViewer extends StatefulWidget {
     this.onStar,
     this.onForward,
     this.onDelete,
+    this.chatTitle = '',
+    this.onEdit,
+    this.onViewInChat,
+    this.onReact,
+    this.onReply,
+    this.isStarred,
   });
 
   final List<MediaViewerItem> items;
@@ -93,6 +99,27 @@ class MediaViewer extends StatefulWidget {
   final Future<bool> Function(ChatMessage message)? onForward;
   final Future<bool> Function(ChatMessage message)? onDelete;
 
+  /// عنوان المحادثة — السطر التاني في الشريط العلوي، زي واتساب: اسم
+  /// المرسل فوق واسم المحادثة تحته.
+  final String chatTitle;
+
+  /// «تعديل» في قائمة ⋮. لو null العنصر ما بيظهرش خالص: مفيش مسار حقيقي
+  /// في التطبيق يعدّل الرسالة من العارض لحد ما الشات يوصّله.
+  final Future<bool> Function(ChatMessage message)? onEdit;
+
+  /// «عرض في الدردشة» في القائمة — بيرجّع true لما الشات يلاقي الرسالة.
+  final Future<bool> Function(ChatMessage message)? onViewInChat;
+
+  /// تفاعل سريع من شريط التفاعل تحت العارض (👍/❤️ أو من المنتقي).
+  final Future<bool> Function(ChatMessage message, String emoji)? onReact;
+
+  /// «رد»: الشات هو اللي بيمسك حقل الرد، فالعارض بيسلّمه الرسالة.
+  final void Function(ChatMessage message)? onReply;
+
+  /// هل الرسالة مميّزة بنجمة دلوقتي؟ النجمة حالة في الريبو مش حقل في
+  /// الرسالة، فالعارض بيرسم النجمة مالية ولا فاضية على أساس الدالة دي.
+  final bool Function(ChatMessage message)? isStarred;
+
   @override
   State<MediaViewer> createState() => _MediaViewerState();
 }
@@ -102,6 +129,9 @@ class MediaViewer extends StatefulWidget {
 const double _kDragScaleDrop = 0.15;
 const double _kCanvasFade = 0.9;
 const double _dismissFling = 700;
+
+/// أفعال قائمة ⋮ في العارض.
+enum _ViewerAction { edit, share, star, viewInChat, delete }
 
 class _MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
@@ -159,6 +189,28 @@ class _MediaViewerState extends State<MediaViewer>
         path,
         () => (widget.resolveFile ?? _cachedFile)(path),
       );
+
+  /// دوران الصورة الحالية: ربع لفة لكل ضغطة على «تدوير» (٠..٣).
+  final Map<int, int> _turns = <int, int>{};
+
+  /// النجمة المحلية لكل رسالة — بتتحدّث بعد ما الريبو يقول إن التغيير تم.
+  final Map<String, bool> _starred = <String, bool>{};
+
+  /// التفاعل المختار لكل رسالة (إيموجي واحد زي واتساب).
+  final Map<String, String> _reactions = <String, String>{};
+
+  /// المسارات اللي بتتحمّل دلوقتي: مكان أيقونة التحميل بيبان سبينر.
+  final Set<String> _saving = <String>{};
+
+  /// منتقي الإيموجي في شريط التفاعل مفتوح.
+  bool _pickerOpen = false;
+
+  /// الإيموجي السريعة في شريط التفاعل، واللي في المنتقي (نفس ترتيب
+  /// واتساب في الفيديو المرجعي).
+  static const List<String> _quickEmojis = <String>['👍', '❤️'];
+  static const List<String> _pickerEmojis = <String>[
+    '😀', '😂', '😭', '😮', '😍', '❤️', '👍',
+  ];
 
   static Future<File?> _cachedFile(String path) =>
       MediaCache.instance.get(path);
@@ -553,7 +605,12 @@ class _MediaViewerState extends State<MediaViewer>
                               child: Padding(
                                 padding: _frame(context),
                                 child: Center(
-                                  child: _image(context, index, item),
+                                  // «تدوير»: ربع لفة لكل ضغطة على الصورة
+                                  // الحالية، من غير أي تعديل على الملف.
+                                  child: RotatedBox(
+                                    quarterTurns: _turns[index] ?? 0,
+                                    child: _image(context, index, item),
+                                  ),
                                 ),
                               ),
                             ),
@@ -650,23 +707,32 @@ class _MediaViewerState extends State<MediaViewer>
   EdgeInsetsDirectional _frame(BuildContext context) {
     final spacing = context.spacing;
     return EdgeInsetsDirectional.only(
-      top: ChatHeaderMetrics.barHeight + spacing.sm,
+      top: ChatHeaderMetrics.barHeight + spacing.md,
       bottom: spacing.md * 2 + context.sizes.touchTargetMin + spacing.sm,
       start: spacing.sm,
       end: spacing.sm,
     );
   }
 
+  // ─────────────── الشريط العلوي (زي الفيديو المرجعي) ───────────────
+  //
+  // سهم رجوع في اليمين (بداية RTL)، عنوان سطرين (اسم المرسل واسم
+  // المحادثة)، وعلى الشمال ٤ أيقونات بالترتيب: تمييز بنجمة، تدوير،
+  // تحميل، ⋮. الشريط القديم كان X + اسم المرسل + العدّاد بس، ومكانش فيه
+  // أي فعل على الميديا غير الشريط السفلي.
+
   Widget _topBar(BuildContext context) {
     final c = context.colors;
+    final ChatMessage? message = _currentMessage;
+    final bool starred = message != null && _isStarred(message);
+    final bool busy = _saving.contains(_current.path);
     return Container(
       constraints: const BoxConstraints(minHeight: ChatHeaderMetrics.barHeight),
-      // فوق بس مش من أول بكسل: النص كان ملزوق في حد الشاشة وبيتقطع من
-      // فوق (اسم المرسل والعداد)، فالهامش العلوي بيدّي مساحة للحروف.
       padding: EdgeInsetsDirectional.only(
-        top: context.spacing.sm,
-        start: context.spacing.sm,
-        end: context.spacing.sm,
+        top: context.spacing.xs,
+        start: context.spacing.xs,
+        end: context.spacing.xs,
+        bottom: context.spacing.xs,
       ),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -678,10 +744,13 @@ class _MediaViewerState extends State<MediaViewer>
       child: Row(
         children: <Widget>[
           IconButton(
-            tooltip: 'إغلاق',
-            icon: Icon(Icons.close, color: c.onMedia),
+            tooltip: 'رجوع',
+            icon: Icon(Icons.arrow_back, color: c.onMedia),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
+          // عنوان سطرين زي الفيديو: اسم المرسل فوق، وتحته اسم المحادثة
+          // والعدّاد (الاتنين على سطر واحد عشان الشريط يفضل سطرين حتى مع
+          // خط كبير — ٣ سطور كانت بتتقص من تحت).
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -695,61 +764,371 @@ class _MediaViewerState extends State<MediaViewer>
                     style: context.typography.chatTitle
                         .copyWith(color: c.onMedia),
                   ),
-                if (widget.items.length > 1)
-                  Text(
-                    '${Ar.number(_safeIndex + 1)} من ${Ar.number(widget.items.length)}',
-                    style: context.typography.meta
-                        .copyWith(color: c.onMediaDim),
+                if (widget.chatTitle.isNotEmpty || widget.items.length > 1)
+                  Row(
+                    children: <Widget>[
+                      if (widget.chatTitle.isNotEmpty)
+                        Flexible(
+                          child: Text(
+                            widget.chatTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.typography.meta
+                                .copyWith(color: c.onMediaDim),
+                          ),
+                        ),
+                      if (widget.chatTitle.isNotEmpty &&
+                          widget.items.length > 1)
+                        SizedBox(width: context.spacing.sm),
+                      if (widget.items.length > 1)
+                        Text(
+                          '${Ar.number(_safeIndex + 1)} من ${Ar.number(widget.items.length)}',
+                          style: context.typography.meta
+                              .copyWith(color: c.onMediaDim),
+                        ),
+                    ],
                   ),
               ],
             ),
+          ),
+          if (message != null && widget.onStar != null)
+            IconButton(
+              tooltip: starred ? 'إزالة التمييز' : 'تمييز بنجمة',
+              icon: Icon(
+                starred ? Icons.star_rounded : Icons.star_border_rounded,
+                color: starred ? c.accentGold : c.onMedia,
+              ),
+              onPressed: () => unawaited(_toggleStar()),
+            ),
+          IconButton(
+            tooltip: 'تدوير',
+            icon: Icon(Icons.rotate_right_rounded, color: c.onMedia),
+            onPressed: _rotate,
+          ),
+          if (busy)
+            Padding(
+              padding: EdgeInsets.all(context.spacing.sm),
+              child: SizedBox(
+                width: Sizes.iconMd,
+                height: Sizes.iconMd,
+                child: CircularProgressIndicator(
+                  strokeWidth: context.sizes.borderWidth,
+                  color: c.accentGold,
+                ),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: 'تحميل',
+              icon: Icon(Icons.download_rounded, color: c.onMedia),
+              onPressed: () => unawaited(_download()),
+            ),
+          _moreButton(context),
+        ],
+      ),
+    );
+  }
+
+  /// قائمة ⋮. كل عنصر هنا بيفتح على حاجة شغالة فعلًا؛ العنصر اللي مفيش
+  /// له مسار في التطبيق ما بيتبنيش أصلًا (مش بيتعرض معطّل).
+  Widget _moreButton(BuildContext context) {
+    final c = context.colors;
+    final ChatMessage? message = _currentMessage;
+    final bool starred = message != null && _isStarred(message);
+    final List<PopupMenuEntry<_ViewerAction>> entries =
+        <PopupMenuEntry<_ViewerAction>>[
+      if (message != null && widget.onEdit != null)
+        _menuItem(context, _ViewerAction.edit, 'تعديل', Icons.edit_outlined),
+      _menuItem(context, _ViewerAction.share, 'مشاركة', Icons.share_outlined),
+      if (message != null && widget.onStar != null)
+        _menuItem(
+          context,
+          _ViewerAction.star,
+          starred ? 'إزالة التمييز' : 'التمييز بنجمة',
+          Icons.star_border_rounded,
+        ),
+      if (message != null && widget.onViewInChat != null)
+        _menuItem(
+          context,
+          _ViewerAction.viewInChat,
+          'عرض في الدردشة',
+          Icons.chat_bubble_outline_rounded,
+        ),
+      if (message != null && widget.onDelete != null) ...<PopupMenuEntry<_ViewerAction>>[
+        const PopupMenuDivider(),
+        _menuItem(
+          context,
+          _ViewerAction.delete,
+          'حذف',
+          Icons.delete_outline_rounded,
+        ),
+      ],
+    ];
+    return PopupMenuButton<_ViewerAction>(
+      tooltip: 'خيارات',
+      icon: Icon(Icons.more_vert, color: c.onMedia),
+      color: c.surface,
+      onSelected: _onAction,
+      itemBuilder: (BuildContext context) => entries,
+    );
+  }
+
+  PopupMenuItem<_ViewerAction> _menuItem(
+    BuildContext context,
+    _ViewerAction action,
+    String label,
+    IconData icon,
+  ) {
+    return PopupMenuItem<_ViewerAction>(
+      value: action,
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: Sizes.iconSm, color: context.colors.textSecondary),
+          SizedBox(width: context.spacing.sm),
+          Text(label, style: context.typography.body),
+        ],
+      ),
+    );
+  }
+
+  void _onAction(_ViewerAction action) {
+    switch (action) {
+      case _ViewerAction.edit:
+        unawaited(runMessageAction(widget.onEdit));
+      case _ViewerAction.share:
+        unawaited(_share());
+      case _ViewerAction.star:
+        unawaited(_toggleStar());
+      case _ViewerAction.viewInChat:
+        unawaited(_viewInChat());
+      case _ViewerAction.delete:
+        unawaited(runMessageAction(widget.onDelete));
+    }
+  }
+
+  bool _isStarred(ChatMessage message) =>
+      _starred[message.id] ?? (widget.isStarred?.call(message) ?? false);
+
+  Future<void> _toggleStar() async {
+    final ChatMessage? message = _currentMessage;
+    final Future<bool> Function(ChatMessage)? handler = widget.onStar;
+    if (message == null || handler == null) return;
+    final bool before = _isStarred(message);
+    final bool changed = await runMessageAction(handler);
+    if (!mounted || !changed) return;
+    setState(() => _starred[message.id] = !before);
+  }
+
+  /// «عرض في الدردشة»: الشات هو اللي بيعرف يوصل للرسالة، والعارض بيقفل
+  /// لو الشات قال إنه لاقاها.
+  Future<void> _viewInChat() async {
+    final Future<bool> Function(ChatMessage)? handler = widget.onViewInChat;
+    if (handler == null) return;
+    final bool found = await runMessageAction(handler);
+    if (!mounted || !found) return;
+    Navigator.of(context).maybePop();
+  }
+
+  /// تدوير الصورة ٩٠° — فعل محلي على العرض، مش بيعدّل الملف.
+  void _rotate() {
+    setState(() {
+      _turns[_safeIndex] = ((_turns[_safeIndex] ?? 0) + 1) % 4;
+    });
+  }
+
+  /// التحميل من الأيقونة: نفس مسار الحفظ، بس بعلامة «بيتحمّل» على
+  /// الأيقونة لحد ما يخلص (نجاح أو فشل).
+  Future<void> _download() async {
+    final String path = _current.path;
+    if (_saving.contains(path)) return;
+    setState(() => _saving.add(path));
+    try {
+      await _save();
+    } finally {
+      if (mounted) setState(() => _saving.remove(path));
+    }
+  }
+
+  Future<void> _react(String emoji) async {
+    final ChatMessage? message = _currentMessage;
+    final Future<bool> Function(ChatMessage, String)? handler = widget.onReact;
+    if (message == null || handler == null) return;
+    final String? before = _reactions[message.id];
+    setState(() {
+      _pickerOpen = false;
+      if (before == emoji) {
+        _reactions.remove(message.id);
+      } else {
+        _reactions[message.id] = emoji;
+      }
+    });
+    final bool ok = await handler(message, emoji);
+    if (!mounted || ok) return;
+    // الريبو رفض: نرجّع الحالة اللي كانت.
+    setState(() {
+      if (before == null) {
+        _reactions.remove(message.id);
+      } else {
+        _reactions[message.id] = before;
+      }
+    });
+  }
+
+  // ─────────────── الشريط السفلي: تفاعل + «رد» ───────────────
+  //
+  // في الفيديو المرجعي الشريط ده قرص مستدير فيه «رد» في البداية (يمين في
+  // RTL) و👍 ❤️ ومنتقي إيموجي في النهاية. زر «رد» وردود التفاعل بيتحكموا
+  // بالكول-باكات: لو الشات ما وصّلهمش، العنصر ما بيتبنيش — مفيش زرار
+  // بيفتح على الفاضي.
+
+  Widget _bottomBar(BuildContext context) {
+    final ChatMessage? current = _currentMessage;
+    if (current == null) return const SizedBox.shrink();
+    final ChatMessage message = current;
+    final bool canReact = widget.onReact != null;
+    final bool canReply = widget.onReply != null;
+    if (!canReact && !canReply) return const SizedBox.shrink();
+    final c = context.colors;
+    final String? mine = _reactions[message.id];
+    return Container(
+      margin: EdgeInsetsDirectional.only(
+        start: context.spacing.md,
+        end: context.spacing.md,
+        bottom: context.spacing.md,
+      ),
+      padding: EdgeInsets.all(context.spacing.xs),
+      decoration: BoxDecoration(
+        color: c.surface.withValues(alpha: 0x80 / 255),
+        borderRadius: BorderRadius.circular(Radii.r24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (mine != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                key: const ValueKey<String>('viewer-my-reaction'),
+                margin: EdgeInsets.only(bottom: context.spacing.xs),
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.sm,
+                  vertical: context.spacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                ),
+                child: Text(mine, style: context.typography.body),
+              ),
+            ),
+          if (canReact && _pickerOpen) _pickerRow(context),
+          Row(
+            children: <Widget>[
+              if (canReply) Expanded(child: _replyPill(context)),
+              if (canReact) ...<Widget>[
+                SizedBox(width: context.spacing.xs),
+                _emojiButton(context),
+                for (final emoji in _quickEmojis) _quickReaction(context, emoji),
+              ],
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _bottomBar(BuildContext context) {
+  Widget _replyPill(BuildContext context) {
     final c = context.colors;
-    return Container(
-      // الشريط السفلي في الـAPK: `@id/footer` بخلفية `@color/0x7f0604e0`
-      // = `#80111b21` — يعني لون سطح التطبيق بنص شفافية، مش أسود ٦٥٪.
-      // وفيه فاصل سفلي ١٦dp (`@id/footer_padding_bottom`).
-      padding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.lg,
-        top: context.spacing.md,
-        bottom: Space.u16,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey<String>('viewer-reply'),
+        borderRadius: BorderRadius.circular(Radii.r24),
+        onTap: () {
+          final ChatMessage? message = _currentMessage;
+          final void Function(ChatMessage)? handler = widget.onReply;
+          if (message == null || handler == null) return;
+          handler(message);
+          // زي واتساب: الرد بيرجّعك للشات عشان تكتب وهو مقتبس.
+          Navigator.of(context).maybePop();
+        },
+        child: Container(
+          height: Sizes.touchTargetMin,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: BorderRadius.circular(Radii.r24),
+          ),
+          child: Text('رد', style: _mediaText(context)),
+        ),
       ),
-      color: c.surface.withValues(alpha: 0x80 / 255),
-      // زرين بالنص: لو الخط كبير أو الشاشة ضيقة، النص بيتقص بدل ما الشريط
-      // يطفح برّه الشاشة.
+    );
+  }
+
+  Widget _emojiButton(BuildContext context) {
+    return IconButton(
+      key: const ValueKey<String>('viewer-emoji'),
+      tooltip: 'تفاعل',
+      onPressed: () => setState(() => _pickerOpen = !_pickerOpen),
+      icon: Icon(Icons.add_reaction_outlined, color: context.colors.onMedia),
+    );
+  }
+
+  Widget _quickReaction(BuildContext context, String emoji) {
+    final ChatMessage? message = _currentMessage;
+    final bool selected =
+        message != null && _reactions[message.id] == emoji;
+    return InkWell(
+      key: ValueKey<String>('viewer-react-$emoji'),
+      borderRadius: BorderRadius.circular(Radii.pill),
+      onTap: () => unawaited(_react(emoji)),
+      child: Container(
+        padding: EdgeInsets.all(context.spacing.xs),
+        decoration: selected
+            ? BoxDecoration(
+                color: context.colors.accentGold.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              )
+            : null,
+        child: Text(
+          emoji,
+          style: TextStyle(fontSize: Sizes.iconMd, color: context.colors.onMedia),
+        ),
+      ),
+    );
+  }
+
+  Widget _pickerRow(BuildContext context) {
+    return Container(
+      key: const ValueKey<String>('viewer-picker'),
+      margin: EdgeInsets.only(bottom: context.spacing.xs),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.xs,
+        vertical: context.spacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(Radii.pill),
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Expanded(
-            child: TextButton.icon(
-              onPressed: _save,
-              icon: Icon(Icons.download_rounded, color: c.onMedia),
-              label: Text(
-                'حفظ على الجهاز',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _mediaText(context),
+          for (final emoji in _pickerEmojis)
+            InkWell(
+              key: ValueKey<String>('viewer-pick-$emoji'),
+              borderRadius: BorderRadius.circular(Radii.pill),
+              onTap: () => unawaited(_react(emoji)),
+              child: Padding(
+                padding: EdgeInsets.all(context.spacing.xs),
+                child: Text(
+                  emoji,
+                  style: TextStyle(
+                    fontSize: Sizes.iconLg,
+                    color: context.colors.textPrimary,
+                  ),
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: TextButton.icon(
-              onPressed: _share,
-              icon: Icon(Icons.ios_share_rounded, color: c.onMedia),
-              label: Text(
-                'مشاركة',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _mediaText(context),
-              ),
-            ),
-          ),
         ],
       ),
     );

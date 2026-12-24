@@ -50,23 +50,13 @@ void main() {
     final name = rectOf(tester, find.text('أنت'));
     final counter = rectOf(tester, find.text('٣ من ٣'));
     final area = rectOf(tester, imageArea);
-    final bottomBar = rectOf(
-      tester,
-      find
-          .ancestor(of: find.text('حفظ على الجهاز'), matching: find.byType(Container))
-          .first,
-    );
     // ignore: avoid_print
-    print('FRAME name=$name counter=$counter area=$area bottomBar=$bottomBar');
+    print('FRAME name=$name counter=$counter area=$area');
     expect(name!.top, greaterThanOrEqualTo(4),
         reason: 'اسم المرسل ملزوق في حد الشاشة');
     expect(counter!.top, greaterThanOrEqualTo(4));
     expect(area!.top, greaterThanOrEqualTo(56),
         reason: 'الصورة داخلة تحت الشريط العلوي');
-    if (bottomBar != null) {
-      expect(area.bottom, lessThanOrEqualTo(bottomBar.top + 0.5),
-          reason: 'الصورة داخلة تحت الشريط السفلي');
-    }
   });
 
   testWidgets('viewer frame at 400x800', (WidgetTester tester) async {
