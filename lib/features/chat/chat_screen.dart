@@ -125,11 +125,18 @@ class ChatScreen extends StatefulWidget {
     this.initialText,
     this.initialShare,
     this.initialShares,
+    this.permissionService,
   });
 
   final ChatRepository repository;
   final AppUser me;
   final ChatSummary chat;
+
+  /// خدمة الأذونات اللي الشاشة بتسأل منها. null = النسخة العامة.
+  ///
+  /// موجودة عشان الاختبار يقدر يشغّل مسارات الإذن (المعرض، الكاميرا) من
+  /// غير منصة: نسخة الاختبار بترد فورًا بدل ما تعلّق على قناة مش موجودة.
+  final PermissionService? permissionService;
 
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
   final String? initialMessageId;
@@ -2278,7 +2285,8 @@ class _ChatScreenState extends State<ChatScreen>
   /// chat-media/<chat_id>/<uid>/<file> اللي الصور بتترفع عليه،
   /// والمسار بس هو اللي بيتحفظ على المحادثة.
   Future<void> _changeGroupPhoto() async {
-    await askForPermission(context, AppPermission.photos);
+    await askForPermission(context, AppPermission.photos,
+        service: widget.permissionService);
     if (!mounted) return;
     PickedMedia? picked;
     try {
@@ -4621,6 +4629,37 @@ class _ChatScreenState extends State<ChatScreen>
           items: items,
           initialIndex: index < 0 ? 0 : index,
           resolveUrl: kIsWeb ? MediaService.instance.signedUrl : null,
+          // عنوان سطرين زي واتساب: اسم المرسل (في items) واسم المحادثة.
+          chatTitle: widget.chat.titleFor(widget.me.id),
+          // النجمة حالة في الشات، فالعارض بيقراها من هنا وبيبلّغ بالتغيير
+          // عبر onStar.
+          isStarred: (ChatMessage m) => _starred.contains(m.id),
+          onStar: (ChatMessage m) async {
+            await _toggleStar(m);
+            return true;
+          },
+          onEdit: (ChatMessage m) async {
+            await _editMessage(m);
+            return true;
+          },
+          onViewInChat: (ChatMessage m) async {
+            unawaited(_jumpToSeq(seq: m.seq, messageId: m.id));
+            return true;
+          },
+          onDelete: (ChatMessage m) async {
+            await _deleteMessage(m);
+            return true;
+          },
+          onReact: (ChatMessage m, String emoji) async {
+            await _react(m, emoji);
+            return true;
+          },
+          onReply: (ChatMessage m) {
+            setState(() {
+              _replyingTo = m;
+              _privateReplyUid = null;
+            });
+          },
         ),
       ),
     );
@@ -4715,152 +4754,6 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  /// شيت المرفقات: نفس الأكشنز الخمسة، بس بصفوف واضحة — أيقونة في مربع
-  /// ملون، عنوان، وسطر توضيحي، ومساحة لمس 48+ لكل صف.
-  void _showAttachSheet() {
-    showAppSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final colors = sheetContext.colors;
-        final texts = sheetContext.texts;
-        final spacing = sheetContext.spacing;
-        final radii = sheetContext.radii;
-        final sizes = sheetContext.sizes;
-
-        Widget option({
-          required IconData icon,
-          required String label,
-          String? hint,
-          required VoidCallback onTap,
-        }) {
-          return InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(radii.md),
-            child: Padding(
-              padding: EdgeInsetsDirectional.symmetric(
-                horizontal: spacing.lg,
-                vertical: spacing.sm,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: sizes.touchTargetMin,
-                    height: sizes.touchTargetMin,
-                    decoration: BoxDecoration(
-                      color: colors.selectedRowBg,
-                      borderRadius: BorderRadius.circular(radii.md),
-                    ),
-                    child: Icon(icon, size: sizes.iconLg, color: colors.primary),
-                  ),
-                  SizedBox(width: spacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          label,
-                          style: texts.titleMedium?.copyWith(
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                        if (hint != null)
-                          Padding(
-                            padding: EdgeInsetsDirectional.only(top: spacing.xs),
-                            child: Text(
-                              hint,
-                              style: texts.bodySmall?.copyWith(
-                                color: colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  spacing.lg,
-                  spacing.xs,
-                  spacing.lg,
-                  spacing.sm,
-                ),
-                child: Text(
-                  'إرفاق',
-                  style: texts.titleLarge?.copyWith(color: colors.textPrimary),
-                ),
-              ),
-              option(
-                icon: Icons.image_outlined,
-                label: 'صورة من المعرض',
-                hint: 'أقصى ١٥٠ ميجا',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _pickAndSend(image: true);
-                },
-              ),
-              option(
-                icon: Icons.photo_camera_outlined,
-                label: 'التقاط صورة',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_capturePhoto());
-                },
-              ),
-              option(
-                icon: Icons.video_library_outlined,
-                label: 'فيديو من المعرض',
-                hint: 'أقصى ١٥٠ ميجا',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_pickAndSendVideo(camera: false));
-                },
-              ),
-              option(
-                icon: Icons.videocam_outlined,
-                label: 'تصوير فيديو',
-                hint: 'أقصى ١٥٠ ميجا',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_pickAndSendVideo(camera: true));
-                },
-              ),
-              option(
-                icon: Icons.attach_file,
-                label: 'ملف',
-                hint: 'PDF، Word، Excel، نص أو صوت',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _pickAndSend(image: false);
-                },
-              ),
-              option(
-                icon: Icons.emoji_emotions_outlined,
-                label: 'ملصق',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_openStickerPicker());
-                },
-              ),
-              SizedBox(height: spacing.sm),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Future<void> _pickAndSend({required bool image}) async {
     if (!widget.chat.canWrite) {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
@@ -4873,7 +4766,8 @@ class _ChatScreenState extends State<ChatScreen>
     // من غير إذن تخزين على أندرويد 7–12 كمان، فقبل كده كان المستخدم اللي
     // رفض الإذن مش قادر يبعت صورة خالص رغم إنها شغالة.
     if (image) {
-      await askForPermission(context, AppPermission.photos);
+      await askForPermission(context, AppPermission.photos,
+        service: widget.permissionService);
       if (!mounted) return;
     }
     PickedMedia? media;
@@ -4945,7 +4839,8 @@ class _ChatScreenState extends State<ChatScreen>
     if (_sendingMedia) return;
     if (!kIsWeb) {
       // نفس مسار الفيديو: شرح وطلب الإذن قبل فتح الكاميرا، مرة واحدة.
-      final outcome = await askForPermission(context, AppPermission.camera);
+      final outcome = await askForPermission(context, AppPermission.camera,
+          service: widget.permissionService);
       if (!mounted) return;
       if (outcome != PermissionOutcome.granted) return;
     }
@@ -4958,6 +4853,44 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (media == null || !mounted) return;
     await _sendPickedImage(media);
+  }
+
+  /// «الكاميرا»: صورة ولا فيديو؟
+  ///
+  /// واتساب بيسأل نفس السؤال. الشرائح مكانها محدود، فبدل شريحتين كاميرا
+  /// شريحة واحدة بتفتح الاختيار ده.
+  Future<void> _showCameraChooser() async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    final String? choice = await showAppSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('صورة'),
+              onTap: () => Navigator.of(sheetContext).pop('photo'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('فيديو'),
+              onTap: () => Navigator.of(sheetContext).pop('video'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'photo') {
+      await _capturePhoto();
+    } else {
+      await _pickAndSendVideo(camera: true);
+    }
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
@@ -4975,13 +4908,15 @@ class _ChatScreenState extends State<ChatScreen>
     // التصوير بيمشي على كاميرا النظام. المعرض بيتشرح له الإذن، لكن رفضه
     // مش بيمنع الفتح: منتقي النظام بيفتح من غير إذن تخزين.
     if (!camera) {
-      await askForPermission(context, AppPermission.photos);
+      await askForPermission(context, AppPermission.photos,
+        service: widget.permissionService);
       if (!mounted) return;
     } else if (!kIsWeb) {
       // إذن الكاميرا بيتطلب هنا مرة واحدة بحوار شرح، قبل ما المنتقي
       // يتفتح. المنتقي نفسه مبقى ما بيطلبش إذن ولا بيرمي استثناء، عشان
       // مايبقاش فيه حوارين ورا بعض.
-      final outcome = await askForPermission(context, AppPermission.camera);
+      final outcome = await askForPermission(context, AppPermission.camera,
+          service: widget.permissionService);
       if (!mounted) return;
       if (outcome != PermissionOutcome.granted) return;
     }
@@ -5016,7 +4951,53 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     if (media == null || !mounted) return;
+    await _sendPickedVideo(media);
+  }
 
+  /// «المعرض»: صور وفيديو في منتقي واحد، زي واتساب.
+  ///
+  /// المنتقي بيرجّع النوع بنفسه، فالفيديو بيمشي على مسار الفيديو (مصغرة،
+  /// مدة، مشغل) والصورة على مسار الصورة (ضغط، معاينة، تعليق). قبل كده
+  /// كان فيه شيت فيه بند «فيديو من المعرض» محدش بيوصله، والشرائح نفسها
+  /// مفيهاش غير صور.
+  Future<void> _pickAndSendGallery() async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    if (_sendingMedia) return;
+    // نفس إذن الصور: من غير شرح هنا — منتقي النظام بيفتح من غير إذن
+    // تخزين على أندرويد ٧–١٢، والرفض مش بيقفل المنتقي.
+    await askForPermission(context, AppPermission.photos,
+        service: widget.permissionService);
+    if (!mounted) return;
+    PickedMedia? media;
+    try {
+      media = await MediaService.instance.pickGalleryMedia();
+    } on ImageFormatUnsupported catch (e) {
+      _toast(e.message);
+      return;
+    } on UnsupportedMediaType {
+      _toast('النوع ده مش مدعوم. المسموح: صور وفيديو.');
+      return;
+    } on MediaTooLarge {
+      _toast('الملف أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.');
+      return;
+    } catch (_) {
+      _toast('مش قادر أفتح المعرض');
+      return;
+    }
+    if (media == null || !mounted) return;
+    if (media.isImage) {
+      await _sendPickedImage(media);
+      return;
+    }
+    await _sendPickedVideo(media);
+  }
+
+  /// الفيديو بعد ما اتختار (من المعرض أو من الكاميرا): معاينة وتعليق،
+  /// اختيار الضغط، وبعدها الإرسال.
+  Future<void> _sendPickedVideo(PickedMedia media) async {
     // معاينة قبل الإرسال. الفيديو لسه مااتضغطش هنا، فالمعاينة بتعرض
     // المصغّرة/أيقونة الفيديو — الضغط بيحصل بعد ما المستخدم يوافق.
     final caption = await _previewMedia(media, isVideo: true);
@@ -6591,6 +6572,7 @@ class _ChatScreenState extends State<ChatScreen>
       final permission = await askForPermission(
         context,
         AppPermission.microphone,
+        service: widget.permissionService,
       );
       // الإذن خلص والمحاولة اتلغت: مش بنبدأ تسجيل خالص.
       if (!mounted || attempt != _micAttempt) return;
@@ -7389,8 +7371,11 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  /// شرائح المرفقات (فريم ١٠٨): صور / ملفات وصوت / كاميرا — شرائح أفقية
+  /// شرائح المرفقات (فريم ١٠٨): المعرض / ملفات وصوت / كاميرا — شرائح أفقية
   /// فوق مربع الكتابة، مش شيت من تحت.
+  ///
+  /// «المعرض» بيفتح صور وفيديو في منتقي واحد، و«كاميرا» بيسأل صورة ولا
+  /// فيديو قبل ما يفتح.
   Widget _attachChipsRow() {
     Widget chip(IconData icon, String label, VoidCallback onTap) {
       return Padding(
@@ -7434,9 +7419,9 @@ class _ChatScreenState extends State<ChatScreen>
         scrollDirection: Axis.horizontal,
         child: Row(
           children: <Widget>[
-            chip(Icons.image_outlined, 'صور', () {
+            chip(Icons.photo_library_outlined, 'المعرض', () {
               close();
-              _pickAndSend(image: true);
+              unawaited(_pickAndSendGallery());
             }),
             chip(Icons.folder_outlined, 'ملفات وصوت', () {
               close();
@@ -7444,7 +7429,7 @@ class _ChatScreenState extends State<ChatScreen>
             }),
             chip(Icons.photo_camera_outlined, 'كاميرا', () {
               close();
-              unawaited(_capturePhoto());
+              unawaited(_showCameraChooser());
             }),
           ],
         ),

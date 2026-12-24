@@ -1,6 +1,6 @@
 // الشيت: نفصل انتقال الشيت نفسه عن أي حاجة جواه بتفضل تجدول فريمات.
 //
-// المرفقات بقت شرائح جوه الكومبوزر (فريم ١٠٨) — صور / ملفات وصوت / كاميرا —
+// المرفقات بقت شرائح جوه الكومبوزر (فريم ١٠٨) — المعرض / ملفات وصوت / كاميرا —
 // مش بوتوم شيت. القياس بقى على ظهور الشرائح واختفاها.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,7 +61,7 @@ void main() {
     var stillScheduling = 0;
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final sheet = find.text('صور');
+      final sheet = find.text('المعرض');
       if (sheet.evaluate().isEmpty) continue;
       final top = tester.getTopLeft(sheet.first).dy;
       if (lastTop != null && (top - lastTop).abs() < 0.5 && settleFrame < 0) {
@@ -86,7 +86,7 @@ void main() {
     var closeFrame = -1;
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      if (find.text('صور').evaluate().isEmpty) {
+      if (find.text('المعرض').evaluate().isEmpty) {
         closeFrame = i;
         break;
       }

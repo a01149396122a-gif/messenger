@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
 
-/// شرائح المرفقات (فريم ١٠٨): صور / ملفات وصوت / كاميرا فوق مربع الكتابة،
+/// شرائح المرفقات (فريم ١٠٨): المعرض / ملفات وصوت / كاميرا فوق مربع الكتابة،
 /// مش بوتوم شيت.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,10 +51,10 @@ void main() {
 
   testWidgets('زر المرفقات بيفتح شرائح، مش شيت', (tester) async {
     await openChat(tester);
-    expect(find.text('صور'), findsNothing);
+    expect(find.text('المعرض'), findsNothing);
     await tester.tap(find.byTooltip('مرفقات').first);
     await tester.pumpAndSettle();
-    expect(find.text('صور'), findsOneWidget);
+    expect(find.text('المعرض'), findsOneWidget);
     expect(find.text('ملفات وصوت'), findsOneWidget);
     expect(find.text('كاميرا'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing,
@@ -66,18 +66,18 @@ void main() {
     await openChat(tester);
     await tester.tap(find.byTooltip('مرفقات').first);
     await tester.pumpAndSettle();
-    final Rect chips = tester.getRect(find.text('صور'));
+    final Rect chips = tester.getRect(find.text('المعرض'));
     final Rect field = tester.getRect(find.byType(TextField).first);
     expect(chips.bottom <= field.top, isTrue,
         reason: 'الشرائح مش فوق مربع الكتابة: ${chips.bottom} > ${field.top}');
   });
 
-  testWidgets('الدوسة على «صور» بتشتغل حتى والتلميح ظاهر', (tester) async {
+  testWidgets('الدوسة على «المعرض» بتشتغل حتى والتلميح ظاهر', (tester) async {
     await openChat(tester, dismissHint: false);
     await tester.tap(find.byTooltip('مرفقات').first);
     await tester.pumpAndSettle();
     final Rect chip = tester.getRect(
-        find.ancestor(of: find.text('صور'), matching: find.byType(InkWell)).first);
+        find.ancestor(of: find.text('المعرض'), matching: find.byType(InkWell)).first);
     debugPrint('DIAG chipRect=$chip');
     await tester.tapAt(Offset(chip.left + 8, chip.center.dy));
     await tester.pump();
@@ -110,7 +110,7 @@ void main() {
     final Finder hintText = find.text('اضغط مع الاستمرار عشان تسجل');
     expect(hintText, findsOneWidget, reason: 'النقرة السريعة بترجّع التلميح');
     final Rect banner = tester.getRect(hintText);
-    final Rect chips = tester.getRect(find.text('صور'));
+    final Rect chips = tester.getRect(find.text('المعرض'));
     expect(banner.bottom <= chips.top, isTrue,
         reason: 'التلميح فوق الشرائح: ${banner.bottom} > ${chips.top}');
   });

@@ -284,7 +284,7 @@ void main() {
     // الشيت القديم («إرفاق» + صفوفه الستة) مش موجود في الواجهة خلاص.
     expect(find.text('إرفاق'), findsNothing,
         reason: 'في شيت مرفقات قديم لسه بيرسم');
-    for (final label in <String>['صور', 'ملفات وصوت', 'كاميرا']) {
+    for (final label in <String>['المعرض', 'ملفات وصوت', 'كاميرا']) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       final r2 = await _openChat(tester, obs: obs);

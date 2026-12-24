@@ -62,12 +62,18 @@ void main() {
     expect(find.text('صورة من المعرض'), findsNothing);
   });
 
-  testWidgets('شيت الإرفاق لسه بيفتح من زرار المشبك', (tester) async {
+  testWidgets('زرار المشبك بيفتح شرائح المرفقات — مفيش شيت ميت', (tester) async {
     await _open(tester);
     await tester.tap(find.byTooltip('مرفقات'));
     await tester.pumpAndSettle();
-    expect(find.text('إرفاق'), findsOneWidget);
-    expect(find.text('التقاط صورة'), findsOneWidget);
+    // الشرائح هي اللي بتفتح، وفيها «المعرض» اللي بياخد صور وفيديو.
+    expect(find.text('المعرض'), findsOneWidget);
+    expect(find.text('ملفات وصوت'), findsOneWidget);
+    expect(find.text('كاميرا'), findsOneWidget);
+    // شيت الإرفاق القديم اتشال: بنوده مش موجودة ومحدش بيوصله.
+    expect(find.text('إرفاق'), findsNothing);
+    expect(find.text('التقاط صورة'), findsNothing);
+    expect(find.text('فيديو من المعرض'), findsNothing);
   });
 
   testWidgets('محادثة مكتومة: ⋮ بيفضل ⋮ والجرس المشطوب جنب الاسم',

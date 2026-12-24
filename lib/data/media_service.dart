@@ -239,10 +239,19 @@ class MediaService {
   /// ([prepareImageForSend])، والشاشات التانية اللي محتاجة مقاس معين
   /// (صورة البروفايل، صورة الجروب) بتقص وتضغط بنفسها.
   Future<PickedMedia?> pickImage({bool camera = false}) async {
+    if (camera) {
+      final hook = debugCameraPicker;
+      if (hook != null) return hook(video: false);
+    }
     final picked = await _picker.pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
     if (picked == null) return null;
+    return _imageFromXFile(picked);
+  }
+
+  /// صورة جاية من المنتقي (معرض أو كاميرا) بقت [PickedMedia] جاهزة للإرسال.
+  Future<PickedMedia?> _imageFromXFile(XFile picked) async {
     if (kIsWeb) {
       final mime = _mimeOf(picked.name);
       if (mime == null || !mime.startsWith('image/')) {
@@ -597,10 +606,33 @@ class MediaService {
   /// التصوير بيمشي على كاميرا النظام، فمفيش إذن كاميرا في التطبيق نفسه
   /// (ومفيش `CAMERA` في المانيفست) — نفس أسلوب الصور.
   Future<PickedMedia?> pickVideo({bool camera = false}) async {
+    if (camera) {
+      final hook = debugCameraPicker;
+      if (hook != null) return hook(video: true);
+    }
     final picked = await _picker.pickVideo(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
     if (picked == null) return null;
+    return _videoFromXFile(picked);
+  }
+
+  /// اختيار صورة أو فيديو من المعرض في منتقي واحد — زي «المعرض» في واتساب.
+  ///
+  /// النوع بيتعرف من امتداد الملف: الفيديو بيمشي على مسار الفيديو (مصغرة
+  /// ومدة ومشغل)، وأي حاجة تانية بتتعامل كصورة بنفس منطق [pickImage]
+  /// (تحويل HEIC، فحص الحجم، الاسم النضيف).
+  Future<PickedMedia?> pickGalleryMedia() async {
+    final hook = debugGalleryPicker;
+    if (hook != null) return hook();
+    final picked = await _picker.pickMedia();
+    if (picked == null) return null;
+    if (VideoMedia.mimeFor(picked.name) != null) return _videoFromXFile(picked);
+    return _imageFromXFile(picked);
+  }
+
+  /// فيديو جاي من المنتقي بقت [PickedMedia] جاهزة للإرسال.
+  Future<PickedMedia?> _videoFromXFile(XFile picked) async {
     if (kIsWeb) {
       final mime = VideoMedia.mimeFor(picked.name);
       if (mime == null) throw UnsupportedMediaType(picked.name);
@@ -653,6 +685,15 @@ class MediaService {
   /// الرفع من غير ما تلمس الشبكة.
   @visibleForTesting
   static MediaUploadOverride? debugUpload;
+
+  /// خطّاف اختبار: بديل منتقي «المعرض» (صور وفيديو) من غير منتقي النظام.
+  @visibleForTesting
+  static Future<PickedMedia?> Function()? debugGalleryPicker;
+
+  /// خطّاف اختبار: بديل كاميرا النظام، للصورة أو للفيديو.
+  @visibleForTesting
+  static Future<PickedMedia?> Function({required bool video})?
+      debugCameraPicker;
 
   Future<String> upload({
     required String chatId,
