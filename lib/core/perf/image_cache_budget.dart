@@ -13,8 +13,8 @@ const int kImageCacheMaxBytes = 40 << 20;
 const int kImageCacheMaxEntries = 200;
 
 /// بيتنادى مرة واحدة عند الإقلاع (main).
-void applyImageCacheBudget(PaintingBinding binding) {
-  final ImageCache cache = binding.imageCache;
+void applyImageCacheBudget() {
+  final ImageCache cache = PaintingBinding.instance.imageCache;
   cache.maximumSizeBytes = kImageCacheMaxBytes;
   cache.maximumSize = kImageCacheMaxEntries;
 }

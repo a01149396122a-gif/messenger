@@ -30,7 +30,7 @@ Future<void> main() async {
   PerfLog.beginBoot(coldStart);
   WidgetsFlutterBinding.ensureInitialized();
   // سقف كاش الصور في الرام (الافتراضي ١٠٠ ميجا/١٠٠٠ صورة كثير على جهاز ضعيف).
-  applyImageCacheBudget(WidgetsBinding.instance);
+  applyImageCacheBudget();
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
   WidgetsBinding.instance.addPostFrameCallback((_) {
     PerfLog.record(
