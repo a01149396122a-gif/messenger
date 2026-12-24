@@ -156,6 +156,15 @@ class DoodleTile {
     return img;
   }
 
+  /// خلط إحصائي حقيقي: [_rand] بترجّع قيم متتابعة على خط قطري (كل خطوة
+  /// ٠٫٥٢٤٥)، فبتفشل في أخذ عينات عشوائية مستقلة زي التكديس.
+  static double _hash(int seed) {
+    int x = seed & 0x7fffffff;
+    x = ((x ^ (x >> 13)) * 1274126177) & 0x7fffffff;
+    x = x ^ (x >> 16);
+    return (x % 100000) / 100000;
+  }
+
   static double _rand(int seed) {
     final int x = (seed * 1103515245 + 12345) & 0x7fffffff;
     return (x % 10000) / 10000;
@@ -248,54 +257,45 @@ class DoodleTile {
 
     final List<Path> motifs = kDoodleIconPaths;
 
-    // 1) الرسومات الكبيرة على شبكة متزحزحة مهزوزة.
-    const double cell = Sizes.doodleCell;
-    final int cols = (t / cell).ceil() + 1;
-    final int rows = (t / cell).ceil() + 1;
-    for (int r = 0; r < rows; r++) {
-      for (int c = 0; c < cols; c++) {
-        final int seed = r * 1013 + c * 7919;
-        final double rowShift = (r.isEven ? 0 : cell / 2);
-        final double x = c * cell +
-            rowShift +
-            (_rand(seed + 3) - 0.5) * 12 +
-            6;
-        final double y = r * cell + (_rand(seed + 5) - 0.5) * 12 + 6;
-        final double glyph =
-            Sizes.doodleGlyphMin + _rand(seed + 11) * Sizes.doodleGlyphRange;
-        final double angle = (_rand(seed + 17) - 0.5) * 1.57; // ±45°
-        final Path icon =
-            motifs[(_rand(seed) * motifs.length).floor() % motifs.length];
-        // الرسمة اللي على الحرف بتترسم كمان على الناحية التانية، فالبلاطة
-        // تتكرر من غير قطع.
-        for (final Offset shift in <Offset>[
-          Offset.zero,
-          const Offset(-t, 0),
-          const Offset(t, 0),
-          const Offset(0, -t),
-          const Offset(0, t),
-        ]) {
-          final Offset p = Offset(x, y) + shift;
-          if (p.dx < -40 || p.dx > t + 40 || p.dy < -40 || p.dy > t + 40) {
-            continue;
-          }
-          _glyph(canvas, icon, p.dx, p.dy, glyph, angle, solid.color,
-              Sizes.doodleStroke);
-        }
-      }
+    // تكديس عضوي متعدد الأحجام بدل الشبكة المنتظمة (زي واتساب): طبقات
+    // كبيرة ثم متوسطة ثم صغيرة تملأ الجيوب، بمسافة أمان بين كل أيقونة
+    // واللي جنبها. الإسقاط دوري على الحواف فمفيش أيقونة بتتقطع.
+    const List<List<double>> tiers = <List<double>>[
+      <double>[34, 44],
+      <double>[22, 30],
+      <double>[12, 18],
+      <double>[7, 11],
+    ];
+    const List<int> attempts = <int>[1400, 3600, 9000, 16000];
+    final List<List<double>> placed = <List<double>>[]; // x, y, r
+
+    double wrapDist(double a, double b) {
+      double d = (a - b).abs() % t;
+      return d > t / 2 ? t - d : d;
     }
 
-    // 2) الحشو الصغير: نجوم، نقط، مموّج، قلوب — أكتر من الرسومات.
-    const double accent = Sizes.doodleAccentCell;
-    final int aCols = (t / accent).ceil() + 1;
-    final int aRows = (t / accent).ceil() + 1;
-    for (int r = 0; r < aRows; r++) {
-      for (int c = 0; c < aCols; c++) {
-        final int seed = r * 733 + c * 433;
-        final double roll = _rand(seed);
-        if (roll > 0.62) continue;
-        final double x = c * accent + (_rand(seed + 3) - 0.5) * accent;
-        final double y = r * accent + (_rand(seed + 9) - 0.5) * accent;
+    for (int ti = 0; ti < tiers.length; ti++) {
+      final double lo = tiers[ti][0];
+      final double hi = tiers[ti][1];
+      for (int k = 0; k < attempts[ti]; k++) {
+        final int seed = ti * 99991 + k * 7919;
+        final double r = (lo + _hash(seed) * (hi - lo)) / 2;
+        final double x = _hash(seed + 101) * t;
+        final double y = _hash(seed + 7919) * t;
+        bool ok = true;
+        for (final List<double> q in placed) {
+          if (wrapDist(x, q[0]) < r + q[2] + 0.8 &&
+              wrapDist(y, q[1]) < r + q[2] + 0.8) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        placed.add(<double>[x, y, r]);
+        final double sizeDp = r * 2;
+        final double angle = (_hash(seed + 31) - 0.5) * 1.32; // ±38°
+        final Path icon =
+            motifs[(_hash(seed + 47) * motifs.length).floor() % motifs.length];
         for (final Offset shift in <Offset>[
           Offset.zero,
           const Offset(-t, 0),
@@ -304,18 +304,11 @@ class DoodleTile {
           const Offset(0, t),
         ]) {
           final Offset p = Offset(x, y) + shift;
-          if (p.dx < -12 || p.dx > t + 12 || p.dy < -12 || p.dy > t + 12) {
+          if (p.dx < -30 || p.dx > t + 30 || p.dy < -30 || p.dy > t + 30) {
             continue;
           }
-          if (roll < 0.42) {
-            canvas.drawCircle(p, 1.2 + _rand(seed + 5) * 0.6, solid);
-          } else if (roll < 0.62) {
-            _star4(canvas, p, 2.4 + _rand(seed + 7) * 1.2, stroke);
-          } else if (roll < 0.72) {
-            _squiggle(canvas, p, 2.2, stroke);
-          } else {
-            _heart(canvas, p, 2.6, stroke);
-          }
+          _glyph(canvas, icon, p.dx, p.dy, sizeDp, angle, color,
+              Sizes.doodleStroke);
         }
       }
     }
