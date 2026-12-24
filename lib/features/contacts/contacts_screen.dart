@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../design/app_motion.dart';
 import '../../data/chat_repository.dart';
+import '../../data/ar_text.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/models/app_user.dart';
@@ -221,12 +222,32 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final all = _all ?? const <AppContact>[];
     final q = _query.trim();
     if (q.isEmpty) return all;
+    // تطبيع عربي زي بحث المحادثات: أ/إ/آ = ا، ة = ه، ى = ي، ومن غير
+    // تشكيل — «ساره» بتلاقي «سارة».
+    final String nq = ArText.normalize(q);
     final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
     return all
         .where((AppContact c) =>
-            c.name.contains(q) ||
+            ArText.normalize(c.name).contains(nq) ||
             (digits.isNotEmpty && c.phone.contains(digits)))
         .toList();
+  }
+
+  /// أول عنصر في القسم؟ (أول واحد، أو أول حرف اتغيّر عن اللي قبله).
+  bool _startsSection(List<AppContact> list, int i) =>
+      i == 0 || _indexLetter(list[i]) != _indexLetter(list[i - 1]);
+
+  /// حرف الفهرس الأبجدي للاسم: أول حرف مطبَّع، و«#» لأي حاجة مش عربية
+  /// ولا لاتينية (أرقام، رموز، أسماء فاضية).
+  static String _indexLetter(AppContact contact) {
+    final String name = ArText.normalize(contact.name).trim();
+    if (name.isEmpty) return '#';
+    final String first = name.characters.first;
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(first) ||
+        RegExp(r'[A-Za-z]').hasMatch(first)) {
+      return first.toUpperCase();
+    }
+    return '#';
   }
 
   Future<void> _import() async {
@@ -587,6 +608,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                       loading: _matchesLoading,
                                     ),
                                     for (int i = 0; i < onApp.length; i++) ...<Widget>[
+                                      if (_startsSection(onApp, i))
+                                        _SectionHeader(_indexLetter(onApp[i])),
                                       _ContactRow(
                                         contact: onApp[i],
                                         onApp: true,
@@ -599,6 +622,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                       const _SectionHeader('جهات تانية'),
                                   ],
                                   for (int i = 0; i < others.length; i++) ...<Widget>[
+                                    if (_startsSection(others, i))
+                                      _SectionHeader(_indexLetter(others[i])),
                                     _ContactRow(
                                       contact: others[i],
                                       onTap: () => _openContact(others[i]),
