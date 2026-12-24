@@ -27,7 +27,16 @@ abstract class StickerPackSink {
   });
 
   /// بيرفع ملف ملصق واحد على مساره.
-  Future<void> uploadSticker({required String path, required Uint8List bytes});
+  ///
+  /// [contentType] بيتحدد من صيغة الملف اللي بنرفعه: ملصقات الاستيراد
+  /// webp، وملصق «إنشاء ملصق» من صورة المستخدم png — التطبيق مفيهوش
+  /// مُرمِّز WebP، وشيت الملصقات بيقرا الملف من اللينك مش من نوع المحتوى،
+  /// فالاتنين بيتعرضوا زي بعض.
+  Future<void> uploadSticker({
+    required String path,
+    required Uint8List bytes,
+    String contentType = 'image/webp',
+  });
 
   /// بيكتب صفوف الملصقات مرة واحدة (الترتيب في `position`).
   Future<void> insertStickers({required List<Map<String, dynamic>> rows});
@@ -97,12 +106,13 @@ class SupabaseStickerPackSink implements StickerPackSink {
   Future<void> uploadSticker({
     required String path,
     required Uint8List bytes,
+    String contentType = 'image/webp',
   }) async {
     await _db.storage.from(bucket).uploadBinary(
           path,
           bytes,
-          fileOptions: const FileOptions(
-            contentType: 'image/webp',
+          fileOptions: FileOptions(
+            contentType: contentType,
             upsert: false,
           ),
         );

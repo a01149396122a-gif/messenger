@@ -14,6 +14,7 @@ import 'media_io_stub.dart'
     if (dart.library.html) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../design/numerals.dart';
+import 'sticker_editor_screen.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
 const int viewerDecodeWidth = 4096;
@@ -131,7 +132,7 @@ const double _kCanvasFade = 0.9;
 const double _dismissFling = 700;
 
 /// أفعال قائمة ⋮ في العارض.
-enum _ViewerAction { edit, share, star, viewInChat, delete }
+enum _ViewerAction { edit, share, star, viewInChat, createSticker, delete }
 
 class _MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
@@ -916,6 +917,16 @@ class _MediaViewerState extends State<MediaViewer>
           'عرض في الدردشة',
           Icons.chat_bubble_outline_rounded,
         ),
+      // «إنشاء ملصق» شغال من العارض نفسه: بيقص الصورة ويحفظها في
+      // «ملصقاتي» — مش محتاج كول-باك من الشات. على الويب مفيش ملف محلي
+      // نقراه، فالعنصر ما بيظهرش.
+      if (message != null && !kIsWeb)
+        _menuItem(
+          context,
+          _ViewerAction.createSticker,
+          'إنشاء ملصق',
+          Icons.emoji_emotions_outlined,
+        ),
       if (message != null && widget.onDelete != null) ...<PopupMenuEntry<_ViewerAction>>[
         const PopupMenuDivider(),
         _menuItem(
@@ -963,6 +974,8 @@ class _MediaViewerState extends State<MediaViewer>
         unawaited(_toggleStar());
       case _ViewerAction.viewInChat:
         unawaited(_viewInChat());
+      case _ViewerAction.createSticker:
+        unawaited(_createSticker());
       case _ViewerAction.delete:
         unawaited(runMessageAction(widget.onDelete));
     }
@@ -989,6 +1002,27 @@ class _MediaViewerState extends State<MediaViewer>
     final bool found = await runMessageAction(handler);
     if (!mounted || !found) return;
     Navigator.of(context).maybePop();
+  }
+
+  /// «إنشاء ملصق»: بيفتح محرّر القص على نفس الصورة اللي في العارض،
+  /// وبيحفظ في حزمة «ملصقاتي» اللي شيت الملصقات بيقرا منها.
+  Future<void> _createSticker() async {
+    final ChatMessage? message = _currentMessage;
+    if (message == null || kIsWeb) return;
+    final File? file = await _fileFor(_current.path);
+    if (!mounted) return;
+    if (file == null) {
+      _toast('مش قادر أجهّز الصورة — اتأكد إنها اتحمّلت وجرّب تاني');
+      return;
+    }
+    final CreatedSticker? created =
+        await Navigator.of(context).push<CreatedSticker>(
+      MaterialPageRoute<CreatedSticker>(
+        builder: (_) => StickerEditorScreen(image: file),
+      ),
+    );
+    if (!mounted || created == null) return;
+    _toast('اتحفظ في «${StickerEditorScreen.myStickersPackName}»');
   }
 
   /// تدوير الصورة ٩٠° — فعل محلي على العرض، مش بيعدّل الملف.

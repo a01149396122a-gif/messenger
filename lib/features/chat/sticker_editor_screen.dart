@@ -1,0 +1,408 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../data/sticker_pack_sink.dart';
+import '../../data/sticker_store.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/tokens.dart';
+
+/// نتيجة إنشاء ملصق: الحزمة اللي اتكتب فيها والمسار اللي اترفع.
+class CreatedSticker {
+  const CreatedSticker({required this.packId, required this.path});
+
+  final String packId;
+  final String path;
+}
+
+/// «إنشاء ملصق» من صورة في العارض: قص مربّع + معاينة + حفظ في «ملصقاتي».
+///
+/// الملصق بيتحفظ في نفس جداول الملصقات اللي شيت الملصقات بيقرا منها
+/// (`sticker_packs` + `stickers` + `user_sticker_packs`)، فبيبان في الشيت
+/// بعد الحفظ زي أي حزمة تانية.
+class StickerEditorScreen extends StatefulWidget {
+  const StickerEditorScreen({
+    super.key,
+    required this.image,
+    this.sink,
+    this.ownerId,
+    this.store,
+    this.packName = myStickersPackName,
+  });
+
+  /// ملف الصورة الأصلية اللي العارض بيقدر يوصله.
+  final File image;
+
+  /// خطّافات للاختبارات: من غيرها الشاشة بتستخدم Supabase الحقيقي.
+  final StickerPackSink? sink;
+  final String? ownerId;
+  final StickerStore? store;
+
+  /// اسم حزمة الملصقات الشخصية.
+  final String packName;
+
+  static const String myStickersPackName = 'ملصقاتي';
+
+  /// مقاس الملصق النهائي (مربّع).
+  static const int outputSize = 512;
+
+  @override
+  State<StickerEditorScreen> createState() => _StickerEditorScreenState();
+}
+
+class _StickerEditorScreenState extends State<StickerEditorScreen> {
+  ui.Image? _image;
+  String? _error;
+
+  /// تكبير المستخدم فوق «غطّي المربع» (1 = أصغر تكبير بيغطي المربع).
+  double _zoom = 1;
+
+  /// إزاحة الصورة عن مركز المربع بالبكسل.
+  Offset _offset = Offset.zero;
+
+  bool _saving = false;
+
+  /// ضلع مربع القص بالبكسل — بيتحسب في البناء وبيستخدم وقت الحفظ عشان
+  /// المقاس اللي بيترسم بيه المستخدم هو نفسه اللي بيتقص.
+  double _view = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _decode();
+  }
+
+  Future<void> _decode() async {
+    try {
+      final Uint8List bytes = await widget.image.readAsBytes();
+      final ui.Codec codec = await ui.instantiateImageCodec(bytes);
+      final ui.FrameInfo frame = await codec.getNextFrame();
+      if (!mounted) return;
+      setState(() => _image = frame.image);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'مش قادر أقرا الصورة دي.');
+    }
+  }
+
+  /// أصغر تكبير بيخلّي الصورة تغطي المربع بالكامل.
+  double _cover(double view) {
+    final ui.Image? img = _image;
+    if (img == null) return 1;
+    final double byWidth = view / img.width;
+    final double byHeight = view / img.height;
+    return byWidth > byHeight ? byWidth : byHeight;
+  }
+
+  /// حدود الإزاحة عشان الصورة تفضل مغطّية المربع (مفيش فراغ).
+  Offset _clampOffset(Offset value, double view) {
+    final ui.Image? img = _image;
+    if (img == null) return Offset.zero;
+    final double k = _cover(view) * _zoom;
+    final double maxX = ((img.width * k - view) / 2).clamp(0, double.infinity);
+    final double maxY = ((img.height * k - view) / 2).clamp(0, double.infinity);
+    return Offset(
+      value.dx.clamp(-maxX, maxX),
+      value.dy.clamp(-maxY, maxY),
+    );
+  }
+
+  /// مستطيل الصورة اللي داخل المربع — هو اللي بيتقص.
+  Rect _sourceRect(double view) {
+    final ui.Image? img = _image;
+    if (img == null) return Rect.zero;
+    final double k = _cover(view) * _zoom;
+    final double left = (img.width * k / 2 - view / 2 - _offset.dx) / k;
+    final double top = (img.height * k / 2 - view / 2 - _offset.dy) / k;
+    return Rect.fromLTWH(left, top, view / k, view / k);
+  }
+
+  Future<Uint8List?> _renderSticker(double view) async {
+    final ui.Image? img = _image;
+    if (img == null) return null;
+    const int size = StickerEditorScreen.outputSize;
+    final Rect src = _sourceRect(view);
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+    canvas.drawImageRect(
+      img,
+      src,
+      Rect.fromLTWH(0, 0, size.toDouble(), size.toDouble()),
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    final ui.Image out = await recorder.endRecording().toImage(size, size);
+    final ByteData? data = await out.toByteData(format: ui.ImageByteFormat.png);
+    out.dispose();
+    return data?.buffer.asUint8List();
+  }
+
+  Future<void> _save(double view) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final Uint8List? bytes = await _renderSticker(view);
+      if (bytes == null) throw StateError('no image');
+      final CreatedSticker sticker = await _persist(bytes);
+      if (!mounted) return;
+      Navigator.of(context).pop(sticker);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'مقدرناش نحفظ الملصق. جرّب تاني.';
+      });
+    }
+  }
+
+  Future<CreatedSticker> _persist(Uint8List bytes) async {
+    final StickerPackSink sink = widget.sink ?? SupabaseStickerPackSink();
+    final String uid = widget.ownerId ??
+        (Supabase.instance.client.auth.currentUser?.id ?? '');
+    if (uid.isEmpty) throw StateError('not signed in');
+
+    // حزمة «ملصقاتي» بتتعمل مرة واحدة، وبعد كده الملصقات بتتضاف عليها.
+    final StickerStore store = widget.store ?? StickerStore();
+    String? packId;
+    int position = 0;
+    try {
+      final List<StickerPack> packs = await store.installedPacks();
+      for (final StickerPack pack in packs) {
+        if (pack.name == widget.packName) {
+          packId = pack.id;
+          position = pack.stickers.length;
+          break;
+        }
+      }
+    } catch (_) {
+      // القراءة فشلت (نت/صلاحيات): بنكمّل بحزمة جديدة بدل ما نقف.
+    }
+    final bool fresh = packId == null;
+    packId ??= await sink.createPack(
+      ownerId: uid,
+      name: widget.packName,
+      publisher: widget.packName,
+    );
+
+    final String path =
+        '$uid/$packId/${DateTime.now().millisecondsSinceEpoch}.png';
+    try {
+      await sink.uploadSticker(
+        path: path,
+        bytes: bytes,
+        contentType: 'image/png',
+      );
+      await sink.insertStickers(rows: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'pack_id': packId,
+          'path': path,
+          'position': position,
+          'emojis': '',
+        },
+      ]);
+      await sink.attachPack(userId: uid, packId: packId);
+    } catch (_) {
+      if (fresh) {
+        // حزمة اتعملت في النداء ده وملصقها فشل: بنشيلها بدل ما تسيب حزمة فاضية.
+        try {
+          await sink.deletePack(packId: packId);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    return CreatedSticker(packId: packId, path: path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors c = context.colors;
+    return Scaffold(
+      backgroundColor: c.mediaCanvas,
+      appBar: AppBar(
+        backgroundColor: c.mediaCanvas,
+        foregroundColor: c.onMedia,
+        elevation: 0,
+        title: const Text('إنشاء ملصق'),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Expanded(
+              child: Center(
+                child: _image == null
+                    ? _loading(context)
+                    : _cropArea(context),
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                child: Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: context.typography.body.copyWith(color: c.danger),
+                ),
+              ),
+            _controls(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _loading(BuildContext context) {
+    if (_error != null) {
+      return Icon(
+        Icons.broken_image_outlined,
+        color: context.colors.onMediaDim,
+        size: context.sizes.iconXxl,
+      );
+    }
+    return CircularProgressIndicator(color: context.colors.accentGold);
+  }
+
+  Widget _cropArea(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final double view = box.biggest.shortestSide;
+        _view = view;
+        final ui.Image img = _image!;
+        final double k = _cover(view) * _zoom;
+        return SizedBox(
+          width: view,
+          height: view,
+          child: ClipRect(
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                GestureDetector(
+                  onPanUpdate: (DragUpdateDetails d) {
+                    setState(() {
+                      _offset = _clampOffset(_offset + d.delta, view);
+                    });
+                  },
+                  child: Transform.translate(
+                    offset: _offset,
+                    child: SizedBox(
+                      width: img.width * k,
+                      height: img.height * k,
+                      child: RawImage(image: img, fit: BoxFit.fill),
+                    ),
+                  ),
+                ),
+                // إطار القص: بيتقفل على المربع مهما كانت الصورة.
+                // خط رفيع ٣٠٪ أبيض كان بيختفي فوق الصور الفاتحة وفوق
+                // الخلفية الغامقة، فبقى خط + أربع زوايا واضحة.
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _CropFramePainter(
+                      color: context.colors.onMedia,
+                      line: context.sizes.borderWidth,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _controls(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        context.spacing.lg,
+        context.spacing.md,
+        context.spacing.lg,
+        context.spacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.zoom_out, color: context.colors.onMediaDim),
+              Expanded(
+                child: Slider(
+                  value: _zoom,
+                  min: 1,
+                  max: 3,
+                  onChanged: _image == null
+                      ? null
+                      : (double v) => setState(() {
+                            _zoom = v;
+                            _offset = _offset;
+                          }),
+                ),
+              ),
+              Icon(Icons.zoom_in, color: context.colors.onMediaDim),
+            ],
+          ),
+          SizedBox(height: context.spacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const ValueKey<String>('sticker-save'),
+              onPressed: _saving || _image == null
+                  ? null
+                  : () => _save(_view),
+              child: _saving
+                  ? SizedBox(
+                      width: context.sizes.iconMd,
+                      height: context.sizes.iconMd,
+                      child: const CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('حفظ'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// إطار مربع القص: خط خارجي خفيف + أربع زوايا سميكة عشان المستخدم يشوف
+/// حدود الملصق بوضوح فوق أي صورة.
+class _CropFramePainter extends CustomPainter {
+  const _CropFramePainter({required this.color, required this.line});
+
+  final Color color;
+  final double line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final double inset = line / 2;
+    final Paint thin = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = line
+      ..color = color.withValues(alpha: 0.35);
+    final Paint thick = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = line * 2
+      ..strokeCap = StrokeCap.square
+      ..color = color;
+
+    canvas.drawRect((Offset.zero & size).deflate(inset), thin);
+
+    final double len = (w < h ? w : h) * 0.12;
+    void bracket(Offset p, double dx, double dy) {
+      canvas.drawLine(p, p + Offset(dx * len, 0), thick);
+      canvas.drawLine(p, p + Offset(0, dy * len), thick);
+    }
+
+    bracket(Offset(inset, inset), 1, 1);
+    bracket(Offset(w - inset, inset), -1, 1);
+    bracket(Offset(inset, h - inset), 1, -1);
+    bracket(Offset(w - inset, h - inset), -1, -1);
+  }
+
+  @override
+  bool shouldRepaint(_CropFramePainter old) =>
+      old.color != color || old.line != line;
+}

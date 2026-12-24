@@ -255,10 +255,10 @@ void main() {
       // بدل ensureVisible اللي كان بيسيبه على حرف الشاشة.
       await tester.scrollUntilVisible(find.text('اللغة'), 200);
       await tester.pumpAndSettle();
-      // صف اللغة بقى معلوماتي بالكامل: بيقول «العربية فقط حاليًا» في وصفه،
-      // ومفيش عليه onTap — فالضغط مايفتحش شاشة ومايطلعش سنيكبار بيوعد
-      // باختيار مش موجود.
-      expect(find.text('العربية فقط حاليًا'), findsOneWidget);
+      // صف اللغة معلوماتي بالكامل: بيقول مصدر اللغة في وصفه زي واتساب
+      // («العربية (لغة الجهاز)»)، ومفيش عليه onTap — فالضغط مايفتحش شاشة
+      // ومايطلعش سنيكبار بيوعد باختيار مش موجود.
+      expect(find.text('العربية (لغة الجهاز)'), findsOneWidget);
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);

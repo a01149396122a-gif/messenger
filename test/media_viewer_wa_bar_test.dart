@@ -161,8 +161,9 @@ void main() {
     expect(find.text('التمييز بنجمة'), findsOneWidget);
     expect(find.text('عرض في الدردشة'), findsOneWidget);
     expect(find.text('حذف'), findsOneWidget);
+    // «إنشاء ملصق» بقى ليه مسار حقيقي (محرّر قص + حفظ في «ملصقاتي»).
+    expect(find.text('إنشاء ملصق'), findsOneWidget);
     // اللي ملهوش مسار في التطبيق ما بيتبنيش أصلًا.
-    expect(find.text('إنشاء ملصق'), findsNothing);
     expect(find.textContaining('Meta AI'), findsNothing);
     expect(find.text('المزيد'), findsNothing);
   });

@@ -113,6 +113,16 @@ abstract final class CallTokens {
 
   /// أيقونة «جهات الاتصال» في شريط الدايلر.
   static const double dialerContactIcon = 20;
+
+  /// شريط المفضلة فوق لوحة الأرقام: أفاتار 40، خانة 56، واسم 12.
+  ///
+  /// الأرقام من غير سند في الـAPK: شريط المفضلة في اللوحة مش موجود في
+  /// واتساب، فهو تصميم عندنا. القيم متسقة مع سلم المسافات (Space.u8/u16)
+  /// ومقاسات أفاتار القايمة.
+  static const double dialerFavouritesHeight = 68;
+  static const double dialerFavouriteWidth = 56;
+  static const double dialerFavouriteAvatar = 40;
+  static const double dialerFavouriteLabel = 12;
   static const double historyRowMarginH = 8;
 
   /// نصوص صف المكالمة: الاسم 17sp وسطر الوقت/النوع 15sp، من غير lineHeight

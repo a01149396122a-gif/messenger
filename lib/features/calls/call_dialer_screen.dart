@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/haptics/app_haptics.dart';
 import '../../data/chat_repository.dart';
@@ -15,6 +16,7 @@ import 'call_favourites_screen.dart';
 import '../contacts/contacts_screen.dart';
 import '../contacts/contacts_store.dart';
 import 'call_ringtone_screen.dart';
+import 'favourites_store.dart';
 
 /// نتيجة البحث عن رقم: مين صاحبه وأي محادثة نبدأ منها المكالمة.
 class DialerTarget {
@@ -34,7 +36,14 @@ class DialerTarget {
 ///
 /// `keypad_display` = 30sp سطر واحد، والشبكة 4×3 وكل زرار 88dp.
 class CallDialerScreen extends StatefulWidget {
-  const CallDialerScreen({super.key, this.resolve, this.contacts});
+  const CallDialerScreen({
+    super.key,
+    this.resolve,
+    this.contacts,
+    this.favouritesStore,
+    this.callFavourite,
+    this.clipboard,
+  });
 
   /// بيحوّل الرقم المكتوب لهدف مكالمة. الافتراضي: بصمة الرقم → مطابقة
   /// جهات الاتصال → فتح محادثة مباشرة. التست بيحقن نسخته.
@@ -42,6 +51,16 @@ class CallDialerScreen extends StatefulWidget {
 
   /// دفتر الجهات اللي الاقتراحات بتقرا منه وقت الكتابة.
   final ContactsStore? contacts;
+
+  /// مخزن المفضلة — بيتحقن في التست.
+  final CallFavouritesStore? favouritesStore;
+
+  /// بدء مكالمة من المفضلة — بيتحقن في التست بدل الشبكة.
+  final Future<void> Function(BuildContext context, FavouriteCall favourite)?
+      callFavourite;
+
+  /// قراءة الحافظة — بيتحقن في التست بدل المنصة.
+  final Future<String?> Function()? clipboard;
 
   @override
   State<CallDialerScreen> createState() => _CallDialerScreenState();
@@ -51,7 +70,11 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
   String _number = '';
   bool _busy = false;
   late final ContactsStore _contacts = widget.contacts ?? ContactsStore.instance;
+  late final CallFavouritesStore _favouritesStore =
+      widget.favouritesStore ?? CallFavouritesStore.instance;
   List<AppContact> _matches = const <AppContact>[];
+  List<FavouriteCall> _favourites = const <FavouriteCall>[];
+  bool _favouriteBusy = false;
 
   /// مفاتيح اللوحة زي الـAPK: `one..nine`, `star`, `zero`, `pound`.
   /// `0` و`*` و`#` من غير سطر حروف (`has_letters=false` في الـAPK).
@@ -99,6 +122,18 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     setState(() => _number = '$_number+');
   }
 
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadFavourites());
+  }
+
+  Future<void> _loadFavourites() async {
+    final list = await _favouritesStore.load();
+    if (!mounted) return;
+    setState(() => _favourites = list);
+  }
+
   void _backspace() {
     if (_number.isEmpty) return;
     AppHaptics.trigger(AppHaptic.selection);
@@ -120,6 +155,89 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
         ? match.contactName
         : (match.displayName.isNotEmpty ? match.displayName : match.username);
     return DialerTarget(chatId: chatId, peerId: match.userId, name: name);
+  }
+
+  /// لصق رقم من الحافظة. واتساب بيعملها بضغطة مطولة على الرقم المعروض،
+  /// فبنعمل نفس الحاجة: مفيش زرار زيادة، والإيماءة موجودة في نفس المكان
+  /// اللي المستخدم بيتوقعها.
+  Future<void> _paste() async {
+    String? raw;
+    try {
+      raw = await (widget.clipboard?.call() ??
+          Clipboard.getData(Clipboard.kTextPlain)
+              .then((ClipboardData? d) => d?.text));
+    } catch (_) {
+      raw = null;
+    }
+    if (!mounted) return;
+    final digits = _digitsOf(raw ?? '');
+    if (digits.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+        content: Text('مفيش رقم في الحافظة'),
+      ));
+      return;
+    }
+    setState(() => _number = digits);
+    unawaited(_refreshMatches());
+  }
+
+  /// بياخد أول رقم من نص ملزوق: «+20 100 123 4567» → «+201001234567».
+  /// لو فيه أكتر من رقم، بناخد الأول (أقرب توقع للمستخدم).
+  static String _digitsOf(String raw) {
+    final match =
+        RegExp(r'\+?[0-9][0-9\s\-()]{5,}').firstMatch(raw);
+    if (match == null) return '';
+    final value = match.group(0)!;
+    final hasPlus = value.startsWith('+');
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+    return hasPlus ? '+$digits' : digits;
+  }
+
+  /// نجمّة: بتحوّل الرقم لحساب (نفس مسار الاتصال) وبتضيفه/بتشيله من
+  /// المفضلة. مفيش حساب = رسالة واضحة، مفيش إضافة وهمية.
+  Future<void> _toggleFavourite() async {
+    if (_number.isEmpty || _favouriteBusy) return;
+    setState(() => _favouriteBusy = true);
+    try {
+      final target = await _resolve(_number);
+      if (!mounted) return;
+      if (target == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+          content: Text('مفيش حد على رسايل بالرقم ده'),
+        ));
+        return;
+      }
+      final added = await _favouritesStore.toggle(FavouriteCall(
+        peerId: target.peerId,
+        chatId: target.chatId,
+        name: target.name,
+      ));
+      await _loadFavourites();
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(added
+            ? 'اتضاف للمفضلة'
+            : 'اتشال من المفضلة'),
+      ));
+    } finally {
+      if (mounted) setState(() => _favouriteBusy = false);
+    }
+  }
+
+  /// مكالمة من المفضلة: المفضلة معاها `chatId` و`peerId`، فبتتصل على طول
+  /// من غير ما تدوّر على الرقم تاني.
+  Future<void> _callFavourite(FavouriteCall favourite) async {
+    final custom = widget.callFavourite;
+    if (custom != null) {
+      await custom(context, favourite);
+      return;
+    }
+    await VoiceCall.launch(
+      context,
+      chatId: favourite.chatId,
+      peerId: favourite.peerId,
+      peerName: favourite.name,
+    );
   }
 
   Future<void> _call() async {
@@ -189,7 +307,13 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                 Space.u16,
                 CallTokens.dialpadDisplayPadBottom,
               ),
-              child: SizedBox(
+              child: Semantics(
+                label: 'الرقم المكتوب — اضغط مطولًا للصق رقم من الحافظة',
+                child: GestureDetector(
+                  // واتساب: ضغطة مطولة على الرقم بتلزق. نفس الإيماءة هنا.
+                  onLongPress: () => unawaited(_paste()),
+                  behavior: HitTestBehavior.opaque,
+                  child: SizedBox(
                 width: double.infinity,
                 child: Text(
                   _number.isEmpty ? '' : _number,
@@ -205,8 +329,12 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                     color: c.textPrimary,
                   ),
                 ),
+                  ),
+                ),
               ),
             ),
+            // المفضلة فوق اللوحة: آخر ناس اتصلت بيهم بضغطة واحدة.
+            if (_favourites.isNotEmpty) _favouritesStrip(context),
             if (_matches.isNotEmpty)
               // «تدوس على اسم من الدايلر»: بيحط رقمه في الشاشة جاهز للاتصال.
               Column(
@@ -234,6 +362,62 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             _actions(context),
           ],
         ),
+      ),
+    );
+  }
+
+  /// شريط المفضلة: أفاتار + اسم، ودوسة واحدة بتبدأ مكالمة.
+  ///
+  /// مش بديل لشاشة «المفضلة» (اللي فيها الحذف والتفاصيل) — دي اختصار
+  /// سريع في نفس شاشة اللوحة.
+  Widget _favouritesStrip(BuildContext context) {
+    final c = context.colors;
+    return SizedBox(
+      height: CallTokens.dialerFavouritesHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u16, 0, Space.u16, 0),
+        itemCount: _favourites.length,
+        separatorBuilder: (_, __) => const SizedBox(width: Space.u16),
+        itemBuilder: (BuildContext context, int index) {
+          final favourite = _favourites[index];
+          final initial =
+              favourite.name.trim().isEmpty ? '?' : favourite.name.trim()[0];
+          return Semantics(
+            button: true,
+            label: 'اتصل بـ${favourite.name}',
+            child: InkWell(
+              key: Key('dialer-favourite-${favourite.peerId}'),
+              borderRadius: BorderRadius.circular(Radii.r12),
+              onTap: () => unawaited(_callFavourite(favourite)),
+              child: SizedBox(
+                width: CallTokens.dialerFavouriteWidth,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: CallTokens.dialerFavouriteAvatar / 2,
+                      backgroundColor: c.card,
+                      child: Text(initial,
+                          style: TextStyle(color: c.textPrimary)),
+                    ),
+                    const SizedBox(height: Space.u4),
+                    Text(
+                      favourite.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: CallTokens.dialerFavouriteLabel,
+                          color: c.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -293,7 +477,26 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   ),
           ),
           _CallKey(busy: _busy, enabled: _number.isNotEmpty, onTap: _call),
-          const SizedBox(width: CallTokens.dialerBalanceGap),
+          // النجمة: إضافة الرقم للمفضلة. بتظهر بس لما فيه رقم، وبتشتغل
+          // بس لما الرقم يتحوّل لحساب حقيقي — مفيش إضافة وهمية.
+          SizedBox(
+            width: CallTokens.dialerBalanceGap,
+            child: _number.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'أضف للمفضلة',
+                    onPressed: _favouriteBusy ? null : _toggleFavourite,
+                    icon: Icon(
+                      _favourites.any((FavouriteCall f) =>
+                              f.name == (_matches.isNotEmpty
+                                  ? _matches.first.name
+                                  : _number))
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      color: c.textSecondary,
+                    ),
+                  ),
+          ),
         ],
       ),
     );
