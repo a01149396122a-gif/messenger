@@ -6,6 +6,11 @@ import '../domain/models/message.dart';
 /// وسقفين جايين من السيرفر). السبب إن العلامة لازم تعكس الحقيقة الحالية،
 /// ولو خزّناها في الرسالة كانت ممكن تبقى قديمة بعد إعادة تشغيل أو بعد ما
 /// إشارة realtime تضيع.
+/// أول رقم seq محلي — أي رقم من هنا وطالع مش من السيرفر.
+///
+/// `chat_screen` بيبدأ العدّاد من `1 << 40` عشان مايتعارضش مع seq حقيقي.
+const int localSeqFloor = 1 << 40;
+
 enum DeliveryState {
   /// لسه في الجهاز: مفيش نت، أو مستنية الطابور. الساعة.
   pending,
@@ -50,7 +55,14 @@ DeliveryState deliveryStateOf({
 }) {
   if (localStatus == MessageStatus.failed) return DeliveryState.failed;
   // أي رسالة لسه محلية (sending أو ليها id محلي) ملهاش seq حقيقي.
-  if (localStatus != null || seq <= 0) return DeliveryState.pending;
+  //
+  // `seq >= localSeqFloor` كمان: الرسالة اللي لسه في الطابور/الكاش بيبقى
+  // seq بتاعها رقم محلي ضخم (2^40+). لو وصلت هنا بـ`localStatus == null`
+  // (نسخة كاش مثلًا) كانت بتتقرا كأنها «اتبعتت» (✓ واحدة) **للأبد**،
+  // لأن سقف القراءة بيعدّي على أرقام حقيقية صغيرة وعمره ما بيوصل 2^40.
+  if (localStatus != null || seq <= 0 || seq >= localSeqFloor) {
+    return DeliveryState.pending;
+  }
 
   final read = readCeiling < 0 ? 0 : readCeiling;
   final delivered = deliveredCeiling < read ? read : deliveredCeiling;
