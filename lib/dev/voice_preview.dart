@@ -16,7 +16,6 @@ import '../features/chat/chat_voice_bubble.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_colors.dart';
-import '../theme/design_tokens.dart';
 
 void main() => runApp(const VoicePreviewApp());
 
@@ -56,7 +55,7 @@ class VoicePreviewPage extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           children: <Widget>[
             const SizedBox(height: Space.u16),
-            _label(context, 'واردة 296dp'),
+            _label(context, 'واردة - سكون'),
             _row(
               context,
               seconds: 10,
@@ -66,17 +65,7 @@ class VoicePreviewPage extends StatelessWidget {
               mine: false,
             ),
             const SizedBox(height: Space.u14),
-            _label(context, 'صادرة 296dp'),
-            _row(
-              context,
-              seconds: 10,
-              at: '٩:٤٩ ص',
-              width: 296,
-              withAvatar: true,
-              mine: true,
-            ),
-            const SizedBox(height: Space.u14),
-            _label(context, 'واردة وقت التشغيل'),
+            _label(context, 'واردة - تشغيل ٢٥٪'),
             _row(
               context,
               seconds: 10,
@@ -85,8 +74,34 @@ class VoicePreviewPage extends StatelessWidget {
               withAvatar: true,
               mine: false,
               playing: true,
-              at5: const Duration(seconds: 4),
+              at5: const Duration(milliseconds: 2500),
+              speed: 1,
+            ),
+            const SizedBox(height: Space.u14),
+            _label(context, 'واردة - تشغيل ٧٥٪ + سرعة 1.5'),
+            _row(
+              context,
+              seconds: 10,
+              at: '٩:٤٩ ص',
+              width: 296,
+              withAvatar: true,
+              mine: false,
+              playing: true,
+              at5: const Duration(milliseconds: 7500),
               speed: 1.5,
+            ),
+            const SizedBox(height: Space.u14),
+            _label(context, 'صادرة - تشغيل'),
+            _row(
+              context,
+              seconds: 10,
+              at: '٩:٤٩ ص',
+              width: 296,
+              withAvatar: true,
+              mine: true,
+              playing: true,
+              at5: const Duration(milliseconds: 5000),
+              speed: 2,
             ),
           ],
         ),

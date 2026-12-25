@@ -1014,7 +1014,7 @@ abstract final class Sizes {
   ///
   /// مش مقاس الرسم: الرسم مثلث عادي من غير دايرة ولا تعبئة (زي واتساب)،
   /// وده اللي كان بيخلي الفقاعة أعلى من اللازم.
-  static const double voicePlayButton = 24;
+  static const double voicePlayButton = 20;
 
   /// عرض فقاعة الرسالة الصوتية.
   ///
@@ -1075,13 +1075,16 @@ abstract final class Sizes {
   /// عمود الموجة الصوتية: العرض والفراغ وأقصى ارتفاع.
   static const double waveformBarWidth = 2.18;
 
+  /// ارتفاع حبة السرعة اللي بتقعد مكان صورة المرسل وقت التشغيل.
+  static const double voicePlayPillHeight = 26;
+
   /// المسافة بين عمودين في موجة الرسالة (واتساب: 4.36dp).
   /// أقل ارتفاع لعمود في الموجة — عشان كل خانة ترسم عمود والموجة
   /// تفضل متصلة مش متقطّعة.
   static const double waveformMinBarHeight = 1.5;
 
   /// مقاس مثلث التشغيل (واتساب: 22dp).
-  static const double voicePlayGlyph = 22;
+  static const double voicePlayGlyph = 16;
 
   /// الفراغ بين الأعمدة = عرض العمود، فالـpitch الكلي 4.36dp (واتساب).
   static const double waveformBarGap = 2.18;

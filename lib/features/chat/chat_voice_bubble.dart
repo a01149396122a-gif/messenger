@@ -256,10 +256,37 @@ class ChatVoiceBubble extends StatelessWidget {
               );
               return Row(
                 children: <Widget>[
-                  if (avatar != null) ...<Widget>[
+                  // وقت التشغيل: الأفاتار بيقعد مكانه حبة السرعة، ويرجع
+                  // لما يقف — زي واتساب.
+                  if (playing)
+                    GestureDetector(
+                      onTap: onCycleSpeed,
+                      child: Container(
+                        width: Sizes.voiceAvatarSize,
+                        height: Sizes.voicePlayPillHeight,
+                        alignment: AlignmentDirectional.center,
+                        decoration: BoxDecoration(
+                          // الحبة أفتح من الفقاعة شوية، بحد مدوّر واضح —
+                          // زي واتساب (مش لون الثيم).
+                          color: Colors.white.withValues(alpha: 0.10), // design-lint: ok (طبقة تفتيح فوق الفقاعة)
+                          borderRadius: BorderRadius.circular(
+                            context.radii.pill,
+                          ),
+                        ),
+                        child: Text(
+                          formatVoiceSpeed(speed),
+                          // نفس لون الوقت وأيقونة التشغيل، مش أخضر.
+                          style: context.typography.meta.copyWith(
+                            color: playColor ?? context.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (avatar != null)
                     avatar!,
-                    const SizedBox(width: Space.u8),
-                  ] else ...<Widget>[
+                  if (avatar != null || playing)
+                    const SizedBox(width: Space.u8)
+                  else ...<Widget>[
                     playButton,
                     const SizedBox(width: Space.u8),
                   ],
@@ -295,36 +322,10 @@ class ChatVoiceBubble extends StatelessWidget {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: <Widget>[
-                                      if (playing) ...<Widget>[
-                                        GestureDetector(
-                                          onTap: onCycleSpeed,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: Space.u6,
-                                              vertical: Space.u1,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: context.colors.card,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                context.radii.pill,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              formatVoiceSpeed(speed),
-                                              style: context.typography.meta
-                                                  .copyWith(
-                                                color: context.colors.primary,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: Space.u6),
-                                      ],
                                       Text(
-                                        formatVoiceDuration(
-                                          playing ? at.inSeconds : seconds,
-                                        ),
+                                        // المدة الكلية ثابتة طول التشغيل —
+                                        // واتساب مش بيعرض عدّاد هنا.
+                                        formatVoiceDuration(seconds),
                                         // المدة بتتحرك كل ثانية أثناء
                                         // التشغيل: أرقام بعرض ثابت عشان
                                         // العرض ما يهزش.
@@ -388,7 +389,7 @@ class ChatVoiceBubble extends StatelessWidget {
     final Color color = context.colors.textSecondary;
     // عدد الأعمدة على قد المساحة: ٨ أعمدة = ٥٦px ثابتة، وكانت بتفيض
     // (شريط أصفر) على فقاعة أضيق من كده.
-    final double barStride = Space.u3 + Space.u4;
+    const double barStride = Space.u3 + Space.u4;
     final int count = (waveWidth / barStride).floor().clamp(1, heights.length);
     return Row(
       children: <Widget>[
@@ -477,8 +478,10 @@ String formatVoiceDuration(int seconds) {
 
 /// «1x» و«1.5x» و«2x» — زي واتساب، من غير «2.0x».
 String formatVoiceSpeed(double speed) {
-  if (speed == speed.roundToDouble()) return '${Ar.number(speed.round())}x';
-  return '${Ar.digits(speed.toStringAsFixed(1))}x';
+  // «1x» / «1.5x» / «2x» بس — مش «1.0x» ولا «2.0x»، وبأرقام لاتينية:
+  // «١.٥x» بتتقري «1.0x» على الشاشة (الخمسة العربية-الهندية مدوّرة زي الصفر).
+  if (speed == speed.roundToDouble()) return '${speed.round()}x';
+  return '${speed.toStringAsFixed(1)}x';
 }
 
 /// زر التشغيل بأربع حالات: تحميل / تشغيل / إيقاف / إعادة محاولة.
@@ -560,6 +563,13 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
           color: foreground,
         ),
       );
+    } else if (widget.playing) {
+      // التشغيل أهم من حالة الفشل: لو بيعزف دلوقتي، الزر لازم يقول «وقّف».
+      child = Icon(
+        Icons.pause_rounded,
+        size: Sizes.voicePlayGlyph,
+        color: foreground,
+      );
     } else if (_failed) {
       // فشل التحميل: بنعرض زرار التشغيل زي واتساب (مش أيقونة إعادة تحميل)
       // والدوس بيعيد المحاولة وينزّل ويشغّل. المستخدم شاف السهم الدائري
@@ -571,7 +581,7 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
       );
     } else {
       child = Icon(
-        widget.playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
+        Icons.play_arrow_rounded,
         size: Sizes.voicePlayGlyph,
         color: foreground,
       );
