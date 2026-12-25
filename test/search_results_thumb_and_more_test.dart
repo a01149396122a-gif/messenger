@@ -34,6 +34,9 @@ Future<void> _open(
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  // لو أي حاجة رجّعت التركيز للحقل في نص التست، بنفكّه قبل ما الشجرة
+  // تتفكك — فلاتر بيرمي «unfinished batch edits» على جلسة تحرير مفتوحة.
+  addTearDown(() => FocusManager.instance.primaryFocus?.unfocus());
 
   await tester.pumpWidget(
     MaterialApp(
@@ -44,10 +47,11 @@ Future<void> _open(
         ),
         child: Directionality(
           textDirection: TextDirection.rtl,
-          // SingleChildScrollView = الشيت مش محصور في ارتفاع الشاشة، زي
-          // showModalBottomSheet بـisScrollControlled. من غيرها الـSizedBox
-          // بيتقصّر على الشاشة والعيب مش بيبان.
-          child: SingleChildScrollView(child: child ?? const SizedBox.shrink()),
+          // الأب محدود بارتفاع الشاشة (٤٠٠×٨٠٠) و`viewInsets` بتحاكي
+          // الكيبورد — الشيت بيقيس نفسه من ده. مفيش scrollable حواليه:
+          // أي viewport هنا بيبعت للـScaffold ارتفاع غير محدود ويضرب
+          // RenderCustomMultiChildLayoutBox ... infinite size.
+          child: child ?? const SizedBox.shrink(),
         ),
       ),
       home: Scaffold(
@@ -59,6 +63,29 @@ Future<void> _open(
       ),
     ),
   );
+  await tester.pump();
+}
+
+/// كتابة الاستعلام من غير `tester.enterText`.
+///
+/// `enterText` بيفتح جلسة IME كاملة (وصل + batch edit) وبيسيبها مفتوحة لو
+/// التست خلص وهي شغالة، وفلاتر بيرمي «unfinished batch edits». اللي
+/// المستخدم بيعمله فعلًا هو: الكنترولر بيتغيّر + `onChanged` بيتنادى —
+/// وده اللي بنعمله هنا بالظبط.
+Future<void> _search(WidgetTester tester, String text) async {
+  final TextField field = tester.widget<TextField>(find.byType(TextField));
+  field.controller!.text = text;
+  field.onChanged!(text);
+  // ٣٥٠ms تأخير البحث + رد المستودع.
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump();
+}
+
+/// قفل الشيت قبل نهاية التست (تفكيك نظيف للشجرة).
+Future<void> _close(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
 }
 
@@ -75,15 +102,15 @@ void main() {
     );
     await _open(tester, repo, messages: <ChatMessage>[image]);
 
-    await tester.enterText(find.byType(TextField), 'الرحلة');
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await _search(tester, 'الرحلة');
 
     expect(
       find.byKey(const ValueKey<String>('search-thumb-m1')),
       findsOneWidget,
       reason: 'صف الصورة لازم يعرض مصغّرة',
     );
+
+    await _close(tester);
   });
 
   testWidgets('«حمّل نتايج أكتر» ظاهر فوق الكيبورد وبيجيب صفحة تانية',
@@ -101,9 +128,7 @@ void main() {
       keyboard: 300,
     );
 
-    await tester.enterText(find.byType(TextField), 'تقرير');
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await _search(tester, 'تقرير');
 
     final button = find.text('حمّل نتايج أكتر');
     expect(button, findsOneWidget, reason: 'صفحة كاملة = فيه احتمال نتايج بعدها');
@@ -124,5 +149,7 @@ void main() {
     final after =
         repo.calls.where((String c) => c.startsWith('searchMessages:')).length;
     expect(after, greaterThan(before), reason: 'الدوسة بتطلب صفحة أكبر فعلًا');
+
+    await _close(tester);
   });
 }

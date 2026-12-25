@@ -423,25 +423,36 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
               ),
             if (_busy)
               // المواصفة: 4 صفوف هيكل 64 بدل شريط تحميل رفيع.
-              Column(
-                children: <Widget>[
-                  for (int i = 0; i < 4; i++)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        Space.u16,
-                        Space.u10,
-                        Space.u16,
-                        Space.u10,
-                      ),
-                      child: Container(
-                        height: Space.u64,
-                        decoration: BoxDecoration(
-                          color: context.colors.skeletonBase,
-                          borderRadius: BorderRadius.circular(Radii.r12),
+              //
+              // مرن وبيتسكرول مع نفسه: ٤ صفوف × ٨٤ = ٣٣٦dp ثابتة، والشيت
+              // بقى بياخد المساحة الباقية بعد الكيبورد (٣٥٠ على شاشة ٨٠٠)
+              // فالهيكل كان بيطفح الشيت بالباقي.
+              Flexible(
+                flex: 2,
+                // ListView مش SingleChildScrollView + Column: الـListView
+                // بياخد ارتفاعه من المساحة اللي فاضلة (محدودة) وبيسكرول
+                // جواه، ومابيديش المحتوى ارتفاع غير محدود.
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: <Widget>[
+                    for (int i = 0; i < 4; i++)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          Space.u16,
+                          Space.u10,
+                          Space.u16,
+                          Space.u10,
+                        ),
+                        child: Container(
+                          height: Space.u64,
+                          decoration: BoxDecoration(
+                            color: context.colors.skeletonBase,
+                            borderRadius: BorderRadius.circular(Radii.r12),
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             if (_error != null)
               Padding(
