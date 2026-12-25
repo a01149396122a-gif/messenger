@@ -8751,8 +8751,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// شاشة معلومات المجموعة. لو المستخدم خرج منها (pop بـtrue) بنقفل
   /// المحادثة نفسها لأنه مش عضو فيها تاني.
   Future<void> _openGroupInfo() async {
-    final left = await Navigator.of(context).push<bool>(
-      AppPageRoute<bool>(
+    // الشاشة بترجّع `true` لو المستخدم خرج من الجروب، أو `String` (رسالة
+    // اتاختارت من بحث معلومات المجموعة) — والاتنين مش نفس الحاجة.
+    final Object? result = await Navigator.of(context).push<Object?>(
+      AppPageRoute<Object?>(
         builder: (_) => GroupInfoScreen(
           repository: widget.repository,
           chat: widget.chat,
@@ -8761,6 +8763,12 @@ class _ChatScreenState extends State<ChatScreen>
       ),
     );
     if (!mounted) return;
+    if (result is String && result.isNotEmpty) {
+      // نتيجة بحث: نروح للرسالة في المحادثة (نفس مسار فتح المحادثة من
+      // نتيجة بحث القايمة).
+      unawaited(_jumpToSeq(messageId: result));
+    }
+    final left = result == true;
     if (left == true) {
       // خرجت من معلومات المجموعة: الشاشة بتتقفل، ولو مقدرتش (الشات مفتوح
       // كجذر من إشعار أو لينك) الكومبوزر بيتقفل ويقول إنك مش عضو.

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -229,13 +230,27 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
         children: <Widget>[
           // شريط شرائح قابل للتمرير زي الفيديو المرجعي (كان TabBar ثابت
           // بأسماء تانية: صور/فيديو/ملفات/روابط/صوت).
-          _ChipStrip(
-            tabs: _tabs,
-            index: _tabsController.index,
-            onSelected: (int index) {
-              _tabsController.animateTo(index);
-              setState(() {});
-            },
+          // السحب بالماوس: على الويب `ScrollBehavior` الافتراضي بيستثني
+          // الماوس من الـdrag، فالشريط الأفقي كان مستحيل يتزحلق — و«صوت»
+          // و«ملصقات» يفضلوا بره الشاشة على ٤١٢ ومش بيتوصلهم. الماوس
+          // والتاتش باد بقوا زي الصباع.
+          ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: <PointerDeviceKind>{
+                PointerDeviceKind.touch,
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.trackpad,
+                PointerDeviceKind.stylus,
+              },
+            ),
+            child: _ChipStrip(
+              tabs: _tabs,
+              index: _tabsController.index,
+              onSelected: (int index) {
+                _tabsController.animateTo(index);
+                setState(() {});
+              },
+            ),
           ),
           Expanded(
             child: TabBarView(

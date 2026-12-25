@@ -1090,7 +1090,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// بحث في رسايل المحادثة من هيدر معلومات المجموعة — نفس شيت البحث اللي
   /// في الشات، عشان النتيجة تفتح مكانها.
   Future<void> _openSearch() async {
-    await showAppSheet<void>(
+    final ChatMessage? picked = await showAppSheet<ChatMessage>(
       context: context,
       isScrollControlled: true,
       builder: (_) => SearchMessagesSheet(
@@ -1101,6 +1101,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         myId: widget.me.id,
       ),
     );
+    // الشيت بيرجّع الرسالة اللي المستخدم داس عليها. قبل كده النتيجة كانت
+    // بتترمي (`showAppSheet<void>`)، فالضغط كان بيقفل البحث وبس — مش
+    // بيوديه للرسالة. بنقفل معلومات المجموعة ونرجّع الـid للمحادثة،
+    // والمحادثة هي اللي بتقفز على الرسالة وتعلّمها.
+    if (picked == null || !mounted) return;
+    Navigator.of(context).pop(picked.id);
   }
 
   /// تاب الأعضاء: بحث محلي في الأعضاء + «ضيف عضو» + صفوف الأعضاء.

@@ -389,19 +389,38 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// عناصر التاب الحالي. المفضلة بتتحوّل لملصقات من الحزم المحمّلة، فأي
   /// ملصق حزمته اتشالت مش هيبان (والصف بيفضل في الجدول لو رجعت).
   List<StickerItem> _itemsForTab(List<StickerPack> packs) {
-    final items = _itemsForTabUnfiltered(packs);
     final query = _query.trim().toLowerCase();
-    if (query.isEmpty) return items;
-    // البحث محلي في المحمّل بس: إيموجي الملصق أو اسم الحزمة اللي هو منها.
+    if (query.isEmpty) return _itemsForTabUnfiltered(packs);
+    // البحث **في كل الحزم** مش في التاب المفتوح بس، وبيدوّر في اسم الملصق
+    // كمان مش في الإيموجي واسم الحزمة بس.
+    //
+    // قبل كده: كان بيفلتر التاب الحالي بس، وبالمطابقة على `emojis` (فاضي
+    // في الحزمة المدمجة كلها) أو اسم الحزمة. فالمستخدم بيكتب اسم ملصق →
+    // الشبكة فاضية → الحالة الفاضية بتقول «لسه مفيش ملصقات أخيرة»،
+    // والنتايج مابتتغيّرش. (اتشافت في الفحص: بحث الملصقات مش بيفلتر.)
     final packNameOf = <String, String>{
       for (final pack in packs)
-        for (final sticker in pack.stickers)
-          sticker.id: pack.name.toLowerCase(),
+        for (final sticker in pack.stickers) sticker.id: pack.name.toLowerCase(),
     };
+    final byId = <String, StickerItem>{
+      for (final pack in packs)
+        for (final sticker in pack.stickers) sticker.id: sticker,
+    };
+    // الترتيب: الأخيرة، وبعدها المفضلة، وبعدها كل الحزم — والأحدث أولًا
+    // بمعنى إن اللي المستخدم شافه قبل كده يطلع قبل الغريب.
+    final ordered = <StickerItem>[
+      ..._recentItems,
+      for (final id in _favoriteIds)
+        if (byId[id] != null) byId[id]!,
+      for (final pack in packs) ...pack.stickers,
+    ];
+    final seen = <String>{};
     return <StickerItem>[
-      for (final sticker in items)
-        if (sticker.emojis.toLowerCase().contains(query) ||
-            (packNameOf[sticker.id] ?? '').contains(query))
+      for (final sticker in ordered)
+        if (seen.add(sticker.id) &&
+            (sticker.id.toLowerCase().contains(query) ||
+                sticker.emojis.toLowerCase().contains(query) ||
+                (packNameOf[sticker.id] ?? '').contains(query)))
           sticker,
     ];
   }
@@ -423,6 +442,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Widget _emptyState() {
+    // بحث مفيش عليه نتايج ≠ تاب فاضي. الرسالة لازم تقول للمستخدم إن
+    // البحث هو اللي مالقاش، مش إنه لسه مابعتش ملصقات.
+    final query = _query.trim();
+    if (query.isNotEmpty) {
+      return AppEmptyState(
+        icon: Icons.search_off,
+        title: 'مفيش نتايج لـ«$query»',
+        description: 'جرّب كلمة تانية — البحث بيطابق اسم الملصق أو الإيموجي '
+            'بتاعه أو اسم حزمته.',
+      );
+    }
     if (_tab == _favoritesTab) {
       return const AppEmptyState(
         icon: Icons.star_border,

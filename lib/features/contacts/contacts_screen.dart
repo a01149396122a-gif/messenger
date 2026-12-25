@@ -272,55 +272,112 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final phoneController = TextEditingController(text: existing?.phone ?? '');
     final saved = await showDialog<AppContact>(
       context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text(existing == null ? 'جهة اتصال جديدة' : 'تعديل جهة الاتصال'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'الاسم'),
-            ),
-            TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'الرقم'),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final e164 = ContactMatchService.normalizeE164(phoneController.text);
-              if (e164 == null) return;
-              Navigator.of(context).pop(AppContact(
+      builder: (BuildContext dialogContext) {
+        String? error;
+        bool saving = false;
+        return StatefulBuilder(
+          builder: (BuildContext context, void Function(void Function()) setLocal) {
+            Future<void> submit() async {
+              final String name = nameController.text.trim();
+              final String? e164 =
+                  ContactMatchService.normalizeE164(phoneController.text);
+              // التحقق بيتكلم. قبل كده `if (e164 == null) return;` كان
+              // بيرجّع صامت: الزرار يبان ميّت واللي كتبه مايعرفش ليه.
+              if (name.isEmpty) {
+                setLocal(() => error = 'اكتب اسم جهة الاتصال');
+                return;
+              }
+              if (e164 == null) {
+                setLocal(() => error =
+                    'الرقم مش مظبوط — اكتبه زي ٠١٠١٢٣٤٥٦٧٨ أو +٢٠١٠١٢٣٤٥٦٧٨');
+                return;
+              }
+              final AppContact contact = AppContact(
                 id: existing?.id ??
                     'c-${DateTime.now().microsecondsSinceEpoch}',
-                name: nameController.text.trim(),
+                name: name,
                 phone: e164,
-              ));
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+              );
+              setLocal(() {
+                saving = true;
+                error = null;
+              });
+              // الحفظ جوه الديالوج: لو الرقم مكرر أو التخزين وقع، الرسالة
+              // بتظهر تحت الحقل واللي المستخدم كتبه بيفضل مكانه.
+              bool ok = true;
+              try {
+                if (existing == null) {
+                  ok = await _store.add(contact);
+                } else {
+                  await _store.update(contact);
+                }
+              } catch (_) {
+                ok = false;
+              }
+              if (!context.mounted) return;
+              if (!ok) {
+                setLocal(() {
+                  saving = false;
+                  error = 'مش قادر أحفظ — الرقم ده موجود في الدفتر';
+                });
+                return;
+              }
+              Navigator.of(dialogContext).pop(contact);
+            }
+
+            return AlertDialog(
+              title: Text(existing == null
+                  ? 'جهة اتصال جديدة'
+                  : 'تعديل جهة الاتصال'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  TextField(
+                    controller: nameController,
+                    enabled: !saving,
+                    decoration: const InputDecoration(labelText: 'الاسم'),
+                  ),
+                  TextField(
+                    controller: phoneController,
+                    enabled: !saving,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: 'الرقم',
+                      errorText: error,
+                      errorMaxLines: 2,
+                    ),
+                    onSubmitted: (_) => saving ? null : submit(),
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  // حفظ = نجاح (بيقفل) أو خطأ (تحت الحقل) أو سبينر. مفيش
+                  // ضغطة بتعدي من غير رد.
+                  onPressed: saving ? null : submit,
+                  child: saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2, // design-lint: ok (مؤشر صغير)
+                          ),
+                        )
+                      : const Text('حفظ'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
-    if (saved == null) return;
-    if (existing == null) {
-      final ok = await _store.add(saved);
-      if (!mounted) return;
-      if (!ok) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            const SnackBar(content: Text('الرقم ده موجود في الدفتر')));
-        return;
-      }
-    } else {
-      await _store.update(saved);
-    }
+    if (saved == null || !mounted) return;
     await _load();
   }
 
