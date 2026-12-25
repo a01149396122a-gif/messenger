@@ -153,9 +153,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _PhoneState.failed => 'مش قادر أتأكد دلوقتي — دوس تحاول تاني',
       };
 
+  /// مهلة قصيرة: النداء بيروح للسيرفر، ولو السيرفر ساكت الصف كان بيفضل
+  /// «بيتأكد…» للأبد — والفرق بين «مش عارف» و«لسه بيتأكد» ضاع، والمستخدم
+  /// مالقاش طريق يجرّب تاني. بعد المهلة بنقع على [failed] اللي معاها
+  /// «دوس تحاول تاني».
+  static const Duration _phoneStateTimeout = Duration(seconds: 12); // design-lint: ok (مهلة، مش حركة)
+
   Future<void> _loadPhoneState() async {
     try {
-      final linked = await widget.repository.myPhoneLinked();
+      final linked = await widget.repository
+          .myPhoneLinked()
+          .timeout(_phoneStateTimeout);
       if (!mounted) return;
       setState(() => _phoneState =
           linked ? _PhoneState.linked : _PhoneState.unlinked);

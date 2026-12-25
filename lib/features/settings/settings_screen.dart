@@ -48,6 +48,23 @@ import 'settings_widgets.dart';
 /// (آخر ظهور/الصورة/النبذة/الحالة/علامات القراءة) بتتحفظ في السيرفر
 /// (`privacy_settings`)، والسيرفر هو اللي بيفرضها. اللي بيخص الجهاز
 /// (نغمة/اهتزاز/حجم خط) بيتحفظ محليًا.
+
+/// فلترة صفوف الإعدادات حسب البحث — **منطق خالص** عشان يتست لوحده.
+///
+/// بيدوّر في العنوان والعنوان الفرعي بنفس تطبيع [ArText] اللي الشاشة
+/// بتستخدمه، وبيرجّع الصفوف المطابقة بس (أي ودجت مش [SettingsTile]
+/// بيتشال).
+List<Widget> filterSettingsRows(List<Widget> rows, String query) {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty) return rows;
+  return rows
+      .where((Widget row) =>
+          row is SettingsTile &&
+          (ArText.matches(row.title, trimmed) ||
+              ArText.matches(row.subtitle ?? '', trimmed)))
+      .toList();
+}
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -416,26 +433,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                         if (!_searching)
-                          SettingsCard(children: [
-                          SettingsTile(
-                              icon: Icons.logout_rounded,
-                              iconColor: context.colors.danger,
-                              titleColor: context.colors.danger,
-                              titleStyle: context.typography.button
-                                  .copyWith(color: context.colors.danger),
-                              title: 'تسجيل الخروج',
-                              showChevron: false,
-                              onTap: _signingOut || widget.onSignOut == null
-                                  ? null
-                                  : _signOut),
-                          SettingsTile(
-                              icon: Icons.devices_other_outlined,
-                              title: 'اخرج من كل الأجهزة',
-                              subtitle:
-                                  'يقفل حسابك على الجهاز ده وعلى كل جهاز تاني',
-                              showChevron: false,
-                              onTap: _signingOut ? null : _signOutEverywhere),
-                        ]),
+                          SettingsCard(children: _signOutTiles()),
                       ],
                     )))),
       ),
@@ -706,6 +704,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// كل صفوف الإعدادات في مكان واحد: البحث بيفلترها، والبناء بيمشي عليها.
   /// الترتيب هو ترتيب الشاشة من فوق لتحت.
+  /// صفوف الخروج: كانت مبنية في كارت برّه `_sections()`، فالبحث ماكانش
+  /// شايفها خالص — المستخدم يكتب «تسجيل» أو «خروج» فيلاقي «مفيش إعداد
+  /// بالاسم ده» والصفوف موجودة قدامه تحت.
+  List<Widget> _signOutTiles() => <Widget>[
+        SettingsTile(
+            icon: Icons.logout_rounded,
+            iconColor: context.colors.danger,
+            titleColor: context.colors.danger,
+            titleStyle:
+                context.typography.button.copyWith(color: context.colors.danger),
+            title: 'تسجيل الخروج',
+            showChevron: false,
+            onTap: _signingOut || widget.onSignOut == null ? null : _signOut),
+        SettingsTile(
+            icon: Icons.devices_other_outlined,
+            title: 'اخرج من كل الأجهزة',
+            subtitle: 'يقفل حسابك على الجهاز ده وعلى كل جهاز تاني',
+            showChevron: false,
+            onTap: _signingOut ? null : _signOutEverywhere),
+      ];
+
   List<_SettingsSection> _sections() => <_SettingsSection>[
         _SettingsSection('الحساب والخصوصية', <Widget>[
           SettingsTile(
@@ -825,6 +844,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (rows.isEmpty) continue;
       out.add(SettingsSectionLabel(section.label));
       out.add(SettingsCard(children: rows));
+    }
+    // صفوف الخروج جزء من البحث كمان (من غير عنوان قسم، عشان شكلها
+    // مايتغيّرش عن الحالة العادية).
+    if (query.isNotEmpty) {
+      final signOut = filterSettingsRows(_signOutTiles(), query);
+      if (signOut.isNotEmpty) out.add(SettingsCard(children: signOut));
     }
     if (out.isEmpty) out.add(_noResults(context, query));
     return out;

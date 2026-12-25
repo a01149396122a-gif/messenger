@@ -4048,12 +4048,37 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
 
-    final targets = await showForwardPicker(
+    // جهات الاتصال كمان، مش المحادثات بس. اللي عنده رقم في الدفتر أو اسم
+    // محفوظ ولسه مفتحش محادثة كان مش موجود في الشيت خالص.
+    var contacts = const <AppUser>[];
+    try {
+      contacts = await widget.repository.loadPrivacyContacts();
+    } catch (_) {
+      // القايمة مش حرجة: الشيت بيفتح بالمحادثات بس.
+    }
+    if (!mounted) return;
+    final selection = await showForwardPicker(
       context,
       chats: chats,
+      contacts: contacts,
       meId: widget.me.id,
     );
-    if (targets == null || targets.isEmpty) return;
+    if (selection == null || selection.isEmpty) return;
+    // الشخص اللي مالوش محادثة: بنفتحها الأول — `createDirectChat` بيرجّع
+    // الموجودة لو كانت موجودة أصلًا، فمفيش محادثة مكررة.
+    final targets = <String>{...selection.chatIds};
+    var openFailed = 0;
+    for (final uid in selection.userIds) {
+      try {
+        targets.add(await widget.repository.createDirectChat(uid));
+      } catch (_) {
+        openFailed++;
+      }
+    }
+    if (targets.isEmpty) {
+      if (mounted) _toast('التحويل فشل — جرّب تاني');
+      return;
+    }
 
     // قائمة مفاتيح مسموحة بدل نسخ الميتاداتا كلها.
     //
@@ -4082,7 +4107,8 @@ class _ChatScreenState extends State<ChatScreen>
     };
     final type = message.type == 'system' ? 'text' : message.type;
     var sent = 0;
-    var failed = 0;
+    // المحادثات اللي ماقدرناش نفتحها للشخص المختار بتتحسب فشل.
+    var failed = openFailed;
     for (final chatId in targets) {
       try {
         await widget.repository.sendMessage(
@@ -6522,7 +6548,7 @@ class _ChatScreenState extends State<ChatScreen>
       } else if (e is MediaVerifyFailed) {
         // الملف اترفع فعلًا بس السيرفر ما أكّدش: رسالة محددة، مش «فشل
         // رفع الملف» العامة.
-        _failUpload(MediaVerifyFailed.message);
+        _failUpload(e.userMessage);
       } else {
         // فشل عابر (سيرفر/شبكة): الشريط بيفضل بزرار إعادة المحاولة بدل
         // ما الملف يضيع والمستخدم يبدأ من الأول.

@@ -75,19 +75,68 @@ class MediaUploadRejected implements Exception {
 /// قبل كده كان `StateError` عام، فالشريط يقف عند ١٠٠٪ والنص «فشل رفع
 /// الملف» من غير سبب، أو يقف ساكت خالص لحد المهلة.
 class MediaVerifyFailed implements Exception {
-  const MediaVerifyFailed([this.detail]);
+  const MediaVerifyFailed([
+    this.detail,
+    this.reason = MediaVerifyFailure.unknown,
+  ]);
 
-  /// تفصيل تقني للّوج بس (حالة HTTP مثلًا) — مش للعرض.
+  /// تفصيل تقني للّوج بس (كود الخطأ وحالة HTTP) — مش للعرض.
   final String? detail;
+
+  /// سبب الفشل اللي السيرفر رجّعه، مترجم لنوع.
+  final MediaVerifyFailure reason;
 
   /// الرسالة اللي بتوصل للمستخدم.
   static const String message =
       'الملف اترفع بس السيرفر ما أكّدش استلامه — جرّب تاني';
 
+  /// الرسالة الإنسانية حسب السبب. كود الخطأ نفسه مابيوصلش للمستخدم —
+  /// بيروح في [detail] للّوج بس.
+  String get userMessage => switch (reason) {
+        MediaVerifyFailure.notFound =>
+          'الملف مش موجود على التخزين بعد الرفع — جرّب ترفعه تاني',
+        MediaVerifyFailure.notConfigured =>
+          'التخزين مش مظبوط على السيرفر — كلّم الدعم',
+        MediaVerifyFailure.headFailed =>
+          'التخزين مش راد دلوقتي — جرّب تاني بعد شوية',
+        MediaVerifyFailure.notAllowed => 'مش مسموح ترفع الملف ده هنا',
+        MediaVerifyFailure.tooLarge => 'الملف أكبر من الحد المسموح',
+        MediaVerifyFailure.unknown => message,
+      };
+
   @override
   String toString() =>
       'MediaVerifyFailed${detail == null ? '' : ': $detail'}';
 }
+
+/// أكواد `media-verify` (`supabase/functions/media-verify/index.ts`)
+/// محوّلة لأسباب يفهمها الكلاينت.
+enum MediaVerifyFailure {
+  notFound,
+  notConfigured,
+  headFailed,
+  notAllowed,
+  tooLarge,
+  unknown,
+}
+
+/// تحويل كود الخطأ الراجع من الدالة لنوع. الأكواد نفسها في `index.ts`:
+/// `not_found` / `storage_not_configured` / `head_failed` /
+/// `not_a_member` / `not_your_folder` / `invite_required` /
+/// `not_signed_in` / `oversize_deleted`.
+MediaVerifyFailure mediaVerifyFailureFrom(String? code) =>
+    switch (code?.trim().toLowerCase()) {
+      'not_found' => MediaVerifyFailure.notFound,
+      'storage_not_configured' => MediaVerifyFailure.notConfigured,
+      'head_failed' => MediaVerifyFailure.headFailed,
+      'not_a_member' ||
+      'not_your_folder' ||
+      'invite_required' ||
+      'not_signed_in' =>
+        MediaVerifyFailure.notAllowed,
+      'oversize_deleted' => MediaVerifyFailure.tooLarge,
+      _ => MediaVerifyFailure.unknown,
+    };
 
 /// تخزين المرفقات.
 ///
@@ -404,7 +453,14 @@ class B2MediaStorage implements MediaStorage {
     ).timeout(functionTimeout);
     final result = verified.data;
     if (verified.status != 200 || result is! Map || result['ok'] != true) {
-      throw MediaVerifyFailed('status ${verified.status}');
+      // كود الخطأ من الدالة بيتحوّل لرسالة إنسانية؛ الكود نفسه في
+      // `detail` للّوج بس.
+      final String? code =
+          result is Map ? result['error']?.toString() : null;
+      throw MediaVerifyFailed(
+        code == null ? 'status ${verified.status}' : '$code (status ${verified.status})',
+        mediaVerifyFailureFrom(code),
+      );
     }
     onProgress?.call(1);
     return path;

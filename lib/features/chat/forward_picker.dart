@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
+import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
@@ -12,23 +13,51 @@ import '../../design/numerals.dart';
 ///
 /// التحويل لأكتر من محادثة في مرة واحدة هو الأصل: الرسالة اللي بتتحوّل
 /// بتبقى واحدة، والمستخدم بيختار كل اللي عايز يبعتهالهم بضغطة واحدة.
-Future<Set<String>?> showForwardPicker(
+Future<ForwardSelection?> showForwardPicker(
   BuildContext context, {
   required List<ChatSummary> chats,
+  List<AppUser> contacts = const <AppUser>[],
   required String meId,
 }) {
-  return showAppSheet<Set<String>>(
+  return showAppSheet<ForwardSelection>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _ForwardPickerSheet(chats: chats, meId: meId),
+    builder: (_) => _ForwardPickerSheet(
+      chats: chats,
+      contacts: contacts,
+      meId: meId,
+    ),
   );
 }
 
+/// اللي المستخدم اختاره: محادثات موجودة، وشخص مالوش محادثة بعد.
+///
+/// الشيت كان بيرجّع محادثات بس، فجهة الاتصال المفردة (رقم في الدفتر أو
+/// اسم محفوظ) ماكانتش بتظهر أصلًا. دلوقتي بترجع مجموعتين، والشاشة
+/// بتفتح المحادثة للشخص الأول (`createDirectChat`) وبعدها بتحوّل.
+class ForwardSelection {
+  const ForwardSelection({
+    this.chatIds = const <String>{},
+    this.userIds = const <String>{},
+  });
+
+  final Set<String> chatIds;
+  final Set<String> userIds;
+
+  bool get isEmpty => chatIds.isEmpty && userIds.isEmpty;
+  int get length => chatIds.length + userIds.length;
+}
+
 class _ForwardPickerSheet extends StatefulWidget {
-  const _ForwardPickerSheet({required this.chats, required this.meId});
+  const _ForwardPickerSheet({
+    required this.chats,
+    this.contacts = const <AppUser>[],
+    required this.meId,
+  });
 
   final List<ChatSummary> chats;
+  final List<AppUser> contacts;
   final String meId;
 
   @override
@@ -37,7 +66,118 @@ class _ForwardPickerSheet extends StatefulWidget {
 
 class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
   final Set<String> _picked = <String>{};
+  final Set<String> _pickedPeople = <String>{};
   final TextEditingController _search = TextEditingController();
+
+  /// جهات الاتصال المطابقة للبحث.
+  ///
+  /// اللي عنده محادثة موجودة بيظهر في القسمين (ومحدش بيخفي حاجة)، واللي
+  /// معندوش بيظهر في «جهات اتصال» بس.
+  List<AppUser> get _visibleContacts {
+    final query = _search.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.contacts;
+    return widget.contacts
+        .where((AppUser person) =>
+            person.displayName.toLowerCase().contains(query) ||
+            person.username.toLowerCase().contains(query))
+        .toList();
+  }
+
+  bool get _anyPicked => _picked.isNotEmpty || _pickedPeople.isNotEmpty;
+
+  Widget _sectionHeader(BuildContext context, String label) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+            Space.u16, Space.u10, Space.u16, Space.u4),
+        child: Text(
+          label,
+          style: context.typography.meta.copyWith(
+            color: context.colors.textSecondary,
+          ),
+        ),
+      );
+
+  Widget _contactTile(BuildContext context, AppUser person) {
+    final checked = _pickedPeople.contains(person.id);
+    return CheckboxListTile(
+      value: checked,
+      selected: checked,
+      selectedTileColor: context.colors.selectedRowBg,
+      contentPadding:
+          const EdgeInsetsDirectional.fromSTEB(Space.u16, Space.u10, Space.u16, Space.u10),
+      minVerticalPadding: Space.u12,
+      onChanged: (value) => setState(() {
+        if (value == true) {
+          _pickedPeople.add(person.id);
+        } else {
+          _pickedPeople.remove(person.id);
+        }
+      }),
+      secondary: CircleAvatar(
+        radius: Sizes.avatarMd / 2,
+        backgroundColor: context.colors.primary
+            .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
+        child: Text(
+          person.initial,
+          style: context.typography.body.copyWith(color: context.colors.primary),
+        ),
+      ),
+      title: Text(
+        person.displayName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.typography.body,
+      ),
+      subtitle: Text(
+        '@${person.username}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.typography.meta,
+      ),
+    );
+  }
+
+  Widget _chatTile(BuildContext context, ChatSummary chat) {
+    final checked = _picked.contains(chat.id);
+    return CheckboxListTile(
+      value: checked,
+      selected: checked,
+      selectedTileColor: context.colors.selectedRowBg,
+      contentPadding:
+          const EdgeInsetsDirectional.fromSTEB(Space.u16, Space.u10, Space.u16, Space.u10),
+      minVerticalPadding: Space.u12,
+      onChanged: (value) => setState(() {
+        if (value == true) {
+          _picked.add(chat.id);
+        } else {
+          _picked.remove(chat.id);
+        }
+      }),
+      secondary: CircleAvatar(
+        radius: Sizes.avatarMd / 2,
+        backgroundColor: context.colors.primary
+            .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
+        child: Icon(
+          chat.isGroup ? Icons.groups_rounded : Icons.person_rounded,
+          size: 20,
+          color: context.colors.primary,
+        ),
+      ),
+      title: Text(
+        chat.titleFor(widget.meId),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.typography.body,
+      ),
+      subtitle: chat.lastMessageText.isEmpty
+          ? null
+          : Text(
+              chat.lastMessageText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.meta,
+            ),
+    );
+  }
 
   @override
   void dispose() {
@@ -66,6 +206,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final chats = _visible;
+    final contacts = _visibleContacts;
     return FractionallySizedBox(
       heightFactor: 0.86,
       child: Column(
@@ -78,7 +219,9 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                 Text('تحويل لـ', style: context.typography.dialogTitle),
                 const Spacer(),
                 Text(
-                  _picked.isEmpty ? '' : '${Ar.number(_picked.length)} محادثة',
+                  _anyPicked
+                      ? '${Ar.number(_picked.length + _pickedPeople.length)} مختار'
+                      : '',
                   style: context.typography.meta,
                 ),
               ],
@@ -98,66 +241,27 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
           ),
           const SizedBox(height: Space.u6),
           Expanded(
-            child: chats.isEmpty
+            child: (chats.isEmpty && contacts.isEmpty)
                 ? Center(
-                    child: Text('مفيش محادثة بالاسم ده',
+                    child: Text(
+                        widget.contacts.isEmpty
+                            ? 'مفيش محادثة بالاسم ده'
+                            : 'مفيش نتايج بالاسم ده',
                         style: context.typography.meta),
                   )
-                : ListView.builder(
-                    itemCount: chats.length,
-                    itemBuilder: (context, index) {
-                      final chat = chats[index];
-                      final checked = _picked.contains(chat.id);
-                      return CheckboxListTile(
-                        value: checked,
-                        // المواصفة: صف 76، المحدد selectedRowBg.
-                        selected: checked,
-                        selectedTileColor: context.colors.selectedRowBg,
-                        contentPadding:
-                            const EdgeInsetsDirectional.fromSTEB(
-                          Space.u16,
-                          Space.u10,
-                          Space.u16,
-                          Space.u10,
-                        ),
-                        // ListTile مفيهاش constraints؛ minVerticalPadding
-                        // بيوصل لنفس الحد الأدنى للارتفاع.
-                        minVerticalPadding: Space.u12,
-                        onChanged: (value) => setState(() {
-                          if (value == true) {
-                            _picked.add(chat.id);
-                          } else {
-                            _picked.remove(chat.id);
-                          }
-                        }),
-                        secondary: CircleAvatar(
-                          radius: Sizes.avatarMd / 2,
-                          backgroundColor: context.colors.primary
-                              .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
-                          child: Icon(
-                            chat.isGroup
-                                ? Icons.groups_rounded
-                                : Icons.person_rounded,
-                            size: 20,
-                            color: context.colors.primary,
-                          ),
-                        ),
-                        title: Text(
-                          chat.titleFor(widget.meId),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.typography.body,
-                        ),
-                        subtitle: chat.lastMessageText.isEmpty
-                            ? null
-                            : Text(
-                                chat.lastMessageText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.typography.meta,
-                              ),
-                      );
-                    },
+                : ListView(
+                    children: <Widget>[
+                      if (contacts.isNotEmpty) ...<Widget>[
+                        _sectionHeader(context, 'جهات اتصال'),
+                        for (final AppUser person in contacts)
+                          _contactTile(context, person),
+                      ],
+                      if (chats.isNotEmpty) ...<Widget>[
+                        _sectionHeader(context, 'محادثات'),
+                        for (final ChatSummary chat in chats)
+                          _chatTile(context, chat),
+                      ],
+                    ],
                   ),
           ),
           SafeArea(
@@ -192,15 +296,18 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                           borderRadius: BorderRadius.circular(Radii.r12),
                         ),
                       ),
-                      onPressed: _picked.isEmpty
-                          ? null
-                          : () => Navigator.of(context).pop(_picked.toSet()),
+                      onPressed: _anyPicked
+                          ? () => Navigator.of(context).pop(ForwardSelection(
+                                chatIds: _picked.toSet(),
+                                userIds: _pickedPeople.toSet(),
+                              ))
+                          : null,
                       icon: const Icon(Icons.forward_rounded, size: 18,
                           textDirection: TextDirection.rtl),
                       label: Text(
-                        _picked.isEmpty
-                            ? 'اختار محادثة'
-                            : 'حوّل (${Ar.number(_picked.length)})',
+                        _anyPicked
+                            ? 'حوّل (${Ar.number(_picked.length + _pickedPeople.length)})'
+                            : 'اختار محادثة',
                       ),
                     ),
                   ),

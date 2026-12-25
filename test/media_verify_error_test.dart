@@ -23,4 +23,34 @@ void main() {
     expect(error.toString(), contains('status 500'));
     expect(const MediaVerifyFailed().toString(), 'MediaVerifyFailed');
   });
+
+  test('كود not_found بيروح لرسالة «مش موجود على التخزين»', () {
+    const error = MediaVerifyFailed(
+      'not_found (status 404)',
+      MediaVerifyFailure.notFound,
+    );
+    expect(error.userMessage, contains('مش موجود على التخزين'));
+    // الكود التقني للّوج بس.
+    expect(error.userMessage, isNot(contains('not_found')));
+    expect(error.toString(), contains('not_found'));
+  });
+
+  test('كل أكواد media-verify مترجمة لنوع', () {
+    expect(mediaVerifyFailureFrom('not_found'), MediaVerifyFailure.notFound);
+    expect(mediaVerifyFailureFrom('storage_not_configured'),
+        MediaVerifyFailure.notConfigured);
+    expect(mediaVerifyFailureFrom('head_failed'), MediaVerifyFailure.headFailed);
+    expect(mediaVerifyFailureFrom('not_a_member'), MediaVerifyFailure.notAllowed);
+    expect(mediaVerifyFailureFrom('not_your_folder'),
+        MediaVerifyFailure.notAllowed);
+    expect(mediaVerifyFailureFrom('oversize_deleted'),
+        MediaVerifyFailure.tooLarge);
+    expect(mediaVerifyFailureFrom('حاجة_غريبة'), MediaVerifyFailure.unknown);
+    expect(mediaVerifyFailureFrom(null), MediaVerifyFailure.unknown);
+  });
+
+  test('السبب غير المعروف بيرجع الرسالة العامة', () {
+    expect(const MediaVerifyFailed().userMessage,
+        MediaVerifyFailed.message);
+  });
 }
