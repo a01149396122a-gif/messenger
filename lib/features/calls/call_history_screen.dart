@@ -460,6 +460,30 @@ String callStatusLabel(CallSession call, bool outgoing) {
     }
   }
 
+/// نوع المكالمة **في صف السجل**: صيغة قصيرة (كلمة واحدة) عشان السطر ما
+/// يتقصّرش على 320.
+///
+/// قبل كده الصف كان بيستخدم [callStatusLabel] الطويل («مكالمة صادرة بدون
+/// رد») مع التاريخ والوقت في سطر واحد، فالنص كان بيتقصّر لـ«مكالمة …» —
+/// يعني النوع نفسه كان بيضيع. الاسم الطويل لسه مستخدم في شيت تأكيد
+/// المكالمة، اللي عنده مساحة.
+String callRowLabel(CallSession call, bool outgoing) {
+  switch (call.status) {
+    case CallStatus.missed:
+      if (!outgoing) return 'فائتة';
+      return call.endReason == 'canceled' ? 'ألغيتها' : 'بدون رد';
+    case CallStatus.declined:
+      return outgoing ? 'اترفضت' : 'مرفوضة';
+    case CallStatus.failed:
+      return 'فشلت';
+    case CallStatus.ended:
+    case CallStatus.accepted:
+      return outgoing ? 'صادرة' : 'واردة';
+    case CallStatus.ringing:
+      return 'جارية';
+  }
+}
+
 /// نص «إمتى» في صف سجل المكالمات: الساعة لو النهارده، «أمس» لو امبارح،
 /// وإلا التاريخ + الساعة.
 ///
@@ -474,6 +498,21 @@ String callWhenLabel(DateTime at, {DateTime? now}) {
   if (day == today) return hm;
   if (today.difference(day).inDays == 1) return 'أمس $hm';
   return '${Ar.dayMonth(at)} $hm';
+}
+
+/// نسخة مختصرة من [callWhenLabel] للشاشات الضيقة (٣٢٠): الساعة للنهارده،
+/// «أمس» للبارح، والتاريخ للأقدم — من غير ساعة.
+///
+/// ليه: سطر النوع لازم يبقى سطر واحد مقروء، و«صادرة · ٢٤/١٢ ٢٢:٣٤» مش
+/// بيسع جنب الأيقونات والزرار على ٣٢٠، فكان الوقت بيتقصّ بـ«…». تقصير
+/// «إمتى» نفسه أحسن من تقصير النص.
+String callWhenCompact(DateTime at, {DateTime? now}) {
+  final DateTime ref = now ?? DateTime.now();
+  final DateTime today = DateTime(ref.year, ref.month, ref.day);
+  final DateTime day = DateTime(at.year, at.month, at.day);
+  if (day == today) return Ar.clock(at);
+  if (today.difference(day).inDays == 1) return 'أمس';
+  return Ar.dayMonth(at);
 }
 
 class _CallRow extends StatelessWidget {
@@ -577,26 +616,38 @@ class _CallRow extends StatelessWidget {
                       // «ألغيتها» ملزوقة في السهم.
                       const SizedBox(width: Space.u8),
                       Expanded(
-                        child: Text(
-                          '${callStatusLabel(call, outgoing)} · $when',
-                          // التاريخ/الوقت مايتقصّوش: سطرين بيلتفوا عند 320 و1.3×.
-                          maxLines: 2,
-                          softWrap: true,
-                          overflow: TextOverflow.ellipsis,
-                          // سطر الحالة بارتفاع سطر ثابت: من غيره التفاف
-                          // السطرين على 320 كان بيرفع الصف ويزوّق الأيقونات.
-                          strutStyle: StrutStyle(
-                            fontSize: CallTokens.historySubtitle.fontSize,
-                            height: 1.35,
-                            forceStrutHeight: true,
-                          ),
-                          // المكالمة الفائتة بتحمّر الاسم بس؛ الوقت بيفضل
-                          // نص ثانوي زي الـAPK.
-                          style: digitText(
-                            CallTokens.historySubtitle.copyWith(
-                              color: context.colors.textSecondary,
-                            ),
-                          ),
+                        // النوع المختصر («فائتة»/«صادرة»/«ألغيتها») وبعده
+                        // الوقت. على ٣٩٠ فيه سطر واحد بفاصل، وعلى ٣٢٠
+                        // المساحة جنب الأيقونات والمدة والزرار بتفضل
+                        // ~٥٢dp، فالاتنين مش بيسعوا في سطر: النوع في سطر
+                        // والوقت في السطر اللي تحته، ومن غير فاصل عشان
+                        // ما يفضلش «·» معلّق في آخر السطر.
+                        child: LayoutBuilder(
+                          builder: (BuildContext context, BoxConstraints box) {
+                            final bool narrow = box.maxWidth < 110;
+                            final String label = callRowLabel(call, outgoing);
+                            final String stamp = narrow
+                                ? callWhenCompact(call.startedAt)
+                                : when;
+                            return Text(
+                              narrow ? '$label\n$stamp' : '$label · $stamp',
+                              maxLines: narrow ? 2 : 1,
+                              softWrap: true,
+                              overflow: TextOverflow.ellipsis,
+                              strutStyle: StrutStyle(
+                                fontSize: CallTokens.historySubtitle.fontSize,
+                                height: 1.35,
+                                forceStrutHeight: true,
+                              ),
+                              // المكالمة الفائتة بتحمّر الاسم بس؛ الوقت
+                              // بيفضل نص ثانوي زي الـAPK.
+                              style: digitText(
+                                CallTokens.historySubtitle.copyWith(
+                                  color: context.colors.textSecondary,
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],

@@ -174,8 +174,8 @@ void main() {
 
     await _shoot(tester, key, 'history');
     expect(find.text('سارة'), findsNWidgets(3));
-    expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
-    expect(find.textContaining('مكالمة صادرة'), findsOneWidget);
+    expect(find.textContaining('فائتة ·'), findsOneWidget);
+    expect(find.textContaining('صادرة ·'), findsOneWidget);
     expect(find.textContaining('اترفضت'), findsOneWidget);
     // المدة بتتكتب بأرقام عربية (ArText) زي باقي الشاشة.
     expect(
@@ -244,7 +244,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
+    expect(find.textContaining('فائتة ·'), findsOneWidget);
   });
 
   group('تباين سجل المكالمات (4.5:1 على الأقل)', () {
