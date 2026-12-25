@@ -59,10 +59,16 @@ void main() {
   });
 
   group('حد المرفق', () {
-    test('الحد ١٥٠ ميجا لكل الأنواع (قرار 2026-12-21)', () {
-      expect(MediaService.maxUploadBytes, 150 * 1024 * 1024);
-      expect(MediaService.maxUploadMb, 150);
-      expect(MediaService.limitFor(mime: 'application/pdf'), 150 * 1024 * 1024);
+    test('الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠', () {
+      expect(MediaService.maxUploadBytes, 200 * 1024 * 1024);
+      expect(MediaService.maxUploadMb, 200);
+      expect(MediaService.limitFor(mime: 'image/jpeg'), 200 * 1024 * 1024);
+      expect(MediaService.limitFor(mime: 'image/gif'), 200 * 1024 * 1024);
+      // الصوت والمستند على حدود السيرفر، مش على سقف الصورة.
+      expect(MediaService.limitFor(mime: 'application/pdf'),
+          MediaService.docMaxBytes);
+      expect(MediaService.limitFor(mime: 'audio/mp4'),
+          MediaService.audioMaxBytes);
       expect(MediaService.limitFor(isVideo: true), 150 * 1024 * 1024);
       expect(MediaService.limitFor(mime: 'video/mp4'), 150 * 1024 * 1024);
     });
@@ -71,7 +77,7 @@ void main() {
       final message = MediaService.permanentUploadMessage(
         MediaTooLarge(200 * 1024 * 1024),
       );
-      expect(message.contains('١٥٠'), isTrue, reason: message);
+      expect(message.contains('٢٠٠'), isTrue, reason: message);
       expect(message.contains('١٠ ميجا'), isFalse, reason: message);
     });
 

@@ -126,7 +126,7 @@ void main() {
     MediaService.debugGalleryPicker = () async => PickedMedia.fromBytes(
           bytes: _gifBytes,
           name: 'funny.gif',
-          // النوع المعلن jpeg مقصود: الباكت بيرفض image/gif.
+          // النوع هنا مش موضوع الاختبار: بنجرّب مسار المتحرك مش النوع.
           mime: 'image/jpeg',
           isImage: true,
           animated: true,

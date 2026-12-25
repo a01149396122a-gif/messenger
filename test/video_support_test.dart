@@ -62,13 +62,15 @@ void main() {
   });
 
   group('حد الحجم', () {
-    test('كل الأنواع ١٥٠ ميجا', () {
+    test('الصورة ٢٠٠ والفيديو ١٥٠', () {
       expect(VideoMedia.maxBytes, 150 * 1024 * 1024);
-      expect(MediaService.maxUploadBytes, 150 * 1024 * 1024);
+      expect(MediaService.maxUploadBytes, 200 * 1024 * 1024);
       expect(MediaService.limitFor(mime: 'video/mp4'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'video/quicktime'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.maxUploadBytes);
-      expect(MediaService.limitFor(mime: 'application/pdf'), MediaService.maxUploadBytes);
+      expect(MediaService.limitFor(mime: 'image/gif'), MediaService.maxUploadBytes);
+      expect(MediaService.limitFor(mime: 'application/pdf'),
+          MediaService.docMaxBytes);
       expect(MediaService.limitFor(isVideo: true), VideoMedia.maxBytes);
       expect(MediaService.limitFor(), MediaService.maxUploadBytes);
     });
@@ -169,11 +171,13 @@ void main() {
     });
 
     test('فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح', () {
-      // الحد بقى ١٥٠ ميجا، فالحجم اللي بيكسره لازم يبقى فوق الـ١٥٠.
+      // سقف الفيديو ١٥٠ وسقف الصورة ٢٠٠: نفس الحجم بيفرق بين النوعين.
       const size = 151 * 1024 * 1024;
       expect(size > MediaService.limitFor(mime: 'video/mp4'), isTrue);
-      // نفس الحجم ده لو كان صورة كان عدّى الحد بكتير برضه
-      expect(size > MediaService.limitFor(mime: 'image/jpeg'), isTrue);
+      expect(size > MediaService.limitFor(mime: 'image/jpeg'), isFalse,
+          reason: '١٥١ ميجا صورة مسموحة — السقف بقى ٢٠٠');
+      expect(201 * 1024 * 1024 > MediaService.limitFor(mime: 'image/jpeg'),
+          isTrue);
     });
   });
 

@@ -200,26 +200,39 @@ class MediaService {
 
   static const String bucket = 'chat-media';
 
-  /// الحد الموحّد للمرفق الواحد: ١٥٠ ميجا (قرار صاحب المشروع 2026-12-21).
+  /// سقف الصورة الواحدة: ٢٠٠ ميجا (قرار صاحب المشروع 2026-12-25).
   ///
-  /// نفس الرقم في media-upload-url وmedia-verify وmedia-cleanup — لو اتغيّر
-  /// في واحد منهم لازم يتغيّر في الباقي، وإلا السيرفر بيرفض بعد ما البايتات
-  /// تكون اتحوّلت كلها.
-  static const int maxUploadBytes = 150 * 1024 * 1024;
+  /// نفس الرقم في `media-upload-url` و`media-verify` (جدول
+  /// `supabase/functions/_shared/media_limits.ts`) — لو اتغيّر في واحد منهم
+  /// لازم يتغيّر في الباقي، وإلا السيرفر بيرفض بعد ما البايتات تكون اتحوّلت
+  /// كلها.
+  static const int maxUploadBytes = 200 * 1024 * 1024;
 
-  /// حد الفيديو: ١٥٠ ميجا زي الباقي (بقى نفس حد الصور والملفات).
-  ///
-  /// سايبين الاسم منفصل عشان لو رجعنا نفرّق بينهم تاني، المكان واحد.
+  /// حد الفيديو: ١٥٠ ميجا. أقل من الصورة عن قصد — السقفين مش رقم واحد.
   static const int maxVideoBytes = VideoMedia.maxBytes;
 
-  /// نفس الحد بالظبط بس مكتوب للمستخدم في الرسالة.
+  /// حدود السيرفر التانية — نفس جدول `media_limits.ts` بالحرف.
+  ///
+  /// قبل كده كان التطبيق بيرسل صوت/مستند لحد ١٥٠ ميجا والسيرفر بيرفض فوق
+  /// ٢٥/٥٠ بـ413 بعد ما البايتات تروح كلها. الأرقام دي بتوقّف الإرسال على
+  /// العميل قبل الرفع.
+  static const int audioMaxBytes = 25 * 1024 * 1024;
+  static const int docMaxBytes = 50 * 1024 * 1024;
+  static const int textMaxBytes = 5 * 1024 * 1024;
+
+  /// سقف الصورة بالظبط مكتوب للمستخدم في الرسالة.
   static const int maxUploadMb = maxUploadBytes ~/ (1024 * 1024);
 
-  /// الحد المناسب لنوع الملف.
-  static int limitFor({String? mime, bool isVideo = false}) =>
-      (isVideo || VideoMedia.isVideoMime(mime))
-          ? maxVideoBytes
-          : maxUploadBytes;
+  /// الحد المناسب لنوع الملف — نفس جدول السيرفر بالحرف.
+  static int limitFor({String? mime, bool isVideo = false}) {
+    if (isVideo || VideoMedia.isVideoMime(mime)) return maxVideoBytes;
+    final String type = (mime ?? '').toLowerCase();
+    if (type.startsWith('audio/')) return audioMaxBytes;
+    if (type == 'text/plain') return textMaxBytes;
+    if (type.startsWith('application/')) return docMaxBytes;
+    // الصور وأي نوع مش معروف: أوسع سقف.
+    return maxUploadBytes;
+  }
 
   /// هل الخطأ معناه «الملف أكبر من الحد»؟
   ///
@@ -319,18 +332,20 @@ class MediaService {
         animated: animated,
       );
     }
-    // GIF مرفوض في قايمة `media-upload-url` (مفيش image/gif في الـALLOWED)،
-    // فبيتبعت بالنوع jpeg والاسم .jpg زي ما هو من غير تحويل — التحويل
-    // بيضيّع الأنيميشن. الفك في التطبيق بيمشي على البايتات مش على النوع،
-    // فالصورة بتتعرض صح. لو اتضاف image/gif للسيرفر، هنا مكانه.
+    // GIF بقى نوع مسموح في `media-upload-url` (image/gif في
+    // `_shared/media_limits.ts`)، فبيتبعت بنوعه الحقيقي وامتداده .gif من
+    // غير تحويل — التحويل لـJPEG بيضيّع الأنيميشن.
     final mime = _mimeOf(picked.name) ?? 'image/jpeg';
     final size = await file.length();
-    // الحد بيتحسب من النوع مش رقم واحد للكل (صورة 15، صوت 25، مستند 50).
+    // الحد بيتحسب من النوع مش رقم واحد للكل (صورة ٢٠٠، صوت ٢٥، مستند ٥٠).
     if (size > limitFor(mime: mime, isVideo: false)) throw MediaTooLarge(size);
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final ext = mime == 'image/png'
-        ? 'png'
-        : (mime == 'image/webp' ? 'webp' : 'jpg');
+    final String ext = switch (mime) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      'image/gif' => 'gif',
+      _ => 'jpg',
+    };
     return PickedMedia(
       file: file,
       name: 'صورة_$stamp.$ext',
@@ -344,8 +359,8 @@ class MediaService {
   /// إيه اللي نعمله بصورة جاية من المعرض؟
   ///
   /// الصيغ اللي فلاتر بيفكّها وبيبعتها التطبيق زي ما هي بتعدي، والباقي
-  /// بيتحوّل JPEG قبل الرفع. GIF بيتعرض عادي في التطبيق رغم إن النوع
-  /// المعلن jpeg، والتحويل بيضيّع الأنيميشن فبنسيبه زي ما هو.
+  /// بيتحوّل JPEG قبل الرفع. GIF بيتساب بنوعه وامتداده عشان الأنيميشن
+  /// يفضل شغال، والباكت بقى يقبله.
   static ImagePickPlan planForImageName(String name) {
     final ext = extensionOf(name);
     switch (ext) {
@@ -522,6 +537,7 @@ class MediaService {
     'jpeg',
     'png',
     'webp',
+    'gif',
     'pdf',
     'txt',
     'doc',
@@ -679,6 +695,8 @@ class MediaService {
         return 'image/png';
       case 'webp':
         return 'image/webp';
+      case 'gif':
+        return 'image/gif';
       case 'pdf':
         return 'application/pdf';
       case 'txt':
@@ -701,8 +719,8 @@ class MediaService {
         // الفيديو ليه منطق مستقل (حد أكبر + صورة مصغرة + مشغل).
         final video = VideoMedia.mimeFor(name);
         if (video != null) return video;
-        // gif / zip / xls / أي حاجة تانية: الباكت بيرفضها، فبنرفضها هنا
-        // برسالة مفهومة بدل 415 من السيرفر.
+        // zip / xls / أي حاجة تانية: الباكت بيرفضها، فبنرفضها هنا برسالة
+        // مفهومة بدل 415 من السيرفر.
         return null;
     }
   }

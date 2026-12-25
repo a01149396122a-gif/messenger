@@ -19,6 +19,7 @@ const Map<String, String> extensionForMime = <String, String>{
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'image/gif': 'gif',
   'application/pdf': 'pdf',
   'text/plain': 'txt',
   'application/msword': 'doc',
@@ -59,7 +60,8 @@ String? mimeFromSignature(Uint8List head, {Uint8List? tail}) {
   if (startsWith(const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
     return 'image/png';
   }
-  // GIF: "GIF8" — مش مسموح في الباكت، فبنرجّعه عشان رسالة الرفض تبقى صح.
+  // GIF: "GIF8" — مسموح في الباكت (image/gif في media_limits)، فبيتبعت
+  // بنوعه وامتداده والأنيميشن بيفضل شغال.
   if (startsWith(const <int>[0x47, 0x49, 0x46, 0x38])) return 'image/gif';
   // WebP: "RIFF" .... "WEBP"
   if (startsWith(const <int>[0x52, 0x49, 0x46, 0x46]) &&
