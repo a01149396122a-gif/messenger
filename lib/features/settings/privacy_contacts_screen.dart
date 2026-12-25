@@ -15,6 +15,32 @@ import '../common/user_avatar.dart';
 import 'settings_widgets.dart';
 import '../../theme/tokens.dart';
 
+/// رسالة فشل إضافة/حذف جهة اتصال خصوصية — حسب السبب الحقيقي.
+///
+/// قبل كده كل خطأ غير `TimeoutException` كان بيطلع «اتأكد من الاتصال»،
+/// فإدخال اسم مش موجود كان بيبعت المستخدم يدوّر على مشكلة شبكة مش
+/// موجودة.
+String contactMutationMessage(Object error) {
+  if (error is TimeoutException) return 'السيرفر ماردش. جرّب تاني.';
+  if (error is PostgrestException) {
+    final code = error.code ?? '';
+    final text = error.message.toLowerCase();
+    // مفيش صف رجع: PostgREST بترمي PGRST116 (متوقع صف واحد)، أو RPC
+    // بترمي 404.
+    if (code == 'PGRST116' ||
+        code == '404' ||
+        text.contains('no rows') ||
+        text.contains('not found')) {
+      return 'مفيش مستخدم بالاسم ده.';
+    }
+    if (code == '403' || code == '42501' || text.contains('permission')) {
+      return 'مش مسموح بالحساب ده.';
+    }
+    if (code.startsWith('23')) return 'الحساب ده مضاف بالفعل.';
+  }
+  return 'التغيير متحفظش. اتأكد من الاتصال وجرّب تاني.';
+}
+
 class PrivacyContactsScreen extends StatefulWidget {
   const PrivacyContactsScreen({super.key, required this.repository});
   final ChatRepository repository;
@@ -55,10 +81,9 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
         if (kDebugMode && raw.isNotEmpty) {
           debugPrint('[contacts] رسالة سيرفر: $raw');
         }
-        // سببين مختلفين مايتخلطوش في رسالة واحدة.
-        final message = error is TimeoutException
-            ? 'السيرفر ماردش. جرّب تاني.'
-            : 'التغيير متحفظش. اتأكد من الاتصال وجرّب تاني.';
+        // الأسباب مختلفة ومايتخلطوش: «مفيش مستخدم بالاسم ده» مش مشكلة
+        // نت، وكان بيقول للمستخدم يتأكد من الاتصال وهو متصل.
+        final message = contactMutationMessage(error);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }

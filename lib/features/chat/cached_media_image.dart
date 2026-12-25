@@ -228,6 +228,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// بتتحدّثش).
   void _reload({bool manual = false}) {
     setState(() {
+      _resetStall();
       _future = _load(manual: manual);
     });
   }
@@ -248,8 +249,35 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     });
   }
 
+  // مؤقّت انتظار أول فريم من لينك الشبكة.
+  //
+  // على الويب الصورة بتترسم بـ<img> من غير مؤقّت: لو الطلب علّق (شبكة
+  // بطيئة أو B2 واقف)، الـplaceholder بيفضل مكان الصورة للأبد من غير
+  // خطأ ولا «جرّب تاني» — وده عكس المطلوب. المؤقّت ده بيحوّل الحالة
+  // لـ`_failed` بنفس مسار الفشل اللي فيه السبب وإعادة المحاولة.
+  static const stallTimeout = Duration(seconds: 20); // design-lint: ok (مهلة، مش حركة)
+  Timer? _stallTimer;
+  bool _frameArrived = false;
+  bool _stalled = false;
+
+  void _resetStall() {
+    _stallTimer?.cancel();
+    _stallTimer = null;
+    _frameArrived = false;
+    _stalled = false;
+  }
+
+  void _armStallWatchdog() {
+    if (_frameArrived || _stallTimer != null) return;
+    _stallTimer = Timer(stallTimeout, () {
+      if (!mounted || _frameArrived) return;
+      setState(() => _stalled = true);
+    });
+  }
+
   @override
   void dispose() {
+    _stallTimer?.cancel();
     unawaited(_networkSub?.cancel());
     super.dispose();
   }
@@ -262,6 +290,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       // على الصورة الجديدة (كان بيوقف إعادة المحاولة عند رجوع النت).
       _shown = null;
       _loadFailed = false;
+      _resetStall();
       _future = _load();
     }
   }
@@ -342,6 +371,9 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// الودجت النهائي لمصدر جاهز (ملف أو لينك) — نفس الرسم في الحالتين:
   /// أول إطار من كاش الرام، وبعد بحث asynchronous.
   Widget _picture(BuildContext context, Object source) {
+    // الطلب علّق من غير فريم: نفس مسار الفشل (سبب + «جرّب تاني») بدل
+    // placeholder أبدي.
+    if (_stalled) return _failed(context);
     // فشل الرسم (فك ترميز صورة تالفة مثلًا) لازم يعدّي على نفس مسار
     // `errorBuilder` اللي بيوصّل `onError` للفقاعة. قبل كده كان بيرجّع
     // `errorWidget` وبس، فالصورة تبان مكسورة والتك يفضل ✓ نجاح لأن
@@ -363,6 +395,11 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     Widget framed(Widget child, int? frame) {
       // مفيش فريم لسه: الـplaceholder بيفضل في مكان الصورة بدل مربع
       // فاضي بين اللينك وأول رسم.
+      if (frame != null && !_frameArrived) {
+        _frameArrived = true;
+        _stallTimer?.cancel();
+        _stallTimer = null;
+      }
       if (frame == null) {
         return widget.placeholder ??
             SizedBox(width: widget.width, height: widget.height);
@@ -383,6 +420,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       );
     }
 
+    if (source is String) _armStallWatchdog();
     final Widget image = source is String
         ? Image.network(source,
             semanticLabel: widget.semanticLabel,

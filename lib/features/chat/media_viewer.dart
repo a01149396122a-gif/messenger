@@ -1461,6 +1461,12 @@ class _MediaViewerState extends State<MediaViewer>
   /// المسارات اللي سيبنا الانتظار عليها بعد ما عدّت المهلة.
   final Set<String> _gaveUpPaths = <String>{};
 
+  /// سبب فشل الصورة الحالي — النص اللي بيتعرض في [_broken].
+  ///
+  /// بيتحط لما الصورة تستسلم (watchdog أو timeout) وبيتصفّر في
+  /// [_retryCurrent] عشان إعادة المحاولة تبدأ نضيفة.
+  String? _failure;
+
   /// المسارات اللي فيه لها سلسلة عدّ شغالة (سلسلة واحدة لكل مسار).
   final Set<String> _waitChains = <String>{};
 
@@ -1486,7 +1492,11 @@ class _MediaViewerState extends State<MediaViewer>
   /// المؤقّت بيتشال في [dispose] وفي [_retryCurrent]، فمفيش `Timer` معلّق
   /// بعد قفل الشاشة (نفس السبب اللي كان مخلي العدّ على الفريمات في الأول).
   Widget _waiting(BuildContext context, String path) {
-    if (_gaveUpPaths.contains(path)) return _broken(context);
+    if (_gaveUpPaths.contains(path)) {
+      // انتظار طويل: السبب الحقيقي بدل النص العام.
+      _failure ??= 'الصورة واخدة وقت طويل — جرّب تاني';
+      return _broken(context);
+    }
     // سلسلة عدّ واحدة لكل مسار — **وبتترمّم لوحدها**: لو المسار في
     // `_waitChains` ومفيش مؤقّت شغال (اتشال في dispose/إعادة محاولة، أو
     // السلسلة انتهت من غير ما تسجّل استسلام)، الكود القديم كان بيرجّع
@@ -1536,7 +1546,7 @@ class _MediaViewerState extends State<MediaViewer>
           ),
           SizedBox(height: context.spacing.sm),
           Text(
-            'الصورة مش متاحة',
+            _failure ?? 'الصورة مش متاحة',
             style: context.typography.body.copyWith(color: c.onMediaDim),
           ),
           SizedBox(height: context.spacing.sm),
