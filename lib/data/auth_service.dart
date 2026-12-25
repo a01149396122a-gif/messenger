@@ -10,6 +10,7 @@ import '../design/numerals.dart';
 import 'avatar_service.dart';
 import 'media_cache.dart';
 import 'offline_error.dart';
+import 'request_timeout.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
 class AuthService {
@@ -142,7 +143,9 @@ class AuthService {
           'Authorization': 'Bearer ${session.accessToken}',
         },
         body: const <String, dynamic>{},
-      );
+        // الحذف على السيرفر بياخد وقت (بيتمسح المستخدم وبياناته). من غير
+        // مهلة الشاشة كانت تفضل «بيتحذف…» للأبد.
+      ).timeout(const Duration(seconds: 60)); // design-lint: ok (مهلة، مش حركة)
     } on FunctionException catch (error) {
       // functions.invoke بيرمي استثناء لأي رد مش 2xx، فالفروع اللي تحت
       // مكانتش بتوصل أبدًا: المستخدم كان بياخد «حصل خطأ غير متوقع» بدل
@@ -395,6 +398,9 @@ class AuthService {
   }
 
   static String arabicError(Object error) {
+    // قبل فحص «مفيش نت»: الطلب اللي عدّى مهلته سببه إن السيرفر ماردّش،
+    // والرسالة دي بتقول للمستخدم الحقيقة بدل ما يقول «شبكتك واقعة».
+    if (error is RequestTimeout) return RequestTimeout.message;
     // أي خطأ شبكة بيتقال بالاسم الصح. «حصل خطأ غير متوقع» بسبب النت كانت
     // بتخلي المستخدم فاكر إن فيه عطل في التطبيق ومش عارف إن الحل يستنى.
     if (isOfflineError(error)) {

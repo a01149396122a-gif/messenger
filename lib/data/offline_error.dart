@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_stalled.dart';
+import 'request_timeout.dart';
 
 /// هل الخطأ معناه "مفيش نت" (يستحق الطابور)، ولا خلل حقيقي لازم يظهر؟
 ///
@@ -19,6 +20,9 @@ import 'media_stalled.dart';
 bool isOfflineError(Object e) {
   // رفع وقف في النص (سوكت مفتوح ومفيش بايت بيتبعت): نفس معنى "مفيش نت"
   // من ناحية التصرف — الرسالة تدخل الطابور وتتعاد لما الشبكة ترجع.
+  // عدّت مهلة الطلب (السيرفر ماردّش): نفس تصرف «مفيش نت» — الطابور
+  // بيعيد، والرسالة الخاصة بيه بتظهر للمستخدم من `arabicError`.
+  if (e is RequestTimeout) return true;
   if (e is MediaStalled) return true;
   if (e is SocketException || e is TimeoutException || e is HttpException) {
     return true;

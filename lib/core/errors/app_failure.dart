@@ -1,0 +1,156 @@
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, PostgrestException;
+
+import '../../data/crash_reporting.dart';
+import '../../data/offline_error.dart';
+import '../../data/request_timeout.dart';
+
+/// نوع الفشل — اللي بيحدد الرسالة والتصرف (يعيد؟ يقول للمستخدم يستنى؟).
+enum FailureKind {
+  /// مفيش نت عند المستخدم.
+  offline,
+
+  /// الشبكة موجودة والسيرفر ماردّش في الوقت.
+  timeout,
+
+  /// صلاحيات (RLS / محظور / مش عضو).
+  permission,
+
+  /// الحاجة مش موجودة (اسم مستخدم، محادثة، رسالة).
+  notFound,
+
+  /// موجودة بالفعل (اسم مستخدم محجوز، عضو مكرر).
+  conflict,
+
+  /// السيرفر رفض التنفيذ لسبب تاني.
+  server,
+
+  /// حاجة مش معروفة — رسالة عامة، والتفصيل في اللوج.
+  unknown,
+}
+
+/// خطأ واحد بشكل واحد، برسالة عربية مفهومة وتفصيل تقني للّوج.
+///
+/// **المشكلة اللي بيحلها:** ٢٤٨ `catch` صامت في التطبيق. الشكل ده بيسكت
+/// عن كل حاجة بنفس الطريقة، والشاشة بتفضل على سبينر أو بتقول «مفيش
+/// نتايج» وهي أصلاً فشلت. والكود التقني (`PGRST116`, `42501`) مش حاجة
+/// تتقال للمستخدم.
+///
+/// القاعدة: [message] للمستخدم، [detail] للّوج. عمرهم ما يتبادلوا.
+class AppFailure {
+  const AppFailure({
+    required this.kind,
+    required this.message,
+    this.detail,
+  });
+
+  final FailureKind kind;
+
+  /// الرسالة العربية اللي تتعرض للمستخدم.
+  final String message;
+
+  /// كود/تفصيل تقني — للّوج بس.
+  final String? detail;
+
+  static const String retryLabel = 'جرّب تاني';
+
+  /// ترجمة أي استثناء لفشل مفهوم.
+  factory AppFailure.from(Object error) {
+    if (error is RequestTimeout) {
+      return AppFailure(
+        kind: FailureKind.timeout,
+        message: RequestTimeout.message,
+        detail: error.toString(),
+      );
+    }
+    if (error is PostgrestException) {
+      final String code = error.code ?? '';
+      if (code == 'PGRST116' || code == '404') {
+        return AppFailure(
+          kind: FailureKind.notFound,
+          message: 'مفيش حاجة بالاسم ده.',
+          detail: code,
+        );
+      }
+      if (code == '403' || code == '42501') {
+        return AppFailure(
+          kind: FailureKind.permission,
+          message: 'مش مسموح بالعملية دي.',
+          detail: code,
+        );
+      }
+      if (code.startsWith('23')) {
+        return AppFailure(
+          kind: FailureKind.conflict,
+          message: 'الحاجة دي موجودة بالفعل.',
+          detail: code,
+        );
+      }
+      if (code == '57014') {
+        return AppFailure(
+          kind: FailureKind.timeout,
+          message: 'الطلب خد وقت أطول من اللازم — جرّب تاني.',
+          detail: code,
+        );
+      }
+      return AppFailure(
+        kind: FailureKind.server,
+        message: 'السيرفر مش قادر ينفّذ الطلب — جرّب تاني.',
+        detail: code.isEmpty ? error.message : code,
+      );
+    }
+    if (error is AuthException) {
+      return AppFailure(
+        kind: FailureKind.permission,
+        message: 'الجلسة خلصت — ادخل تاني.',
+        detail: error.message,
+      );
+    }
+    if (isOfflineError(error)) {
+      return AppFailure(
+        kind: FailureKind.offline,
+        message: 'مفيش نت — جرّب تاني لما الشبكة ترجع.',
+        detail: error.toString(),
+      );
+    }
+    return AppFailure(
+      kind: FailureKind.unknown,
+      message: 'حصل خطأ — جرّب تاني.',
+      detail: error.toString(),
+    );
+  }
+}
+
+/// نتيجة عملية محمية: نجحت بقيمة، أو فشلت بفشل مفهوم.
+class Guarded<T> {
+  const Guarded.ok(T this.value) : failure = null;
+  const Guarded.failed(AppFailure this.failure) : value = null;
+
+  final T? value;
+  final AppFailure? failure;
+
+  bool get ok => failure == null;
+}
+
+/// تنفيذ عملية مع تسجيل الفشل **وإرجاعه** بدل بلعه.
+///
+/// الشاشة اللي بتستدعيها بتعرض [Guarded.failure] بحالة خطأ فيها «جرّب
+/// تاني»، بدل ما تفضل على سبينر أو تقول «مفيش حاجة» وهي مش عارفة.
+Future<Guarded<T>> guard<T>(
+  Future<T> Function() action, {
+  required String stage,
+}) async {
+  try {
+    return Guarded<T>.ok(await action());
+  } catch (error, stack) {
+    final AppFailure failure = AppFailure.from(error);
+    // الشبكة/المهلة مش عيوب برمجية: المستخدم شايفها، ومش محتاجة تقرير.
+    if (failure.kind != FailureKind.offline &&
+        failure.kind != FailureKind.timeout) {
+      CrashReporting.record(error, stack, reason: stage);
+    }
+    if (kDebugMode) debugPrint('guarded failed [$stage]: $error');
+    return Guarded<T>.failed(failure);
+  }
+}

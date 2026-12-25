@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../core/errors/app_failure.dart';
 import 'package:flutter/services.dart';
 
 import '../../design/app_motion.dart';
@@ -78,9 +80,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
     unawaited(_load());
   }
 
+  /// فشل قراءة الدفتر — قبل كده `_all` بيفضل null (سبينر للأبد) أو
+  /// فاضي فيبان «الدفتر فاضي» وهو فيه ناس.
+  AppFailure? _failure;
+
   Future<void> _load() async {
-    final list = await _store.load();
+    final result = await guard(_store.load, stage: 'contacts.load');
     if (!mounted) return;
+    if (!result.ok) {
+      setState(() => _failure = result.failure);
+      return;
+    }
+    final list = result.value!;
+    if (_failure != null) setState(() => _failure = null);
     setState(() => _all = list);
     unawaited(_loadMatches(list));
     unawaited(_syncIfEnabled());
@@ -693,7 +705,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
               ),
             ),
             Expanded(
-              child: all == null
+              child: _failure != null
+                  ? AppEmptyState(
+                      icon: Icons.cloud_off_rounded,
+                      title: 'مش قادر أقرا الدفتر',
+                      description: _failure!.message,
+                      actionLabel: AppFailure.retryLabel,
+                      onAction: () {
+                        setState(() => _failure = null);
+                        unawaited(_load());
+                      },
+                      isError: true,
+                    )
+                  : all == null
                   ? const Center(child: CircularProgressIndicator())
                   : all.isEmpty
                       ? const AppEmptyState(

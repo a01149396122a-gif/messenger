@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/errors/app_failure.dart';
+
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
@@ -32,9 +34,19 @@ class _CallFavouritesScreenState extends State<CallFavouritesScreen> {
     unawaited(_load());
   }
 
+  /// فشل تحميل المفضلة — قبل كده كان `_items` بيفضل null (سبينر للأبد)
+  /// أو بيرجع فاضي فيبان «مفيش حد في المفضلة» وهو عنده ناس.
+  AppFailure? _failure;
+
   Future<void> _load() async {
-    final list = await _store.load();
+    final result = await guard(_store.load, stage: 'calls.favourites.load');
     if (!mounted) return;
+    if (!result.ok) {
+      setState(() => _failure = result.failure);
+      return;
+    }
+    final list = result.value!;
+    if (_failure != null) setState(() => _failure = null);
     // النجمة بقت صف-بصف (لكل مكالمة)، والقايمة دي لسه «جهات اتصال»:
     // بنعرض جهة واحدة لكل شخص بأحدث مكالمة منجّمة.
     final seen = <String>{};
@@ -57,10 +69,22 @@ class _CallFavouritesScreenState extends State<CallFavouritesScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: SettingsAppBar('المفضلة'),
       body: DesktopSettingsBody(
-        child: items == null
-            ? const Center(child: CircularProgressIndicator())
-            : items.isEmpty
-                ? const AppEmptyState(
+        child: _failure != null
+            ? AppEmptyState(
+                icon: Icons.cloud_off_rounded,
+                title: 'مش قادر أحمّل المفضلة',
+                description: _failure!.message,
+                actionLabel: AppFailure.retryLabel,
+                onAction: () {
+                  setState(() => _failure = null);
+                  unawaited(_load());
+                },
+                isError: true,
+              )
+            : items == null
+                ? const Center(child: CircularProgressIndicator())
+                : items.isEmpty
+                    ? const AppEmptyState(
                     icon: Icons.star_outline_rounded,
                     title: 'مفيش حد في المفضلة',
                     description: 'نجّم أي مكالمة من سجل المكالمات وهتلاقيها هنا '

@@ -13,6 +13,7 @@ import 'data/theme_mode_service.dart';
 import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
+import 'data/timed_http_client.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
@@ -71,6 +72,10 @@ Future<void> main() async {
     // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey
     // (نفس المفتاح القديم اللي اسمه anon key).
     publishableKey: SupabaseConfig.supabaseAnonKey,
+    // سقف زمني على كل طلب: من غير كده أي اتصال «بيعلّق» بيسيب الشاشة على
+    // سبينر للأبد (١٦٧ نداء شبكة، ٨ بس عليهم مهلة). التفاصيل في
+    // `timed_http_client.dart`.
+    httpClient: createSupabaseHttpClient(),
   );
 
 
