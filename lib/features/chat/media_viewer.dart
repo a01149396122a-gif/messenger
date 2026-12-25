@@ -18,6 +18,7 @@ import 'media_io_stub.dart'
 import '../../design/numerals.dart';
 import 'sticker_editor_screen.dart';
 import 'share_service.dart';
+import '../../design/widgets/app_menu.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
 const int viewerDecodeWidth = 4096;
@@ -1039,10 +1040,13 @@ class _MediaViewerState extends State<MediaViewer>
         ),
       ],
     ];
-    return PopupMenuButton<_ViewerAction>(
+    // `AppMenuButton` بدل `PopupMenuButton`: القايمة كانت بتفتح على خلفية
+    // شفافة فوق الصورة/الفيديو، فبنودها كانت بتتقري مع الصورة وراها.
+    return AppMenuButton<_ViewerAction>(
       tooltip: 'خيارات',
-      icon: Icon(Icons.more_vert, color: c.onMedia),
-      color: c.surface,
+      icon: Icons.more_vert,
+      color: c.onMedia,
+      menuColor: c.surface,
       onSelected: _onAction,
       itemBuilder: (BuildContext context) => entries,
     );

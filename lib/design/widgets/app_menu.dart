@@ -193,6 +193,7 @@ class AppMenuButton<T> extends StatelessWidget {
     this.offset = const Offset(0, Space.u4),
     this.shape,
     this.elevation,
+    this.menuColor,
   });
 
   final IconData icon;
@@ -205,6 +206,9 @@ class AppMenuButton<T> extends StatelessWidget {
   final Offset offset;
   final ShapeBorder? shape;
   final double? elevation;
+
+  /// لون خلفية القائمة (زي `PopupMenuButton.color`).
+  final Color? menuColor;
 
   @override
   Widget build(BuildContext context) {
@@ -236,6 +240,7 @@ class AppMenuButton<T> extends StatelessWidget {
       items: itemBuilder(context),
       shape: shape,
       elevation: elevation,
+      color: menuColor,
     );
     if (value != null) onSelected(value);
   }

@@ -2734,6 +2734,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
               onPressed: () => setState(() => _showArchived = !_showArchived),
             ),
+          // بديل الزر العائم في الأفقي: نفس الفعل، في الهيدر، من غير ما
+          // يغطّي أي صف.
+          if (_tab == 0 && _tight && !_selecting)
+            AppHeaderAction(
+              icon: Icons.chat_rounded,
+              tooltip: 'محادثة جديدة',
+              onPressed: () {
+                if (!_busy) _showNewChatSheet();
+              },
+            ),
           if (_tab == 0)
             AppHeaderAction(
               icon: Icons.photo_camera_outlined,
@@ -2760,7 +2770,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // تاني: لا صفوف ولا فقاعات).
       // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
       // ذهبية، وتوهج ذهبي.
-      floatingActionButton: (_tab != 0 || _selecting) ? null : Tooltip(
+      // في الأفقي (ارتفاع < 480) الزر العائم بيقع في نص القايمة (الـ
+      // viewport ١٢٠px) ويغطّي صف محادثة، فبيتحوّل لأيقونة في الهيدر.
+      floatingActionButton: (_tab != 0 || _selecting || _tight) ? null : Tooltip(
         message: 'محادثة جديدة',
         // نفس السبب: الـTooltip بيضيف اسم، والـSemantics تحته بيضيف نفس
         // الاسم — «محادثة جديدة محادثة جديدة».
@@ -2884,15 +2896,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   // «+» مثبّت بره الصف اللي بيتسحب: على ٣٢٠ عرض الشرائح
                   // مش بتدخل سطر واحد، فكان بيفضل بره الشاشة — يعني مفيش
                   // طريق لشاشة «القوائم» خالص. الشرائح نفسها لسه بتتسحب.
-                  return Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding:
-                              const EdgeInsetsDirectional.only(end: Space.u4),
-                          child: Row(
-                            children: <Widget>[
+                  final List<Widget> chips = <Widget>[
                       _hitChip(context,
                           label: 'الكل',
                           // في وضع الأرشيف «الكل» مش محدّد: القايمة المعروضة
@@ -2929,8 +2933,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                                   _listFilter = ChatListFilter.all;
                                 })),
                       ],
-                            ],
-                          ),
+                  ];
+                  return Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (BuildContext context, BoxConstraints c) {
+                            // على عرض ضيّق (٣٢٠) الشرائح الأربعة مش بتدخل
+                            // سطر واحد، وكانت بتتقصّ عند الحرف فيبان نص حرف
+                            // من شريحة. هنا بتلفّ لسطر تاني — بياكل ٤٠px
+                            // زيادة، ومقابلها مفيش شريحة مقطوعة.
+                            if (c.maxWidth < 280) {
+                              return Wrap(
+                                spacing: Space.u8,
+                                runSpacing: Space.u8,
+                                children: chips,
+                              );
+                            }
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsetsDirectional.only(
+                                  end: Space.u4),
+                              child: Row(children: chips),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: Space.u8),

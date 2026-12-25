@@ -18,6 +18,7 @@ import 'status_viewers_sheet.dart';
 import '../../theme/tokens.dart';
 import '../../theme/call_tokens.dart';
 import '../common/user_avatar.dart';
+import '../../design/widgets/app_menu.dart';
 
 /// عارض الحالات.
 ///
@@ -1282,9 +1283,12 @@ class _MoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
-    return PopupMenuButton<String>(
+    // `AppMenuButton` بدل `PopupMenuButton`: القايمة كانت بتفتح على خلفية
+    // شفافة فوق الحالة، فبنودها كانت بتتقري مع الصورة وراها.
+    return AppMenuButton<String>(
       tooltip: 'المزيد',
-      icon: const Icon(Icons.more_vert_rounded, color: statusMatWhite),
+      icon: Icons.more_vert_rounded,
+      color: statusMatWhite,
       onSelected: (value) {
         switch (value) {
           case 'save':
