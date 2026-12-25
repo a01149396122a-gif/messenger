@@ -111,6 +111,9 @@ Future<bool> saveMediaToDevice({
 }) =>
     _android.save(path: filePath, fileName: fileName);
 
+/// غير الويب: مفيش نافذة لمسة تتقفل، فمفيش تجهيز مسبق.
+Future<void> prefetchShareBytes(String? url) async {}
+
 Future<bool> shareMedia({
   required String? url,
   required String? filePath,

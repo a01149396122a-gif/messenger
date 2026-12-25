@@ -410,6 +410,29 @@ class _GalleryTabState extends State<_GalleryTab>
   final ScrollController _scroll = ScrollController();
   final List<ChatMessage> _items = <ChatMessage>[];
 
+  /// لينكات الملفات الموقّعة اللي اتجهّزت قبل اللمسة.
+  ///
+  /// على الويب `window.open` لازم يجي **متزامن** مع اللمسة: أي `await`
+  /// قبله (زي جلب اللينك الموقّع) بيخلي المتصفح يفتح تاب فاضي أو يمنع
+  /// التنقّل. فبنجهّز اللينك على نزول الصباع، والفتح بيبقى من الكاش.
+  final Map<String, String> _signedUrls = <String, String>{};
+  final Set<String> _signedInFlight = <String>{};
+
+  void _prefetchSignedUrl(String? path) {
+    if (path == null || path.isEmpty) return;
+    if (_signedUrls.containsKey(path) || !_signedInFlight.add(path)) return;
+    unawaited(() async {
+      try {
+        final url = await MediaService.instance.signedUrl(path);
+        if (url != null && url.isNotEmpty && mounted) {
+          _signedUrls[path] = url;
+        }
+      } finally {
+        _signedInFlight.remove(path);
+      }
+    }());
+  }
+
   int _total = 0;
   bool _loading = false;
   bool _firstLoad = true;
@@ -797,7 +820,11 @@ class _GalleryTabState extends State<_GalleryTab>
         }
         _prefetchFromIndex(index);
         final message = _items[index];
-        return ConstrainedBox(
+        return Listener(
+          // تجهيز اللينك على نزول الصباع: الفتح نفسه لازم يبقى متزامن مع
+          // الضغط، وإلا المتصفح بيمنع التنقّل على الويب.
+          onPointerDown: (_) => _prefetchSignedUrl(message.attachmentPath),
+          child: ConstrainedBox(
           constraints: const BoxConstraints(
             minHeight: Sizes.listTileMinHeight - Space.u12,
           ),
@@ -816,6 +843,7 @@ class _GalleryTabState extends State<_GalleryTab>
             style: context.typography.meta,
           ),
           onTap: () => _open(context, message, const <ChatMessage>[]),
+          ),
           ),
         );
       },
@@ -937,7 +965,9 @@ class _GalleryTabState extends State<_GalleryTab>
     }
     final path = message.attachmentPath;
     if (path == null) return;
-    final url = await MediaService.instance.signedUrl(path);
+    // من الكاش لو اتجهّز على نزول الصباع (متزامن مع اللمسة على الويب).
+    final url =
+        _signedUrls[path] ?? await MediaService.instance.signedUrl(path);
     final uri = externalHttpUri(url);
     if (uri == null) return;
     if (!context.mounted) return;

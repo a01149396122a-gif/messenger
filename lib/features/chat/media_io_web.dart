@@ -60,6 +60,26 @@ Future<bool> saveMediaToDevice({
 
 /// الويب: `navigator.share` لو المتصفح بيدعمه، وإلا false عشان الزرار
 /// يختفي بدل ما يبقى ميّت.
+/// بايتات الملفات اللي اتجهّزت للمشاركة قبل اللمسة.
+///
+/// `navigator.share` لازم يتنادى **جوه نافذة اللمسة** (٥ ثواني في كروم
+/// وأقل في سفاري). جلب البايتات بعد اللمسة بيخلي النافذة تقفل والمتصفح
+/// يرفض، والمستخدم ياخد «المشاركة مش متاحة» وهو بيدعمها. فبنجهّزها وقت
+/// ما العارض بيفتح، والمشاركة بتبقى فورية.
+final Map<String, Uint8List> _shareBytes = <String, Uint8List>{};
+const int _maxSharePrefetch = 3;
+
+Future<void> prefetchShareBytes(String? url) async {
+  if (url == null || url.isEmpty) return;
+  if (_shareBytes.containsKey(url)) return;
+  final bytes = await _fetchBytes(url);
+  if (bytes == null) return;
+  if (_shareBytes.length >= _maxSharePrefetch) {
+    _shareBytes.remove(_shareBytes.keys.first);
+  }
+  _shareBytes[url] = bytes;
+}
+
 Future<bool> shareMedia({
   required String? url,
   required String? filePath,
@@ -71,7 +91,8 @@ Future<bool> shareMedia({
   // **الملف نفسه مش اللينك.** لينك Supabase الموقّع عمره ١٥ دقيقة، فاللي
   // بيستقبله بيفتحه بعد شوية ويلاقيه ميت. بنجيب البايتس ونشاركها كـFile.
   if (url != null && url.isNotEmpty) {
-    final bytes = await _fetchBytes(url);
+    // من التجهيز المسبق لو موجود: المشاركة بتبقى في نفس اللمسة.
+    final bytes = _shareBytes[url] ?? await _fetchBytes(url);
     if (bytes != null) {
       try {
         final file = web.File(

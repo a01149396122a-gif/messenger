@@ -408,6 +408,9 @@ class _MediaViewerState extends State<MediaViewer>
       final path = widget.items[i].path;
       unawaited(widget.resolveUrl!(path).then((url) {
         _queueResolvedUrl(i, url, thumb: false);
+        // العنصر اللي المستخدم واقف عليه: بنجهّز بايتاته للمشاركة، عشان
+        // الضغط على «مشاركة» يبقى جوه نافذة اللمسة.
+        if (i == _safeIndex) unawaited(media_io.prefetchShareBytes(url));
       }));
     }
   }
@@ -1091,7 +1094,13 @@ class _MediaViewerState extends State<MediaViewer>
     if (message == null || handler == null) return;
     final bool before = _isStarred(message);
     final bool changed = await runMessageAction(handler);
-    if (!mounted || !changed) return;
+    if (!mounted) return;
+    if (!changed) {
+      // النجمة كانت بتضغط ومفيش أي حاجة بتحصل: لا تغيير ولا رسالة. لو
+      // النت قطع، الزرار كان بيبان ميت في كل صورة.
+      _toast('مش قادر أعدّل النجمة — جرّب تاني');
+      return;
+    }
     setState(() => _starred[message.id] = !before);
   }
 
