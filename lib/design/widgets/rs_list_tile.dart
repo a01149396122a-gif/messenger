@@ -17,6 +17,7 @@ class RsListTile extends StatelessWidget {
     required this.title,
     this.titleSuffix = const <Widget>[],
     this.subtitle,
+    this.subtitleWidget,
     this.titleStyle,
     this.subtitleStyle,
     this.subtitleColor,
@@ -43,6 +44,10 @@ class RsListTile extends StatelessWidget {
   final List<Widget> titleSuffix;
 
   final String? subtitle;
+
+  /// بديل [subtitle] لما السطر محتاج تنسيق جوه بعضه (زي «مسودة:» بلون
+  /// مختلف). لو موجود بياخد مكان النص العادي.
+  final Widget? subtitleWidget;
 
   /// تجاوز ستايل العنوان/الشرح لما الشاشة عندها ستايل أخص.
   final TextStyle? titleStyle;
@@ -161,7 +166,10 @@ class RsListTile extends StatelessWidget {
                             ...titleSuffix,
                           ],
                         ),
-                        if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
+                        if (subtitleWidget != null) ...<Widget>[
+                          const SizedBox(height: Space.u2),
+                          subtitleWidget!,
+                        ] else if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
                           const SizedBox(height: Space.u2),
                           Text(
                             subtitle!,

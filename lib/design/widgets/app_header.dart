@@ -13,12 +13,18 @@ class AppHeaderAction {
     required this.onPressed,
     this.tooltip,
     this.color,
+    this.enabled = true,
   });
 
   final IconData icon;
   final VoidCallback onPressed;
   final String? tooltip;
   final Color? color;
+
+  /// الزر معطّل: الأيقونة بتبهت، والضغط مابيعملش حاجة، وقارئ الشاشة
+  /// بيعلنه معطّل. بيستخدم في وضع التحديد وانت لسه ما اخترتش رسالة —
+  /// قبل كده «نسخ/حفظ/حذف» كانوا بنفس الشكل عند ٠ وعند ٢.
+  final bool enabled;
 
   /// مفتاح اختياري للزر نفسه: الشاشة اللي بتفتح قائمة منسدلة بتحتاجه عشان
   /// تعرف مكان الزر على الشاشة وتفتح القائمة تحته.
@@ -366,6 +372,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                           onPressed: action.onPressed,
                           tooltip: action.tooltip,
                           color: action.color ?? chat.topBarIcon,
+                          enabled: action.enabled,
                         ),
                       ...trailingWidgets,
                       if (actions.isEmpty && trailingWidgets.isEmpty)
@@ -464,6 +471,7 @@ class _HeaderButton extends StatelessWidget {
     this.tooltip,
     this.scale = 1,
     this.mirrorInRtl = false,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -471,6 +479,9 @@ class _HeaderButton extends StatelessWidget {
   final Color color;
   final String? tooltip;
   final double scale;
+
+  /// الزر المعطّل بيمنع اللمس ويبهت لونه، وبيفضل مقاسه زي ما هو.
+  final bool enabled;
 
   /// أيقونة اتجاهية (سهم الرجوع): بتتقلب في RTL.
   final bool mirrorInRtl;
@@ -481,8 +492,11 @@ class _HeaderButton extends StatelessWidget {
       button: true,
       label: tooltip,
       excludeSemantics: true,
+      enabled: enabled,
       child: InkWell(
-        onTap: onPressed,
+        // معطّل = مفيش onTap خالص: الضغطة ما بتوصلش للشاشة، واللمسة
+        // ما بتطلعش موجة على حاجة مش هتعمل حاجة.
+        onTap: enabled ? onPressed : null,
         customBorder: const CircleBorder(),
         child: SizedBox(
           width: Sizes.touchTargetMin * scale,
@@ -490,7 +504,7 @@ class _HeaderButton extends StatelessWidget {
           child: Icon(
             icon,
             size: Sizes.iconLg * scale,
-            color: color,
+            color: enabled ? color : color.withValues(alpha: Opacities.a40),
             textDirection: mirrorInRtl ? TextDirection.rtl : TextDirection.ltr,
           ),
         ),

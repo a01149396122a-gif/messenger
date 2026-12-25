@@ -12,8 +12,10 @@ import '../../core/haptics/app_haptics.dart';
 /// ساب بعد العتبة بيتنفّذ الرد مع رد فعل لمسي خفيف، ولو ساب قبلها الفقاعة
 /// بترتد مكانها في 200ms.
 ///
-/// الاتجاه واحد زي واتساب: السحب ناحية نهاية السطر (في العربي: الشمال،
-/// وفي الإنجليزي: اليمين). السحب في الاتجاه التاني مالهوش رد خالص.
+/// الاتجاهين زي واتساب: السحب يمين أو شمال بيسلّح الرد، والفقاعة بتتحرك
+/// ناحية الصباع وأيقونة الرد بتطلع على الناحية اللي الفقاعة سايباها وراها.
+/// (قبل كده كان اتجاه واحد بس — ناحية نهاية السطر — والاتجاه التاني
+/// مالهوش رد خالص، فالسحب «مش شغال» في نص الحالات.)
 ///
 /// الحركة بتشتغل على الفقاعة اللي تحت الصباع بس — مش على القايمة كلها.
 /// عشان كده الإزاحة في [ValueNotifier] مش في `setState`: كل حركة صباع
@@ -91,35 +93,40 @@ class _SwipeToReplyState extends State<SwipeToReply>
     return raw.isNegative ? -capped : capped;
   }
 
-  /// إشارة الاتجاه المسموح: ناحية نهاية السطر في لغة الواجهة.
+  /// اتجاه السحب الحالي: +1 يمين، -1 شمال، 0 لسه ما بدأش.
   ///
-  /// RTL: النهاية على الشمال، فالسحب المسموح dx سالب. LTR: العكس.
-  double get _endSign =>
-      Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+  /// واتساب بيسلّح الرد في الاتجاهين، فاللي بيتحدد بالاتجاه هو ناحية حركة
+  /// الفقاعة وأيقونة الرد بس — مش تنفيذ الرد.
+  double _dragSign = 0;
 
   void _onStart(DragStartDetails details) {
     _return.stop();
     _dragDx.value = 0;
     _armed = false;
+    _dragSign = 0;
   }
 
   void _onUpdate(DragUpdateDetails details) {
-    // المسافة ناحية النهاية بس. السحب في الاتجاه التاني بيمسح الإزاحة
-    // وبيرجّع الفقاعة، من غير ما يسلّح الرد — واتساب كده.
-    final double toward = details.delta.dx * _endSign;
-    if (toward <= 0) {
+    final double dx = details.delta.dx;
+    if (dx == 0) return;
+    final double sign = dx.isNegative ? -1 : 1;
+    // المستخدم عكس اتجاهه في نص السحب: بنبدأ من الصفر في الاتجاه الجديد
+    // بدل ما نجمع حركتين متعاكستين (كانت بتخلي الفقاعة تقف مكانها).
+    if (_dragSign != 0 && sign != _dragSign) {
+      _dragSign = sign;
       if (_dragDx.value != 0 || _armed) {
         _dragDx.value = 0;
         _armed = false;
       }
       return;
     }
-    final double next = _rubber(_dragDx.value.abs() + toward);
+    _dragSign = sign;
+    final double next = _rubber(_dragDx.value.abs() + dx.abs());
     final bool armed = next >= threshold;
     // نقرة لمسية خفيفة أول ما يعدّي الحد، مش مع كل حركة.
     if (armed && !_armed) AppHaptics.trigger(AppHaptic.selection);
     _armed = armed;
-    _dragDx.value = next * _endSign;
+    _dragDx.value = next * sign;
   }
 
   void _onEnd(DragEndDetails details) {

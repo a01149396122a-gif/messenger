@@ -9,6 +9,7 @@ import '../../data/chat_repository.dart';
 import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../design/widgets/app_empty_state.dart';
+import 'cached_media_image.dart';
 import '../common/highlighted_text.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
@@ -73,6 +74,11 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
 
   /// آخر صفحة من السيرفر جابت العدد الكامل؟ يعني فيه احتمال نتايج أكتر.
   bool _serverHasMore = false;
+
+  /// سقف اللي الدالة بتقبله في نداء واحد (`search_messages_in_chat`:
+  /// `least(greatest(p_limit,1),100)`). فوق كده النداء بيرجع نفس الصفحة،
+  /// فالزرار كان بيختفي بعد أول ضغطة بدل ما يجيب حاجة.
+  static const int _serverLimitCap = 100;
 
   @override
   void dispose() {
@@ -172,9 +178,11 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
       if (!mounted || _activeQuery != text) return;
       setState(() {
         // الاتنين: دمج النتايج المحلية مع نتايج السيرفر، وبعدها فلترة النوع.
-        _results = _merge(local, found).where(_matchesFilters).toList();
-        // صفحة كاملة = فيه احتمال نتايج بعدها.
-        _serverHasMore = found.length >= (_days == null ? _limit : 200);
+        _results = _merge(local, found, limit: _limit).where(_matchesFilters).toList();
+        // صفحة كاملة = فيه احتمال نتايج بعدها. السقف بتاع السيرفر ١٠٠،
+        // فمن غير ما نحسبه الزرار بيفضل ظاهر وهو مش قادر يجيب حاجة.
+        _serverHasMore = found.length >=
+            math.min(_days == null ? _limit : 200, _serverLimitCap);
         _busy = false;
       });
     } catch (e) {
@@ -207,8 +215,9 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   /// دمج المحلي مع السيرفر: الرسالة الواحدة تظهر مرة واحدة، والأحدث فوق.
   static List<ChatMessage> _merge(
     List<ChatMessage> local,
-    List<ChatMessage> remote,
-  ) {
+    List<ChatMessage> remote, {
+    int limit = 50,
+  }) {
     final byId = <String, ChatMessage>{};
     for (final m in remote) {
       byId[m.id] = m;
@@ -219,17 +228,64 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
     }
     final merged = byId.values.toList()
       ..sort((a, b) => b.seq.compareTo(a.seq));
-    return merged.take(50).toList();
+    // السقف هو اللي اتطلب، مش ٥٠ ثابتة: قبل كده «حمّل نتايج أكتر» كان
+    // بيزوّد الـlimit والسيرفر يرجّع أكتر، والدمج يقصّ عند ٥٠ تاني.
+    return merged.take(limit).toList();
+  }
+
+  /// مقاس مصغّرة النتيجة (نفس مقاس أفاتار الصف).
+  static const double _thumbSize = 44; // design-lint: ok (مصغّرة نتيجة بحث)
+
+  /// مصغّرة نتيجة ميديا: الفيديو بمصغرته، والصورة بصورتها (أو مصغرتها).
+  /// ميديا من غير مسار (رسالة قديمة) بتاخد أيقونة نوعها بدل فراغ.
+  Widget? _resultThumb(ChatMessage m) {
+    final bool media = m.isImage || m.isVideo || m.isVoice || m.isFile;
+    if (!media) return null;
+    final String? source = m.thumbnailPath ?? m.attachmentPath;
+    if (source == null || source.isEmpty) {
+      return SizedBox(
+        width: _thumbSize,
+        height: _thumbSize,
+        child: Icon(
+          m.isImage
+              ? Icons.image_outlined
+              : m.isVideo
+                  ? Icons.videocam_outlined
+                  : m.isVoice
+                      ? Icons.mic_none_rounded
+                      : Icons.insert_drive_file_outlined,
+          size: Sizes.iconMd,
+          color: context.colors.textSecondary,
+        ),
+      );
+    }
+    return ClipRRect(
+      key: ValueKey<String>('search-thumb-${m.id}'),
+      borderRadius: BorderRadius.circular(Radii.r8),
+      child: CachedMediaImage(
+        path: source,
+        width: _thumbSize,
+        height: _thumbSize,
+        fit: BoxFit.cover,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final texts = context.texts;
+    // الارتفاع من **الباقي** بعد الكيبورد: قبل كده كان ٧٠٪ من طول الشاشة
+    // + حشوة بسماكة الكيبورد تحته، فالشيت كان بيطلع أطول من الشاشة واللي
+    // في آخره — زرار «حمّل نتايج أكتر» — بيقع ورا الكيبورد.
+    final double available = math.min(
+      media.size.height,
+      math.max(240, media.size.height - media.viewInsets.bottom),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: SizedBox(
-        height: media.size.height * 0.7,
+        height: available * 0.7,
         child: Column(
           children: [
             // حقل بحث pill بارتفاع 40 زي شاشة البحث في مواصفات التصميم.
@@ -446,6 +502,9 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                             Space.u16,
                             Space.u10,
                           ),
+                          // صورة/فيديو: مصغّرة حقيقية بدل سطر «صورة» —
+                          // نتيجة الصورة كانت بتظهر نص وتاريخ بس.
+                          leading: _resultThumb(m),
                           // الكلمة المطابقة بتتظلل: من غيرها المستخدم مش
                           // عارف ليه النتيجة دي ظهرت.
                           title: HighlightedText(
@@ -474,7 +533,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
             // الصفحة اللي جت كاملة معناها إن فيه احتمال نتايج بعدها:
             // زر واحد بيزوّد الـlimit ويعيد السؤال (المستودع مفيهوش
             // offset، فالزيادة في العدد هي الطريق).
-            if (_serverHasMore && !_busy)
+            if (_serverHasMore && !_busy && _limit < _serverLimitCap)
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u16,
@@ -484,7 +543,8 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 ),
                 child: TextButton(
                   onPressed: () {
-                    setState(() => _limit += 50);
+                    setState(() => _limit =
+                        math.min(_limit + 50, _serverLimitCap));
                     unawaited(_run(_activeQuery));
                   },
                   child: const Text('حمّل نتايج أكتر'),

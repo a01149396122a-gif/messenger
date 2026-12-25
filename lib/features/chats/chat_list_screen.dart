@@ -558,6 +558,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   Future<void> _showChatActions(ChatSummary chat) async {
     final accent = context.colors.primary;
+    // المفضلة محلية وبتتحمّل مرة واحدة: لو الشيت فتح قبل ما التحميل يخلص،
+    // `contains` بترجّع false والنجمة بتطلع فاضية على محادثة متفضّلة فعلًا
+    // والبند بيقول «أضف للمفضلة» بدل «شيل من المفضلة».
+    await ChatFavouritesStore.instance.load();
+    if (!mounted) return;
     final flags = _flags[chat.id] ?? const ChatFlags();
     final unread = _unreadOf(chat);
     final canLeave = chat.isGroup && chat.myRole != ChatRole.owner;
@@ -615,7 +620,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ] else
               ListTile(
                 leading: Icon(Icons.notifications_active_outlined, color: accent),
-                title: const Text('شيل الكتم'),
+                title: const Text('إلغاء الكتم'),
                 onTap: () => Navigator.of(sheetContext).pop('unmute'),
               ),
             ListTile(
@@ -737,6 +742,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             mutedUntil: until,
             pinnedAt: previous?.pinnedAt,
             wallpaper: previous?.wallpaper,
+            // الأرشفة بتفضل زي ما هي: بناء ChatFlags من غير الحقل ده كان
+            // بيلغيها محليًا، فمحادثة مؤرشفة كانت ترجع للقايمة أول ما تكتمها.
+            archivedAt: previous?.archivedAt,
           ),
         };
       });
@@ -773,6 +781,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             mutedUntil: previous?.mutedUntil,
             pinnedAt: pinned ? DateTime.now() : null,
             wallpaper: previous?.wallpaper,
+            // نفس سبب الكتم: التثبيت ما يلغيش الأرشفة.
+            archivedAt: previous?.archivedAt,
           ),
         };
         final list = _chats;
@@ -2374,6 +2384,33 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// سطر المعاينة لما فيه مسودة: كلمة «مسودة» بلون العلامة، ونص المسودة
+  /// بلون السطر العادي — عشان يبان إن ده مش آخر رسالة.
+  Widget _draftSubtitle(String draft, int unread) {
+    final TextStyle style = WaListRowText.subtitle.copyWith(
+      color: unread > 0
+          ? context.colors.textPrimary
+          : context.colors.textSecondary,
+    );
+    return Text.rich(
+      TextSpan(
+        children: <InlineSpan>[
+          TextSpan(
+            text: 'مسودة: ',
+            style: style.copyWith(
+              color: context.colors.accentGold,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(text: draft),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+
   Widget _buildTile(ChatSummary chat) {
     ChatListScreen.debugRowBuilds++;
     final texts = context.texts;
@@ -2381,11 +2418,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     final title = chat.titleFor(widget.me.id);
     final saved = SavedChat.isSaved(chat, widget.me.id);
+    final String draft = (_drafts[chat.id] ?? '').trim();
     final subtitle = chatListSubtitle(
       chat: chat,
       meId: widget.me.id,
       saved: saved,
-      draft: _drafts[chat.id] ?? '',
+      draft: draft,
     );
 
     final unread = _unreadOf(chat);
@@ -2464,7 +2502,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       maxHeight: double.infinity,
       title: title,
       titleStyle: WaListRowText.title.copyWith(color: texts.titleMedium?.color),
-      subtitle: subtitle,
+      // المسودة: «مسودة:» بلون العلامة ووزن أعلى (زي واتساب) بدل ما تكون
+      // نص عادي ملزوق في آخر الرسالة.
+      subtitle: draft.isEmpty ? subtitle : null,
+      subtitleWidget: draft.isEmpty ? null : _draftSubtitle(draft, unread),
       subtitleStyle: WaListRowText.subtitle,
       subtitleColor: unread > 0
           ? context.colors.textPrimary
@@ -2571,6 +2612,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       child: Semantics(
         button: true,
         label: 'ابحث',
+        // النص «ابحث» جوه الشريط بيعلن نفسه كمان، فقارئ الشاشة كان بيقول
+        // «ابحث ابحث». الاسم اللي فوق كفاية.
+        excludeSemantics: true,
         child: Material(
           color: context.colors.card,
           borderRadius: BorderRadius.circular(Radii.pill),
@@ -2680,6 +2724,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // ذهبية، وتوهج ذهبي.
       floatingActionButton: (_tab != 0 || _selecting) ? null : Tooltip(
         message: 'محادثة جديدة',
+        // نفس السبب: الـTooltip بيضيف اسم، والـSemantics تحته بيضيف نفس
+        // الاسم — «محادثة جديدة محادثة جديدة».
+        excludeFromSemantics: true,
         child: Semantics(
           button: true,
           label: 'محادثة جديدة',

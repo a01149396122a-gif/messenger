@@ -99,7 +99,7 @@ void main() {
     // والقائمة لسه بتفتح منه.
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    expect(find.text('شيل الكتم'), findsOneWidget);
+    expect(find.text('إلغاء الكتم'), findsOneWidget);
   });
 
   testWidgets('الحذف: بندين — للجميع وعندي — وكل واحد بيروح مساره',

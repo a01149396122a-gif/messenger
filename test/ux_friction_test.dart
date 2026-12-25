@@ -162,7 +162,7 @@ void main() {
 
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
-    expect(find.text('شيل الكتم'), findsOneWidget);
+    expect(find.text('إلغاء الكتم'), findsOneWidget);
     await tester.tap(find.text('ثبّت المحادثة'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatPin:chat-1:true'));
@@ -188,7 +188,7 @@ void main() {
     expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
-    expect(find.text('شيل الكتم'), findsOneWidget);
+    expect(find.text('إلغاء الكتم'), findsOneWidget);
     expect(find.text('اكتم دائماً'), findsNothing);
   });
 

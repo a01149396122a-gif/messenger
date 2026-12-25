@@ -4422,11 +4422,10 @@ class _ChatScreenState extends State<ChatScreen>
     ChatMessage message,
     List<MessageContextAction> all,
   ) async {
-    final Set<String> barIds =
-        _barActions(all).map((MessageContextAction a) => a.id).toSet();
-    final List<MessageContextAction> rest = all
-        .where((MessageContextAction a) => !barIds.contains(a.id))
-        .toList();
+    // القائمة بتحتوي **كل** الأفعال، مش اللي مش في الشريط بس: «انسخ النص»
+    // كان في الشريط كأيقونة بس، فمين يدوّر عليه في منيو الضغط المطوّل
+    // ما يلاقيهوش.
+    final List<MessageContextAction> rest = all;
     if (rest.isEmpty) return;
 
     final Size size = MediaQuery.sizeOf(context);
@@ -5906,12 +5905,12 @@ class _ChatScreenState extends State<ChatScreen>
       );
       if (!mounted) return;
       _endUpload();
-      if (sent != null) {
-        setState(() {
-          _bySeq[sent.seq] = sent;
-          _replyingTo = null;
-        });
-      }
+      setState(() {
+        if (sent != null) _bySeq[sent.seq] = sent;
+        // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
+        // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
+        _replyingTo = null;
+      });
     } catch (e) {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
@@ -6252,6 +6251,9 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
         if (sent != null) _bySeq[sent.seq] = sent;
+        // شريط الرد بيقفل مع الملصق كمان: قبل كده كان بيفضل مفتوح،
+        // والرسالة اللي بعده تطلع وفيها اقتباس مش مقصود.
+        _replyingTo = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -6345,11 +6347,13 @@ class _ChatScreenState extends State<ChatScreen>
       );
       if (!mounted) return;
       _endUpload();
+      setState(() {
+        if (sent != null) _bySeq[sent.seq] = sent;
+        // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
+        // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
+        _replyingTo = null;
+      });
       if (sent != null) {
-        setState(() {
-          _bySeq[sent.seq] = sent;
-          _replyingTo = null;
-        });
         await _discardTempAfterSend(media.localFile);
       }
     } catch (e) {
@@ -7143,6 +7147,9 @@ class _ChatScreenState extends State<ChatScreen>
       return _stickerOnlyBubble(message);
     }
     final mine = message.senderId == widget.me.id;
+    // مختارة في وضع التحديد المتعدد؟ الفقاعة بتاخد حلقة وصبغة، عشان
+    // المستخدم يشوف اللي اختاره مش العدّاد في الهيدر بس.
+    final bool selected = _selection.contains(message.id);
     // ناحية الذيل = ناحية الفقاعة نفسها: الصادر عند end (شمال في RTL)
     // والوارد عند start. نفس التعبير اللي الـAlign بيستخدم تحت.
     final showName = widget.chat.isGroup && !mine;
@@ -7294,12 +7301,29 @@ class _ChatScreenState extends State<ChatScreen>
               // الخلفية والزوايا والذيل بقوا مسار واحد في الرسّام تحت؛
               // الـdecoration مش محتاج لون ولا حد. واتساب: صفر حدود.
               // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
-              boxShadow: highlightedId == message.id
+              // وفي وضع التحديد: حلقة بلون العلامة. قبل كده الرسالة
+              // المختارة كانت بتتشال وتتضاف من غير أي علامة على الشاشة.
+              boxShadow: selected
                   ? <BoxShadow>[
-                      BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
+                      BoxShadow(
+                        color: context.colors.primary,
+                        spreadRadius: Sizes.ringSpread * 2,
+                      ),
                     ]
-                  : null,
+                  : highlightedId == message.id
+                      ? <BoxShadow>[
+                          BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
+                        ]
+                      : null,
             ),
+            // صبغة فوق الفقاعة نفسها: علامة تلوين واضحة من غير ما يتغيّر
+            // مقاس الفقاعة ولا يتزحزح نصها.
+            foregroundDecoration: selected
+                ? BoxDecoration(
+                    color: context.colors.primary.withValues(alpha: Opacities.a16),
+                    borderRadius: BorderRadiusDirectional.circular(Radii.r12),
+                  )
+                : null,
             child: CustomPaint(
               // الذيل لأول فقاعة بالمجموعة بس، زي واتساب.
               painter: (barePhoto || bareSticker)
@@ -7710,11 +7734,13 @@ class _ChatScreenState extends State<ChatScreen>
       );
       if (!mounted) return;
       _endUpload();
+      setState(() {
+        if (sent != null) _bySeq[sent.seq] = sent;
+        // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
+        // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
+        _replyingTo = null;
+      });
       if (sent != null) {
-        setState(() {
-          _bySeq[sent.seq] = sent;
-          _replyingTo = null;
-        });
         unawaited(_refreshCeilings());
         await _discardTempAfterSend(file);
       }
@@ -8697,7 +8723,7 @@ class _ChatScreenState extends State<ChatScreen>
               value: 'muteForever', child: Text('اكتم دائماً')),
         ] else
           const PopupMenuItem<String>(
-              value: 'unmute', child: Text('شيل الكتم')),
+              value: 'unmute', child: Text('إلغاء الكتم')),
         PopupMenuItem<String>(
           value: 'pin',
           child: Text(_flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
@@ -8863,13 +8889,26 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   List<AppHeaderAction> _selectionActions(AppChatColors c) {
+    // مفيش رسالة متحددة = الأزرار معطّلة: «نسخ» و«حفظ» و«حذف» كانوا
+    // بنفس الشكل عند ٠ وعند ٢، والضغط عليهم كان بيرجع بتوست أو ما يعملش
+    // حاجة من غير ما يبان إنهم مش جاهزين.
+    final bool hasSelection = _selection.isNotEmpty;
     return <AppHeaderAction>[
       AppHeaderAction(
-          icon: Icons.copy_all_outlined, tooltip: 'نسخ', onPressed: _copySelection),
+          icon: Icons.copy_all_outlined,
+          tooltip: 'نسخ',
+          enabled: hasSelection,
+          onPressed: _copySelection),
       AppHeaderAction(
-          icon: Icons.star_border, tooltip: 'حفظ', onPressed: _starSelection),
+          icon: Icons.star_border,
+          tooltip: 'حفظ',
+          enabled: hasSelection,
+          onPressed: _starSelection),
       AppHeaderAction(
-          icon: Icons.delete_outline, tooltip: 'حذف', onPressed: _deleteSelection),
+          icon: Icons.delete_outline,
+          tooltip: 'حذف',
+          enabled: hasSelection,
+          onPressed: _deleteSelection),
       if (widget.chat.isGroup)
         AppHeaderAction(
             icon: Icons.group_outlined,
