@@ -501,6 +501,15 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     ),
                   ),
                 ),
+                // نفس زرار الإغلاق في وضع البحث: الـX اللي جوه الحقل
+                // بيقفل البحث بس، مش اللوحة.
+                IconButton(
+                  key: const ValueKey<String>('sticker_panel_close'),
+                  tooltip: 'إغلاق',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close, size: Sizes.iconSm),
+                  visualDensity: VisualDensity.compact,
+                ),
               ],
             )
           : Row(
@@ -552,6 +561,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             onPressed: _importing ? null : _importWastickers,
             tooltip: 'حزمة واتساب (.wastickers)',
             icon: const Icon(Icons.folder_zip_outlined, size: Sizes.iconSm),
+            visualDensity: VisualDensity.compact,
+          ),
+          // إغلاق اللوحة. قبل كده مفيش أي زرار إغلاق: المستخدم كان لازم
+          // يدوس بره اللوحة أو Escape على الويب، وضغط رجوع النظام كان
+          // بيروح للمحادثة. الزرار ده أقرب حاجة لصباعه.
+          IconButton(
+            key: const ValueKey<String>('sticker_panel_close'),
+            tooltip: 'إغلاق',
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.close, size: Sizes.iconSm),
             visualDensity: VisualDensity.compact,
           ),
         ],

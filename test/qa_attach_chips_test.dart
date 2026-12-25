@@ -40,7 +40,7 @@ void main() {
     // ١) سنيك-بار «مفيش نت» بيقعد فوق الكومبوزر — بنستناه يروح.
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
-    // ٢) تلميح «اضغط مع الاستمرار عشان تسجل» بيقعد فوق الكومبوزر كمان
+    // ٢) تلميح «اضغط مطوّلًا على المايك عشان تسجل» بيقعد فوق الكومبوزر كمان
     // وبياكل اللمس — بنقفله بـ«فهمت» زي المستخدم.
     final Finder hint = find.text('فهمت');
     if (dismissHint && hint.evaluate().isNotEmpty) {
@@ -89,7 +89,7 @@ void main() {
 
   testWidgets('التلميح فوق مربع الكتابة من غير تراكب', (tester) async {
     await openChat(tester, dismissHint: false);
-    final Finder hintText = find.text('اضغط مع الاستمرار عشان تسجل');
+    final Finder hintText = find.text('اضغط مطوّلًا على المايك عشان تسجل');
     expect(hintText, findsOneWidget);
     final Rect banner = tester.getRect(hintText);
     final Rect field = tester.getRect(find.byType(TextField).first);
@@ -102,12 +102,12 @@ void main() {
     await openChat(tester, dismissHint: false);
     await tester.tap(find.byTooltip('مرفقات').first);
     await tester.pumpAndSettle();
-    expect(find.text('اضغط مع الاستمرار عشان تسجل'), findsNothing,
+    expect(find.text('اضغط مطوّلًا على المايك عشان تسجل'), findsNothing,
         reason: 'التلميح لازم يختفي عند أول تفاعل');
     await tester.tap(find.byKey(const ValueKey<String>('mic')));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    final Finder hintText = find.text('اضغط مع الاستمرار عشان تسجل');
+    final Finder hintText = find.text('اضغط مطوّلًا على المايك عشان تسجل');
     expect(hintText, findsOneWidget, reason: 'النقرة السريعة بترجّع التلميح');
     final Rect banner = tester.getRect(hintText);
     final Rect chips = tester.getRect(find.text('المعرض'));
@@ -117,10 +117,10 @@ void main() {
 
   testWidgets('الكتابة بترجّع التلميح يختفي', (tester) async {
     await openChat(tester, dismissHint: false);
-    expect(find.text('اضغط مع الاستمرار عشان تسجل'), findsOneWidget);
+    expect(find.text('اضغط مطوّلًا على المايك عشان تسجل'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'أ');
     await tester.pumpAndSettle();
-    expect(find.text('اضغط مع الاستمرار عشان تسجل'), findsNothing,
+    expect(find.text('اضغط مطوّلًا على المايك عشان تسجل'), findsNothing,
         reason: 'أول حرف = تفاعل، والتلميح بيمشي');
   });
 

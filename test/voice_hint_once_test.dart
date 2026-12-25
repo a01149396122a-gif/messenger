@@ -1,4 +1,4 @@
-// تلميح «اضغط مع الاستمرار عشان تسجل» لازم يظهر **مرة واحدة في العمر**.
+// تلميح «اضغط مطوّلًا على المايك عشان تسجل» لازم يظهر **مرة واحدة في العمر**.
 //
 // قبل كده كان `_voiceHint = true` في كل فتح للشات، فكان بيقعد شريط دايم
 // فوق الكومبوزر — وده مش واتساب (المستخدم شافه في اللقطة وقال «زبالة»).
@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_repository.dart';
 import 'record_channel_mock.dart';
 
-const String _hint = 'اضغط مع الاستمرار عشان تسجل';
+const String _hint = 'اضغط مطوّلًا على المايك عشان تسجل';
 
 Future<void> _open(WidgetTester tester) async {
   tester.view.physicalSize = const Size(412, 900);

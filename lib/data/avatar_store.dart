@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chat_repository.dart';
 import '../domain/models/avatar_update.dart';
@@ -16,6 +18,11 @@ import '../domain/models/avatar_update.dart';
 /// اللينك بيتجاب وقت العرض وبيموت بعد ١٥ دقيقة.
 class AvatarStore {
   AvatarStore._();
+
+  /// نسخة مستقلة للاختبارات: التست محتاج «إقلاع جديد» (زي reload) من غير
+  /// ما يلمس [instance] اللي الشاشات شايفاه.
+  @visibleForTesting
+  AvatarStore.forTest();
 
   static final AvatarStore instance = AvatarStore._();
 
@@ -36,11 +43,21 @@ class AvatarStore {
   int _scope = 0;
   bool get started => _started;
 
+  /// مسارات الصور محفوظة على الجهاز: بعد reload المتجر بيبدأ فاضي، وكل
+  /// صورة كانت بتستنى `resolveUser` (نداء شبكة لكل شخص) — ٦–٨ ثواني
+  /// أيقونة رمادية على كل أفاتار في القايمة. بالمسارات المحفوظة الصورة
+  /// بتتقرا من كاش القرص فورًا، والشبكة بس بتحدّث لو اتغيّرت.
+  static const String _userPathsKey = 'avatar_user_paths_v1';
+  static const String _chatPathsKey = 'avatar_chat_paths_v1';
+
   /// بيتنادى مرة واحدة بعد الدخول، وبيتقفل عند الخروج.
   void start(ChatRepository repository) {
     _repository = repository;
     if (_started) return;
     _started = true;
+    // المسارات المحفوظة بتوصل قبل أي شبكة؛ الودجتس بتعيد السؤال بالـbump
+    // اللي جوه [_hydrate] لما توصل.
+    _hydrating = _hydrate();
     try {
       _sub = repository.watchAvatarUpdates().listen(
         _apply,
@@ -61,6 +78,10 @@ class AvatarStore {
   void stop() {
     _started = false;
     _scope++;
+    // الخروج بيمسح المحفوظ كمان: الحساب التاني على نفس الجهاز ما يورثش
+    // صور الحساب الأول. بيتسلسل بعد الكتابات اللي في الطريق عشان ما حدش
+    // يعيد حفظ الخريطة بعد المسح.
+    _writeChain = _writeChain.then((_) => _forgetStored());
     final sub = _sub;
     _sub = null;
     unawaited(sub?.cancel());
@@ -87,6 +108,7 @@ class AvatarStore {
     if (uid.isEmpty) return;
     if (_userPaths.containsKey(uid) && _userPaths[uid] == path) return;
     _userPaths[uid] = path;
+    _persist();
     _bump();
   }
 
@@ -94,6 +116,7 @@ class AvatarStore {
     if (chatId.isEmpty) return;
     if (_chatPaths.containsKey(chatId) && _chatPaths[chatId] == path) return;
     _chatPaths[chatId] = path;
+    _persist();
     _bump();
   }
 
@@ -127,7 +150,12 @@ class AvatarStore {
         final path = await repository.publicAvatarPath(uid);
         if (scope != _scope) return null;
         // ممكن الـ realtime يكون وصل أحدث وهي في الطريق
-        if (!_userPaths.containsKey(uid)) _userPaths[uid] = path;
+        if (!_userPaths.containsKey(uid)) {
+          _userPaths[uid] = path;
+          // اللي اتعلم من الشبكة بيتحفظ زي اللي اتعلم من الداتا، عشان
+          // الـreload الجاي ما يسألش تاني.
+          if (path != null) _persist();
+        }
         return _userPaths[uid];
       } catch (_) {
         return null;
@@ -142,4 +170,77 @@ class AvatarStore {
   }
 
   void _bump() => version.value = version.value + 1;
+
+  // ------------------------------------------------------- التخزين المحلي
+
+  Future<void>? _hydrating;
+  Future<void> _writeChain = Future<void>.value();
+
+  /// جاهزية قراءة المسارات المحفوظة (تست: بنستناها بدل `pump` عشوائي).
+  @visibleForTesting
+  Future<void> get hydrationDone => _hydrating ?? Future<void>.value();
+
+  /// كتابات التخزين اللي اتجدولت (تست: بنستناها قبل ما نقرا الـprefs).
+  @visibleForTesting
+  Future<void> get writesDone => _writeChain;
+
+  Future<void> _hydrate() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      bool changed = false;
+      if (_mergeStored(_userPaths, prefs.getString(_userPathsKey))) {
+        changed = true;
+      }
+      if (_mergeStored(_chatPaths, prefs.getString(_chatPathsKey))) {
+        changed = true;
+      }
+      if (changed) _bump();
+    } catch (_) {
+      // مفيش تخزين (اختبار/منصة غريبة): بنكمل بالشبكة زي الأول.
+    }
+  }
+
+  /// بيدمج JSON محفوظ في الخريطة. المحفوظ ما بيغطّيش اللي في الذاكرة
+  /// (الذاكرة أحدث دايمًا: ممكن يكون صورة اتغيّرت في الجلسة دي).
+  bool _mergeStored(Map<String, String?> into, String? raw) {
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return false;
+      bool changed = false;
+      decoded.forEach((Object? key, Object? value) {
+        if (key is! String || key.isEmpty) return;
+        if (into.containsKey(key)) return;
+        into[key] = value is String && value.isNotEmpty ? value : null;
+        changed = true;
+      });
+      return changed;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _persist() {
+    final String users = jsonEncode(_userPaths);
+    final String chats = jsonEncode(_chatPaths);
+    _writeChain = _writeChain.then((_) async {
+      try {
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_userPathsKey, users);
+        await prefs.setString(_chatPathsKey, chats);
+      } catch (_) {
+        // مفيش تخزين: الصور بتشتغل من الشبكة زي الأول.
+      }
+    });
+  }
+
+  Future<void> _forgetStored() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_userPathsKey);
+      await prefs.remove(_chatPathsKey);
+    } catch (_) {
+      // مفيش تخزين.
+    }
+  }
 }

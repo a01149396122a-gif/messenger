@@ -6348,6 +6348,11 @@ class _ChatScreenState extends State<ChatScreen>
     final picked = await showAppSheet<Object>(
       context: context,
       isScrollControlled: true,
+      // صريح مش افتراضي: الدوسة بره اللوحة لازم تقفلها، ورجوع النظام
+      // لازم يقفل اللوحة مش المحادثة — فالشيت على الراوت الجذري.
+      isDismissible: true,
+      enableDrag: true,
+      useRootNavigator: true,
       builder: (_) => StickerPickerSheet(store: _stickers),
     );
     if (picked == null || !mounted) return;
@@ -8535,7 +8540,7 @@ class _ChatScreenState extends State<ChatScreen>
             const SizedBox(width: Space.u8),
             Expanded(
               child: Text(
-                'اضغط مع الاستمرار عشان تسجل',
+                'اضغط مطوّلًا على المايك عشان تسجل',
                 style: context.typography.meta,
               ),
             ),
