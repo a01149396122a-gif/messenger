@@ -59,6 +59,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/stickers/fluent/
+    - assets/stickers/fluent_keywords_ar.json
     - assets/sounds/
     - assets/brand/
   # خط التطبيق: Cairo (SIL Open Font License 1.1 — assets/fonts/cairo/OFL.txt).

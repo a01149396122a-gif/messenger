@@ -22,6 +22,7 @@ import 'widgets/message_actions_overlay.dart';
 import 'sticker_long_press_sheet.dart';
 import 'sticker_pack_preview_screen.dart';
 import '../../theme/tokens.dart';
+import 'sticker_keywords.dart';
 
 /// سكيليتون شبكة الملصقات: بلاطات بلون [AppColors.skeletonBase] بنفس المقاس.
 class _StickerSkeletonGrid extends StatelessWidget {
@@ -104,6 +105,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   String? _error;
 
   /// بحث محلي في الملصقات المحمّلة: بيطابق إيموجي الملصق أو اسم حزمته.
+  StickerKeywords? _arKeywords;
   bool _searching = false;
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
@@ -132,6 +134,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   void initState() {
     super.initState();
+    // ملف كلمات البحث العربي بيتحمّل مرة واحدة أول ما الشيت يفتح.
+    unawaited(() async {
+      try {
+        final value = await StickerKeywords.load();
+        if (mounted) setState(() => _arKeywords = value);
+      } catch (_) {
+        // الملف مش موجود أو تالف: البحث العربي بيتعطّل بس، وباقي البحث
+        // (اسم الملصق/الإيموجي/اسم الحزمة) شغال زي ما هو.
+      }
+    }());
     _load();
     _loadPersonal();
     _loadCapabilities();
@@ -420,7 +432,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         if (seen.add(sticker.id) &&
             (sticker.id.toLowerCase().contains(query) ||
                 sticker.emojis.toLowerCase().contains(query) ||
-                (packNameOf[sticker.id] ?? '').contains(query)))
+                (packNameOf[sticker.id] ?? '').contains(query) ||
+                // العربي: أسماء الملفات إنجليزي، فالكلمات العربية بتيجي
+                // من ملف البيانات ومطابقة الجذور.
+                (_arKeywords?.matches(sticker.id, _query) ?? false)))
           sticker,
     ];
   }

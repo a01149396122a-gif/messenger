@@ -68,6 +68,27 @@ class MediaUploadRejected implements Exception {
   String toString() => 'MediaUploadRejected: $message';
 }
 
+/// الرفع خلص بس `media-verify` ما أكّدش الأوبجكت (حالة غير 200، أو
+/// `ok != true`، أو مهلة).
+///
+/// مش فشل دائم — إعادة المحاولة ممكن تنجح — بس **لازم يظهر للمستخدم**:
+/// قبل كده كان `StateError` عام، فالشريط يقف عند ١٠٠٪ والنص «فشل رفع
+/// الملف» من غير سبب، أو يقف ساكت خالص لحد المهلة.
+class MediaVerifyFailed implements Exception {
+  const MediaVerifyFailed([this.detail]);
+
+  /// تفصيل تقني للّوج بس (حالة HTTP مثلًا) — مش للعرض.
+  final String? detail;
+
+  /// الرسالة اللي بتوصل للمستخدم.
+  static const String message =
+      'الملف اترفع بس السيرفر ما أكّدش استلامه — جرّب تاني';
+
+  @override
+  String toString() =>
+      'MediaVerifyFailed${detail == null ? '' : ': $detail'}';
+}
+
 /// تخزين المرفقات.
 ///
 /// القاعدة اللي كل حاجة مبنية عليها: **هوية المرفق هي المسار**
@@ -383,7 +404,7 @@ class B2MediaStorage implements MediaStorage {
     ).timeout(functionTimeout);
     final result = verified.data;
     if (verified.status != 200 || result is! Map || result['ok'] != true) {
-      throw StateError('media-verify did not confirm the upload');
+      throw MediaVerifyFailed('status ${verified.status}');
     }
     onProgress?.call(1);
     return path;

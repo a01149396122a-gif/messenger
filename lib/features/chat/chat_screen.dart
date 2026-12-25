@@ -731,6 +731,15 @@ class _ChatScreenState extends State<ChatScreen>
     _voicePositionSub =
         VoiceService.instance.positionStream.listen(_onVoicePosition);
     WidgetsBinding.instance.addObserver(this);
+    // فتح المحادثة = قراءة اللي وصل وانت بره.
+    //
+    // قبل كده أول إرسال قراءة كان بيستنى سكرول أو رسالة جديدة أو خروج،
+    // فمحادثة فيها رسايل واصلة بتفضل ✓✓ رمادية عند المرسل لحد ما يحصل
+    // أي من التلاتة. بعد أول فريم (وإحنا في آخر الشات) بنبعت على طول.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_atBottom) return;
+      _scheduleSeenRead();
+    });
     _initVoiceRecorder();
     unawaited(_loadVoiceHintSeen());
     _scroll.addListener(_onScroll);
@@ -1026,6 +1035,7 @@ class _ChatScreenState extends State<ChatScreen>
     _catchUpTimer?.cancel();
     _drainTimer?.cancel();
     _readTimer?.cancel();
+    _readRetry?.cancel();
     _outboxRetry?.cancel();
     unawaited(_networkSub?.cancel());
     unawaited(_webFiles?.cancel());
@@ -1605,17 +1615,38 @@ class _ChatScreenState extends State<ChatScreen>
     _lastReadSent = seq;
     try {
       await widget.repository.markRead(chatId: widget.chat.id, seq: seq);
+      _readRetryCount = 0;
       _read.committed(seq);
     } catch (error, stack) {
-      // نت أو صلاحيات — نحاول تاني في المرة الجاية
+      // نت أو صلاحيات — إعادة محاولة واحدة قريبة، مش استنى الدورة.
       _lastReadSent = 0;
       if (!isOfflineError(error)) {
         CrashReporting.record(error, stack, reason: 'chat.flushRead');
+      }
+      // سقف ٥ محاولات: من غير السقف تايمر كل ٣ ثواني بيلف للأبد وانت
+      // أوفلاين. لو فشلت الخمسة، الدورة العادية (سكرول/رسالة/خروج)
+      // هي اللي هتحاول تاني.
+      if (_readRetryCount < 5) {
+        _readRetryCount++;
+        _readRetry?.cancel();
+        _readRetry = Timer(const Duration(seconds: 3), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          _readRetry = null;
+          if (mounted) unawaited(_flushRead());
+        });
       }
     }
   }
 
   int _lastReadSent = 0;
+
+  /// إعادة محاولة إرسال القراءة بعد فشل.
+  ///
+  /// قبل كده الفشل (نت قطع لحظة) كان بيرجّع `_lastReadSent = 0` وبس،
+  /// والانتظار على الدورة الجاية: سكرول، أو رسالة جديدة، أو خروج من
+  /// الشات. فلو المستخدم فتح المحادثة وقرا وساب الموبايل، العلامة عند
+  /// المرسل تفضل ✓✓ رمادية دقايق — وده اللي اشتُكي منه.
+  Timer? _readRetry;
+  int _readRetryCount = 0;
 
   /// عدّاد القراءة: `max(current, آخر رسالة بعتها أو شافتها)`.
   /// مش «أحدث seq في الشات» — الرسايل اللي اتحمّلت ومظهرتش للمستخدم
@@ -6488,6 +6519,10 @@ class _ChatScreenState extends State<ChatScreen>
             if (thumbLocal != null) 'thumb_local': thumbLocal,
           },
         );
+      } else if (e is MediaVerifyFailed) {
+        // الملف اترفع فعلًا بس السيرفر ما أكّدش: رسالة محددة، مش «فشل
+        // رفع الملف» العامة.
+        _failUpload(MediaVerifyFailed.message);
       } else {
         // فشل عابر (سيرفر/شبكة): الشريط بيفضل بزرار إعادة المحاولة بدل
         // ما الملف يضيع والمستخدم يبدأ من الأول.
@@ -8205,7 +8240,14 @@ class _ChatScreenState extends State<ChatScreen>
               const SizedBox(width: Space.u6),
               Expanded(
                 child: Text(
-                  failed ? error : 'بنرفع $_uploadLabel… ${Ar.number(percent)}٪',
+                  failed
+                      ? error
+                      // ١٠٠٪ معناها البايتات اتبعتت، وفاضل تأكيد
+                      // السيرفر (media-verify). من غير النص ده الشريط
+                      // يقف عند ١٠٠٪ ويبان كأن التطبيق اتعلّق.
+                      : percent >= 100
+                          ? 'بنتأكد من الملف على السيرفر…'
+                          : 'بنرفع $_uploadLabel… ${Ar.number(percent)}٪',
                   style: context.typography.meta.copyWith(
                     color: failed
                         ? context.colors.danger
