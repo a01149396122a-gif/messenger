@@ -132,10 +132,14 @@ class _ContactsScreenState extends State<ContactsScreen> {
         ],
       );
       await _load();
-      if (!mounted || silent || !report.changed) return;
+      if (!mounted || silent) return;
+      // «زامن دلوقتي» لازم تنتهي بنتيجة. قبل كده لما مفيش تغيير كانت
+      // بترجع ساكتة تمامًا، فالمستخدم مش عارف إذا كان حصل حاجة ولا لأ.
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text('اتزامن: ${report.added} جديد، ${report.renamed} اسم اتحدّث، '
-            '${report.missingOnDevice} مش في الجهاز'),
+        content: Text(report.changed
+            ? 'اتزامن: ${report.added} جديد، ${report.renamed} اسم اتحدّث، '
+                '${report.missingOnDevice} مش في الجهاز'
+            : 'كله متزامن — مفيش جديد'),
       ));
     } finally {
       if (mounted) setState(() => _syncing = false);
@@ -172,9 +176,21 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 ListTile(
                   leading: const Icon(Icons.sync),
                   title: const Text('زامن دلوقتي'),
-                  enabled: enabled && !_syncing,
+                  // مش بيتقفل لما المزامنة تكون مقفولة: كان بيبان ميّت
+                  // (رمادي) والدوسة مفيش وراها أي حاجة. دلوقتي بيدوس
+                  // وبيقول السبب.
+                  enabled: !_syncing,
                   onTap: () async {
                     Navigator.of(sheetContext).pop();
+                    if (!enabled) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              'فعّل «مزامنة مع دفتر الجهاز» الأول عشان تزامن'),
+                        ),
+                      );
+                      return;
+                    }
                     await _syncNow();
                   },
                 ),

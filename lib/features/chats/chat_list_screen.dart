@@ -8,6 +8,7 @@ import '../../design/app_motion.dart';
 import '../../data/app_lock_service.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
+import 'starred_screen.dart';
 import '../../data/chat_lists_prefs.dart';
 import '../../data/chat_lock_store.dart';
 import 'chat_favourites_store.dart';
@@ -57,7 +58,6 @@ import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
 import 'add_person_sheet.dart';
-import 'starred_screen.dart';
 import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
 import '../status/status_page.dart';
@@ -1779,7 +1779,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   static const List<String> _listMenuLabels = <String>[
     'جهات الاتصال',
     'مجموعة جديدة',
+    // «مميزة بنجمة» = المحادثات المفضّلة (شريحة في القايمة)، و«المحفوظات»
+    // = الرسايل اللي حفظتها لنفسك. كانوا بند واحد بيودّي للمحفوظات،
+    // ودلوقتي بقوا بندين — عشان ما يتلغيش مدخل المحفوظات.
     'مميزة بنجمة',
+    'المحفوظات',
     'قراءة الكل',
     'المكالمات',
     'الإعدادات',
@@ -1829,6 +1833,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       case 'مجموعة جديدة':
         await _startGroup();
       case 'مميزة بنجمة':
+        // «مميزة بنجمة» = المحادثات المفضّلة، والشريحة موجودة في القايمة
+        // أصلاً. قبل كده البند كان بيفتح «المحفوظات» — اللي هي رسايل
+        // حفظتها لنفسك، حاجة تانية خالص. توصيل زرار، مش شاشة جديدة.
+        setState(() {
+          _listFilter = ChatListFilter.favourites;
+          _showArchived = false;
+        });
+      case 'المحفوظات':
         await Navigator.of(context).push(
           AppPageRoute<void>(
             builder: (_) =>
