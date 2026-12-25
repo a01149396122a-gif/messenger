@@ -1011,8 +1011,11 @@ class FakeRepository implements ChatRepository {
     privacyContacts.removeWhere((contact) => contact.id == uid);
   }
 
+  /// العضوية زي ما السيرفر شايفها. الاختبار بيقلّبها لـfalse بعد الخروج.
+  bool member = true;
+
   @override
-  Future<bool> isMember(String chatId) async => true;
+  Future<bool> isMember(String chatId) async => member;
 
   @override
   Future<bool> isUsernameFree(String username) async => true;

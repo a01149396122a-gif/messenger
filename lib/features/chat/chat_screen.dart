@@ -722,6 +722,10 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void initState() {
     super.initState();
+    // فتح شات مجموعة بعد ما خرجت منها (من إشعار، لينك، أو صف قديم في
+    // القايمة) كان بيفتح بكومبوزر شغال و`myRole` قديم من الكاش. بنسأل
+    // العضوية من أول لحظة، فالشات بيفتح مقفول لو مش عضو.
+    unawaited(_verifyMembership());
     // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
     unawaited(VoiceService.instance.bindUser(widget.me.id));
     _voicePositionSub =
@@ -1331,6 +1335,9 @@ class _ChatScreenState extends State<ChatScreen>
         // «من يقدر يبعت»). بنقرا الإعداد تاني بدل ما نستنى إعادة فتح الشات.
         if (incoming.any((m) => m.type == 'system')) {
           unawaited(_refreshSendPermission());
+          // «خرجت/اتشلت» بيوصل كرسالة نظام كمان: بنسأل العضوية هنا بدل ما
+          // نستنى إعادة فتح الشات.
+          unawaited(_verifyMembership());
         }
         _repairMissingMedia(incoming);
         _scheduleCacheSave();
@@ -2521,6 +2528,8 @@ class _ChatScreenState extends State<ChatScreen>
       await purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id);
       if (!mounted) return;
       setState(() => _leftGroup = true);
+      await _verifyMembership();
+      if (!mounted) return;
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -8677,6 +8686,27 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// بيتأكد إنك لسه عضو، وبيقفل الكومبوزر لو لأ.
+  ///
+  /// الخروج من مجموعة ممكن يحصل من شاشة المعلومات، أو من منيو الشات، أو من
+  /// جهاز تاني — والاعتماد على نتيجة `pop(true)` وحدها كان بيخلّي الكومبوزر
+  /// شغال لما المسار يختلف (شاشة معلومات جوه مسار تاني، أو خروج من جهاز
+  /// تاني). السؤال بيتبني على `chat_members` نفسها، مش على نتيجة تنقّل.
+  Future<void> _verifyMembership() async {
+    if (_leftGroup || !widget.chat.isGroup) return;
+    bool member;
+    try {
+      member = await widget.repository.isMember(widget.chat.id);
+    } catch (_) {
+      // شبكة أو صلاحيات: مش دليل على خروج، فمنقفلش الشات بالغلط.
+      return;
+    }
+    if (!mounted || member) return;
+    setState(() => _leftGroup = true);
+    unawaited(purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id));
+    _toast('انت مش عضو في المجموعة دي — الكومبوزر اتقفل.');
+  }
+
   /// سجل المكالمات (فيه الفائتة كمان) للمحادثة دي.
   void _openCallHistory() {
     Navigator.of(context).push(AppPageRoute<void>(
@@ -8721,6 +8751,9 @@ class _ChatScreenState extends State<ChatScreen>
       Navigator.of(context).maybePop();
       return;
     }
+    // نتيجة الـpop مش المصدر: بنسأل العضوية، فلو خرجت من مسار تاني (منيو
+    // العضو، شاشة معلومات متداخلة، جهاز تاني) الكومبوزر بيتقفل برضه.
+    await _verifyMembership();
     // رجعت من معلومات المجموعة: يمكن الإعداد اتغيّر من هناك.
     unawaited(_refreshSendPermission());
   }
