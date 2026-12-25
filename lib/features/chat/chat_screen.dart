@@ -8455,13 +8455,25 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  /// لو المستخدم قال «فهمت» قبل كده، التلميح مايظهرش.
+  /// التلميح بيظهر **مرة واحدة في العمر**: أول فتح للشات لو المستخدم
+  /// ماشافهوش قبل كده، أو أول نقرة سريعة على المايك.
+  ///
+  /// قبل كده مسار «أول فتح» ماكانش موجود خالص: `_voiceHint` بيبدأ false
+  /// ومحدش بيخليه true غير `onQuickTapHint` (نقرة سريعة على المايك)،
+  /// والدالة دي كانت بتقفل بس. يعني اللي بيدخل الشات أول مرة ومش بيدوس
+  /// مايك كان عمره ما يشوف التلميح.
   Future<void> _loadVoiceHintSeen() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final bool seen = prefs.getBool(_voiceHintSeenKey) ?? false;
-      if (!mounted || !seen) return;
-      setState(() => _voiceHint = false);
+      if (!mounted) return;
+      if (seen) {
+        // شافه قبل كده: لو ظهر في اللحظة دي (نقرة سريعة سبقت قراءة
+        // الـprefs) بيتشال.
+        if (_voiceHint) setState(() => _voiceHint = false);
+        return;
+      }
+      setState(() => _voiceHint = true);
     } catch (error, stack) {
       if (!isOfflineError(error)) {
         CrashReporting.record(error, stack, reason: 'chat.voiceHintSeen');

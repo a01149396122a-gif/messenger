@@ -192,8 +192,8 @@ class ChatComposerBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        // كبسولة واحدة: الحقل في النص، والمرفقات والإيموجي على الشمال؛
-        // برّاها زرارين: الإرسال (ظاهر دايمًا) والمايك جنبه.
+        // كبسولة واحدة: الحقل في النص، والمرفقات والإيموجي على الشمال،
+        // والإرسال (ظاهر دايمًا) في آخر الكبسولة؛ برّاها المايك لوحده.
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
@@ -326,13 +326,20 @@ class ChatComposerBar extends StatelessWidget {
                       'كاميرا',
                       onOpenCamera,
                     ),
+                    // الإرسال جوه الكبسولة جنب الحقل: بيوفّر عرض الشريط
+                    // اللي كان الزرار واخده بره، والحقل بيكسبه.
+                    _sendAction(context, c),
                   ],
                 ),
               ),
             ),
             const SizedBox(width: Space.u8),
-            // زرارين منفصلين بره الكبسولة على الشمال، زي المرجع.
-            _actions(context, c, voice),
+            // المايك زرار منفصل بره الكبسولة على الشمال. الإرسال بقى جوه
+            // الكبسولة جنب الحقل (شوف آخر الـRow اللي فوق).
+            //
+            // VoiceMicAnchor: إيماءة التسجيل بتبدأ من الزرار ده بس — مش من
+            // الكبسولة ولا من خانة الكتابة (شوف VoiceRecordHost).
+            VoiceMicAnchor(child: _micAction(context, c, voice)),
           ],
         ),
       ),
@@ -367,32 +374,6 @@ class ChatComposerBar extends StatelessWidget {
         size: _scaled(context, 22, maxFactor: 1.2),
         color: c.inputIcon,
       ),
-    );
-  }
-
-  /// **زرارين منفصلين: الإرسال ظاهر على طول، والمايك جنبه.**
-  ///
-  /// قبل كده كان زر واحد بيتبدّل: مايك والحقل فاضي، وسهم إرسال أول ما
-  /// يكتب حرف — يعني الإرسال كان مستخبي ورا الكتابة، وماكانش فيه طريقة
-  /// تسجّل بيها غير إنك تمسح اللي كتبته.
-  ///
-  /// الترتيب في RTL: أول عنصر في الـRow = يمين، فالإرسال أقرب للحقل
-  /// (هو الابتدائي) والمايك على شماله.
-  Widget _actions(
-    BuildContext context,
-    AppChatColors c,
-    VoiceRecordController? voice,
-  ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        _sendAction(context, c),
-        const SizedBox(width: Space.u6),
-        // المايك زرار تاني منفصل. VoiceMicAnchor: إيماءة التسجيل بتبدأ
-        // من الزرار ده بس — مش من الكبسولة ولا من خانة الكتابة
-        // (شوف VoiceRecordHost).
-        VoiceMicAnchor(child: _micAction(context, c, voice)),
-      ],
     );
   }
 
