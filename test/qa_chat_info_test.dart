@@ -22,7 +22,10 @@ Future<FakeRepository> _pump(WidgetTester tester, {int seconds = 0}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final FakeRepository repo = FakeRepository(
     me: _me,
-    chats: <ChatSummary>[directChat()],
+    // الشاشة بتقرا المدة الحقيقية من السيرفر عند الفتح، فالريبو الوهمي
+    // لازم يحمل نفس القيمة اللي الشاشة جات بيها — في التطبيق الشات ده
+    // أصلًا هو نفس الصف اللي جاي من `chat_list`.
+    chats: <ChatSummary>[directChat(disappearingSeconds: seconds)],
     messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
   );
   tester.view.physicalSize = const Size(412, 915);

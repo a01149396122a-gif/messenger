@@ -417,6 +417,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       setState(() {
         _chat = fresh;
         _members = List<ChatMemberInfo>.from(fresh.members);
+        // مدة الاختفاء بتتغير من غيرنا: التريجر بيحطّ الافتراضي وقت
+        // الإنشاء (`patch_132`)، وأي عضو تاني ممكن يغيّرها. الشاشة كانت
+        // بتاخد قيمة وقت الفتح بس، فمجموعة لسه اتعملت كانت بتفضل
+        // «مقفولة» على الشاشة وهي شغالة بـ٧ أيام على السيرفر.
+        // ما بنلمسش القيمة واحنا بنحفظ اختيار المستخدم (`_busy`).
+        if (!_busy) _disappearing = fresh.disappearingSeconds;
       });
     } catch (error, stack) {
       // الشبكة وقعت: بنكمل بالنسخة اللي معانا بدل شاشة فاضية. أي فشل

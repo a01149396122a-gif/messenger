@@ -407,6 +407,26 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// مدة اختفاء الرسايل زي ما هي على السيرفر دلوقتي.
+  ///
+  /// الشات بيتفتح بنسخة محادثة جاية من القايمة أو من الإنشاء؛ لو النسخة دي
+  /// قديمة أو بصفر، البانر وإعداد الشات بيعرضوا «مقفولة» والرسايل بتختفي
+  /// فعلًا. الفشل هنا مش بيمنع الشات — بنسيب القيمة اللي معانا.
+  Future<void> _refreshDisappearing() async {
+    try {
+      final fresh = await widget.repository.loadChat(widget.chat.id);
+      final seconds = fresh?.disappearingSeconds;
+      if (!mounted || seconds == null || seconds == _disappearingSeconds) {
+        return;
+      }
+      setState(() => _disappearingSeconds = seconds);
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'chat.refreshDisappearing');
+      }
+    }
+  }
+
   /// اللي أنا حاظرهم — بنستخدمه عشان ما نعرضش "بيكتب" من حد حاظره.
   final Set<String> _blockedIds = <String>{};
 
@@ -826,6 +846,10 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted || seconds is! num) return;
       setState(() => _disappearingSeconds = seconds.toInt());
     });
+    // النسخة اللي فتحت الشات ممكن تكون قديمة أو بصفر: بعد إنشاء مجموعة
+    // الشات بيتفتح بنسخة محلية، والتريجر بيحط المدة الافتراضية على السيرفر
+    // بعد الإنشاء. بنقرا الحقيقة مرة عند الفتح.
+    unawaited(_refreshDisappearing());
     unawaited(_loadFlags());
     _signedUrlsSweep = Timer.periodic(
       const Duration(minutes: 5), // design-lint: ok (دورة تنظيف، مش حركة)
@@ -9014,6 +9038,7 @@ class _ChatScreenState extends State<ChatScreen>
     await _verifyMembership();
     // رجعت من معلومات المجموعة: يمكن الإعداد اتغيّر من هناك.
     unawaited(_refreshSendPermission());
+    unawaited(_refreshDisappearing());
   }
 
   /// قياس بيكبر مع إعداد «حجم الخط» زي باقي الشات.
