@@ -1027,7 +1027,7 @@ abstract final class Sizes {
   /// ١٨ مش ٢٦: مقاس واتساب المقيس من لقطة حقيقية — الموجة باند رفيع تحتل
   /// حوالي ثلث ارتفاع الفقاعة، مش عنصر ضخم. ٢٦ كانت بتخلي الفقاعة أعلى
   /// من واتساب بحوالي ١٠dp.
-  static const double voiceWaveHeight = 23.6;
+  static const double voiceWaveHeight = 34;
 
   /// قطر صورة المرسل جوه فقاعة الصوت (مقيس من لقطة واتساب: 125px على 2.75).
   static const double voiceAvatarSize = 45;
@@ -1073,11 +1073,21 @@ abstract final class Sizes {
   static const double wallpaperPreviewHeight = 108;
 
   /// عمود الموجة الصوتية: العرض والفراغ وأقصى ارتفاع.
-  static const double waveformBarWidth = 3;
+  static const double waveformBarWidth = 2.18;
+
+  /// المسافة بين عمودين في موجة الرسالة (واتساب: 4.36dp).
+  /// أقل ارتفاع لعمود في الموجة — عشان كل خانة ترسم عمود والموجة
+  /// تفضل متصلة مش متقطّعة.
+  static const double waveformMinBarHeight = 1.5;
+
+  /// مقاس مثلث التشغيل (واتساب: 22dp).
+  static const double voicePlayGlyph = 22;
+
+  /// الفراغ بين الأعمدة = عرض العمود، فالـpitch الكلي 4.36dp (واتساب).
+  static const double waveformBarGap = 2.18;
 
   /// نصف قطر نقطة التقدم على الموجة (واتساب: ٥-٦dp).
   static const double waveformDotRadius = 5;
-  static const double waveformBarGap = 2;
   static const double waveformMaxHeight = 28;
 
   /// قطر أزرار المكالمة الدائرية.

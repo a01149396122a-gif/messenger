@@ -62,7 +62,8 @@ class VoiceWaveform extends StatefulWidget {
 
   /// عرض العمود + الفراغ اللي جنبه: منه بنحسب كام عمود يدخل في عرض الفقاعة
   /// الفعلي بدل ما نرسم ٤٨ عمود ثابت مهما كان العرض.
-  static const double _barStride = Sizes.waveformBarWidth + Space.u4;
+  static const double _barStride =
+      Sizes.waveformBarWidth + Sizes.waveformBarGap;
 
   /// أقل وأكتر عدد أعمدة: تحت الأدنى الموجة بتبقى خطوط قليلة، وفوق
   /// الأقصى بتتلزق في عرض ضيق.
@@ -260,15 +261,16 @@ class _WavePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (samples.isEmpty) return;
     const barWidth = Sizes.waveformBarWidth;
-    final gap = samples.length > 1
-        ? (size.width - barWidth * samples.length) / (samples.length - 1)
-        : 0.0;
+    // الـpitch ثابت (عمود + فراغ)، مش موزّع بالتساوي على العرض: التوزيع
+    // كان بيباعد الأعمدة لما عددها يقل، فالموجة تبان متقطّعة بخانات فاضية.
+    const pitch = barWidth + Sizes.waveformBarGap;
     final paint = Paint()..strokeCap = StrokeCap.round;
     final cutoff = progress * samples.length;
     for (var i = 0; i < samples.length; i++) {
       final normalized = samples[i].clamp(0.0, 1.0);
-      final barHeight = (normalized * size.height).clamp(2.0, size.height);
-      final x = i * (barWidth + gap) + barWidth / 2;
+      final barHeight =
+          (normalized * size.height).clamp(Sizes.waveformMinBarHeight, size.height);
+      final x = i * pitch + barWidth / 2;
       paint.color = i < cutoff ? played : pending;
       canvas.drawLine(
         Offset(x, (size.height - barHeight) / 2),

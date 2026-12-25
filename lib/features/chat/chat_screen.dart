@@ -7758,9 +7758,19 @@ class _ChatScreenState extends State<ChatScreen>
               // في صندوقه هو، فلو الحشوة كانت برّاه الفقاعة كانت بتترسم
               // على قد النص بالظبط (24px) والنص كان بيلزق في الحرف.
               child: Padding(
+                // فقاعة الصوت بس: حشوة أضيق (4 بدل 8/6.35) عشان صورة
+                // المرسل تقعد على 3-4dp من حرف الفقاعة زي واتساب. أي فقاعة
+                // تانية بتاخد الحشوة القديمة بالظبط.
                 padding: (barePhoto || bareDoc || bareSticker)
                     ? EdgeInsets.zero
-                    : EdgeInsetsDirectional.only( // design-lint: ok (حشوة النص من الـAPK)
+                    : message.isVoice
+                        ? const EdgeInsetsDirectional.only(
+                            start: 4,
+                            end: 4,
+                            top: 4,
+                            bottom: 4,
+                          )
+                        : EdgeInsetsDirectional.only( // design-lint: ok (حشوة النص من الـAPK)
                         // من layout الرسالة في الـAPK: النص 8 بداية، 5 تحت،
                         // و0/4 نهاية (الوارد 0 والصادر 4). مفيش مساحة
                         // محجوزة للذيل — بيترسم بره الصندوق.

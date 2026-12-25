@@ -270,7 +270,13 @@ class ChatVoiceBubble extends StatelessWidget {
                       children: <Widget>[
                         SizedBox(
                           height: Sizes.voiceWaveHeight,
-                          child: _wave(context, waveWidth, at),
+                          child: Padding(
+                            // فراغ صغير بين نقطة التقدم وأول عمود، زي واتساب.
+                            padding: const EdgeInsetsDirectional.only(
+                              start: Space.u4,
+                            ),
+                            child: _wave(context, waveWidth, at),
+                          ),
                         ),
                         // مفيش فراغ بين الموجة والصف اللي تحتها: واتساب
                         // بيلزقهم، والارتفاع الزايد هو اللي كان بيكبّر الفقاعة.
@@ -282,12 +288,6 @@ class ChatVoiceBubble extends StatelessWidget {
                           height: Sizes.voiceMetaRowHeight,
                           child: Row(
                             children: <Widget>[
-                              // الصف بيتزح بمقدار الصورة عشان يبدأ تحت
-                              // الموجة بالظبط، زي واتساب.
-                              if (avatar != null)
-                                SizedBox(
-                                  width: Sizes.voiceAvatarSize + Space.u8,
-                                ),
                               meta,
                               Expanded(
                                 child: Align(
@@ -566,13 +566,13 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
       // فافتكره زرار تشغيل معطوب، والزرار اللي بيوعد بالتشغيل هو الصح.
       child = Icon(
         Icons.play_arrow_rounded,
-        size: Sizes.iconMd,
+        size: Sizes.voicePlayGlyph,
         color: foreground,
       );
     } else {
       child = Icon(
         widget.playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-        size: Sizes.iconMd,
+        size: Sizes.voicePlayGlyph,
         color: foreground,
       );
     }

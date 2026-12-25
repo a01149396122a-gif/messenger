@@ -42,11 +42,9 @@ class VoicePreviewPage extends StatelessWidget {
   const VoicePreviewPage({super.key});
 
   /// موجة زي اللي في تسجيل حقيقي: ٤٨ قيمة ٠..١٠٠.
-  static const List<int> _wave = <int>[
-    8, 12, 18, 10, 22, 34, 28, 16, 12, 20, 38, 52, 44, 26, 18, 30,
-    46, 64, 58, 34, 20, 16, 28, 44, 56, 40, 24, 18, 14, 26, 42, 34,
-    22, 16, 12, 24, 36, 28, 18, 14, 10, 18, 26, 20, 14, 10, 8, 6,
-  ];
+  /// عيّنة حقيقية مستخرجة من تسجيل (preview_voice.wav) بنفس منطق
+  /// WaveformEngine: بوابة -50..-5 dBFS وأس 0.72.
+  static const List<int> _wave = <int>[95, 54, 54, 44, 44, 0, 0, 45, 45, 0, 18, 18, 46, 50, 50, 41, 55, 55, 37, 37, 0, 0, 54, 55, 55, 32, 46, 55, 55, 0, 0, 0, 0, 0, 0, 0, 59, 90, 91, 91, 54, 0, 0, 0, 82, 92, 92, 0];
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +56,7 @@ class VoicePreviewPage extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           children: <Widget>[
             const SizedBox(height: Space.u16),
-            _label(context, '(أ) مرايا RTL — الصورة يمين والزرار شمال'),
+            _label(context, 'واردة 296dp'),
             _row(
               context,
               seconds: 10,
@@ -68,7 +66,17 @@ class VoicePreviewPage extends StatelessWidget {
               mine: false,
             ),
             const SizedBox(height: Space.u14),
-            _label(context, '(ب) حرفي زي لقطة واتساب — الصورة شمال والزرار يمين'),
+            _label(context, 'صادرة 296dp'),
+            _row(
+              context,
+              seconds: 10,
+              at: '٩:٤٩ ص',
+              width: 296,
+              withAvatar: true,
+              mine: true,
+            ),
+            const SizedBox(height: Space.u14),
+            _label(context, 'واردة وقت التشغيل'),
             _row(
               context,
               seconds: 10,
@@ -76,7 +84,9 @@ class VoicePreviewPage extends StatelessWidget {
               width: 296,
               withAvatar: true,
               mine: false,
-              literal: true,
+              playing: true,
+              at5: const Duration(seconds: 4),
+              speed: 1.5,
             ),
           ],
         ),
@@ -153,6 +163,7 @@ class VoicePreviewPage extends StatelessWidget {
                     avatar: withAvatar
                         ? VoiceSenderAvatar(
                             badgeColor: bubbleColor,
+                            badgeIconColor: const Color(0xFF53BDEB),
                             child: Container(
                               width: Sizes.voiceAvatarSize,
                               height: Sizes.voiceAvatarSize,
@@ -180,10 +191,11 @@ class VoicePreviewPage extends StatelessWidget {
                     children: <Widget>[
                       Text(at, style: metaStyle),
                       const SizedBox(width: 4),
+                      // علامة استلام مقروءة (✓✓) — مش ساعة الانتظار.
                       Icon(
-                        Icons.schedule_rounded,
+                        Icons.done_all_rounded,
                         size: Sizes.tickIconState,
-                        color: c.outgoingTime,
+                        color: c.statusRead,
                       ),
                     ],
                   ),
