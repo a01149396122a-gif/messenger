@@ -81,11 +81,17 @@ class ChatListScreen extends StatefulWidget {
     this.messageChanges,
     this.reconnections,
     this.statusRepository,
+    this.onSignOut,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
+
+  /// الخروج من الحساب. بيتحول لإعدادات زي ما هو — الصف في الإعدادات
+  /// بيختفي لو ده null، وكان مكان بيتمرر من هنا فالزرار كان ميت في
+  /// المسار الأساسي (الفروع التانية بتوصل الإعدادات من غير الخروج).
+  final Future<void> Function()? onSignOut;
   final Stream<Map<String, dynamic>>? messageChanges;
   final Stream<String>? reconnections;
 
@@ -1814,6 +1820,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               repository: widget.repository,
               auth: widget.auth,
               me: widget.me,
+              onSignOut: widget.onSignOut,
             ),
           ),
         );

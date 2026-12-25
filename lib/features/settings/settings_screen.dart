@@ -230,6 +230,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _signOut() async {
     final signOut = widget.onSignOut;
     if (signOut == null || _signingOut) return;
+    // تأكيد قبل الخروج: نفس سؤال مسار البروفايل. قبل كده الضغطة كانت
+    // بتطلع المستخدم على طول — وفي المسار الأساسي الصف كان مقفول أصلًا
+    // لأن `onSignOut` مكان بيتمرر من `chat_list_screen`.
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تسجيل خروج'),
+        content: const Text(
+          'الرسايل هتفضل على حسابك في السيرفر. لما تدخل تاني هتلاقيها.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'اخرج',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
     setState(() => _signingOut = true);
     try {
       await signOut();

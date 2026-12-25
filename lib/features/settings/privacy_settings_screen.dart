@@ -234,12 +234,12 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     var restoreRemembered = false;
     if (field == 'read_receipts') {
       if (!next.readReceipts) {
-        // بنفتكر اختيار آخر ظهور قبل ما نقفله، عشان نرجّعه لما القراءة
-        // تتفتح تاني — زي واتساب. من غير كده المستخدم بيلاقي «محدش»
-        // مقفولة عليه للأبد من غير ما يعرف ليه.
+        // **مستقلين.** قبل كده قفل علامات القراءة كان بيقفل آخر ظهور
+        // لوحده (تقليد لواتساب)، فالمستخدم يلاقي «محدش» مقفولة عليه من
+        // غير ما يطلبها. بقى القفل مابيغيّرش آخر ظهور خالص؛ بنفتكر
+        // القيمة بس عشان لو رجع فتح القراءة ترجع زي ما كانت.
         await _rememberLastSeen(_privacy.lastSeen);
-        target = next.copyWith(lastSeen: PrivacyScope.nobody);
-        fields = <String>{'read_receipts', 'last_seen'};
+        fields = <String>{'read_receipts'};
       } else {
         final PrivacyScope? remembered = await _rememberedLastSeen();
         if (remembered != null) {

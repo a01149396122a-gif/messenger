@@ -544,6 +544,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                       repository: _repository,
                       auth: _auth,
                       me: me,
+                      onSignOut: _auth.signOut,
                     ),
                   ),
                 ],
@@ -553,6 +554,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
               repository: _repository,
               auth: _auth,
               me: me,
+              onSignOut: _auth.signOut,
             );
           },
         );
