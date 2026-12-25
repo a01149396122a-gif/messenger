@@ -11,6 +11,7 @@ import '../../data/image_compressor.dart';
 import '../../data/status_media.dart';
 import '../../data/video_meta.dart';
 import '../../data/status_repository.dart';
+import '../../domain/models/status.dart';
 import '../../design/widgets/platform_view_slot.dart';
 import '../../design/widgets/video_surface.dart';
 import '../../theme/status_tokens.dart';
@@ -370,7 +371,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
       _releaseTextInput(clear: true);
-      Navigator.of(context).pop(true);
+      // بنرجّع الحالة اللي اتنشرت مش `true` بس: الشاشة اللي فتحت النشر
+      // محتاجة تعرف الحالة عشان «حالتي» تفتح عارضها في نفس اللحظة، حتى لو
+      // قراءة القايمة من السيرفر اتأخرت لحظة بعد النشر.
+      Navigator.of(context).pop<StatusItem>(created);
     } catch (error) {
       final cancelled = abort.isAborted ||
           (error is StatusMediaUploadException && error.isCancelled);

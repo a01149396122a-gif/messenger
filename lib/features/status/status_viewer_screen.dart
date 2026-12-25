@@ -35,6 +35,7 @@ class StatusViewerScreen extends StatefulWidget {
     this.textDuration = statusDur5s,
     this.imageDuration = statusDur7s,
     this.onSaved,
+    this.onNewStatus,
     this.avatarImages,
   });
 
@@ -48,6 +49,13 @@ class StatusViewerScreen extends StatefulWidget {
 
   /// بيتنادى بعد «حفظ على الجهاز» بنجاح (SnackBar عند الشاشة الأم).
   final ValueChanged<String>? onSaved;
+
+  /// «إضافة حالة جديدة» من قائمة ⋮ عند صاحب الحالة.
+  ///
+  /// العارض بيقفل نفسه بعد النداء، والشاشة الأم هي اللي بتفتح شاشة النشر
+  /// (عشان تقدر تحدّث قايمتها بعد ما الحالة تتنشر). من غير الـcallback
+  /// العارض بيقفل بس — نفس السلوك القديم.
+  final VoidCallback? onNewStatus;
 
   /// للقطات والاختبارات: صور أفاتار جاهزة بالـid.
   final Map<String, ImageProvider>? avatarImages;
@@ -364,6 +372,17 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       _itemIndex = live.item;
     });
     _startCurrent();
+  }
+
+  /// «إضافة حالة جديدة»: بنبلّغ الشاشة الأم الأول (هي اللي بتفتح شاشة
+  /// النشر وبتحدّث بعدها)، وبعدين نقفل العارض.
+  ///
+  /// قبل كده كان `onNewStatus: () => _close()` — البند اللي اسمه «إضافة
+  /// حالة جديدة» كان بيقفل العارض ويرجّعك للقايمة من غير ما تفتح أي شاشة
+  /// نشر، فالمستخدم يدوس عليه ومايحصلش حاجة.
+  void _newStatus() {
+    widget.onNewStatus?.call();
+    _close();
   }
 
   void _close() {
@@ -783,7 +802,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                               onClose: _close,
                               onDelete: _isMine ? _delete : null,
                               onSave: _isMine ? _save : null,
-                              onNewStatus: _isMine ? () => _close() : null,
+                              onNewStatus: _isMine ? _newStatus : null,
                               onMute: _isMine ? null : _toggleMute,
                               onReport: _isMine ? null : _report,
                               muted: _authorMuted,

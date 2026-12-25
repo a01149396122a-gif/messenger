@@ -62,6 +62,14 @@ class StatusTrayState extends State<StatusTray> {
   bool _loading = true;
   String? _error;
 
+  /// آخر حالة اتنشرت من الشريط.
+  ///
+  /// نفس سبب النسخة اللي في صفحة «التحديثات»: الشريط بيتبني من قراءة
+  /// السيرفر، ولو القراءة رجعت قايمة أقدم من الحالة اللي لسه اتنشرت،
+  /// خانة «حالتي» كانت بتبقى «إضافة حالة» ودوسة عليها بتفتح شاشة نشر
+  /// جديدة فاضية بدل عارض الحالة المنشورة.
+  StatusItem? _justPublished;
+
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
   RealtimeChannel? _channel;
@@ -161,6 +169,12 @@ class StatusTrayState extends State<StatusTray> {
         _muted = muted;
         _error = null;
         _loading = false;
+        // القراءة شافت الحالة اللي نشرناها: مبقاش محتاجين النسخة المحلية.
+        final published = _justPublished;
+        if (published != null &&
+            feed.items.any((item) => item.id == published.id)) {
+          _justPublished = null;
+        }
       });
     } catch (_) {
       if (!mounted) return;
@@ -199,20 +213,52 @@ class StatusTrayState extends State<StatusTray> {
         seen.add(group);
       }
     }
-    return (mine: built.mine, unread: unread, seen: seen, muted: muted);
+    return (
+      mine: _mineWithJustPublished(built.mine),
+      unread: unread,
+      seen: seen,
+      muted: muted,
+    );
+  }
+
+  /// «حالتي» من القايمة، ومعاها الحالة اللي لسه نشرناها لو القايمة ماشافتهاش.
+  StatusGroup? _mineWithJustPublished(StatusGroup? fromFeed) {
+    final published = _justPublished;
+    if (published == null || published.isExpiredAt(_now)) return fromFeed;
+    final items = <StatusItem>[...?fromFeed?.items];
+    if (items.any((item) => item.id == published.id)) return fromFeed;
+    // الأحدث آخر العنصر (الترتيب في [buildStatusGroups] من الأقدم للأحدث).
+    items.add(published);
+    return StatusGroup(
+      author: fromFeed?.author ??
+          StatusAuthor(
+            id: widget.me.id,
+            displayName: widget.me.displayName,
+            avatarUrl: widget.me.avatarUrl,
+          ),
+      items: items,
+      seenIds: fromFeed?.seenIds ?? const <String>{},
+    );
   }
 
   Future<void> _openComposer() async {
-    final published = await Navigator.of(context).push<bool>(
-      appVerticalPageRoute<bool>(
+    final published = await Navigator.of(context).push<StatusItem>(
+      appVerticalPageRoute<StatusItem>(
         (_) => StatusComposerScreen(repository: widget.repository),
       ),
     );
-    if (published == true) await _load(silent: true);
+    if (!mounted || published == null) return;
+    // الحالة اللي اتنشرت بتتحفظ محليًا قبل القراءة: «حالتي» لازم تفتح
+    // عارضها في نفس اللحظة، مش تستنى السيرفر يرجّعها.
+    setState(() => _justPublished = published);
+    await _load(silent: true);
   }
 
   Future<void> _openViewer(List<StatusGroup> groups, int index) async {
     if (groups.isEmpty) return;
+    // «إضافة حالة جديدة» جوه العارض بتقفل العارض وتطلب من هنا تفتح النشر،
+    // عشان الشريط يقدر يحدّث نفسه بعد ما الحالة تتنشر.
+    var wantsNewStatus = false;
     await Navigator.of(context).push<void>(
       appScalePageRoute<void>(
         (_) => StatusViewerScreen(
@@ -221,10 +267,16 @@ class StatusTrayState extends State<StatusTray> {
           repository: widget.repository,
           meId: widget.me.id,
           now: widget.now,
+          onNewStatus: () => wantsNewStatus = true,
         ),
         from: 0.92,
       ),
     );
+    if (!mounted) return;
+    if (wantsNewStatus) {
+      await _openComposer();
+      return;
+    }
     await _load(silent: true);
   }
 
