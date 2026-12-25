@@ -18,8 +18,9 @@ import 'voice_waveform.dart';
 /// موضع التشغيل بيوصل كـ[ValueListenable]: النبضة الواحدة بتعيد بناء
 /// الفقاعة الشغالة بس (جوه [RepaintBoundary])، مش الشات كله.
 ///
-/// العرض من مدة التسجيل: القصيرة أضيق والطويلة بتوصل للسقف (زي واتساب)،
-/// والارتفاع مجموع الموجة وصف الميتا فمابيتغيّرش مع المدة.
+/// المقاس ثابت زي واتساب: العرض من [Sizes.voiceBubbleWidth] والارتفاع مجموع
+/// الموجة وصف الميتا، فكل الرسايل الصوتية بنفس الشكل مهما كان طول التسجيل أو
+/// شكل الموجة.
 class ChatVoiceBubble extends StatelessWidget {
   const ChatVoiceBubble({
     super.key,
@@ -37,7 +38,22 @@ class ChatVoiceBubble extends StatelessWidget {
     required this.onSeek,
     required this.onCycleSpeed,
     this.loading = false,
+    this.playColor,
+    this.avatar,
+    this.wavePlayed,
+    this.wavePending,
   });
+
+  /// ألوان الموجة المقيسة من واتساب (المتلوّن والباهت).
+  final Color? wavePlayed;
+  final Color? wavePending;
+
+  /// صورة المرسل جوه الفقاعة (الواردة بس، زي واتساب).
+  final Widget? avatar;
+
+  /// لون مثلث التشغيل: لون نص الفقاعة. مفيش دايرة وراه، فأي لون
+  /// تعبئة هيكون مش مقروء على الفقاعة.
+  final Color? playColor;
 
   /// مسار المرفق في التخزين — منه بنجيب الملف المحلي اللي بيترسم منه الموجة.
   final String path;
@@ -128,8 +144,40 @@ class ChatVoiceBubble extends StatelessWidget {
   /// الشغل نفسه متخزّن في `_files`. [FutureBuilder] بيقارن الـfuture باللي
   /// قبله، فكان بيشوفه اتغيّر في كل إعادة بناء ويرجّع الموجة لحالة
   /// الانتظار. الدالة دي بترجّع نفس الكائن للنداءات المتكررة.
-  static Future<File?> _fileForCached(String path) =>
-      _files[path] ??= _fileFor(path);
+  static Future<File?> _fileForCached(String path) {
+    final Future<File?>? existing = _files[path];
+    if (existing != null) {
+      // آخر استخدام: بننقله لآخر الخريطة عشان الإخلاء يبقى LRU مش FIFO.
+      _files
+        ..remove(path)
+        ..[path] = existing;
+      return existing;
+    }
+    // الميمو بيتحط هنا، مش جوه [_fileFor]: [_fileFor] دالة `async` فبترجّع
+    // Future ملفوف حوالين الشغل الحقيقي. لما كانت هي اللي بتحط
+    // `_files[path] = future`، الخريطة كانت بتشيل الـFuture الملفوف وشرط
+    // `identical` في التنضيف كان بيقارن بحاجة تانية — فالمدخل ما كانش
+    // بيتشال أبدًا، والرسالة اللي فشل تنزيلها أول مرة تفضل من غير موجة
+    // ومن غير تشغيل لطول الجلسة.
+    final Future<File?> future = _fileFor(path);
+    _files[path] = future;
+    if (_files.length > maxCachedFiles) _files.remove(_files.keys.first);
+    future.then<void>((File? file) {
+      if (file == null) {
+        if (identical(_files[path], future)) _files.remove(path);
+        _failedAt[path] = DateTime.now();
+        if (_failedAt.length > maxCachedFiles) {
+          _failedAt.remove(_failedAt.keys.first);
+        }
+      } else {
+        _failedAt.remove(path);
+      }
+    }, onError: (Object _) {
+      if (identical(_files[path], future)) _files.remove(path);
+      _failedAt[path] = DateTime.now();
+    });
+    return future;
+  }
 
   static Future<File?> _fileFor(String path) async {
     _registerClearOnce();
@@ -157,26 +205,9 @@ class ChatVoiceBubble extends StatelessWidget {
       // الملف راح من الكاش: بنشيل المدخل بس لو لسه هو نفسه.
       if (identical(_files[path], cached)) _files.remove(path);
     }
-    final Future<File?> future = MediaCache.instance.get(path);
-    if (!_files.containsKey(path)) {
-      if (_files.length >= maxCachedFiles) _files.remove(_files.keys.first);
-      if (_failedAt.length >= maxCachedFiles) {
-        _failedAt.remove(_failedAt.keys.first);
-      }
-    }
-    _files[path] = future;
-    future.then<void>((File? file) {
-      if (file == null) {
-        if (identical(_files[path], future)) _files.remove(path);
-        _failedAt[path] = DateTime.now();
-      } else {
-        _failedAt.remove(path);
-      }
-    }, onError: (Object _) {
-      if (identical(_files[path], future)) _files.remove(path);
-      _failedAt[path] = DateTime.now();
-    });
-    return future;
+    // التنزيل نفسه. تسجيل النتيجة في [_files] و[_failedAt] مسؤولية
+    // [_fileForCached] (شوف التعليق هناك) — هنا بنرجّع الشغل بس.
+    return MediaCache.instance.get(path);
   }
 
   @override
@@ -191,28 +222,40 @@ class ChatVoiceBubble extends StatelessWidget {
           builder: (BuildContext context, BoxConstraints constraints) {
             // على شاشة أضيق من العرض الثابت بناخد المتاح بدل ما نفيض بره
             // الفقاعة؛ العرض بيفضل ثابت على نفس الشاشة.
-            final double wanted = widthForSeconds(seconds);
             final double width = constraints.maxWidth.isFinite &&
-                    constraints.maxWidth < wanted
+                    constraints.maxWidth < Sizes.voiceBubbleWidth
                 ? constraints.maxWidth
-                : wanted;
-            // الموجة بتاخد اللي فاضل بعد زرار التشغيل والفراغ اللي جنبه.
+                : Sizes.voiceBubbleWidth;
+            // الموجة بتاخد اللي فاضل بعد الصورة وزرار التشغيل والفراغات
+            // اللي بينهم. العرض بيتحسب قبل البناء (مش جوه LayoutBuilder):
+            // الـFutureBuilder بيعمل Future جديد لكل بناء، فلو اتحسب في
+            // الـlayout كان كل pass بيسأل التنزيل من جديد وما بيستقرش.
+            final double leading =
+                avatar != null ? Sizes.voiceAvatarSize + Space.u8 : 0;
+            final double trailing = Sizes.voicePlayButton + Space.u8;
+            final double waveWidth =
+                (width - leading - trailing).clamp(0.0, double.infinity);
             // clamp: على شاشة ضيقة أو سبليت العرض المتبقي ممكن يبقى سالب،
             // وSizedBox بعرض سالب بيرمي في الـlayout.
-            final double waveWidth =
-                (width - Sizes.voicePlayButton - Space.u10)
-                    .clamp(0.0, double.infinity);
+
 
             Widget content(Duration at) {
+              final Widget playButton = _VoicePlayButton(
+                path: path,
+                playing: playing,
+                loading: loading,
+                onToggle: onToggle,
+                color: playColor,
+              );
               return Row(
                 children: <Widget>[
-                  _VoicePlayButton(
-                    path: path,
-                    playing: playing,
-                    loading: loading,
-                    onToggle: onToggle,
-                  ),
-                  const SizedBox(width: Space.u10),
+                  if (avatar != null) ...<Widget>[
+                    avatar!,
+                    const SizedBox(width: Space.u8),
+                  ] else ...<Widget>[
+                    playButton,
+                    const SizedBox(width: Space.u8),
+                  ],
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -222,66 +265,76 @@ class ChatVoiceBubble extends StatelessWidget {
                           height: Sizes.voiceWaveHeight,
                           child: _wave(context, waveWidth, at),
                         ),
-                        const SizedBox(height: Space.u2),
-                        // الصف الرفيع: المدة، وقت الرسالة، وعلامة القراءة —
-                        // على طرف الفقاعة زي واتساب. الارتفاع ثابت عشان
-                        // الفقاعة ما تتغيّرش لما زرار السرعة يظهر.
+                        // مفيش فراغ بين الموجة والصف اللي تحتها: واتساب
+                        // بيلزقهم، والارتفاع الزايد هو اللي كان بيكبّر الفقاعة.
+                        // صف الميتا زي واتساب بالحرف (مقيس من لقطة حقيقية):
+                        // وقت الرسالة والتك على بداية الصف، والمدة على طرفه
+                        // التاني. في RTL ده معناه: الوقت يمين والمدة شمال —
+                        // يعني كل واحد قصاد الحاجة اللي جنبه فوق.
                         SizedBox(
                           height: Sizes.voiceMetaRowHeight,
-                          child: Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Directionality(
-                              textDirection: TextDirection.rtl,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    formatVoiceDuration(
-                                      playing ? at.inSeconds : seconds,
-                                    ),
-                                    // المدة بتتحرك كل ثانية أثناء التشغيل:
-                                    // أرقام بعرض ثابت عشان العرض ما يهزش.
-                                    style: style.copyWith(
-                                      fontFeatures: const <FontFeature>[
-                                        FontFeature.tabularFigures(),
+                          child: Row(
+                            children: <Widget>[
+                              meta,
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      if (playing) ...<Widget>[
+                                        GestureDetector(
+                                          onTap: onCycleSpeed,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: Space.u6,
+                                              vertical: Space.u1,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: context.colors.card,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                context.radii.pill,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              formatVoiceSpeed(speed),
+                                              style: context.typography.meta
+                                                  .copyWith(
+                                                color: context.colors.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: Space.u6),
                                       ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: Space.u6),
-                                  meta,
-                                  if (playing) ...<Widget>[
-                                    const SizedBox(width: Space.u6),
-                                    GestureDetector(
-                                      onTap: onCycleSpeed,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: Space.u6,
-                                          vertical: Space.u1,
+                                      Text(
+                                        formatVoiceDuration(
+                                          playing ? at.inSeconds : seconds,
                                         ),
-                                        decoration: BoxDecoration(
-                                          color: context.colors.card,
-                                          borderRadius: BorderRadius.circular(
-                                            context.radii.pill,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          formatVoiceSpeed(speed),
-                                          style: context.typography.meta
-                                              .copyWith(
-                                            color: context.colors.primary,
-                                          ),
+                                        // المدة بتتحرك كل ثانية أثناء
+                                        // التشغيل: أرقام بعرض ثابت عشان
+                                        // العرض ما يهزش.
+                                        style: style.copyWith(
+                                          fontFeatures: const <FontFeature>[
+                                            FontFeature.tabularFigures(),
+                                          ],
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ],
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
+                  if (avatar != null) ...<Widget>[
+                    const SizedBox(width: Space.u8),
+                    playButton,
+                  ],
                 ],
               );
             }
@@ -309,14 +362,14 @@ class ChatVoiceBubble extends StatelessWidget {
   /// «صوت» من غير ما تدّعي إنها موجة مقاسة.
   Widget _placeholderWave(BuildContext context, double waveWidth) {
     const List<double> heights = <double>[
-      Space.u6,
-      Space.u12,
-      Space.u20,
-      Space.u8,
-      Space.u16,
-      Space.u24,
-      Space.u10,
       Space.u4,
+      Space.u8,
+      Space.u12,
+      Space.u6,
+      Space.u10,
+      Space.u16,
+      Space.u6,
+      Space.u2,
     ];
     final Color color = context.colors.textSecondary;
     // عدد الأعمدة على قد المساحة: ٨ أعمدة = ٥٦px ثابتة، وكانت بتفيض
@@ -351,6 +404,10 @@ class ChatVoiceBubble extends StatelessWidget {
         onSeek: onSeek,
         width: waveWidth,
         height: Sizes.voiceWaveHeight,
+        // السحب للتنقل وقت التشغيل بس (وقت السكون السحب معناه رد).
+        scrubbable: true,
+        playedColor: wavePlayed,
+        pendingColor: wavePending,
       );
     }
     return FutureBuilder<File?>(
@@ -370,6 +427,8 @@ class ChatVoiceBubble extends StatelessWidget {
               onSeek: (Duration target) => onToggle(),
               width: waveWidth,
               height: Sizes.voiceWaveHeight,
+              playedColor: wavePlayed,
+              pendingColor: wavePending,
             );
           }
           return SizedBox(
@@ -387,23 +446,12 @@ class ChatVoiceBubble extends StatelessWidget {
           onSeek: (Duration target) => onToggle(),
           width: waveWidth,
           height: Sizes.voiceWaveHeight,
+          playedColor: wavePlayed,
+          pendingColor: wavePending,
         );
       },
     );
   }
-}
-
-/// عرض فقاعة الصوت من المدة: القصيرة أضيق، والطويلة بتقف عند السقف.
-///
-/// قبل كده كان العرض ثابت لكل الرسايل، فثانية واحدة و١٠٠ ثانية ليهم نفس
-/// الحجم — ومش ممكن تعرف مدة الرسالة من شكلها.
-double widthForSeconds(int seconds) {
-  const int minAt = Sizes.voiceBubbleMinAtSeconds;
-  const int fullAt = Sizes.voiceBubbleFullAtSeconds;
-  final int clamped = seconds.clamp(minAt, fullAt);
-  final double t = (clamped - minAt) / (fullAt - minAt);
-  return Sizes.voiceBubbleMinWidth +
-      (Sizes.voiceBubbleWidth - Sizes.voiceBubbleMinWidth) * t;
 }
 
 /// مدة الرسالة الصوتية بصيغة m:ss بأرقام عربية-هندية.
@@ -430,12 +478,16 @@ class _VoicePlayButton extends StatefulWidget {
     required this.playing,
     required this.loading,
     required this.onToggle,
+    this.color,
   });
 
   final String path;
   final bool playing;
   final bool loading;
   final VoidCallback onToggle;
+
+  /// لون الأيقونة: لون نص الفقاعة، لأن مفيش دايرة خلفها تدي تباين.
+  final Color? color;
 
   @override
   State<_VoicePlayButton> createState() => _VoicePlayButtonState();
@@ -483,11 +535,12 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
 
   @override
   Widget build(BuildContext context) {
-    final Color foreground = context.colors.onAccentGold;
+    final Color foreground = widget.color ?? context.colors.textPrimary;
     final Widget child;
     if (widget.loading) {
-      child = Padding(
-        padding: const EdgeInsets.all(Space.u10),
+      child = SizedBox(
+        height: Sizes.iconSm,
+        width: Sizes.iconSm,
         child: CircularProgressIndicator(
           strokeWidth: Sizes.borderWidth,
           color: foreground,
@@ -499,13 +552,13 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
       // فافتكره زرار تشغيل معطوب، والزرار اللي بيوعد بالتشغيل هو الصح.
       child = Icon(
         Icons.play_arrow_rounded,
-        size: 22, // design-lint: ok (نقل حرفي لمقاس 22 من الشات، مفيش توكن ليه)
+        size: Sizes.iconMd,
         color: foreground,
       );
     } else {
       child = Icon(
         widget.playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-        size: 22, // design-lint: ok (نقل حرفي لمقاس 22 من الشات، مفيش توكن ليه)
+        size: Sizes.iconMd,
         color: foreground,
       );
     }
@@ -526,15 +579,67 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
       child: GestureDetector(
         onTap: widget.loading ? null : (_failed ? _retry : widget.onToggle),
         behavior: HitTestBehavior.opaque,
-        child: Container(
+        // مفيش دايرة ولا تعبئة: مثلث عريان زي واتساب. الدايرة الخضرا
+        // الكبيرة كانت هي اللي بتخلي الفقاعة أعلى وأثقل من واتساب.
+        child: SizedBox(
           height: Sizes.voicePlayButton,
           width: Sizes.voicePlayButton,
-          decoration: BoxDecoration(
-            color: context.p.accent,
-            shape: BoxShape.circle,
-          ),
-          child: child,
+          child: Center(child: child),
         ),
+      ),
+    );
+  }
+}
+
+
+/// صورة المرسل جوه فقاعة الصوت، ومعاها شارة مايك صغيرة على حافتها.
+///
+/// واتساب بيحطها في الفقاعات الواردة، والشارة بتقول «ده صوت» من غير ما
+/// تاخد مساحة من الموجة.
+class VoiceSenderAvatar extends StatelessWidget {
+  const VoiceSenderAvatar({
+    super.key,
+    required this.child,
+    required this.badgeColor,
+    this.badgeIconColor,
+  });
+
+  /// الصورة نفسها (UserAvatar عندنا).
+  final Widget child;
+
+  /// لون الشارة = لون الفقاعة، فتبان كأنها مقطوعة من الصورة.
+  final Color badgeColor;
+
+  /// لون أيقونة المايك (واتساب: #53BDEB).
+  final Color? badgeIconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: Sizes.voiceAvatarSize,
+      height: Sizes.voiceAvatarSize,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          child,
+          PositionedDirectional(
+            start: -1,
+            bottom: -1,
+            child: Container(
+              width: Sizes.voiceMicBadge,
+              height: Sizes.voiceMicBadge,
+              decoration: BoxDecoration(
+                color: badgeColor,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.mic,
+                size: Sizes.voiceMicGlyph,
+                color: badgeIconColor ?? context.colors.textSecondary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

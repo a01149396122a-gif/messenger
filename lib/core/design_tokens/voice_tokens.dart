@@ -99,6 +99,12 @@ abstract final class VoiceTokens {
   /// نافذة التمييز بين نقرة سريعة وتسجيل مقصود.
   static const int armingDelayMs = 130;
 
+  /// أقل فرق بين طلبين تنقّل أثناء السحب على الموجة.
+  ///
+  /// السحب بيبعت أحداث أكتر من ٦٠ في الثانية؛ من غير الحد ده بنطلب
+  /// `seekTo` لكل بكسل، والصوت بيتقطّع بدل ما يتنقل.
+  static const int seekThrottleMs = 120;
+
   /// كل قد إيه بنسأل المسجل عن شدة الصوت.
   static const int sampleIntervalMs = 55;
 

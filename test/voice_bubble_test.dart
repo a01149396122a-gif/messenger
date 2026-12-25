@@ -13,21 +13,39 @@ import 'package:messenger/theme/design_tokens.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('عرض الفقاعة من المدة', () {
-    test('القصيرة أضيق من الطويلة', () {
-      expect(widthForSeconds(1), lessThan(widthForSeconds(20)));
-      expect(widthForSeconds(20), lessThan(widthForSeconds(60)));
-    });
+  group('عرض الفقاعة ثابت', () {
+    testWidgets('٣ ثواني و٦٠ ثانية بنفس العرض زي واتساب', (tester) async {
+      MediaCache.debugResolver = (String path, String? bucketId) async => null;
+      addTearDown(() => MediaCache.debugResolver = null);
 
-    test('ثانية = ١٠٠ ثانية مش نفس العرض', () {
-      expect(widthForSeconds(100), greaterThan(widthForSeconds(1)));
-    });
+      Future<double> bubbleWidth(int seconds) async {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ChatVoiceBubble(
+                path: 'chat/1/me/w$seconds.m4a',
+                playing: false,
+                playingPath: null,
+                position: ValueNotifier<Duration>(Duration.zero),
+                seconds: seconds,
+                total: Duration(seconds: seconds),
+                meta: const SizedBox.shrink(),
+                style: const TextStyle(),
+                speed: 1,
+                onToggle: () {},
+                onSeek: (_) {},
+                onCycleSpeed: () {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pump();
+        return tester.getSize(find.byType(ChatVoiceBubble)).width;
+      }
 
-    test('السقف والأرضية من التوكنز', () {
-      expect(widthForSeconds(0), Sizes.voiceBubbleMinWidth);
-      expect(widthForSeconds(1), Sizes.voiceBubbleMinWidth);
-      expect(widthForSeconds(60), Sizes.voiceBubbleWidth);
-      expect(widthForSeconds(1000), Sizes.voiceBubbleWidth);
+      expect(await bubbleWidth(3), Sizes.voiceBubbleWidth);
+      expect(await bubbleWidth(60), Sizes.voiceBubbleWidth,
+          reason: 'الفقاعة كانت بتطول مع المدة؛ المفروض عرض ثابت زي واتساب');
     });
   });
 

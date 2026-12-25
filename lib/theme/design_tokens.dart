@@ -1010,32 +1010,40 @@ abstract final class Sizes {
   /// قطر زر الإرسال/المايك الدائري في الكومبوزر.
   static const double sendButton = 48;
 
-  /// قطر زر التشغيل الدائري جوه الرسالة الصوتية (جوّه هدف ٤٨).
-  static const double voicePlayButton = 36;
-
-  /// أقصى عرض لفقاعة الرسالة الصوتية.
+  /// قطر هدف اللمس حول أيقونة التشغيل في الرسالة الصوتية.
   ///
-  /// العرض بيتدرّج مع المدة زي واتساب: من [voiceBubbleMinWidth] عند
-  /// [voiceBubbleMinAtSeconds] للسقف ده عند [voiceBubbleFullAtSeconds]
-  /// وبعدها بيقف؛ وعلى شاشة أضيق بناخد المتاح بدل ما نفيض.
+  /// مش مقاس الرسم: الرسم مثلث عادي من غير دايرة ولا تعبئة (زي واتساب)،
+  /// وده اللي كان بيخلي الفقاعة أعلى من اللازم.
+  static const double voicePlayButton = 24;
+
+  /// عرض فقاعة الرسالة الصوتية.
+  ///
+  /// ثابت لكل الرسايل الصوتية مهما كان طول التسجيل أو شكل الموجة (زي
+  /// واتساب)؛ على شاشة أضيق منه بناخد المتاح بدل ما نفيض.
   static const double voiceBubbleWidth = 232;
 
-  /// عرض فقاعة الصوت لأقصر تسجيل.
-  static const double voiceBubbleMinWidth = 170;
-
-  /// أقصر مدة بتاخد [voiceBubbleMinWidth].
-  static const int voiceBubbleMinAtSeconds = 1;
-
-  /// عند المدة دي (أو أكتر) الفقاعة بتقف عند [voiceBubbleWidth].
-  static const int voiceBubbleFullAtSeconds = 60;
-
   /// ارتفاع الموجة جوه الفقاعة الصوتية.
-  static const double voiceWaveHeight = 26;
+  ///
+  /// ١٨ مش ٢٦: مقاس واتساب المقيس من لقطة حقيقية — الموجة باند رفيع تحتل
+  /// حوالي ثلث ارتفاع الفقاعة، مش عنصر ضخم. ٢٦ كانت بتخلي الفقاعة أعلى
+  /// من واتساب بحوالي ١٠dp.
+  static const double voiceWaveHeight = 23.6;
+
+  /// قطر صورة المرسل جوه فقاعة الصوت (مقيس من لقطة واتساب: 125px على 2.75).
+  static const double voiceAvatarSize = 45;
+
+  /// شارة المايك على حافة صورة المرسل.
+  static const double voiceMicBadge = 14;
+  static const double voiceMicGlyph = 9;
 
   /// ارتفاع الصف الرفيع اللي تحت الموجة (المدة + وقت الرسالة + علامة القراءة).
   ///
-  /// ثابت عشان ارتفاع الفقاعة ما يتغيّرش لما زرار السرعة يظهر وقت التشغيل.
-  static const double voiceMetaRowHeight = 22;
+  /// ١٨ = ارتفاع سطر الوقت (11.5sp × 1.2 ≈ 14) + شريط السرعة (١٧.٨ مع
+  /// حشوه)، وثابت عشان ارتفاع الفقاعة ما يتغيّرش لما السرعة تظهر.
+  static const double voiceMetaRowHeight = 16;
+
+  /// مقاس نص المدة/الوقت جوه فقاعة الصوت (واتساب: 11sp).
+  static const double voiceMetaTextSize = 11;
 
   /// المسافة بين رسالتين من نفس المرسل.
   static const double messageGapSameSender = 2;

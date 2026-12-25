@@ -8263,6 +8263,7 @@ class _ChatScreenState extends State<ChatScreen>
     final direct = kIsWeb && file == null;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
+      _voicePosition.value = Duration.zero;
       if (mounted) setState(() => _playingVoiceUrl = null);
       return;
     }
@@ -8299,6 +8300,8 @@ class _ChatScreenState extends State<ChatScreen>
     if (!VoiceService.instance.isPlaying &&
         VoiceService.instance.lastPlaybackError == null &&
         _playingVoiceUrl == url) {
+      // خلص: المؤشر يرجع لأول الرسالة زي واتساب، مش يفضل عند الآخر.
+      _voicePosition.value = Duration.zero;
       setState(() => _playingVoiceUrl = null);
     }
   }
@@ -8334,7 +8337,7 @@ class _ChatScreenState extends State<ChatScreen>
       return _manualMediaBox(
         message,
         manual,
-        width: widthForSeconds(message.voiceSeconds),
+        width: Sizes.voiceBubbleWidth,
       );
     }
     final c = AppChatColors.of(context);
@@ -8346,8 +8349,33 @@ class _ChatScreenState extends State<ChatScreen>
     // المدة ووقت الرسالة بنفس ستايل الميتا بالظبط، وعلى خلفية الفقاعة نفسها.
     final Color onColor = mine ? c.outgoingBubble : c.incomingBubble;
 
+    // صورة المرسل جوه الفقاعة للوارد بس، زي واتساب. الصادر مالوش صورة:
+    // المستخدم عارف إنه هو اللي بعت.
+    final Widget? voiceAvatar = mine
+        ? null
+        : VoiceSenderAvatar(
+            badgeColor: c.incomingBubble,
+            badgeIconColor: const Color(0xFF53BDEB), // design-lint: ok (لون مقيس من لقطة واتساب)
+            child: UserAvatar(
+              uid: message.senderId,
+              name: widget.chat.nameOf(message.senderId),
+              path: widget.chat.avatarOf(message.senderId),
+              radius: Sizes.voiceAvatarSize / 2,
+            ),
+          );
+
+    // ألوان الموجة من واتساب ٢٠٢٦ (مقيسة من لقطة المستخدم):
+    // واردة: باهت #667781 ومتلوّن #53BDEB — صادرة: باهت #4F8A7E ومتلوّن #E9EDEF.
+    final Color wavePlayed =
+        mine ? const Color(0xFFE9EDEF) : const Color(0xFF53BDEB); // design-lint: ok (لون مقيس من لقطة واتساب)
+    final Color wavePending =
+        mine ? const Color(0xFF4F8A7E) : const Color(0xFF667781); // design-lint: ok (لون مقيس من لقطة واتساب)
+
     return ChatVoiceBubble(
       path: path,
+      avatar: voiceAvatar,
+      wavePlayed: wavePlayed,
+      wavePending: wavePending,
       waveform: message.voiceWaveform,
       playing: playing,
       playingPath: playing ? _playingVoiceUrl : null,
@@ -8355,7 +8383,10 @@ class _ChatScreenState extends State<ChatScreen>
       seconds: message.voiceSeconds,
       total: total,
       meta: _meta(message, mine: mine),
-      style: _metaStyle(c, mine: mine, onColor: onColor),
+      style: _metaStyle(c, mine: mine, onColor: onColor)
+          .copyWith(fontSize: Sizes.voiceMetaTextSize),
+      // المثلث بلون نص الفقاعة: مفيش دايرة وراه تدي تباين.
+      playColor: mine ? c.outgoingText : c.incomingText,
       loading: _voiceLoadingPath == path,
       speed: VoiceService.instance.speed,
       onToggle: () => unawaited(_toggleVoice(message)),

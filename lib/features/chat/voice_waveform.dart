@@ -4,6 +4,7 @@ import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
+import '../../core/design_tokens/voice_tokens.dart';
 import '../../theme/app_theme.dart';
 
 
@@ -21,7 +22,21 @@ class VoiceWaveform extends StatefulWidget {
     this.stored,
     this.width = 120,
     this.height = 26,
+    this.scrubbable = false,
+    this.playedColor,
+    this.pendingColor,
   });
+
+  /// ألوان الموجة: المتلوّن (اللي اتسمع) والباهت. null = ألوان الثيم.
+  final Color? playedColor;
+  final Color? pendingColor;
+
+  /// السحب على الموجة للتنقل جوه الرسالة.
+  ///
+  /// بيتفعّل وقت التشغيل بس: وقت السكون السحب الأفقي على الفقاعة معناه
+  /// «رد على الرسالة» (SwipeToReply)، ومش صح نسحبه منه. أثناء التشغيل
+  /// واتساب بتخلي السحب على الموجة تنقّل — وده اللي بيتعمل هنا.
+  final bool scrubbable;
 
   /// مسار الملف المحلي (من الكاش).
   final String path;
@@ -108,6 +123,9 @@ class VoiceWaveform extends StatefulWidget {
 class _VoiceWaveformState extends State<VoiceWaveform> {
   List<double>? _samples;
 
+  /// آخر موضع طلبناه بالسحب: بنمنع نداء seek لكل بكسل (بيكسّر الصوت).
+  Duration? _lastSeek;
+
   @override
   void initState() {
     super.initState();
@@ -159,6 +177,25 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
     }
   }
 
+  /// التنقل لموضع نسبي من عرض الموجة.
+  ///
+  /// [localPosition] بالنسبة للودجت نفسه، فالنسبة دي هي نفسها اللي
+  /// الرسّام بيستخدمها للتقدم — يعني اللي بتشوفه تحت صباعك هو اللي
+  /// بيتشغّل.
+  void _seekTo(Offset localPosition) {
+    if (widget.total.inMilliseconds <= 0) return;
+    final double ratio = (localPosition.dx / widget.width).clamp(0.0, 1.0);
+    final Duration target = widget.total * ratio;
+    final Duration? last = _lastSeek;
+    if (last != null &&
+        (target - last).inMilliseconds.abs() <
+            VoiceTokens.seekThrottleMs) {
+      return;
+    }
+    _lastSeek = target;
+    widget.onSeek(target);
+  }
+
   @override
   Widget build(BuildContext context) {
     final raw = _samples;
@@ -170,12 +207,11 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
         : (widget.position.inMilliseconds / widget.total.inMilliseconds)
             .clamp(0.0, 1.0);
     return GestureDetector(
-      onTapDown: (details) {
-        if (widget.total.inMilliseconds <= 0) return;
-        final ratio =
-            (details.localPosition.dx / widget.width).clamp(0.0, 1.0);
-        widget.onSeek(widget.total * ratio);
-      },
+      onTapDown: (details) => _seekTo(details.localPosition),
+      onHorizontalDragStart:
+          widget.scrubbable ? (d) => _seekTo(d.localPosition) : null,
+      onHorizontalDragUpdate:
+          widget.scrubbable ? (d) => _seekTo(d.localPosition) : null,
       child: SizedBox(
         width: widget.width,
         height: widget.height,
@@ -197,8 +233,9 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
                     painter: _WavePainter(
                       samples: samples,
                       progress: progress,
-                      played: context.colors.primary,
-                      pending: context.colors.textDisabled,
+                      played: widget.playedColor ?? context.colors.primary,
+                      pending:
+                          widget.pendingColor ?? context.colors.textDisabled,
                     ),
                   ),
       ),
