@@ -9,7 +9,7 @@ import '../../data/crash_reporting.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/design/design.dart';
+import '../../design/widgets/design.dart';
 import '../settings/settings_widgets.dart';
 
 /// استرجاع كلمة السر بكود على الإيميل — خطوتين في نفس الشيت.

@@ -11,7 +11,7 @@ import '../../data/sticker_store.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';

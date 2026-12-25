@@ -8,10 +8,11 @@ import 'package:path_provider/path_provider.dart';
 
 import 'chat_repository.dart' show newClientMessageId;
 import 'status_media.dart';
-import 'models/privacy_settings.dart';
-import 'models/status.dart';
+import '../domain/models/privacy_settings.dart';
+import '../domain/models/status.dart';
 import 'status_mute_service.dart';
 import 'status_repository.dart';
+import 'wall_clock.dart';
 
 /// هل الخطأ معناه «العمود مش موجود»؟ 42703 من Postgres، أو PGRST204 من
 /// schema cache بتاع PostgREST. بنستخدمها عشان نشر الحالة يفضل شغال لو
@@ -72,7 +73,9 @@ class SupabaseStatusRepository implements StatusRepository {
 
   @override
   Future<StatusFeed> loadFeed() async {
-    final now = DateTime.now().toUtc();
+    // ساعة التطبيق مش ساعة الجهاز: قفزة في ساعة الجهاز كانت بتخفي
+    // حالات لسه وقتها أو بتخلّي حالات خلصت تفضل في الشريط.
+    final now = WallClock.now().toUtc();
     final rows = await _db
         .from('statuses')
         .select()

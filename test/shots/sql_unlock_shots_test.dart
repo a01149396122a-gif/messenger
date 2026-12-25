@@ -3,9 +3,9 @@
 // الرسائل المختفية الافتراضية).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/content_report.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/content_report.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:messenger/features/admin/reports_repository.dart';
 import 'package:messenger/features/admin/reports_review_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';

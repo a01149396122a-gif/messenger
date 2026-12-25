@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../design/app_design.dart' show activeMotion;
+import '../app_design.dart' show activeMotion;
 import '../../theme/design_tokens.dart';
 
 /// دخول متدرّج لعناصر قايمة عند أول فتح (٤٠ms بين العنصر والتالي).

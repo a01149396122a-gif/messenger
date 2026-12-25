@@ -9,7 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/media_stalled.dart';
 import 'package:messenger/data/media_storage.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/data/network_status.dart';
 import 'package:messenger/data/offline_error.dart';
 import 'package:messenger/data/outbox.dart';

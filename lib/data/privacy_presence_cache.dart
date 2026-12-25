@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/settings/app_settings_store.dart';
-import 'models/privacy_settings.dart';
+import '../domain/models/privacy_settings.dart';
 
 /// آخر إعداد «آخر ظهور» بتاعي، محفوظ محليًا.
 ///

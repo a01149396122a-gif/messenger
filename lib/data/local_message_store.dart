@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute, kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'models/message.dart';
+import '../domain/models/message.dart';
 import 'perf_log.dart';
 import 'sync_limits.dart';
 import 'wall_clock.dart';

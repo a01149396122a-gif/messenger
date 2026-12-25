@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:messenger/data/chat_wallpaper_store.dart';
 import 'package:messenger/data/local_message_store.dart';
-import 'package:messenger/data/models/chat_wallpaper.dart';
+import 'package:messenger/domain/models/chat_wallpaper.dart';
 import 'package:messenger/features/chat/chat_wallpaper_layer.dart';
 import 'package:messenger/theme/chat_colors.dart';
 

@@ -6,7 +6,7 @@ import '../../data/network_status.dart';
 import '../../data/permission_service.dart';
 import '../../theme/tokens.dart';
 import '../../theme/call_tokens.dart';
-import '../../widgets/design/design.dart';
+import '../../design/widgets/design.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_dialpad.dart';

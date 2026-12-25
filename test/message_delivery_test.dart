@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:messenger/data/message_delivery.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';

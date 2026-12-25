@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
-import '../../widgets/design/rs_chevron.dart';
+import '../../design/widgets/rs_chevron.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -14,7 +14,7 @@ import '../../data/media_service.dart';
 import '../../data/permission_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
-import '../../data/models/app_user.dart';
+import '../../domain/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
@@ -33,7 +33,7 @@ import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
-import '../../widgets/design/avatar_edit_badge.dart';
+import '../../design/widgets/avatar_edit_badge.dart';
 
 /// حالة رقم الموبايل كما نعرفها الآن — مش كما نفترضها.
 enum _PhoneState { unknown, linked, unlinked, failed }

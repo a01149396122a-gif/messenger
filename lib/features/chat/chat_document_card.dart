@@ -181,7 +181,9 @@ class ChatDocumentCard extends StatelessWidget {
                             displayName,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: TextDirection.rtl,
+                            // الاتجاه من اسم الملف نفسه: الاسم اللاتيني كان
+                            // بيتعرض بترتيب RTL وبيتقصّ من أوله.
+                            textDirection: _nameDirection(context, displayName),
                             style: TextStyle(
                               fontSize: DocCardMetrics.nameSize, // design-lint: ok (مقاس من اللقطة)
                               height: 1.15,
@@ -578,4 +580,26 @@ int? _pdfPages(String text) {
   // مفيش /Count: عدّ الصفحات نفسها (/Type /Page مش /Pages).
   final int n = _pdfPagePattern.allMatches(text).length;
   return n > 0 ? n : null;
+}
+
+/// اتجاه اسم الملف من أول حرف قوي فيه، مش من لغة الواجهة.
+///
+/// اسم لاتيني جوه واجهة عربية كان بيتعرض بترتيب RTL وبيتقصّ بـ«…» من أول
+/// الاسم بدل آخره. الأرقام والإيموجي وعلامات الترقيم محايدة في خوارزمية
+/// الـbidi، فلو مفيش حرف قوي بنرجع لاتجاه الواجهة.
+TextDirection _nameDirection(BuildContext context, String name) {
+  for (final int rune in name.runes) {
+    if ((rune >= 0x0590 && rune <= 0x08FF) ||
+        (rune >= 0xFB1D && rune <= 0xFDFF) ||
+        (rune >= 0xFE70 && rune <= 0xFEFF)) {
+      return TextDirection.rtl;
+    }
+    if ((rune >= 0x41 && rune <= 0x5A) ||
+        (rune >= 0x61 && rune <= 0x7A) ||
+        (rune >= 0x00C0 && rune <= 0x024F) ||
+        (rune >= 0x0370 && rune <= 0x04FF)) {
+      return TextDirection.ltr;
+    }
+  }
+  return Directionality.of(context);
 }

@@ -7,7 +7,7 @@ import 'package:messenger/core/haptics/app_haptics.dart';
 import 'package:messenger/core/settings/app_settings_store.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/chat_presence_channel.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:messenger/data/privacy_presence_cache.dart';
 import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/data/notification_service.dart';

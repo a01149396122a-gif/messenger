@@ -9,22 +9,22 @@ import 'auto_download_settings.dart';
 import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
-import 'models/app_user.dart';
-import 'models/linked_device.dart';
+import '../domain/models/app_user.dart';
+import '../domain/models/linked_device.dart';
 import 'linked_devices_failure.dart';
 import 'privacy_presence_cache.dart';
 import 'wall_clock.dart';
-import 'models/avatar_update.dart';
-import 'models/chat_summary.dart';
+import '../domain/models/avatar_update.dart';
+import '../domain/models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_delivery.dart';
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
-import 'models/message.dart';
+import '../domain/models/message.dart';
 import 'message_columns.dart';
-import 'models/privacy_settings.dart';
+import '../domain/models/privacy_settings.dart';
 import 'status_privacy_signal.dart';
-import 'models/profile_card.dart';
+import '../domain/models/profile_card.dart';
 import '../core/settings/app_settings_store.dart';
 import '../core/flags/feature_flags.dart';
 
@@ -190,6 +190,20 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   bool isChatChannelSubscribed(String chatId) =>
       _channelStatus[chatId] == RealtimeSubscribeStatus.subscribed;
+
+  /// بيتنادى مع الخروج: خرائط حالة القنوات ملك الجلسة اللي خرجت.
+  ///
+  /// الريبو نسخة واحدة في التطبيق (app.dart) وبيعيش أطول من الحساب،
+  /// والخروج بيمسح الكاش والطابور لكن الخرائط دي كانت بتفضل زي ما هي.
+  /// فقناة ماتت من غير ما الـsubscribe callback يتبعت كانت بتسيب
+  /// 'subscribed' قديمة، وفحص الصحة في الشات (كل ٥ دقايق) بيرجع بدري
+  /// على أساسها — يعني القناة ميتة والفحص مطمّن.
+  ///
+  /// القنوات نفسها مش بتتقفل من هنا: الشاشات بتشيلها في onCancel، والمسح
+  /// هنا للحالة بس عشان ما نسيبش قناة بلا مالك.
+  void resetRealtimeState() {
+    _channelStatus.clear();
+  }
 
   /// عدد الـcontrollers اللي لسه ماسكة ذاكرة لكل محادثة اتفتحت.
   ///
@@ -663,7 +677,10 @@ class SupabaseChatRepository implements ChatRepository {
     required int offset,
     required int limit,
   }) {
-    final key = '$offset:$limit';
+    // المفتاح فيه الحساب: الخروج ما بيمسحش الخرائط دي، وحساب تاني على نفس
+    // الجهاز كان ممكن ياخد صفحة محادثات الحساب اللي قبله من الكاش (٣ ثواني)
+    // قبل ما السيرفر يرد.
+    final key = '${_db.auth.currentUser?.id ?? ''}:$offset:$limit';
     final existing = _chatsInFlight[key];
     if (existing != null) return existing;
     final recent = _chatsRecent[key];
@@ -679,6 +696,10 @@ class SupabaseChatRepository implements ChatRepository {
             .from('chat_list')
             .select()
             .order('last_message_at', ascending: false)
+            // ترتيب كامل: من غير الـid المحادثات اللي ليها نفس
+            // last_message_at (دقيقة واحدة في الداتابيز) بتيجي بترتيب
+            // غير ثابت، فحدود الصفحات بتتحرك من طلب لطلب.
+            .order('id', ascending: false)
             .range(offset, offset + limit - 1);
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
         _chatsRecent[key] = (at: DateTime.now(), rows: parsed);
@@ -1101,6 +1122,13 @@ class SupabaseChatRepository implements ChatRepository {
         } else {
           // كل اللي revision بتاعه أكبر من مؤشرنا: الجديد والمتعدّل
           // والمحذوف في نفس الاستعلام.
+          //
+          // السقف (١٠ صفحات × ٢٠٠) حماية من لفّة طويلة، لكن قبل كده كان
+          // بيسيب المؤشر في النص ويخلّص في السكوت — الشاشة ترسم نسخة ناقصة
+          // ومحدش يعرف. لو الصفحة الأخيرة طلعت مليانة يبقى لسه فيه
+          // تغييرات: بنطلب دورة تانية (المؤشر اتقدّم مع كل صفحة، فالدورة
+          // الجاية بتكمّل من مكانه) بدل ما نقف.
+          var more = false;
           for (var page = 0; page < 10; page++) {
             final rows = await _db
                 .from('messages')
@@ -1110,10 +1138,15 @@ class SupabaseChatRepository implements ChatRepository {
                 .order('revision', ascending: true)
                 .limit(200);
             if (controller.isClosed) return;
-            if (rows.isEmpty) break;
+            if (rows.isEmpty) {
+              more = false;
+              break;
+            }
             state.applyChanges(rows.map(ChatMessage.fromMap).toList());
-            if (rows.length < 200) break;
+            more = rows.length >= 200;
+            if (!more) break;
           }
+          if (more) rerun = true;
         }
         push();
       } catch (e, st) {
@@ -2025,6 +2058,16 @@ class SupabaseChatRepository implements ChatRepository {
         .toList();
   }
 
+  /// هروب نمط LIKE قبل ما النص يتحوّل wildcards.
+  ///
+  /// النص ده جاي من المستخدم: بحث عن «100%» كان بيبقى `%100%%` ويرجّع
+  /// كل الرسايل، و«_» كانت بتطابق أي حرف واحد. الباك سلاش الأول عشان
+  /// الهروب اللي بنضيفه ما يتهربش تاني.
+  static String escapeLikePattern(String value) => value
+      .replaceAll('\\', '\\\\')
+      .replaceAll('%', '\\%')
+      .replaceAll('_', '\\_');
+
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
     required String query,
@@ -2115,7 +2158,7 @@ class SupabaseChatRepository implements ChatRepository {
           .from('messages')
           .select()
           .eq('chat_id', chatId)
-          .ilike('content', '%$variant%')
+          .ilike('content', '%${escapeLikePattern(variant)}%')
           .order('seq', ascending: false)
           .limit(limit);
       for (final row in rows) {
@@ -2157,6 +2200,10 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.rpc('unstar_message', params: {'p_message': messageId});
   }
 
+  /// عدد المعرّفات في الطلب الواحد لتفاعلات الرسايل: ١٠٠ × ٣٧ حرف ≈ ٣.٧
+  /// كيلوبايت، وهو نص السقف اللي matchContacts بيسيبه هامش تحته.
+  static const int _reactionBatch = 100;
+
   @override
   Future<Map<String, ReactionSummary>> loadReactions({
     required String chatId,
@@ -2164,10 +2211,21 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     if (messageIds.isEmpty) return <String, ReactionSummary>{};
     final me = _db.auth.currentUser?.id;
-    final rows = await _db
-        .from('message_reactions')
-        .select('message_id, user_id, emoji')
-        .inFilter('message_id', messageIds);
+    // `in.(...)` بيتبني في الـURL: الشاشة بتبعت لحد kMaxHeldMessages (٢٠٠)
+    // رسالة، يعني ~٧.٤ كيلوبايت + الترميز — قريب من سقف طول الـURL عند
+    // البوابة، والطلب كان بيرجع 414 أو فاضي. بنقسّم زي matchContacts
+    // وبنجمع النتايج.
+    final rows = <dynamic>[];
+    for (var start = 0; start < messageIds.length; start += _reactionBatch) {
+      final end = (start + _reactionBatch < messageIds.length)
+          ? start + _reactionBatch
+          : messageIds.length;
+      final batch = await _db
+          .from('message_reactions')
+          .select('message_id, user_id, emoji')
+          .inFilter('message_id', messageIds.sublist(start, end));
+      rows.addAll(batch);
+    }
 
     final counts = <String, Map<String, int>>{};
     final reactors = <String, Map<String, List<String>>>{};

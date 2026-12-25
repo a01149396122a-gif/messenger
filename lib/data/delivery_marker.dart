@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'chat_repository.dart';
-import 'models/chat_summary.dart';
+import '../domain/models/chat_summary.dart';
 import 'user_realtime.dart';
 
 /// «الرسالة وصلت لجهازي» — بلاغ التسليم من ناحية المستقبِل.

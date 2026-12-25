@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../data/models/content_report.dart';
+import '../../domain/models/content_report.dart';
 
 /// قراءة البلاغات وتغيير حالتها — للمراجعين بس.
 ///

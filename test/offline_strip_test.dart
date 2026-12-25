@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/network_status.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/offline_strip.dart';
+import 'package:messenger/design/widgets/offline_strip.dart';
 
 /// شريط «مفيش نت» (جدول ٢ صف ٤١): بيظهر لما الشبكة تقطع، وبيختفي لما ترجع.
 

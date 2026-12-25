@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../design/app_design.dart' show activeMotion;
+import '../app_design.dart' show activeMotion;
 import '../../theme/design_tokens.dart';
 
 /// دخول فقاعة جديدة في المحادثة (جدول ٢ صف ٧ للصادر وصف ٩ للوارد).

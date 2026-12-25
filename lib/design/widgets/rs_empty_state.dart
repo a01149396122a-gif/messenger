@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_palette.dart';
 import '../../theme/design_tokens.dart';
-import 'app_button.dart';
-import 'empty_state.dart';
+import './app_button.dart';
+import './empty_state.dart';
 
 /// الحالة الفاضية بشكلين، بنفس مفردات [EmptyState] الموجودة:
 ///

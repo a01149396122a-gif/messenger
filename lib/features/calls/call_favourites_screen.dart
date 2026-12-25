@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart' show VoiceCall;
 import 'favourites_store.dart';

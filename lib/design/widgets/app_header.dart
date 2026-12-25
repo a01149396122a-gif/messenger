@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
-import 'app_field.dart';
+import './app_field.dart';
 
 /// إجراء في آخر الهيدر: أيقونة 24 جوه مساحة لمس 48.
 @immutable

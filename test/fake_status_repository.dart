@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:messenger/data/models/status.dart';
+import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/data/status_media.dart';
 import 'package:messenger/data/status_repository.dart';
 

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/message_columns.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 
 /// القايمة المحددة لأعمدة `messages` لازم تغطي كل مفتاح بيقراه
 /// `ChatMessage.fromMap`. العمود الناقص ما بيرمي خطأ — بيقع null بصمت،

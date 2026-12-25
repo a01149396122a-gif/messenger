@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../../theme/app_theme.dart';
 
 /// هيكل تحميل لقايمة المحادثات: نفس مقاسات الصف الحقيقي (76dp، أفاتار 52).
 ///

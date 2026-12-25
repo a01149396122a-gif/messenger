@@ -6,7 +6,7 @@ import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_blocked_phones_screen.dart';
 import 'admin_chats_tab.dart';

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
 import '../../design/numerals.dart';
-import '../../data/models/message.dart';
+import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'cached_media_image.dart';

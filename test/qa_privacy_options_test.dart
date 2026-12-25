@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';

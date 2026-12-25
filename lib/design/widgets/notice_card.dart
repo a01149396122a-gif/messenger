@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../design/numerals.dart';
+import '../numerals.dart';
 import '../../theme/design_tokens.dart';
-import 'pressable.dart';
+import './pressable.dart';
 
 /// لون حالة كارت الإشعار: شريط جانبي + تلوين الأيقونة.
 enum AppNoticeTone { primary, success, danger, warning }

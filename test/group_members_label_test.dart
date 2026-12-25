@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 
 void main() {
   test('عدد أعضاء الجروب بالعربي', () {

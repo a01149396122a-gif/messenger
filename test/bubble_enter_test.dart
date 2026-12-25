@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/design/app_design.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/bubble_enter.dart';
+import 'package:messenger/design/widgets/bubble_enter.dart';
 
 /// حركة الرسايل الجديدة (صف ٧ و٩) والتكات (١١ و١٢) والشارة (٢١ و٢٢):
 /// العنصر الجديد بس هو اللي بيتحرك، والقديم مابيتحطش عليه أي طبقة.

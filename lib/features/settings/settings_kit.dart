@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
-import '../../widgets/design/rs_chevron.dart';
+import '../../design/widgets/rs_chevron.dart';
 
 /// مقاسات قالب الإعدادات اللي مش في شبكة المسافات (36 مربع الأيقونة،
 /// 56 أقل ارتفاع لصف الراديو، 66 مسافة بداية الفاصل، 64 أقل ارتفاع للصف).

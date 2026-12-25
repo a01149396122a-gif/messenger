@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_cache.dart';
-import 'package:messenger/data/models/content_report.dart';
+import 'package:messenger/domain/models/content_report.dart';
 import 'package:messenger/features/admin/report_media_preview.dart';
 import 'package:messenger/features/admin/reports_repository.dart';
 import 'package:messenger/features/admin/reports_review_screen.dart';

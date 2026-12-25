@@ -8,7 +8,7 @@ import 'package:messenger/data/chat_list_cache.dart';
 import 'package:messenger/data/local_message_store.dart';
 import 'package:messenger/data/media_service.dart';
 import 'package:messenger/data/media_storage.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/data/outbox_flusher.dart';
 

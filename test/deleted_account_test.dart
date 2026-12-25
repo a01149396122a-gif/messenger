@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 
 void main() {
   ChatSummary direct(List<ChatMemberInfo> members) => ChatSummary(

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/haptics/app_haptics.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart';
 import 'call_dialer_screen.dart';

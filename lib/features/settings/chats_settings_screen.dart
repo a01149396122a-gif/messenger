@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/app_settings.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
-import '../../data/models/chat_wallpaper.dart';
+import '../../domain/models/chat_wallpaper.dart';
 import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';

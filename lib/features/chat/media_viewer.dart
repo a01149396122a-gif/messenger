@@ -8,7 +8,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:video_player/video_player.dart';
 
 import '../../data/media_cache.dart';
-import '../../data/models/message.dart';
+import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'media_io_stub.dart'

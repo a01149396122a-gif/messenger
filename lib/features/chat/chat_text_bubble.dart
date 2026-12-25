@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../data/models/message.dart';
+import '../../domain/models/message.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 

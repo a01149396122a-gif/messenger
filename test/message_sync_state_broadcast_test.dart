@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/message_sync_state.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 
 /// البث بقى بيحمل صف الرسالة (patch_038). الاختبارات دي بتحمي القرار المهم:
 /// رسالة من البث بتدخل المخزن بس لو الـ seq متصل باللي عندنا — أي فجوة

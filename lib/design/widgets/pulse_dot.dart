@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../design/app_design.dart' show activeMotion, motionLocked;
+import '../app_design.dart' show activeMotion, motionLocked;
 
 /// النقطة الحمرا أثناء التسجيل (جدول ٢ صف ١٨).
 ///

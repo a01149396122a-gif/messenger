@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
 

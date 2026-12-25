@@ -1,7 +1,7 @@
 // شريط التقدم ٢px تحت الفيديو، وسبب فشل التحميل + «حاول تاني».
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
 import 'package:messenger/theme/app_theme.dart';
 

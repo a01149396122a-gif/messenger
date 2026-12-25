@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
-import 'app_button.dart';
+import './app_button.dart';
 
 /// الحالة الفاضية: أيقونة كبيرة، سطرين شرح، وزرار واحد للخطوة اللي بعدها.
 class EmptyState extends StatelessWidget {

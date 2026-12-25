@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/chat_repository.dart';
-import '../../data/models/content_report.dart';
+import '../../domain/models/content_report.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';

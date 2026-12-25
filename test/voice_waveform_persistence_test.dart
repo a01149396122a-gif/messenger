@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/design_tokens/voice_tokens.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/data/voice_service.dart';
 import 'package:messenger/features/chat/voice/waveform_engine.dart';
 

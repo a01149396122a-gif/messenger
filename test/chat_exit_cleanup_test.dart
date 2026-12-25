@@ -3,8 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:messenger/data/chat_exit_cleanup.dart';
 import 'package:messenger/data/chat_list_cache.dart';
 import 'package:messenger/data/local_message_store.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

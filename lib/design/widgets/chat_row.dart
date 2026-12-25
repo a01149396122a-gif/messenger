@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
-import 'message_bubble.dart' show MessageStatus;
-import '../../design/numerals.dart';
+import './message_bubble.dart' show MessageStatus;
+import '../numerals.dart';
 
 /// صف المحادثة في قايمة الشاتات.
 ///

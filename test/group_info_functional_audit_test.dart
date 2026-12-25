@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/group_photo.dart';
 import 'package:messenger/features/chat/media_gallery_screen.dart';

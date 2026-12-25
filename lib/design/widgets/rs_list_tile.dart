@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_palette.dart';
 import '../../theme/design_tokens.dart';
-import 'rs_chevron.dart';
+import './rs_chevron.dart';
 
 /// صف مسطّح زي صفوف واتساب: أيقونة، عنوان، سطر شرح، وحاجة على الطرف.
 ///

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../design/app_design.dart' show activeMotion;
+import '../app_design.dart' show activeMotion;
 
 /// شريط بيفتح ويقفل فوق الكومبوزر (صف ١٣ و١٥ في جدول ٢).
 ///

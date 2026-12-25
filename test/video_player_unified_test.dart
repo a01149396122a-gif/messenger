@@ -2,8 +2,8 @@
 // (ViewerVideoPane اللي جوه العارض)، ومن نفس الثانية اللي وقف عندها.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/media_viewer.dart';
 import 'package:messenger/features/chat/video_bubble.dart';

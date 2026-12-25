@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_cache.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_voice_bubble.dart';
 import 'package:messenger/features/chat/voice_waveform.dart';
 import 'package:messenger/theme/design_tokens.dart';

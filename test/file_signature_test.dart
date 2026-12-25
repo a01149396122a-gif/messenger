@@ -37,12 +37,12 @@ void main() {
       );
     });
 
-    test('مش مسموح: GIF بيتعرف عشان الرفض يبقى مفهوم', () {
+    test('GIF مسموح: بيتعرف من بايتاته وله امتداد', () {
       expect(
         mimeFromSignature(bytes('GIF89a'.codeUnits)),
         'image/gif',
       );
-      expect(extensionForMime.containsKey('image/gif'), isFalse);
+      expect(extensionForMime['image/gif'], 'gif');
     });
 
     test('docx وxlsx الاتنين zip والفرق في محتواهم', () {

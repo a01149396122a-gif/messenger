@@ -8,7 +8,7 @@ import '../../data/app_settings.dart';
 import '../../data/auto_download_settings.dart';
 import '../../data/chat_repository.dart';
 import '../../data/media_cache.dart';
-import '../../data/models/privacy_settings.dart';
+import '../../domain/models/privacy_settings.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 

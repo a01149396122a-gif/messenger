@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';
 import 'package:messenger/features/profile/blocked_users_screen.dart';
 import 'package:messenger/features/permissions/permissions_screen.dart';

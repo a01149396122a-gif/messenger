@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/design/app_design.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/swipe_to_reply.dart';
+import 'package:messenger/design/widgets/swipe_to_reply.dart';
 
 /// اختبار السحب للرد (جدول ٢ صف ٣٨): الفقاعة بتتبع الصباع، والرد بيتنفّذ
 /// بعد الحد بس، وبترجع مكانها في الحالتين.

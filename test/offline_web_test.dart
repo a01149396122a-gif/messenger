@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web/web.dart' as web;
 
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/data/network_status.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/features/chat/chat_screen.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
-import '../../data/models/chat_summary.dart';
+import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
@@ -49,8 +49,17 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
     final query = _search.text.trim().toLowerCase();
     if (query.isEmpty) return widget.chats;
     return widget.chats.where((chat) {
-      final title = chat.titleFor(widget.meId).toLowerCase();
-      return title.contains(query);
+      // البحث بالعنوان **وبالأعضاء**: في المحادثة الفردية العنوان هو اسم
+      // العرض، فالبحث بالـusername اللي المستخدم شايفه في البروفايل كان
+      // بيرجع مفيش نتايج. الرقم مش متاح في [ChatMemberInfo] أصلًا.
+      if (chat.titleFor(widget.meId).toLowerCase().contains(query)) {
+        return true;
+      }
+      return chat.members.any(
+        (ChatMemberInfo m) =>
+            m.displayName.toLowerCase().contains(query) ||
+            m.username.toLowerCase().contains(query),
+      );
     }).toList();
   }
 

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'chat_repository.dart';
-import 'models/avatar_update.dart';
+import '../domain/models/avatar_update.dart';
 
 /// مصدر واحد لصور البروفايلات وصور الجروبات في التطبيق كله.
 ///

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
-import '../data/models/chat_wallpaper.dart';
+import '../domain/models/chat_wallpaper.dart';
 import '../theme/app_theme.dart';
 
 /// ============================================================================

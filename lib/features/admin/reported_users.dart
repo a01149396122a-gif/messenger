@@ -1,4 +1,4 @@
-import '../../data/models/content_report.dart';
+import '../../domain/models/content_report.dart';
 
 /// تجميع بلاغات نفس المستخدم — من غير أي نداء سيرفر إضافي.
 ///

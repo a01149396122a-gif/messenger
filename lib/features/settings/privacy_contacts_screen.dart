@@ -7,10 +7,10 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException;
 
 import '../../data/chat_repository.dart';
-import '../../data/models/app_user.dart';
+import '../../domain/models/app_user.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/app_empty_state.dart';
-import '../../widgets/chat_list_skeleton.dart';
+import '../../design/widgets/app_empty_state.dart';
+import '../../design/widgets/chat_list_skeleton.dart';
 import '../common/user_avatar.dart';
 import 'settings_widgets.dart';
 import '../../theme/tokens.dart';

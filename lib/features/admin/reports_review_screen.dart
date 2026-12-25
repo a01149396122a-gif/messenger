@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/chat_repository.dart';
-import '../../data/models/content_report.dart';
+import '../../domain/models/content_report.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_chat_viewer_screen.dart';

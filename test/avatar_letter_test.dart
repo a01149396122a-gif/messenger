@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/common/user_avatar.dart';
 import 'package:messenger/theme/avatar_palette.dart';
-import 'package:messenger/widgets/design/rs_avatar.dart';
+import 'package:messenger/design/widgets/rs_avatar.dart';
 
 /// حراسة الأفاتار الموحّد: صورة ← حرف على لون اللوحة ← أيقونة لو الاسم فاضي.
 ///

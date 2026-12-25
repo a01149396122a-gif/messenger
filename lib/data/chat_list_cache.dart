@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'models/chat_summary.dart';
+import '../domain/models/chat_summary.dart';
 
 /// آخر نسخة من قايمة المحادثات، محفوظة على الجهاز.
 ///

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auto_download_settings.dart';
 import 'package:messenger/data/media_download_preferences.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

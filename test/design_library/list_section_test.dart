@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/widgets/design/design_library.dart';
+import 'package:messenger/design/widgets/design_library.dart';
 
 import 'design_harness.dart';
 

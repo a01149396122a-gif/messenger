@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/settings/app_settings_store.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/data/theme_mode_service.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';

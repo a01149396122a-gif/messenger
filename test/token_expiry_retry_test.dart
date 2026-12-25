@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/data/offline_error.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/data/outbox_flusher.dart';

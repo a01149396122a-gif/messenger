@@ -1,4 +1,4 @@
-import 'models/status.dart';
+import '../domain/models/status.dart';
 import 'status_media.dart';
 
 /// بيانات الشريط كاملة: الحالات الظاهرة، أصحابها، واللي أنا شفته.

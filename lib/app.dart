@@ -12,7 +12,7 @@ import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_list_cache.dart';
 import 'data/chat_repository.dart';
-import 'data/models/app_user.dart';
+import './domain/models/app_user.dart';
 import 'data/local_message_store.dart';
 import 'data/media_cache.dart';
 import 'data/notification_service.dart';
@@ -360,6 +360,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // كاش قايمة المحادثات كمان: بدونه الحساب التالي بيفتح على أسماء
       // ومحادثات الحساب اللي خرج، من الجهاز، قبل ما السيرفر يرد.
       unawaited(ChatListCache.instance.clearAll());
+      // خرائط حالة قنوات الريبو: نفس السبب. القناة اللي ماتت من غير
+      // callback كانت بتسيب 'subscribed' قديمة، وفحص صحة الشات بيرجع
+      // بدري على أساسها بدل ما يعيد الاشتراك.
+      final chatRepository = _repository;
+      if (chatRepository is SupabaseChatRepository) {
+        chatRepository.resetRealtimeState();
+      }
     } else {
       LocalMessageStore.currentUser = user.id;
       MediaCache.instance.resetScope();

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/features/chat/chat_document_card.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -44,21 +45,31 @@ void main() {
   });
 
   group('عدد صفحات PDF', () {
-    test('بيتقرا من /Count', () {
+    // القراءة بقت غير متزامنة وبتعدّي على MediaCache (المسار اللي في
+    // الفقاعة مسار تخزين مش ملف على الجهاز)، فبنقول للكاش إن الملف الفلاني
+    // موجود على القرص في المسار ده.
+    void cacheFile(File f) {
+      MediaCache.debugResolver = (String p, String? _) async => p == f.path ? f : null;
+      addTearDown(() => MediaCache.debugResolver = null);
+    }
+
+    test('بيتقرا من /Count', () async {
       final File f = File('${Directory.systemTemp.path}/pages_fixture.pdf');
       f.writeAsStringSync('%PDF-1.4\n<< /Type /Pages /Count 36 >>\n%%EOF\n');
-      expect(documentPageCount(f.path), 36);
+      cacheFile(f);
+      expect(await documentPageCountAsync(f.path), 36);
     });
 
-    test('ملف مش موجود: مفيش رقم', () {
-      expect(documentPageCount('/tmp/does-not-exist-xyz.pdf'), isNull);
-      expect(documentPageCount(null), isNull);
+    test('ملف مش موجود: مفيش رقم', () async {
+      expect(await documentPageCountAsync('/tmp/does-not-exist-xyz.pdf'), isNull);
+      expect(await documentPageCountAsync(null), isNull);
     });
 
-    test('ملف مش PDF: مفيش رقم', () {
+    test('ملف مش PDF: مفيش رقم', () async {
       final File f = File('${Directory.systemTemp.path}/notpdf_fixture.txt');
       f.writeAsStringSync('مرحبا');
-      expect(documentPageCount(f.path), isNull);
+      cacheFile(f);
+      expect(await documentPageCountAsync(f.path), isNull);
     });
   });
 

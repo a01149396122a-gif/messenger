@@ -10,7 +10,7 @@
 
 export const MB = 1024 * 1024;
 
-export const IMAGE_MAX = 15 * MB;
+export const IMAGE_MAX = 200 * MB;
 export const AUDIO_MAX = 25 * MB;
 export const DOC_MAX = 50 * MB;
 export const TEXT_MAX = 5 * MB;
@@ -24,6 +24,7 @@ export const LIMITS = new Map<string, number>([
   ["image/jpeg", IMAGE_MAX],
   ["image/png", IMAGE_MAX],
   ["image/webp", IMAGE_MAX],
+  ["image/gif", IMAGE_MAX],
   ["audio/mp4", AUDIO_MAX],
   ["audio/aac", AUDIO_MAX],
   ["audio/ogg", AUDIO_MAX],
@@ -41,6 +42,7 @@ export const LIMITS = new Map<string, number>([
 
 export const BY_EXT = new Map<string, string>([
   ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["png", "image/png"], ["webp", "image/webp"],
+  ["gif", "image/gif"],
   ["m4a", "audio/mp4"], ["aac", "audio/aac"], ["ogg", "audio/ogg"], ["mp3", "audio/mpeg"],
   ["pdf", "application/pdf"], ["doc", "application/msword"],
   ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],

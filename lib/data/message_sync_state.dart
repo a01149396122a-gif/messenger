@@ -1,4 +1,4 @@
-import 'models/message.dart';
+import '../domain/models/message.dart';
 import 'sync_limits.dart';
 
 /// حالة مزامنة محادثة واحدة.

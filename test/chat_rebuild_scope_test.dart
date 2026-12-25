@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/data/network_status.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/chat_text_bubble.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/app_header.dart';
+import 'package:messenger/design/widgets/app_header.dart';
 
 import 'fake_repository.dart';
 

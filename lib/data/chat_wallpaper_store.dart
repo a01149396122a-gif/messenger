@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chat_repository.dart';
 import 'local_message_store.dart';
-import 'models/chat_wallpaper.dart';
+import '../domain/models/chat_wallpaper.dart';
 
 /// خلفيات المحادثات: محلية أولًا، ومتزامنة مع السيرفر لما يقدر.
 ///

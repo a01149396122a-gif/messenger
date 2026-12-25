@@ -1,5 +1,5 @@
 import '../../design/numerals.dart';
-import '../../data/models/chat_summary.dart';
+import '../../domain/models/chat_summary.dart';
 
 /// النص اللي بيتخزّن مكان محتوى الرسالة المحذوفة (وممكن يجي معاه وقت).
 const String deletedMessageLabel = 'رسالة محذوفة';

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/status.dart';
+import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/features/status/status_reaction_bar.dart';
 import 'package:messenger/features/status/status_viewers_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';

@@ -7,13 +7,13 @@ import '../../data/chat_repository.dart';
 import '../../data/external_link.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
-import '../../data/models/message.dart';
+import '../../domain/models/message.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
-import '../../widgets/app_empty_state.dart';
-import '../../widgets/design/app_header.dart';
+import '../../design/widgets/app_empty_state.dart';
+import '../../design/widgets/app_header.dart';
 import 'media_io_stub.dart'
     if (dart.library.js_interop) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;

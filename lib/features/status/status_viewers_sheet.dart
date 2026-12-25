@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
-import '../../data/models/status.dart';
+import '../../domain/models/status.dart';
 import '../../data/status_repository.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';

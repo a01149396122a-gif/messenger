@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../data/models/chat_summary.dart';
+import '../../domain/models/chat_summary.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 

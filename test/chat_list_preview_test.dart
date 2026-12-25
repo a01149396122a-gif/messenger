@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_preview.dart';
 
 /// معاينة المحادثة في القايمة: لازم تفضل مفهومة في كل الحالات، وممنوع

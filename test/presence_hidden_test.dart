@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/settings/app_settings_store.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:messenger/data/presence_status.dart';
 import 'package:messenger/data/privacy_presence_cache.dart';
 import 'package:messenger/features/chat/chat_screen.dart';

@@ -6,8 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/chat_repository.dart';
-import '../../data/models/app_user.dart';
-import '../../data/models/chat_summary.dart';
+import '../../domain/models/app_user.dart';
+import '../../domain/models/chat_summary.dart';
 import '../../config/oauth.dart';
 import '../../data/web_link_parse.dart';
 import '../../design/app_motion.dart';

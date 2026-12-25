@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/chat_repository.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
-import 'package:messenger/data/models/reply_snapshot.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
+import 'package:messenger/domain/models/reply_snapshot.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +45,14 @@ ChatMessage at({
       replyTo: replyTo,
       metadata: metadata,
     );
+
+/// نص [Text] سواء كان عادي (`data`) أو غني (`Text.rich`): فقاعة الرد بقت
+/// بتقسّم النص لـspans حسب لغة النص، فالنص مش في `data` ومقاس الخط مش في
+/// `style` — الاتنين في الـspan.
+String? textOf(Text w) => w.data ?? w.textSpan?.toPlainText();
+
+/// مقاس خط [Text] من `style` أو من الـspan لو كان غني.
+double? fontSizeOf(Text w) => w.style?.fontSize ?? w.textSpan?.style?.fontSize;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -167,7 +175,7 @@ void main() {
       // اسم المرسل جوه الاقتباس نفسه (خط 11 عريض)، مش عنوان الشات.
       expect(
         find.byWidgetPredicate(
-          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 13,
+          (w) => w is Text && textOf(w) == 'سارة' && fontSizeOf(w) == 13,
         ),
         findsOneWidget,
       );
@@ -175,8 +183,8 @@ void main() {
         find.byWidgetPredicate(
           (w) =>
               w is Text &&
-              w.data == 'السطر الأول\nالسطر التاني' &&
-              w.style?.fontSize == 13,
+              textOf(w) == 'السطر الأول\nالسطر التاني' &&
+              fontSizeOf(w) == 13,
         ),
         findsOneWidget,
       );
@@ -209,7 +217,7 @@ void main() {
 
       expect(
         find.byWidgetPredicate(
-          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 13,
+          (w) => w is Text && textOf(w) == 'سارة' && fontSizeOf(w) == 13,
         ),
         findsOneWidget,
       );

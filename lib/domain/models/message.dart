@@ -1,4 +1,4 @@
-import '../video_media.dart';
+import '../../data/video_media.dart';
 
 /// حالة الرسالة وهي لسه على الجهاز (مش موجودة في الداتابيز).
 ///

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/domain/models/app_user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_settings.dart';
-import 'package:messenger/data/models/status.dart';
+import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/design/app_text_scale.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/features/status/status_tray.dart';

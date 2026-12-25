@@ -1,6 +1,6 @@
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';

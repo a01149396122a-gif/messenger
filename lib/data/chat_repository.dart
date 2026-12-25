@@ -1,14 +1,14 @@
 import 'dart:math';
 
-import 'models/app_user.dart';
-import 'models/avatar_update.dart';
+import '../domain/models/app_user.dart';
+import '../domain/models/avatar_update.dart';
 import 'contact_match_service.dart';
-import 'models/chat_summary.dart';
+import '../domain/models/chat_summary.dart';
 import 'message_delivery.dart';
-import 'models/message.dart';
-import 'models/linked_device.dart';
-import 'models/privacy_settings.dart';
-import 'models/profile_card.dart';
+import '../domain/models/message.dart';
+import '../domain/models/linked_device.dart';
+import '../domain/models/privacy_settings.dart';
+import '../domain/models/profile_card.dart';
 
 /// ملخص ردود الفعل على رسالة واحدة.
 class ReactionSummary {

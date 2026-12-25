@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_lock_service.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
 

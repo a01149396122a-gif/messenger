@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../data/models/app_user.dart';
+import '../../domain/models/app_user.dart';
 import '../../data/status_repository.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import 'status_composer_screen.dart';
-import '../../data/models/status.dart';
+import '../../domain/models/status.dart';
 import 'status_viewer_screen.dart';
 
 /// تبويب «التحديثات»: صفحة كاملة للحالات — حالتي، الحالات الجديدة،

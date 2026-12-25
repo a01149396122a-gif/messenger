@@ -6,7 +6,7 @@ import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
-import '../../data/models/app_user.dart';
+import '../../domain/models/app_user.dart';
 import '../profile/change_username_dialog.dart';
 import '../profile/delete_account_screen.dart';
 import 'settings_kit.dart';

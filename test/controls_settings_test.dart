@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/settings/app_settings_store.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/features/settings/controls_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';

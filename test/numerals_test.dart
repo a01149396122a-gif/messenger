@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_lock_service.dart';
 import 'package:messenger/data/app_settings.dart';
-import 'package:messenger/data/models/status.dart';
+import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/data/presence_status.dart';
 import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/calls/call_screen.dart';

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/design/app_design.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/collapsible_bar.dart';
+import 'package:messenger/design/widgets/collapsible_bar.dart';
 
 /// شريط الرد وشريط الكتابة (صف ١٣ و١٥): بيفتح في 200ms وبيقفل في 120ms،
 /// والمحتوى بيفضل موجود وهو بينطوي.

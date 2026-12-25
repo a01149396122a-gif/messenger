@@ -2,4 +2,4 @@
 /// والملف ده بيعيد التصدير عشان الاستيرادات القديمة ما تتكسرش.
 library;
 
-export 'design.dart';
+export './design.dart';

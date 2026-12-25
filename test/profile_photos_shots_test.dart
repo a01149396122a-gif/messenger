@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/calls/call_screen.dart';
 import 'package:messenger/features/calls/call_service.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
@@ -15,7 +15,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:messenger/data/models/status.dart';
+import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/data/status_repository.dart';
 
 import 'avatar_fixtures.dart';

@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../design/app_motion.dart';
 
-import '../../data/models/app_user.dart';
+import '../../domain/models/app_user.dart';
 import '../../data/status_privacy_signal.dart';
-import '../../data/models/status.dart';
+import '../../domain/models/status.dart';
 import '../../data/status_repository.dart';
 import '../../theme/app_theme.dart';
 import 'status_composer_screen.dart';
 import 'status_ring.dart';
+import '../../design/text/text_direction.dart';
 import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../common/user_avatar.dart';

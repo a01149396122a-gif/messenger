@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/design_tokens.dart';
-import 'package:messenger/widgets/design/design_library.dart';
+import 'package:messenger/design/widgets/design_library.dart';
 
 import 'design_harness.dart';
 import 'package:messenger/theme/palette_store.dart';
-import 'package:messenger/widgets/design/message_bubble.dart'
+import 'package:messenger/design/widgets/message_bubble.dart'
     show MessageStatus;
 
 /// ألوان الشات بقت بتيجي من الباليت المختارة — نفس اللي `AppTheme.build`

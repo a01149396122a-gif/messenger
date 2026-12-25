@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/design/design.dart';
+import '../../design/widgets/design.dart';
 import '../../design/numerals.dart';
 
 bool settingsDark(BuildContext context) =>

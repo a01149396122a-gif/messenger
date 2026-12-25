@@ -4,15 +4,15 @@ import 'package:messenger/data/linked_devices_failure.dart';
 import 'package:messenger/data/chat_repository.dart';
 import 'package:messenger/data/message_delivery.dart';
 import 'package:messenger/data/contact_match_service.dart';
-import 'package:messenger/data/models/app_user.dart';
-import 'package:messenger/data/models/avatar_update.dart';
-import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/domain/models/avatar_update.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:messenger/data/models/linked_device.dart';
+import 'package:messenger/domain/models/linked_device.dart';
 import 'package:messenger/data/saved_chat.dart';
-import 'package:messenger/data/models/message.dart';
-import 'package:messenger/data/models/privacy_settings.dart';
-import 'package:messenger/data/models/profile_card.dart';
+import 'package:messenger/domain/models/message.dart';
+import 'package:messenger/domain/models/privacy_settings.dart';
+import 'package:messenger/domain/models/profile_card.dart';
 
 /// ريبو في الذاكرة للاختبارات: بيسجّل كل نداء، وبيرجّع بيانات ثابتة
 /// من غير أي شبكة. الهدف إن الاختبار يشغّل الشاشات الحقيقية، مش نسخة

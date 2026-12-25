@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import 'auto_download_settings.dart';
-import 'models/privacy_settings.dart';
+import '../domain/models/privacy_settings.dart';
 import '../core/settings/app_settings_store.dart';
 
 /// بوّابة التنزيل التلقائي: كل طلب ميديا بيحصل من غير ما المستخدم يدوس

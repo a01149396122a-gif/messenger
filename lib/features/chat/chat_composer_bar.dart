@@ -6,7 +6,7 @@ import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/design/design.dart';
+import '../../design/widgets/design.dart';
 import 'voice/voice_composer_widgets.dart';
 import 'widgets/circle_action_button.dart';
 import 'voice/voice_record_controller.dart';

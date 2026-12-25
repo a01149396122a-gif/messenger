@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../widgets/video_surface.dart';
+import '../../design/widgets/video_surface.dart';
 
 import '../../data/auto_download_settings.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/status_media.dart';
-import '../../widgets/platform_view_slot.dart';
+import '../../design/widgets/platform_view_slot.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/tokens.dart';
 

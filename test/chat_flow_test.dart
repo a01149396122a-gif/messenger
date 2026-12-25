@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/chat_summary.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
@@ -162,6 +162,12 @@ void main() {
   });
 
   testWidgets('مسح المحادثة بينادي clear_chat وبيعلّم مقروء', (tester) async {
+    // قائمة المحادثة بقت ١٠ بنود، وأطول من سطح الاختبار الافتراضي (٨٠٠×٦٠٠)،
+    // فآخر بند («امسح المحادثة عندي») بيتزحلق تحت الشاشة. بنكبّر السطح زي
+    // تليفون طويل بدل ما نفترض إن كل البنود ظاهرة.
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final repo = FakeRepository(
       chats: [directChat()],
       messages: {'chat-1': [message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'هتتمسح')]},

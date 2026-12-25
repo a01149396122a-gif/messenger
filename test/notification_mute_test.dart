@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_lock_service.dart';
-import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/data/notification_counts.dart';
 import 'package:messenger/data/notification_service.dart';
 import 'package:messenger/data/profile_cache.dart';

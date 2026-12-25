@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/design/app_design.dart';
 import 'package:messenger/design/app_motion.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/pulse_dot.dart';
+import 'package:messenger/design/widgets/pulse_dot.dart';
 
 /// حارس مفتاح الحركة: لما الحركة تتقفل (`setMotionEnabled(false)` /
 /// `motionLocked`) كل قيمة حركة لازم ترجع صفر/linear/1، وأي شاشة لازم تظهر

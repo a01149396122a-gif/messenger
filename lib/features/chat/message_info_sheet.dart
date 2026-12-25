@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
-import '../../data/models/app_user.dart';
-import '../../data/models/chat_summary.dart';
-import '../../data/models/message.dart';
+import '../../domain/models/app_user.dart';
+import '../../domain/models/chat_summary.dart';
+import '../../domain/models/message.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/design/design.dart';
+import '../../design/widgets/design.dart';
 import '../chat/chat_snack.dart';
 import '../common/user_avatar.dart';
 

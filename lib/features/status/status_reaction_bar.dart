@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../data/models/status.dart';
+import '../../domain/models/status.dart';
 import '../../data/status_repository.dart';
 import '../../theme/tokens.dart';
 import '../../theme/status_tokens.dart';

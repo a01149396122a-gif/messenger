@@ -8,7 +8,7 @@ import '../../design/app_motion.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
-import '../../data/models/privacy_settings.dart';
+import '../../domain/models/privacy_settings.dart';
 import '../profile/blocked_users_screen.dart';
 import '../../theme/disappearing_tokens.dart';
 import 'settings_kit.dart';

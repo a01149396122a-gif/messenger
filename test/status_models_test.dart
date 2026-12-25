@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/models/status.dart';
+import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/data/status_media.dart';
 import 'package:messenger/data/supabase_status_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';

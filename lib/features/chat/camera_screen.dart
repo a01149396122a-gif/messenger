@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../data/chat_repository.dart';
 import '../../data/media_service.dart';
-import '../../data/models/app_user.dart';
-import '../../data/models/chat_summary.dart';
+import '../../domain/models/app_user.dart';
+import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'media_preview_screen.dart' show previewForImage;

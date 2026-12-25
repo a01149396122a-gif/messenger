@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_chat_viewer_screen.dart';
 import 'admin_models.dart';

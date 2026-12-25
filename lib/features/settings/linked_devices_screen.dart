@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/linked_devices_failure.dart';
-import '../../data/models/linked_device.dart';
+import '../../domain/models/linked_device.dart';
 import '../../data/push_service.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/app_empty_state.dart';
+import '../../design/widgets/app_empty_state.dart';
 import 'settings_widgets.dart';
 
 /// الأجهزة المرتبطة: كل جهاز الحساب مفتوح عليه، مع «ده الجهاز الحالي».

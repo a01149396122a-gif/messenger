@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'models/app_user.dart';
+import '../domain/models/app_user.dart';
 
 /// آخر نسخة معروفة من بروفايل المستخدم، محفوظة على الجهاز.
 ///

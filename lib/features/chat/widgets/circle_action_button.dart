@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/tokens.dart';
-import '../../../widgets/design/design.dart';
+import '../../../design/widgets/design.dart';
 
 /// قطر الزر الدائري الواحد في الشات (المايك/الإرسال).
 ///

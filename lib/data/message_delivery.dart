@@ -1,4 +1,4 @@
-import 'models/message.dart';
+import '../domain/models/message.dart';
 
 /// حالة الرسالة اللي بتظهر لصاحبها (العلامات جنب الساعة).
 ///

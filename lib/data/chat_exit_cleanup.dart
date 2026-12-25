@@ -1,7 +1,7 @@
 import 'chat_list_cache.dart';
 import 'local_message_store.dart';
 import 'media_cache.dart';
-import 'models/message.dart';
+import '../domain/models/message.dart';
 
 /// تنظيف ما بعد مغادرة مجموعة.
 ///

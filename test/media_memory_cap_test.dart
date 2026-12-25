@@ -13,7 +13,7 @@ void main() {
   test('سقف كاش صور فلاتر في الرام = ٤٠ ميجا / ٢٠٠ صورة', () {
     final ImageCache cache = PaintingBinding.instance.imageCache;
     expect(cache.maximumSizeBytes, 100 << 20, reason: 'الافتراضي قبل التطبيق');
-    applyImageCacheBudget(PaintingBinding.instance);
+    applyImageCacheBudget();
     expect(cache.maximumSizeBytes, kImageCacheMaxBytes);
     expect(cache.maximumSizeBytes, 40 << 20);
     expect(cache.maximumSize, kImageCacheMaxEntries);

@@ -1,4 +1,4 @@
-import 'models/chat_summary.dart';
+import '../domain/models/chat_summary.dart';
 
 /// «الرسائل المحفوظة» — محادثة مع نفسك.
 ///

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/cache_save_guard.dart';
 import 'package:messenger/data/local_message_store.dart';
-import 'package:messenger/data/models/message.dart';
+import 'package:messenger/domain/models/message.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// سباق الحفظ: لقطة قديمة بتوصل القرص بعد لقطة أحدث.

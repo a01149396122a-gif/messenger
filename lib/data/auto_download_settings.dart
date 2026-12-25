@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'models/privacy_settings.dart' show MediaNetwork, mediaNetworkFromDb;
+import '../domain/models/privacy_settings.dart' show MediaNetwork, mediaNetworkFromDb;
 
 /// أنواع الميديا اللي التطبيق بيسأل عن «هل تنزل لوحدها؟» قبل أي طلب شبكة.
 ///

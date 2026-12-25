@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../data/models/message.dart';
+import '../../domain/models/message.dart';
 import 'media_viewer.dart';
 import 'video_bubble.dart' show VideoPlayback;
 

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../data/models/status.dart';
+import '../../domain/models/status.dart';
 import '../../data/network_status.dart';
 import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
@@ -11,6 +11,7 @@ import 'status_delete_dialog.dart';
 import 'status_image.dart';
 import 'status_report_sheet.dart';
 import 'status_ring.dart';
+import '../../design/text/text_direction.dart';
 import '../../theme/status_tokens.dart';
 import 'status_reaction_bar.dart';
 import 'status_viewers_sheet.dart';

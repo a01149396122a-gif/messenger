@@ -1,4 +1,4 @@
-import 'message.dart';
+import './message.dart';
 
 /// المفتاح اللي اللمحة بتتحفظ تحته جوه metadata الرسالة.
 const String replySnapshotKey = 'reply_snapshot';

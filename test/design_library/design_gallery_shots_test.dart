@@ -7,7 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/widgets/design/gallery/design_gallery_page.dart';
+import 'package:messenger/design/widgets/gallery/design_gallery_page.dart';
 
 /// لقطة واحدة للمعرض كله: عمود فاتح وعمود غامق جانب بعض، RTL، بخط التطبيق
 /// المشحون (Cairo) وخط المحادثة (Noto Naskh Arabic).

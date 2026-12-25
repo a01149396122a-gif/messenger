@@ -208,6 +208,10 @@ class AuthService {
   Future<void> signOut() async {
     signingOutManually = true;
     lastManualSignOutAt = DateTime.now();
+    // الحساب اللي خارج، **قبل** ما الجلسة تتمسح: مؤشر الكاش المحلي
+    // (LocalMessageStore.currentUser) بيتصفّر مع حدث الخروج في app.dart،
+    // فمسح الكاش بعد signOut كان بيحسب مجلد 'anon' ويسيب مجلد المستخدم.
+    final uid = _currentUidOrNull();
     await _signOutGoogleLocally();
     try {
       await _clientOrThrow.auth.signOut();
@@ -216,16 +220,29 @@ class AuthService {
     }
     // كاش الميديا وكاشات الرام (لينكات موقّعة، بلاطات الخلفية) ملك الحساب
     // اللي خرج: جهاز مشترك مايفضلش فيه صور حد تاني بعد الخروج.
-    await _clearMediaCacheAfterSignOut();
+    await _clearMediaCacheAfterSignOut(uid);
+  }
+
+  /// معرّف الحساب الحالي، أو null لو مفيش عميل/جلسة. مش بيرمي: الخروج
+  /// نفسه هو اللي بيبلّغ عن غياب العميل.
+  String? _currentUidOrNull() {
+    try {
+      return _clientOrThrow.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// المسح بعد الخروج مش جزء من نجاح الخروج: لو فشل (قرص مشغول/صلاحية)
   /// المستخدم لازم يبقى خارج الحساب برضه، والسبب يتسجّل.
-  Future<void> _clearMediaCacheAfterSignOut() async {
+  ///
+  /// [uid] هو صاحب الكاش اللي بيتشال. من غيره بنسقط على `clear()` القديم
+  /// (اللي بيقرا المؤشر المحلي) — أفضل من مفيش مسح.
+  Future<void> _clearMediaCacheAfterSignOut(String? uid) async {
     try {
       // مسح الكاش بيلف على القرص: من غير مهلة، قرص مشغول بيعلّق الخروج.
-      await MediaCache.instance
-          .clear()
+      final cache = MediaCache.instance;
+      await (uid == null ? cache.clear() : cache.clearFor(uid))
           .timeout(const Duration(seconds: 10)); // design-lint: ok (مهلة، مش حركة)
     } catch (error) {
       // المسح مش حرج: المستخدم خارج الحساب على أي حال.
@@ -241,6 +258,8 @@ class AuthService {
   Future<void> signOutEverywhere() async {
     signingOutManually = true;
     lastManualSignOutAt = DateTime.now();
+    // نفس سبب signOut: المعرّف بيتاخد قبل ما الجلسة تتمسح.
+    final uid = _currentUidOrNull();
     // نفس اللي بيحصل في الخروج العادي: جلسة جوجل المحلية بتتقفل كمان،
     // وإلا الضغط على «الدخول بجوجل» بيرجّع نفس الحساب من غير سؤال.
     await _signOutGoogleLocally();
@@ -249,7 +268,7 @@ class AuthService {
     } finally {
       signingOutManually = false;
     }
-    await _clearMediaCacheAfterSignOut();
+    await _clearMediaCacheAfterSignOut(uid);
   }
 
   /// خروج من الأجهزة التانية بس: الجلسة على الجهاز ده بتفضل مفتوحة.
