@@ -210,6 +210,18 @@ class _ChatScreenState extends State<ChatScreen>
 
   int _localSeq() => ++_localSeqCounter;
 
+  /// إضافة/إزالة رسالة من التحديد المتعدد.
+  ///
+  /// كانت مكتوبة inline جوه `GestureDetector` بتاع **فقاعة النص** بس،
+  /// فالصور والفيديو والملفات كانت بتتجاهل وضع التحديد: الدوس عليها
+  /// بيفتح العارض/المشغّل، والعدّاد يفضل صفر — يعني مفيش طريقة تحدد
+  /// وسائط وتعمل عليها حذف/تحويل دفعة واحدة.
+  void _toggleSelection(ChatMessage message) {
+    setState(() {
+      if (!_selection.remove(message.id)) _selection.add(message.id);
+    });
+  }
+
   void _markOutgoing(String clientMsgId, MessageStatus status) {
     for (var i = 0; i < _outgoing.length; i++) {
       if (_outgoing[i].clientMsgId == clientMsgId) {
@@ -5103,7 +5115,10 @@ class _ChatScreenState extends State<ChatScreen>
       // الصورة بتنزل من غير سؤال، فمفيش حالة «مش منزّلة» تمنع التحميل.
       alwaysLoad: true,
       overlay: overlayWithBadge,
-      onTap: () => unawaited(_showImage(path)),
+      // وضع التحديد بياخد الأولوية: الدوس بيحدد بدل ما يفتح العارض.
+      onTap: () => _selecting
+          ? _toggleSelection(message)
+          : unawaited(_showImage(path)),
       onError: (String? reason) => _markMediaFailed(message.id),
     );
   }
@@ -5319,6 +5334,10 @@ class _ChatScreenState extends State<ChatScreen>
         sizeLabel: _humanSize(message.attachmentSize),
         mine: message.senderId == widget.me.id,
         onTap: () {
+          if (_selecting) {
+            _toggleSelection(message);
+            return;
+          }
           final cached = _signedUrls[message.id]?.url;
           if (cached == null) {
             // لسه بيجهّز: مفيش تاب فاضي ومفيش سكوت — بنكمّل التجهيز
@@ -7437,11 +7456,7 @@ class _ChatScreenState extends State<ChatScreen>
             ? () => _retryOutgoing(message)
             : !_selecting
                 ? null
-                : () => setState(() {
-                      if (!_selection.remove(message.id)) {
-                        _selection.add(message.id);
-                      }
-                    }),
+                : () => _toggleSelection(message),
         child: ValueListenableBuilder<String?>(
           valueListenable: _highlightedMessageId,
           // التمييز بيتغيّر لحظة الانتقال لنتيجة بحث بس، والفقاعة هي
@@ -7595,13 +7610,19 @@ class _ChatScreenState extends State<ChatScreen>
                 // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
                 // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
                 if (message.isVideo)
-                  VideoBubble(
+                  // التحديد المتعدد: المشغّل جواه onTap خاص بيه، فبنلفّه
+                  // عشان الدوس يحدد بدل ما يشغّل الفيديو.
+                  _SelectableMedia(
+                    selecting: _selecting,
+                    onTap: () => _toggleSelection(message),
+                    child: VideoBubble(
                     message: message,
                     // لو النسخة اللي في الواجهة ناقصة، الفقاعة بتجيب الصف
                     // الحقيقي من الداتابيز بدل ما تعرض «جرّب تاني».
                     resolveMessage: () => widget.repository.fetchMessage(
                       chatId: widget.chat.id,
                       messageId: message.id,
+                    ),
                     ),
                   ),
                 if (message.isFile && !message.isVideo)
@@ -10342,6 +10363,30 @@ class _RenameGroupDialogState extends State<_RenameGroupDialog> {
         ),
         TextButton(onPressed: _save, child: const Text('حفظ')),
       ],
+    );
+  }
+}
+
+/// غلاف للميديا اللي الـtap بتاعها جواها (زي مشغّل الفيديو): في وضع
+/// التحديد بيمنع الـtap الداخلي ويحوّله لتحديد الرسالة.
+class _SelectableMedia extends StatelessWidget {
+  const _SelectableMedia({
+    required this.selecting,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool selecting;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!selecting) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AbsorbPointer(child: child),
     );
   }
 }
