@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -28,6 +29,26 @@ abstract final class GroupPhoto {
   /// في اختبارات الودجت)، فبنستبدله بالبايتس على طول.
   static Future<Uint8List?> Function(BuildContext context)? debugPicker;
 
+  /// خطّاف للاختبارات: بيدّي «إحنا على الويب» بدل `kIsWeb` الحقيقي.
+  ///
+  /// اختبارات الـVM مابتعرفش تشغّل `kIsWeb = true`، والفرق بين الفرعين هو
+  /// بالظبط العيب اللي وقع على الويب (منتقي بيرجّع بايتات من غير ملف).
+  @visibleForTesting
+  static bool Function()? debugIsWeb;
+
+  static bool get _web => debugIsWeb?.call() ?? kIsWeb;
+
+  /// بايتات الصورة من المنتقي، مهما كان شكله.
+  ///
+  /// على الويب `XFile` بيتحوّل لـ[PickedMedia.fromBytes] — مفيش ملف محلي،
+  /// و`picked.file` بترمي `StateError('Browser media has no local file')`.
+  /// المسار كله (قص ← ضغط ← رفع) كان بيقف عند السطر ده بلا رسالة.
+  static Future<Uint8List> bytesOf(PickedMedia picked) async {
+    final Uint8List? bytes = picked.bytes;
+    if (bytes != null) return bytes;
+    return picked.file.readAsBytes();
+  }
+
   /// خطّاف للاختبارات: الرفع بيكلّم الشبكة، فبنستبدله بمسار ثابت.
   static Future<String> Function({
     required String chatId,
@@ -54,7 +75,13 @@ abstract final class GroupPhoto {
       return null;
     }
     if (picked == null || !context.mounted) return null;
-    final raw = await picked.file.readAsBytes();
+    Uint8List raw;
+    try {
+      raw = await bytesOf(picked);
+    } catch (_) {
+      _toast(context, 'مش قادر أقرا الصورة دي — جرّب صورة تانية');
+      return null;
+    }
     if (!context.mounted) return null;
     final cropped = await Navigator.of(context).push<Uint8List>(
       appVerticalPageRoute<Uint8List>((_) => AvatarCropScreen(bytes: raw)),
@@ -84,19 +111,33 @@ abstract final class GroupPhoto {
     }
 
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final dir = await getTemporaryDirectory();
-    final tmp = File('${dir.path}/group_$stamp.jpg');
-    await tmp.writeAsBytes(jpeg, flush: true);
-    final path = await MediaService.instance.upload(
-      chatId: chatId,
-      uid: uid,
-      media: PickedMedia(
+    final name = 'group_$stamp.jpg';
+    final PickedMedia media;
+    if (_web) {
+      // الويب: مفيش مجلد مؤقت ولا ملف على القرص (`getTemporaryDirectory`
+      // بترمي UnsupportedError)، فالرفع بياخد البايتات على طول.
+      media = PickedMedia.fromBytes(
+        bytes: jpeg,
+        name: name,
+        mime: 'image/jpeg',
+        isImage: true,
+      );
+    } else {
+      final dir = await getTemporaryDirectory();
+      final tmp = File('${dir.path}/$name');
+      await tmp.writeAsBytes(jpeg, flush: true);
+      media = PickedMedia(
         file: tmp,
-        name: 'group_$stamp.jpg',
+        name: name,
         mime: 'image/jpeg',
         size: jpeg.length,
         isImage: true,
-      ),
+      );
+    }
+    final path = await MediaService.instance.upload(
+      chatId: chatId,
+      uid: uid,
+      media: media,
     );
     await repository.setChatPhoto(chatId: chatId, path: path);
     // المتجر بيحدّث صورة المجموعة في كل مكان ظاهر (القايمة/الهيدر/المعلومات).

@@ -278,6 +278,10 @@ class AvatarService {
     }
     final last = await _compress(bytes, 320, 50);
     if (last.isNotEmpty && last.length <= maxBytes) return last;
+    // المتصفح: `flutter_image_compress` مش مضمون على كل المتصفحات، وكل
+    // المحاولات بترجع فاضية. الأصل نفسه لو أصغر من الحد بيتحوّل زي ما هو
+    // (مربّع أصلًا من شاشة القص) بدل ما المسار كله يفشل برسالة.
+    if (kIsWeb && bytes.isNotEmpty && bytes.length <= maxBytes) return bytes;
     throw const AvatarRejected('مش قادر أصغّر الصورة دي. جرّب صورة تانية.');
   }
 

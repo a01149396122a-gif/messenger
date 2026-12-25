@@ -21,7 +21,6 @@ import '../../data/app_lock_service.dart';
 import '../../data/app_route_observer.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
-import '../../data/avatar_store.dart';
 import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -112,6 +111,7 @@ import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
 import 'chat_search_bar.dart';
+import 'group_photo.dart';
 import 'widgets/message_actions_overlay.dart';
 import 'widgets/message_context_overlay.dart';
 import 'group_info_screen.dart';
@@ -2548,7 +2548,8 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       // نفس مسار صورة البروفايل: قص مربع وضغط، فالنتيجة صورة صغيرة
       // ومربعة زي واتساب بدل صورة كاميرا كاملة.
-      final raw = await picked.file.readAsBytes();
+      // الويب: المنتقي بيرجّع بايتات من غير ملف محلي، فبنقرا منها على طول.
+      final raw = await GroupPhoto.bytesOf(picked);
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
         appVerticalPageRoute<Uint8List>(
@@ -2557,24 +2558,15 @@ class _ChatScreenState extends State<ChatScreen>
       );
       if (cropped == null || !mounted) return;
       final jpeg = await AvatarService.instance.compress(cropped);
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      final dir = await getTemporaryDirectory();
-      final tmp = File('${dir.path}/group_$stamp.jpg');
-      await tmp.writeAsBytes(jpeg, flush: true);
-      final path = await MediaService.instance.upload(
+      // نفس مسار `GroupPhoto.upload` بالظبط (ويب: بايتات، موبايل: ملف
+      // مؤقت) — قبل كده الفرع ده كان بيكتب ملف مؤقت، وعلى الويب
+      // `getTemporaryDirectory` بترمي فالصورة ماكانتش بتترفع.
+      final path = await GroupPhoto.upload(
+        repository: widget.repository,
         chatId: widget.chat.id,
         uid: widget.me.id,
-        media: PickedMedia(
-          file: tmp,
-          name: 'group_$stamp.jpg',
-          mime: 'image/jpeg',
-          size: jpeg.length,
-          isImage: true,
-        ),
+        jpeg: jpeg,
       );
-      await widget.repository.setChatPhoto(chatId: widget.chat.id, path: path);
-      // المتجر بيحدّث صورة الجروب في كل مكان ظاهر (القايمة/الهيدر).
-      AvatarStore.instance.setChat(widget.chat.id, path);
       if (!mounted) return;
       setState(() {
         _photoOverride = path;
