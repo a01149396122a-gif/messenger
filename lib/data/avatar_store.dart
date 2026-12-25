@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chat_repository.dart';
+import 'signed_url_cache.dart';
 import '../domain/models/avatar_update.dart';
 
 /// مصدر واحد لصور البروفايلات وصور الجروبات في التطبيق كله.
@@ -82,6 +83,8 @@ class AvatarStore {
     // صور الحساب الأول. بيتسلسل بعد الكتابات اللي في الطريق عشان ما حدش
     // يعيد حفظ الخريطة بعد المسح.
     _writeChain = _writeChain.then((_) => _forgetStored());
+    // وكاش لينكات الصور الموقّعة كمان: اللينك موقّع لحساب معيّن.
+    unawaited(SignedUrlCache.instance.clear());
     final sub = _sub;
     _sub = null;
     unawaited(sub?.cancel());

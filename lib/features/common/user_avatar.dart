@@ -9,6 +9,7 @@ import '../../data/avatar_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
+import '../../data/signed_url_cache.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/avatar_palette.dart';
 
@@ -22,45 +23,6 @@ bool isStorageAvatarPath(String? value) {
   if (path.isEmpty) return false;
   if (path.contains('://')) return false;
   return path.startsWith('avatar/') || path.startsWith('chat/');
-}
-
-/// كاش لينكات التوقيع على الويب.
-///
-/// [MediaService.signedUrl] نداء شبكة، والودجت الواحد بيطلب الصورة أكتر من
-/// مرة (إعادة بناء، تغيير في المتجر، نفس الشخص في أكتر من مكان)، وكان كل
-/// طلب بيستنى الشبكة من الأول — فالصورة كانت تتأخر وتفضل الأيقونة
-/// الافتراضية مكانها. اللينك الموقّع صالح فترة، فبنحتفظ بيه.
-class _SignedUrlCache {
-  _SignedUrlCache._();
-
-  static const Duration _ttl = Duration(minutes: 45);
-  static const int _maxEntries = 64;
-  static final Map<String, _SignedUrlEntry> _entries =
-      <String, _SignedUrlEntry>{};
-
-  static String? get(String path) {
-    final _SignedUrlEntry? entry = _entries[path];
-    if (entry == null) return null;
-    if (DateTime.now().difference(entry.at) > _ttl) {
-      _entries.remove(path);
-      return null;
-    }
-    return entry.url;
-  }
-
-  static void put(String path, String url) {
-    if (_entries.length >= _maxEntries) {
-      _entries.remove(_entries.keys.first);
-    }
-    _entries[path] = _SignedUrlEntry(url, DateTime.now());
-  }
-}
-
-class _SignedUrlEntry {
-  const _SignedUrlEntry(this.url, this.at);
-
-  final String url;
-  final DateTime at;
 }
 
 /// صورة بروفايل/جروب زي واتساب:
@@ -129,6 +91,8 @@ class _UserAvatarState extends State<UserAvatar> {
     super.initState();
     _store.version.addListener(_onStoreChanged);
     AutoDownloadSettings.instance.revision.addListener(_onStoreChanged);
+    // كاش اللينكات بيبدأ التحميل من التخزين من أول أفاتار، قبل أي شبكة.
+    if (kIsWeb) unawaited(SignedUrlCache.instance.ensureLoaded());
     unawaited(_resolve());
   }
 
@@ -206,10 +170,15 @@ class _UserAvatarState extends State<UserAvatar> {
     // لينك موقّع (String) وبيترسم بـImage.network.
     Object? source;
     if (kIsWeb) {
-      String? url = _SignedUrlCache.get(next);
+      // الكاش محفوظ على الجهاز وبيحترم وقت انتهاء اللينك: بعد reload أول
+      // صورة بتترسم من غير أي نداء شبكة، والمنتهي بيتجاب بدله.
+      String? url = SignedUrlCache.instance.peek(next);
+      if (url == null) {
+        url = await SignedUrlCache.instance.get(next);
+      }
       if (url == null) {
         url = await MediaService.instance.signedUrl(next);
-        if (url != null) _SignedUrlCache.put(next, url);
+        if (url != null) await SignedUrlCache.instance.put(next, url);
       }
       source = url;
     } else {

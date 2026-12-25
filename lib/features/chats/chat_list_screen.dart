@@ -552,7 +552,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       }
     }
     if (!mounted) return;
-    _toast(done == 0 ? 'مفيش حاجة غير مقروءة' : 'اتعلّمت مقروءة');
+    // «مفيش حاجة غير مقروءة» رد على تبويب «غير مقروءة» ولقاه فاضي — مش
+    // رسالة عامة. في أي فلتر تاني (المفضلة/المجموعات/الكل) البانر كان
+    // بيقعد فوق الصفوف ويقول للمستخدم حاجة مالهاش معنى وهو شايف قايمة
+    // مليانة. لو مفيش حاجة اتعلّمت، وفي فلتر مش بتاع «غير مقروءة»: سكوت.
+    if (done > 0) {
+      _toast('اتعلّمت مقروءة');
+    } else if (_listFilter == ChatListFilter.unread) {
+      _toast('مفيش حاجة غير مقروءة');
+    }
     await _load(silent: true);
   }
 

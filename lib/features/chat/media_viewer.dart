@@ -1487,7 +1487,12 @@ class _MediaViewerState extends State<MediaViewer>
   /// بعد قفل الشاشة (نفس السبب اللي كان مخلي العدّ على الفريمات في الأول).
   Widget _waiting(BuildContext context, String path) {
     if (_gaveUpPaths.contains(path)) return _broken(context);
-    if (_waitChains.add(path)) {
+    // سلسلة عدّ واحدة لكل مسار — **وبتترمّم لوحدها**: لو المسار في
+    // `_waitChains` ومفيش مؤقّت شغال (اتشال في dispose/إعادة محاولة، أو
+    // السلسلة انتهت من غير ما تسجّل استسلام)، الكود القديم كان بيرجّع
+    // سبينر من غير أي مؤقّت = سبينر بيلف للأبد على شاشة سودا. الشرط ده
+    // بيعيد التسليح بدل ما يعلّق.
+    if (_waitChains.add(path) || !_waitTimers.containsKey(path)) {
       final Stopwatch watch = Stopwatch()..start();
       _waitStartedAt[path] = watch;
       void step() {

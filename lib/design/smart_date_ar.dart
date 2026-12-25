@@ -87,6 +87,12 @@ class SmartDateText extends StatelessWidget {
       label.text,
       maxLines: 1,
       softWrap: false,
+      // **visible مش clip.** الافتراضي في `Text` هو `clip`: لو الصندوق
+      // ضاق حرف واحد عن عرض النص، الأرقام بتتقص وانت شايف وقت تاني
+      // («١٠:٣٢ ص» بقت «١:٣٢ ص» في قايمة المحادثات). الوقت رقم واحد
+      // مالوش بديل: يتعرض كامل، ولو ضاق الصف بيتصغّر (FittedBox عند
+      // المستدعي) مش يتقطع.
+      overflow: TextOverflow.visible,
       textDirection: label.forceLtr ? TextDirection.ltr : null,
       style: style,
     );
