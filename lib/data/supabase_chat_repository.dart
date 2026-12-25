@@ -1540,6 +1540,29 @@ class SupabaseChatRepository implements ChatRepository {
     }
   }
 
+  /// مصير رسالة لسه «بتتبعت»: الصف اللي اتبعت بنفس client_msg_id.
+  ///
+  /// من غيرها الشاشة كان عندها طريقتين بس تعرف إن الرسالة اتأكدت: رد
+  /// الإرسال نفسه أو echo حيّ — لو الاتنين ضاعوا (طلب علّق، إشارة ما
+  /// وصلتش، طابور اتمسح) الفقاعة كانت تفضل ساعة للأبد والرسالة على
+  /// السيرفر أصلًا. الخطأ هنا **بيطلع** مش بيترجع null، عشان «مش عارف»
+  /// ما تتحولش لـ«مش موجود» فيتعلّم الرسالة فاشلة وهي واصلة.
+  @override
+  Future<ChatMessage?> fetchByClientMsgId({
+    required String chatId,
+    required String clientMsgId,
+  }) async {
+    final me = _db.auth.currentUser?.id;
+    final row = await _db
+        .from('messages')
+        .select(kMessageColumns)
+        .eq('chat_id', chatId)
+        .eq('client_msg_id', clientMsgId)
+        .eq('sender_id', me ?? '')
+        .maybeSingle();
+    return row == null ? null : ChatMessage.fromMap(row);
+  }
+
   @override
   Future<ChatMessage?> sendMessage({
     required String chatId,

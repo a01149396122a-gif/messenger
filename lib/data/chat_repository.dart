@@ -348,6 +348,19 @@ abstract class ChatRepository {
     required String messageId,
   });
 
+  /// بيدوّر على الرسالة بـ client_msg_id.
+  ///
+  /// ده السؤال اللي بيحسم مصير فقاعة «بتتبعت»: لو الصف موجود على السيرفر
+  /// يبقى الرسالة اتبعتت فعلًا (العلامة لازم تبقى ✓)، ولو مش موجود والطابور
+  /// ما بقاش فيه حاجة ليها يبقى ما اتبعتتش خلاص (لازم تبان فاشلة بزر
+  /// «حاول تاني»، مش ساعة للأبد).
+  ///
+  /// بترمي لو السؤال نفسه فشل (شبكة/صلاحيات): «مش عارف» مش «مش موجود».
+  Future<ChatMessage?> fetchByClientMsgId({
+    required String chatId,
+    required String clientMsgId,
+  });
+
   Future<ChatMessage?> sendMessage({
     required String chatId,
     required String senderId,

@@ -70,6 +70,13 @@ class OutboxFlusher {
   /// ٣٠ ثانية حقيقية.
   static Duration sendTimeout = const Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
 
+  /// مهلة رفع الملف.
+  ///
+  /// الرفع مش بياخد مهلة افتراضية: سوكت نص ميت كان بيسيب الرفع معلّق بلا
+  /// نهاية، والحجز على العنصر يقعد لحد [maxItemAge]. سقف أكبر من سقف
+  /// الإرسال لأن رفع فيديو ١٥٠ ميجا على شبكة بطيئة شغل حقيقي، مش عطل.
+  static Duration uploadTimeout = const Duration(minutes: 2); // design-lint: ok (مهلة شبكة)
+
   /// ترتيب المحاولة: النص والتعديل الأول، والميديا بعديهم.
   ///
   /// ليه: رفع فيديو ١٥٠ ميجا على شبكة بطيئة بياخد دقايق، ولو كان في أول
@@ -321,17 +328,20 @@ class OutboxFlusher {
                 await _deleteLocal(thumbLocal);
                 continue;
               }
-              final uploaded = await MediaService.instance.upload(
-                chatId: item.chatId,
-                uid: uid,
-                media: PickedMedia(
-                  file: file,
-                  name: name,
-                  mime: mime,
-                  size: (work['size'] as num?)?.toInt() ?? await file.length(),
-                  isImage: item.type == 'image',
-                ),
-              );
+              final uploaded = await MediaService.instance
+                  .upload(
+                    chatId: item.chatId,
+                    uid: uid,
+                    media: PickedMedia(
+                      file: file,
+                      name: name,
+                      mime: mime,
+                      size: (work['size'] as num?)?.toInt() ??
+                          await file.length(),
+                      isImage: item.type == 'image',
+                    ),
+                  )
+                  .timeout(uploadTimeout);
               if (!stillCurrent()) return;
               work['path'] = uploaded;
               await Outbox.instance.updateMetadata(item.clientMsgId, work);
@@ -341,7 +351,7 @@ class OutboxFlusher {
                 thumbLocal,
                 chatId: item.chatId,
                 uid: uid,
-              );
+              ).timeout(uploadTimeout);
               if (!stillCurrent()) return;
               // `thumb_local` بيتشال بس لما المصغّرة تطلع فعلًا: لو الرفع
               // فشل (شبكة)، مسحها كان بيسيب الرسالة من غير مصغّرة للأبد

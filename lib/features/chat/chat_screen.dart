@@ -307,6 +307,23 @@ class _ChatScreenState extends State<ChatScreen>
   /// حارس تفريغ الطابور: التفريغ بيتنادى من أكتر من مكان (فتح، رجوع
   /// للتطبيق، بعد الإرسال) وكان ممكن يشتغل مرتين على نفس العناصر.
   bool _flushing = false;
+
+  /// إمتى بدأ التفريغ الشغّال دلوقتي.
+  ///
+  /// الحارس لوحده مش كفاية: تفريغ علّق في نص نداء شبكة بيسيب [_flushing]
+  /// true للأبد، وساعتها كل دورة إعادة محاولة بترجع في صمت — والطابور
+  /// بيقف والساعة على الرسايل بتفضل شغالة ساعات.
+  DateTime? _flushingSince;
+
+  /// رسايل بيتبعتوا دلوقتي على المسار المباشر (مش الطابور).
+  /// المراجعة ما تلمسهمش: رد النداء نفسه هو اللي بيحسم حالتهم.
+  final Set<String> _directSends = <String>{};
+
+  /// مؤقّت المراجعة: بيفحص اللي لسه «بتتبعت» كل ١٥ ثانية.
+  Timer? _pendingTimer;
+
+  /// كشف سؤال واحد شغّال دلوقتي.
+  bool _reconciling = false;
   String? _error;
 
   /// الرسالة المردود عليها دلوقتي (لو فيه رد مفتوح).
@@ -833,6 +850,11 @@ class _ChatScreenState extends State<ChatScreen>
       });
     });
     unawaited(_flushOutbox());
+    // فقاعة «بتتبعت» ما ينفعش تفضل كده من غير رقابة: كل 15 ثانية بنسأل
+    // السيرفر عن اللي لسه معلّق (الدالة بترجع فورًا لو مفيش حاجة معلّقة).
+    _pendingTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (مؤقت مراجعة، مش حركة)
+      unawaited(_reconcilePending());
+    });
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
     _settleTimer = Timer(const Duration(milliseconds: 900), () { // design-lint: ok (مهلة استقرار العرض، مش حركة)
       if (mounted) setState(() => _settled = true);
@@ -1048,6 +1070,7 @@ class _ChatScreenState extends State<ChatScreen>
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
     _drainTimer?.cancel();
+    _pendingTimer?.cancel();
     _readTimer?.cancel();
     _readRetry?.cancel();
     _outboxRetry?.cancel();
@@ -1346,9 +1369,17 @@ class _ChatScreenState extends State<ChatScreen>
             _bySeq[m.seq] = m;
             if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
           }
-          // الرسالة رجعت من السيرفر: نشيل نسختها المؤقتة
-          final acked =
-              incoming.map((m) => m.clientMsgId).whereType<String>().toSet();
+          // الرسالة رجعت من السيرفر: نشيل نسختها المؤقتة.
+          //
+          // المقارنة على _bySeq كله مش على الدفعة اللي وصلت بس: الدفعة
+          // ممكن ما تحتويش الصف (الكاش جايب الرسالة قبل كده، أو المزامنة
+          // رجعت التعديلات بس)، والفقاعة كانت تتضاف بعد كده من الطابور
+          // فتعيش للأبد والصف موجود. أي صف محمّل بنفس الـclient_msg_id
+          // معناه الرسالة اتأكدت — تبقى علامة، مش ساعة.
+          final acked = <String>{
+            ...incoming.map((m) => m.clientMsgId).whereType<String>(),
+            ..._bySeq.values.map((m) => m.clientMsgId).whereType<String>(),
+          };
           if (acked.isNotEmpty) {
             _outgoing.removeWhere((m) => acked.contains(m.clientMsgId));
           }
@@ -1698,12 +1729,22 @@ class _ChatScreenState extends State<ChatScreen>
   /// بنقف عند أول فشل بدل ما نلف على الباقي: لو النت لسه قاطع، كل
   /// محاولة هتاخد وقت من غير فايدة.
   Future<void> _flushOutbox() async {
-    if (_flushing) return;
+    if (_flushing) {
+      final since = _flushingSince;
+      // تفريغ شغّال: نسيبه يكمل، إلا لو عدّى السقف — ساعتها معناه علّق في
+      // نص نداء، وكل دورة إعادة محاولة كانت بترجع في صمت.
+      if (since != null &&
+          DateTime.now().difference(since) < OutboxFlusher.maxFlushAge) {
+        return;
+      }
+    }
     _flushing = true;
+    _flushingSince = DateTime.now();
     try {
       await _flushOutboxInner();
     } finally {
       _flushing = false;
+      _flushingSince = null;
     }
   }
 
@@ -1796,6 +1837,9 @@ class _ChatScreenState extends State<ChatScreen>
       _restorePendingBubbles(remaining);
     });
     _syncOutboxRetryTimer();
+    // اللي لسه «بتتبعت» بعد التفريغ ده بيتسأل عنه السيرفر: إما اتأكد
+    // وبيتعرض عادي، أو ما اتبعتش وبيبان فاشل بزر «حاول تاني».
+    unawaited(_reconcilePending());
   }
 
   /// بترجّع رسايل الطابور للشاشة كفقاعات "بتتبعت".
@@ -1829,6 +1873,82 @@ class _ChatScreenState extends State<ChatScreen>
         localStatus:
             item.failed ? MessageStatus.failed : MessageStatus.sending,
       ));
+    }
+  }
+
+  /// بتصلّح أي فقاعة «بتتبعت» ما بقاش لها مالك.
+  ///
+  /// الفقاعة المؤقتة حالتها مملوكة لمسار الإرسال: رد النداء، أو echo حيّ،
+  /// أو مراجعة الطابور. لو التلاتة ضاعوا (طلب علّق بعد ما السيرفر حفظ
+  /// الرسالة، إشارة ما وصلتش، التفريغ اتعلّق، أو الطابور اتمسح) الفقاعة
+  /// كانت تفضل ساعة للأبد — والمستخدم يفتكر إن الرسالة لسه في السكة أو إنها
+  /// وصلت وهي أصلًا ما وصلتش. الدالة دي بتسأل السيرفر عن الحقيقة:
+  ///   - الصف موجود ⟹ الرسالة اتأكدت: بتتحول لرسالة عادية بتكاتها.
+  ///   - مش موجود والطابور مفيهوش حاجة ليها ⟹ ما اتبعتتش خلاص: بتتعلم
+  ///     فاشلة بزر «حاول تاني» بدل ساعة كدّابة.
+  ///   - مش موجود ولسه في الطابور ⟹ مستنية النت فعلًا: الساعة صح.
+  ///
+  /// السؤال بيفشل (شبكة/صلاحيات) = «مش عارف»، مش «مش موجود»: بنسيبها زي
+  /// ما هي ونحاول في الدورة الجاية.
+  Future<void> _reconcilePending() async {
+    if (_reconciling || _outgoing.isEmpty || !mounted) return;
+    final candidates = <ChatMessage>[];
+    for (final m in _outgoing) {
+      final id = m.clientMsgId;
+      if (id == null) continue;
+      if (m.localStatus != MessageStatus.sending) continue;
+      // نداء إرسال مباشر شغّال دلوقتي: صاحبه هيعرف يرد بنفسه.
+      if (_directSends.contains(id)) continue;
+      candidates.add(m);
+    }
+    if (candidates.isEmpty) return;
+    _reconciling = true;
+    try {
+      final Set<String> queued;
+      try {
+        queued = (await Outbox.instance.forChat(widget.chat.id))
+            .map((e) => e.clientMsgId)
+            .toSet();
+      } catch (_) {
+        // مش قادرين نقرا الطابور: مفيش إجابة، فمنستنتجش حاجة.
+        return;
+      }
+      if (!mounted) return;
+      for (final m in candidates) {
+        final id = m.clientMsgId!;
+        if (!mounted) return;
+        // الصف محمّل عندنا بالفعل: مفيش داعي نسأل السيرفر أصلًا.
+        final loaded = _bySeq.values
+            .where((e) => e.clientMsgId == id)
+            .cast<ChatMessage?>()
+            .firstWhere((e) => true, orElse: () => null);
+        if (loaded != null) {
+          setState(() => _outgoing.removeWhere((e) => e.clientMsgId == id));
+          continue;
+        }
+        final ChatMessage? confirmed;
+        try {
+          confirmed = await widget.repository.fetchByClientMsgId(
+            chatId: widget.chat.id,
+            clientMsgId: id,
+          );
+        } catch (_) {
+          continue;
+        }
+        if (!mounted) return;
+        if (confirmed != null) {
+          setState(() {
+            _bySeq[confirmed!.seq] = confirmed;
+            _outgoing.removeWhere((e) => e.clientMsgId == id);
+          });
+          continue;
+        }
+        if (queued.contains(id)) continue;
+        // ما وصلتش السيرفر ومش في الطابور: خلاص، مش هتتبعت لوحدها.
+        setState(() => _markOutgoing(id, MessageStatus.failed));
+      }
+    } finally {
+      _reconciling = false;
     }
   }
 
@@ -3641,6 +3761,7 @@ class _ChatScreenState extends State<ChatScreen>
         await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
         return;
       }
+      _directSends.add(clientId);
       final sent = await widget.repository
           .sendMessage(
             chatId: widget.chat.id,
@@ -3716,6 +3837,8 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(
         _persistFailedSend(clientId, text, optimistic, replyTo, replyMeta),
       );
+    } finally {
+      _directSends.remove(clientId);
     }
   }
 
@@ -3883,6 +4006,8 @@ class _ChatScreenState extends State<ChatScreen>
     if (need && _outboxRetry == null) {
       _outboxRetry = Timer.periodic(const Duration(seconds: 10), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(_flushOutbox());
+        // الطابور فيه حاجة، فممكن يكون فيه فقاعة «بتتبعت» مستنية حسم.
+        unawaited(_reconcilePending());
       });
     } else if (!need && _outboxRetry != null) {
       _outboxRetry!.cancel();
@@ -3904,6 +4029,7 @@ class _ChatScreenState extends State<ChatScreen>
     // بنشيلها من الطابور قبل المحاولة عشان لو رجعت للطابور تبقى نسخة
     // نضيفة (مش `failed` — العنصر المرفوض مش بيتحاول لوحده).
     unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
+    _directSends.add(clientId);
 
     try {
       // مهلة: من غيرها الطلب على سوكت نص مفتوح بيفضل معلّق، والرسالة
@@ -3982,6 +4108,8 @@ class _ChatScreenState extends State<ChatScreen>
         message.replyTo,
         message.metadata,
       ));
+    } finally {
+      _directSends.remove(clientId);
     }
   }
 

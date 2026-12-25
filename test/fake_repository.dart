@@ -318,8 +318,18 @@ class FakeRepository implements ChatRepository {
   /// لو مش null: الإرسال بيستنى الـ completer — لاختبار الإرسال المتفائل.
   Completer<void>? sendGate;
 
+  /// الإرسال بيحفظ الصف على «السيرفر» الأول وبعدين بيستنى الـ completer.
+  ///
+  /// ده اللي بيحصل في الحقيقة لما الطلب يوصل ويستقر في الداتابيز والرد
+  /// نفسه يضيع (سوكت ميت، مهلة، التطبيق اتقفل): الرسالة موجودة، والتطبيق
+  /// لسه فاكرها «بتتبعت».
+  Completer<void>? sendGateAfterServer;
+
   /// الصفوف اللي `fetchMessage` بيرجّعها (بتحاكي الداتابيز).
   final Map<String, ChatMessage> storedMessages = <String, ChatMessage>{};
+
+  /// الرسالة اللي وصلت السيرفر، مفهرسة بالـ client_msg_id.
+  final Map<String, ChatMessage> byClientMsgId = <String, ChatMessage>{};
 
   @override
   Future<ChatMessage?> fetchMessage({
@@ -328,6 +338,15 @@ class FakeRepository implements ChatRepository {
   }) async {
     calls.add('fetchMessage:$messageId');
     return storedMessages[messageId];
+  }
+
+  @override
+  Future<ChatMessage?> fetchByClientMsgId({
+    required String chatId,
+    required String clientMsgId,
+  }) async {
+    calls.add('fetchByClientMsgId:$clientMsgId');
+    return byClientMsgId[clientMsgId];
   }
 
   /// لو مش null: الإرسال بيرمي الخطأ ده مرة واحدة وبعدين يتشال.
@@ -357,6 +376,12 @@ class FakeRepository implements ChatRepository {
       sendError = null;
       throw error;
     }
+    // السيرفر عنده فهرس فريد على client_msg_id: إعادة الإرسال بنفس الـid
+    // بترجع الصف اللي موجود بدل ما تعمل نسخة تانية.
+    if (clientMsgId != null) {
+      final existing = byClientMsgId[clientMsgId];
+      if (existing != null) return existing;
+    }
     final message = ChatMessage(
       id: 'm${_seq + 1}',
       chatId: chatId,
@@ -367,9 +392,13 @@ class FakeRepository implements ChatRepository {
       createdAt: DateTime.now(),
       metadata: metadata,
       replyTo: replyTo,
+      clientMsgId: clientMsgId,
     );
     sent.add(message);
     (_messages[chatId] ??= <ChatMessage>[]).add(message);
+    if (clientMsgId != null) byClientMsgId[clientMsgId] = message;
+    final afterServer = sendGateAfterServer;
+    if (afterServer != null) await afterServer.future;
     return message;
   }
 
