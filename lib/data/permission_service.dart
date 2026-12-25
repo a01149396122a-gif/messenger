@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,7 +68,12 @@ abstract class PermissionGateway {
 
 /// التنفيذ الحقيقي: قناة `messenger/permissions` في MainActivity.kt.
 class PlatformPermissionGateway implements PermissionGateway {
-  const PlatformPermissionGateway();
+  const PlatformPermissionGateway({this.statusTimeout = _callTimeout});
+
+  /// مهلة قراءة الحالة. القناة الأصلية موجودة على أندرويد بس؛ على أي منصة
+  /// تانية الرد ما بيجيش خالص، وقراءة من غير مهلة بتخلّي كل مسار بيطلب
+  /// إذن (المعرض/الملفات/الكاميرا) معلّق للأبد من غير أي رسالة.
+  final Duration statusTimeout;
 
   static const MethodChannel _channel = MethodChannel('messenger/permissions');
 
@@ -98,9 +106,11 @@ class PlatformPermissionGateway implements PermissionGateway {
 
   @override
   Future<PermissionState> status(AppPermission permission) async {
-    final raw = await _channel.invokeMethod<String>('status', <String, dynamic>{
-      'permission': _name(permission),
-    });
+    final raw = await _channel
+        .invokeMethod<String>('status', <String, dynamic>{
+          'permission': _name(permission),
+        })
+        .timeout(statusTimeout);
     return _parse(raw);
   }
 
@@ -194,6 +204,10 @@ class PermissionService {
 
   /// الحالة الحالية، أو null لو مفيش منصة ترد (اختبار/جهاز مش أندرويد).
   Future<PermissionState?> status(AppPermission permission) async {
+    // الويب ماعندهاش قناة أذونات أصلية: المتصفح هو اللي بيسأل المستخدم وقت
+    // الفتح نفسه. قبل كده كنا بنستنى رد قناة `messenger/permissions` اللي
+    // مش موجودة، فالتدفق كله (المعرض/الملفات/الكاميرا) كان بيقف صامت.
+    if (kIsWeb) return null;
     try {
       final state = await _gateway.status(permission);
       _readFailed.remove(permission);
@@ -203,6 +217,12 @@ class PermissionService {
       _readFailed.remove(permission);
       return null;
     } on MissingPluginException {
+      _readFailed.remove(permission);
+      return null;
+    } on TimeoutException {
+      // المنصة ساكتة خالص (قناة مش موجودة على المنصة دي): ده مش «فشل قراءة»
+      // عابر، فمش بنعرض حوار «حاول تاني» ولا بنقفل الإذن — بنكمّل كأن
+      // المنصة مش بتدعم السؤال، زي الويب بالظبط.
       _readFailed.remove(permission);
       return null;
     } catch (_) {
