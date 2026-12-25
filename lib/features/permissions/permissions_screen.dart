@@ -7,7 +7,7 @@ import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
-import '../../widgets/offline_strip.dart';
+import '../../design/widgets/offline_retry_bar.dart';
 import '../settings/settings_widgets.dart';
 import 'permission_prompt.dart';
 
@@ -230,7 +230,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   /// شريط الخطأ: أوفلاين ليه شريط مختلف، وأي خطأ تاني كارت بزر إعادة.
   Widget _errorStrip(Object error) {
     if (isOfflineError(error)) {
-      return OfflineStrip(onRetry: () => unawaited(_load()));
+      return OfflineRetryBar(onRetry: () => unawaited(_load()));
     }
     return Padding(
       padding: const EdgeInsetsDirectional.only(

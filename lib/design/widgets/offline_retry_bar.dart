@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
-import '../theme/tokens.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/tokens.dart';
 
-/// شريط «مفيش نت» الهادي.
+/// شريط «مفيش نت» الهادي، بنسخة زرار «جرّب تاني».
+///
+/// اسمه [OfflineRetryBar] مش [OfflineStrip]: فيه كمان شريط رفيع بيقرا
+/// حالة الشبكة بنفسه في `design/widgets/offline_strip.dart`، والاسمين
+/// المتشابهين كانوا بيخليك تشك أي واحد بيتستخدم.
 ///
 /// مش حوار ومش حاجز: سطر واحد فوق المحتوى بيقول للمستخدم إن اللي بيشوفه
 /// مش محدّث، وبيفضل مكانه لحد ما الاتصال يرجع. بيطلع وينزل بحركة
 /// [AppMotion.normal] طالعة و[AppMotion.fast] نازلة، ولو عليه زرار هدفه
 /// [Sizes.touchTargetMin] وإلا ارتفاعه [Sizes.pinnedBarMinHeight].
-class OfflineStrip extends StatelessWidget {
-  const OfflineStrip({
+class OfflineRetryBar extends StatelessWidget {
+  const OfflineRetryBar({
     super.key,
     this.message = 'مفيش اتصال بالنت — اللي بتشوفه مش محدّث.',
     this.onRetry,

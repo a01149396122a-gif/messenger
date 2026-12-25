@@ -17,6 +17,8 @@ import '../../theme/app_theme.dart';
 import '../../theme/settings_header_tokens.dart';
 import '../../design/widgets/app_header.dart';
 import '../common/user_avatar.dart';
+import '../profile/profile_screen.dart';
+import '../../design/widgets/avatar_edit_badge.dart';
 import '../update/update_gate.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
@@ -424,40 +426,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: _openAccount,
         child: Column(
           children: <Widget>[
+            // ارتفاع الغلاف + نص الأفاتار: الأفاتار بيتداخل في حد الغلاف
+            // السفلي (زي واتساب)، وكان بيتحط بـ`bottom: -avatar/2` جوّه
+            // `SizedBox(coverHeight)` — يعني نصه تحت حدود الأب. الرسم كان
+            // بيبان (Clip.none) بس **الضغط** مش بيوصل له: `hitTest` بيرفض
+            // أي نقطة بره مقاس الأب، فنص الأفاتار التحتاني (والشارة اللي
+            // عليه) كانوا مش قابلين للضغط. الحل: الصندوق يبقى أطول بنص
+            // الأفاتار و`bottom: 0` — نفس المكان بالبكسل بالظبط، بس كله
+            // جوّه الحدود.
             SizedBox(
-              height: SettingsHeaderMetrics.coverHeight,
+              height: SettingsHeaderMetrics.coverHeight + avatar / 2,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.bottomCenter,
                 children: <Widget>[
                   // الغلاف: نفس نقشة خلفية المحادثات، مش تدرّج.
-                  const Positioned.fill(
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: SettingsHeaderMetrics.coverHeight,
                     child: SettingsCoverBackdrop(),
                   ),
                   Positioned(
-                    bottom: -avatar / 2,
-                    child: Container(
-                      width: avatar,
-                      height: avatar,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: context.colors.surface,
-                          width: SettingsHeaderMetrics.avatarBorder,
-                        ),
-                      ),
-                      child: UserAvatar(
-                        uid: widget.me.id,
-                        name: _displayName,
-                        path: _avatarPath,
-                        radius: avatar / 2,
+                    bottom: 0,
+                    // الصورة ليها ضغطة لوحدها: الهيدر كله بيفتح «الحساب»
+                    // (اسم/يوزرنيم/نبذة)، والصورة بتفتح البروفايل اللي
+                    // فيه تغيير الصورة. قبل كده مكانش فيه أي مسار في
+                    // التطبيق كله يوصل لتغيير الصورة: `ProfileScreen`
+                    // كانت موجودة ومش بتتبني من أي مكان.
+                    child: GestureDetector(
+                      onTap: _openProfile,
+                      behavior: HitTestBehavior.opaque,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          Container(
+                            width: avatar,
+                            height: avatar,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: context.colors.surface,
+                                width: SettingsHeaderMetrics.avatarBorder,
+                              ),
+                            ),
+                            child: UserAvatar(
+                              uid: widget.me.id,
+                              name: _displayName,
+                              path: _avatarPath,
+                              radius: avatar / 2,
+                            ),
+                          ),
+                          // شارة الكاميرا: بتقول إن الصورة قابلة للتغيير
+                          // من غير ما تحتاج تجرب. ٣٢dp مش ٤٨ — الأفاتار
+                          // هنا ٨٤dp، والشارة ٤٨ كانت هتبقى أكتر من نصه.
+                          PositionedDirectional(
+                            bottom: 0,
+                            end: 0,
+                            child: AvatarEditBadge(
+                              onTap: _openProfile,
+                              ringColor: context.colors.surface,
+                              size: Space.u32,
+                              tooltip: 'تغيير الصورة',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            SizedBox(height: avatar / 2 + SettingsHeaderMetrics.nameGap),
+            SizedBox(height: SettingsHeaderMetrics.nameGap),
             Text(
               _displayName,
               textAlign: TextAlign.center,
@@ -805,6 +846,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _query = '';
       if (!_searching) _searchController.clear();
     });
+  }
+
+  /// البروفايل: تغيير الصورة (اختيار/كاميرا/قص/رفع) + الاسم واليوزرنيم
+  /// والنبذة، كلهم في شاشة واحدة. الصورة بتتحدّث في الهيدر بعد الرجوع
+  /// من غير ما تحتاج إعادة فتح الإعدادات.
+  Future<void> _openProfile() async {
+    await _open(ProfileScreen(
+      repository: widget.repository,
+      auth: widget.auth,
+      me: widget.me,
+    ));
+    if (mounted) unawaited(_loadAvatar());
   }
 
   void _openAccount() => _open(AccountSettingsScreen(

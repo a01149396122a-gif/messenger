@@ -2466,32 +2466,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// تغيير اسم المجموعة — للأدمن والمالك بس (القاعدة في الداتابيز).
   Future<void> _renameGroup() async {
     final current = _titleOverride ?? widget.chat.titleFor(widget.me.id);
-    final controller = TextEditingController(text: current);
     final name = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('اسم المجموعة'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 60,
-          decoration: const InputDecoration(labelText: 'الاسم'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+      builder: (_) => _RenameGroupDialog(current: current),
     );
-    // الكنترولر بيتعمل لكل حوار ومش بيتحرر: تسريب صغير مع كل تغيير اسم.
-    controller.dispose();
     if (name == null || name.isEmpty || name == current) return;
 
     try {
@@ -10050,4 +10028,54 @@ class _ManualMediaState {
 
   /// سبب الفشل لو فشل.
   final VideoFailureReason? failure;
+}
+
+/// حوار تسمية المجموعة.
+///
+/// الكنترولر ملك الحوار ده: بيتعمل مع الـState وبيتحرر في [dispose]. قبل
+/// كده كان بيتعمل في `_renameGroup` ويتحرر بعد ما `showAppDialog` ترجّع —
+/// والـfuture بترجع مع `pop` والحوار لسه عايش بيأنيميشن الخروج
+/// (transitionDuration)، فـ`TextField` كان بيعيد ربط الليسنرز على كنترولر
+/// متحرر ويرمي «A TextEditingController was used after being disposed» في
+/// وش المستخدم أول ما يغيّر اسم مجموعة.
+class _RenameGroupDialog extends StatefulWidget {
+  const _RenameGroupDialog({required this.current});
+
+  final String current;
+
+  @override
+  State<_RenameGroupDialog> createState() => _RenameGroupDialogState();
+}
+
+class _RenameGroupDialogState extends State<_RenameGroupDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.current);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.of(context).pop(_controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('اسم المجموعة'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 60,
+        decoration: const InputDecoration(labelText: 'الاسم'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(onPressed: _save, child: const Text('حفظ')),
+      ],
+    );
+  }
 }
