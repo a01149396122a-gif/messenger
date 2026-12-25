@@ -836,6 +836,23 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
+      // مالك عنده أدمن تاني: الملكية بتتسلّم له الأول، وإلا الداتابيز بترفض
+      // الخروج بـ«transfer ownership first» والزرار يبان مكسور.
+      if (_isOwner) {
+        ChatMemberInfo? heir;
+        for (final member in _members) {
+          if (member.userId != widget.me.id && member.role == ChatRole.admin) {
+            heir = member;
+            break;
+          }
+        }
+        if (heir != null) {
+          await widget.repository.transferChatOwnership(
+            chatId: _chat.id,
+            uid: heir.userId,
+          );
+        }
+      }
       await widget.repository.leaveChat(_chat.id);
       // بعد الخروج مفيش صلاحية قراءة للمحادثة، فالكاش المحلي بتاعها بيتشال
       // والمحادثة بتتشال من كاش القايمة — مش سجل السيرفر.
@@ -854,10 +871,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final title = _chat.titleFor(widget.me.id);
     // المالك الوحيد مش يقدر يخرج — القاعدة في الداتابيز بترفض.
     final owners = _members.where((m) => m.role == ChatRole.owner).length;
+    // فيه أدمن تاني ياخد الملكية؟ ساعتها المالك يقدر يخرج: بنسلّمها له في
+    // `_leaveGroup` وبعدها بنخرج. قبل كده الزرار كان مقفول لحد ما المستخدم
+    // ينقل الملكية بإيده من منيو العضو.
+    final hasOtherAdmin = _members.any(
+      (m) => m.userId != widget.me.id && m.role == ChatRole.admin,
+    );
     final canLeave = !(owners == 1 &&
-        _members.any(
-          (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
-        ));
+            _members.any(
+              (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
+            )) ||
+        hasOtherAdmin;
     // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
       appBar: SettingsAppBar(

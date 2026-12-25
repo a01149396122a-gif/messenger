@@ -215,7 +215,11 @@ class _CallScreenState extends State<CallScreen> {
         onRetry: () {
           // الرنين فاضل شغال ومايك المتصل هو اللي فشل: بنعيد المايك على
           // نفس المكالمة بدل ما نبدأ واحدة جديدة.
-          if (CallService.instance.mediaFailed) {
+          // «جرّب المايك تاني» ظاهر كمان لما المكالمة ماشية «سماع بس»
+          // (micError)، مش لما mediaFailed بس. قبل كده الضغطة في الحالة دي
+          // كانت بتحاول تبدأ مكالمة جديدة على مكالمة قايمة = مفيش أثر.
+          if (CallService.instance.mediaFailed ||
+              _state.micError.isNotEmpty) {
             unawaited(_retryMediaWithPermission());
             return;
           }
@@ -466,7 +470,9 @@ class CallView extends StatelessWidget {
                           child: _Buttons(
                             state: state,
                             showSpeaker: canToggleSpeaker,
-                            canMute: audioReady,
+                            // الكتم بيفضل قابل للضغط: لو مفيش تراك صوت
+                            // الخدمة بتقول السبب بدل ما الضغطة تضيع.
+                            canMute: true,
                             onDialpad: () => _openDialpad(context),
                             onAccept: onAccept,
                             onDecline: onDecline,

@@ -89,8 +89,9 @@ void main() {
   testWidgets('الأدمن عنده كاميرا على الصورة، والدوسة بتحفظ المسار',
       (tester) async {
     final repo = await open(tester);
-    // قبل الإصلاح: مفيش أيقونة كاميرا خالص على الشاشة.
-    expect(find.byIcon(Icons.photo_camera), findsOneWidget);
+    // قبل الإصلاح: مفيش أي شارة تعديل خالص على الصورة. الشارة في التصميم
+    // الموحّد أيقونتها photo_camera_rounded، فالبحث بالاسم مش بالأيقونة.
+    expect(find.byTooltip('تغيير صورة المجموعة'), findsOneWidget);
 
     GroupPhoto.debugPicker = (_) async => _pngBytes;
     GroupPhoto.debugUpload = ({
@@ -100,7 +101,7 @@ void main() {
     }) async =>
         'chat-media/$chatId/$uid/group.jpg';
 
-    await tester.tap(find.byIcon(Icons.photo_camera));
+    await tester.tap(find.byTooltip('تغيير صورة المجموعة'));
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('setChatPhoto:group-1'));
@@ -148,13 +149,13 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.photo_camera), findsNothing);
+    expect(find.byTooltip('تغيير صورة المجموعة'), findsNothing);
   });
 
   testWidgets('إلغاء الاختيار: مفيش رفع ولا تغيير', (tester) async {
     final repo = await open(tester);
     GroupPhoto.debugPicker = (_) async => null;
-    await tester.tap(find.byIcon(Icons.photo_camera));
+    await tester.tap(find.byTooltip('تغيير صورة المجموعة'));
     await tester.pumpAndSettle();
 
     expect(repo.calls.where((c) => c.startsWith('setChatPhoto')), isEmpty);

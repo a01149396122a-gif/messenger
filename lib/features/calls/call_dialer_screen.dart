@@ -107,11 +107,24 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
       return;
     }
     final all = await _contacts.load();
+    final typed = _number.trim();
+    final onlyDigits = RegExp(r'^[0-9]+$').hasMatch(typed);
+    // الرقم بيتطابق من أوله (بعد شيل الرموز)، مش بأي جزء منه: «123» كانت
+    // بتقترح أي جهة اتصال رقمها فيه 123 في النص — يعني أغلب دفتر التليفون.
     final found = all
-        .where((AppContact c) => c.phone.contains(digits) ||
-            c.name.contains(_number))
-        .take(3)
-        .toList();
+        .where((AppContact c) {
+      final phone = c.phone.replaceAll(RegExp(r'[^0-9]'), '');
+      // من أول الرقم أو من آخره (الرقم المحلي بدون كود الدولة): «0100…»
+      // بتلاقي «+20100…». مش «في أي حتة في النص» — «123» كانت بتقترح أي
+      // جهة اتصال رقمها فيه 123، يعني أغلب الدفتر.
+      if (digits.isNotEmpty &&
+          (phone.startsWith(digits) ||
+              (digits.length >= 2 && phone.endsWith(digits)))) {
+        return true;
+      }
+      // الاسم يتطابق بالحروف بس: وانت بتكتب أرقام مش عايزين اقتراحات أسماء.
+      return !onlyDigits && c.name.contains(typed);
+    }).take(3).toList();
     if (!mounted) return;
     setState(() => _matches = found);
   }

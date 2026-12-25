@@ -8,16 +8,26 @@ class FavouriteCall {
     required this.peerId,
     required this.chatId,
     required this.name,
+    this.callId = '',
   });
 
   final String peerId;
   final String chatId;
   final String name;
 
+  /// رقم المكالمة اللي اتنجّمت. النجمة صف-بصف في سجل المكالمات: نفس الشخص
+  /// ممكن يكون له عشر مكالمات، ونجمة واحدة ما تنجّمهمش كلهم.
+  /// فاضي = مفضّل قديم محفوظ بالجهة بس (قبل الإصلاح).
+  final String callId;
+
+  /// مفتاح التنجيم: رقم المكالمة لو موجود، وإلا جهة الاتصال.
+  String get key => callId.isNotEmpty ? callId : peerId;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'peerId': peerId,
         'chatId': chatId,
         'name': name,
+        if (callId.isNotEmpty) 'callId': callId,
       };
 
   static FavouriteCall? fromJson(Object? raw) {
@@ -30,14 +40,15 @@ class FavouriteCall {
       peerId: peerId,
       chatId: chatId,
       name: raw['name'] is String ? raw['name'] as String : '',
+      callId: raw['callId'] is String ? raw['callId'] as String : '',
     );
   }
 
   @override
-  bool operator ==(Object other) => other is FavouriteCall && other.peerId == peerId;
+  bool operator ==(Object other) => other is FavouriteCall && other.key == key;
 
   @override
-  int get hashCode => peerId.hashCode;
+  int get hashCode => key.hashCode;
 }
 
 /// مخزن المفضلة: قايمة صغيرة في SharedPreferences على الجهاز.
@@ -79,10 +90,24 @@ class CallFavouritesStore {
     return list.any((FavouriteCall f) => f.peerId == peerId);
   }
 
+  /// بيشيل جهة الاتصال كلها من المفضلة (كل مكالماتها المنجّمة).
+  ///
+  /// شاشة المفضلة بتعرض جهة واحدة لكل شخص، فالشيل منها لازم يشيل صفوفها
+  /// كلها وإلا الصف بيرجع يظهر تاني بعد إعادة التحميل.
+  Future<void> removePeer(String peerId) async {
+    final list = <FavouriteCall>[...await load()]
+      ..removeWhere((FavouriteCall f) => f.peerId == peerId);
+    final prefs = await _store;
+    await prefs.setString(
+      storageKey,
+      jsonEncode(list.map((FavouriteCall f) => f.toJson()).toList()),
+    );
+  }
+
   /// بيفوّر أو بيشيل. بيرجّع الحالة الجديدة (true = بقى مفضّل).
   Future<bool> toggle(FavouriteCall favourite) async {
     final list = <FavouriteCall>[...await load()];
-    final int at = list.indexWhere((FavouriteCall f) => f.peerId == favourite.peerId);
+    final int at = list.indexWhere((FavouriteCall f) => f.key == favourite.key);
     final bool added;
     if (at >= 0) {
       list.removeAt(at);

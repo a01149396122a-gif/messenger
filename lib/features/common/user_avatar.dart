@@ -202,16 +202,21 @@ class _UserAvatarState extends State<UserAvatar> {
     if (!MediaDownloadPreferences.instance.allowsKind(MediaKind.images)) {
       return;
     }
-    String? source;
+    // على الموبايل المصدر ملف محلي (File) وبيترسم بـImage.file، وعلى الويب
+    // لينك موقّع (String) وبيترسم بـImage.network.
+    Object? source;
     if (kIsWeb) {
-      source = _SignedUrlCache.get(next);
-      if (source == null) {
-        source = await MediaService.instance.signedUrl(next);
-        if (source != null) _SignedUrlCache.put(next, source);
+      String? url = _SignedUrlCache.get(next);
+      if (url == null) {
+        url = await MediaService.instance.signedUrl(next);
+        if (url != null) _SignedUrlCache.put(next, url);
       }
+      source = url;
     } else {
-      final File? cached = await MediaCache.instance.get(next);
-      source = cached?.path;
+      // الملف المحلي نفسه، مش مساره: `Image.network` على مسار ملف
+      // (/data/user/0/...) بيفشل دايمًا ويرجّع الأيقونة الافتراضية، فالصورة
+      // (صورة البروفايل أو صورة المجموعة) ما كانتش بتظهر خالص على الموبايل.
+      source = await MediaCache.instance.get(next);
     }
     if (!mounted || token != _loadToken) return;
     // فشل التنزيل مش سبب كافٍ إن الصورة اللي معروضة تختفي.

@@ -35,11 +35,18 @@ class _CallFavouritesScreenState extends State<CallFavouritesScreen> {
   Future<void> _load() async {
     final list = await _store.load();
     if (!mounted) return;
-    setState(() => _items = list);
+    // النجمة بقت صف-بصف (لكل مكالمة)، والقايمة دي لسه «جهات اتصال»:
+    // بنعرض جهة واحدة لكل شخص بأحدث مكالمة منجّمة.
+    final seen = <String>{};
+    final unique = <FavouriteCall>[
+      for (final favourite in list)
+        if (seen.add(favourite.peerId)) favourite,
+    ];
+    setState(() => _items = unique);
   }
 
   Future<void> _remove(FavouriteCall favourite) async {
-    await _store.toggle(favourite);
+    await _store.removePeer(favourite.peerId);
     await _load();
   }
 

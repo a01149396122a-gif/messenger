@@ -98,6 +98,28 @@ class CallRepository {
     }
   }
 
+  /// بيسجّل مكالمة اتلغت قبل ما صفها يتكتب (المستخدم لغى وهو لسه في إذن
+  /// المايك أو قبل ما الرنين يبدأ). الصف بيدخل مقفول من الأول، فمفيش
+  /// إشعار رنين للمستقبل — البوش بيفلتر على `status = ringing` بس.
+  Future<void> logCancelledCall({
+    required String chatId,
+    required String calleeId,
+  }) async {
+    final me = myUid;
+    if (me == null || chatId.isEmpty || calleeId.isEmpty) return;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _db.from('call_sessions').insert(<String, dynamic>{
+      'chat_id': chatId,
+      'caller_id': me,
+      'callee_id': calleeId,
+      'kind': 'audio',
+      'status': 'missed',
+      'ended_at': now,
+      'ended_by': me,
+      'end_reason': 'canceled',
+    });
+  }
+
   Future<CallSession?> loadCall(String callId) async {
     final row = await _db
         .from('call_sessions')

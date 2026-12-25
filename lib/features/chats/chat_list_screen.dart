@@ -1432,7 +1432,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // النت وقع: القايمة اللي على الشاشة أحسن من مفيش، والمزامنة بتلحق.
       return;
     }
-    if (!mounted || updated == null) return;
+    if (!mounted) return;
+    if (updated == null) {
+      // المحادثة مش موجودة بعد الرجوع = خرجت منها أو اتشالت. الصف القديم كان
+      // بيفضل في القايمة (وفي الكاش) لحد إعادة تشغيل التطبيق، والمستخدم
+      // بيدوس عليه فيلاقي «مش عضو».
+      setState(() => current.removeWhere((c) => c.id == chatId));
+      unawaited(ChatListCache.instance.removeChat(widget.me.id, chatId));
+      return;
+    }
     final index = current.indexWhere((c) => c.id == chatId);
     if (index < 0) {
       // مش في القايمة (شات لسه اتفتح من «شخص جديد»): لازم تحميل كامل

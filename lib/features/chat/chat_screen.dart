@@ -417,6 +417,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// بيرجّع رسايل المجموعة اللي اتشال منها المستخدم للقرص بعد ما اتمسحت.
   bool _accessRevoked = false;
 
+  /// خرجت من المجموعة (أو اتأكد إنك مش عضو) والشاشة لسه مفتوحة: الكومبوزر
+  /// بيتقفل ويقول السبب، بدل ما يقبل كتابة وإرسال يرجّع خطأ سيرفر.
+  bool _leftGroup = false;
+
   /// مؤقّت تنظيف اللينكات الموقّعة المنتهية.
   ///
   /// اللينك الموقّع عمره ٥٥ دقيقة، والخريطة كانت بتكبر مع كل صورة
@@ -2513,7 +2517,10 @@ class _ChatScreenState extends State<ChatScreen>
 
     try {
       await widget.repository.leaveChat(widget.chat.id);
+      // نفس تنظيف الخروج من شاشة المعلومات: كاش الرسايل والوسائط والقايمة.
+      await purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id);
       if (!mounted) return;
+      setState(() => _leftGroup = true);
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -6320,7 +6327,22 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// لوحة الملصقات مفتوحة أو بتتفتح.
+  bool _stickerSheetOpen = false;
+
   Future<void> _openStickerPicker() async {
+    // ضغطتين ورا بعض كانت بتفتح لوحتين فوق بعض: قفل التانية بيقفل الأولى
+    // ويسيب الراوت في نص، فالزرار يبان ميّت بعد كام استخدام.
+    if (_stickerSheetOpen) return;
+    _stickerSheetOpen = true;
+    try {
+      await _pickSticker();
+    } finally {
+      _stickerSheetOpen = false;
+    }
+  }
+
+  Future<void> _pickSticker() async {
     // اللوحة بترجّع StickerItem (ملصق) أو String (إيموجي من تاب الإيموجي).
     final picked = await showAppSheet<Object>(
       context: context,
@@ -7201,7 +7223,11 @@ class _ChatScreenState extends State<ChatScreen>
     // الملصق: مالوش فقاعة خالص في واتساب — الملصق بحجمه المربع وبس،
     // والوقت والتك بيقعدوا في شريط صغير تحته. بنرجّعه من هنا بدري عشان
     // ما يعديش على صف الفقاعة اللي بيوسّع نفسه ويوسّط الملصق في الشاشة.
-    if (message.isSticker && !message.isDeleted) {
+    // نفس شرط الرسم اللي تحت: أي صف معاه pack_id ملصق، حتى لو نوعه في
+    // الداتابيز مش 'sticker' (صفوف قديمة/خربانة). من غير الشرط ده الصف
+    // كان بيعدّي على مسار الفقاعة ويطلع فقاعة صادرة فاضية.
+    if ((message.isSticker || message.stickerPackId != null) &&
+        !message.isDeleted) {
       return _stickerOnlyBubble(message);
     }
     final mine = message.senderId == widget.me.id;
@@ -8594,10 +8620,15 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _composerBar({required bool focused}) {
     return ChatComposerBar(
-      canWrite: widget.chat.canWrite && !_otherBlocked && !_adminsOnlyForMe,
-      cannotWriteText: _otherBlocked
-          ? 'مش هتقدر تبعت رسالة لحد حظرته — الغِ الحظر الأول.'
-          : _adminsOnlyForMe
+      canWrite: !_leftGroup &&
+          widget.chat.canWrite &&
+          !_otherBlocked &&
+          !_adminsOnlyForMe,
+      cannotWriteText: _leftGroup
+          ? 'انت مش عضو في المجموعة دي — مش هتقدر تبعت رسايل.'
+          : _otherBlocked
+              ? 'مش هتقدر تبعت رسالة لحد حظرته — الغِ الحظر الأول.'
+              : _adminsOnlyForMe
               ? 'المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.'
               : null,
       recording: _recording,
@@ -8692,6 +8723,9 @@ class _ChatScreenState extends State<ChatScreen>
     );
     if (!mounted) return;
     if (left == true) {
+      // خرجت من معلومات المجموعة: الشاشة بتتقفل، ولو مقدرتش (الشات مفتوح
+      // كجذر من إشعار أو لينك) الكومبوزر بيتقفل ويقول إنك مش عضو.
+      if (mounted) setState(() => _leftGroup = true);
       Navigator.of(context).maybePop();
       return;
     }

@@ -841,21 +841,62 @@ class CallService {
     }
   }
 
+  /// بيجيب المايك لو مش موجود ويحطه على الاتصال القايم.
+  ///
+  /// [_preparePeer] بترجع فورًا لو `_pc` موجود، فإعادة المحاولة القديمة كانت
+  /// بتعمل offer جديد من غير أي تراك صوت: الزرار بيشتغل والنتيجة صفر.
+  Future<void> _attachMicIfMissing() async {
+    final current = _localStream;
+    if (current != null && current.getAudioTracks().isNotEmpty) return;
+    final mic = await _acquireMic();
+    if (mic == null) throw StateError('mic_unavailable');
+    _localStream = mic;
+    final track = mic.getAudioTracks().first;
+    // الكتم بيفضل زي ما هو: مينفعش المايك يرجع شغال والزرار مكتوم.
+    track.enabled = audioTrackEnabledFor(muted: _state.muted);
+    final pc = _pc;
+    if (pc != null) {
+      RTCRtpSender? audioSender;
+      for (final sender in await pc.getSenders()) {
+        if (sender.track?.kind == 'audio') {
+          audioSender = sender;
+          break;
+        }
+      }
+      if (audioSender != null) {
+        await audioSender.replaceTrack(track);
+      } else {
+        await pc.addTrack(track, mic);
+      }
+    }
+  }
+
   /// إعادة محاولة المايك على نفس المكالمة (الرنين فاضل شغال).
+  ///
+  /// بتشتغل في حالتين: الميديا فشلت في البداية (`_mediaFailed`)، أو
+  /// المكالمة ماشية «سماع بس» وفيها تحذير مايك (`micError`) — الزرار ظاهر
+  /// للمستخدم في الحالتين، فلازم يشتغل في الحالتين.
   Future<void> retryMedia() async {
     final call = _call;
-    if (call == null || call.isClosed || !_mediaFailed) return;
+    if (call == null || call.isClosed) return;
+    if (!_mediaFailed && _state.micError.isEmpty) return;
     _setState(_state.copyWith(
       note: 'بيتوصل…',
       canFallback: false,
       canRetry: false,
     ));
     try {
+      await _attachMicIfMissing();
       await _preparePeer();
       _mediaFailed = false;
       _awaitingMediaChoice = false;
       final answered = _state.phase == CallPhase.connecting;
-      _setState(_state.copyWith(note: answered ? 'بيتوصل…' : _ringNote));
+      // المايك رجع: التحذير وزرار المحاولة بيتشالوا.
+      _setState(_state.copyWith(
+        note: answered ? 'بيتوصل…' : _ringNote,
+        micError: '',
+        canRetry: false,
+      ));
       final offer = await _pc!.createOffer();
       final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
       await _pc!.setLocalDescription(tuned);
@@ -1427,9 +1468,12 @@ class CallService {
   // ---------------------------------------------------------------
   void toggleMute() {
     final stream = _localStream;
-    if (stream == null) return;
-    // مفيش تراك صوت فعلي؟ الزرار ما يغيّرش شكله (كان بيكدب على المستخدم).
-    if (stream.getAudioTracks().isEmpty) return;
+    // مفيش تراك صوت (المكالمة ماشية «سماع بس»): الزرار مالوش معنى، بس
+    // السكوت أسوأ من الرفض — بنقول السبب والطريق بدل ما الضغطة تضيع.
+    if (stream == null || stream.getAudioTracks().isEmpty) {
+      _notify('المايك مش شغال في المكالمة دي — دوس «جرّب المايك تاني».');
+      return;
+    }
     final next = !_state.muted;
     for (final track in stream.getAudioTracks()) {
       track.enabled = !next;
@@ -2685,6 +2729,12 @@ class CallService {
     // المايك يتقفل الأول. تحت في الدالة لحد ٤ نداءات شبكة، كل واحد بمهلة
     // ٤ ثواني = ١٦ ثانية والمايك لسه محجوز بعد ما المستخدم قفل المكالمة،
     // والجهاز يقول لأي تطبيق تاني «الميكروفون مستخدم».
+    // إلغاء قبل ما الصف يتكتب (وانت لسه في إذن المايك): مفيش صف، فالمكالمة
+    // ماكانتش بتظهر في السجل خالص. بنسجّلها مقفولة من الأول — البوش
+    // بيفلتر على status = ringing، فالمستقبل مش هيتنبه.
+    if (call == null && status == 'missed' && reason == 'canceled') {
+      unawaited(_logCancelledCall(chatId: _state.chatId, calleeId: peerId));
+    }
     final work = _afterEnd(
       call: call,
       status: status,
@@ -2700,6 +2750,20 @@ class CallService {
       return;
     }
     await work;
+  }
+
+  Future<void> _logCancelledCall({
+    required String? chatId,
+    required String? calleeId,
+  }) async {
+    if (chatId == null || calleeId == null) return;
+    try {
+      await _repo
+          .logCancelledCall(chatId: chatId, calleeId: calleeId)
+          .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
+    } catch (error) {
+      debugPrint('[call] $error');
+    }
   }
 
   /// الجزء اللي المستخدم مش مستني منه حاجة: المايك والكتابة على الشبكة.

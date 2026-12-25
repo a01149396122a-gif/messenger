@@ -74,8 +74,13 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   Future<void> _loadFavourites() async {
     final list = await CallFavouritesStore.instance.load();
     if (!mounted) return;
-    setState(() => _favourites =
-        list.map((FavouriteCall f) => f.peerId).toSet());
+    // النجمة صف-بصف: مفتاحها رقم المكالمة نفسها. قبل كده كانت مفتاحها
+    // جهة الاتصال، فنجمة واحدة كانت بتنجّم كل صفوف نفس الشخص (في سجل
+    // المحادثة: الأربع كلهم).
+    setState(() => _favourites = list
+        .map((FavouriteCall f) => f.callId)
+        .where((String id) => id.isNotEmpty)
+        .toSet());
   }
 
   Future<void> _toggleFavourite(CallSession call) async {
@@ -85,6 +90,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       peerId: peerId,
       chatId: call.chatId,
       name: name,
+      callId: call.id,
     ));
     await _loadFavourites();
     if (!mounted) return;
@@ -105,11 +111,15 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       case CallHistoryFilter.all:
         return calls;
       case CallHistoryFilter.missed:
+        // الفائتة = مكالمة جاتلي أنا وما اتردّش عليها. المكالمة اللي أنا
+        // بدأتها ولغيتها (أو ما اتردّش عليها) مش «فائتة» عندي — ولو دخلت
+        // هنا، كل صف صادر بيبان في الفلترين والقايمة ما بتتغيّرش خالص.
         return calls
             .where((call) =>
-                call.status == CallStatus.missed ||
-                call.status == CallStatus.declined ||
-                call.status == CallStatus.failed)
+                call.callerId != _mine &&
+                (call.status == CallStatus.missed ||
+                    call.status == CallStatus.declined ||
+                    call.status == CallStatus.failed))
             .toList();
       case CallHistoryFilter.outgoing:
         return calls.where((call) => call.callerId == _mine).toList();
@@ -387,7 +397,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       peerName: peerName,
                       onCallBack: callBack,
                       onTap: () => _showDetails(call, peerName, callBack),
-                      isFavourite: _favourites.contains(call.peerOf(_mine)),
+                      isFavourite: _favourites.contains(call.id),
                       onToggleFavourite: () => _toggleFavourite(call),
                       // الصف كله بيتصل تاني، مش أيقونة صغيرة بس: قبل كده
                       // اللمس على الصف مكانش بيعمل حاجة خالص.
