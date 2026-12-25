@@ -76,6 +76,22 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
   void initState() {
     super.initState();
     unawaited(_loadLocalSettings());
+    // السطر بيعرض مدة الاختفاء من النسخة اللي جاية مع الشاشة؛ لو دي قديمة
+    // (محادثة جديدة مثلًا) بيعرض «مقفولة» والرسايل فعلًا بتختفي.
+    unawaited(_refreshDisappearing());
+  }
+
+  /// مدة الاختفاء الحقيقية من السيرفر — الفشل مش بيمنع الشاشة، القيمة
+  /// اللي معانا هي اللي بتفضل معروضة.
+  Future<void> _refreshDisappearing() async {
+    try {
+      final fresh = await widget.repository.loadChat(widget.chat.id);
+      final seconds = fresh?.disappearingSeconds;
+      if (!mounted || seconds == null || seconds == _seconds) return;
+      setState(() => _seconds = seconds);
+    } catch (_) {
+      // شبكة أو صلاحيات: القيمة القديمة هي اللي بتتعرض.
+    }
   }
 
   Future<void> _loadLocalSettings() async {

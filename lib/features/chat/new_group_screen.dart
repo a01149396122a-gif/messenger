@@ -315,30 +315,14 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
         );
       }
       if (!mounted) return;
-      Navigator.of(context).pop(
-        ChatSummary(
-          id: chatId,
-          type: ChatType.group,
-          title: title,
-          myRole: ChatRole.owner,
-          seq: 0,
-          members: <ChatMemberInfo>[
-            ChatMemberInfo(
-              userId: widget.me.id,
-              role: ChatRole.owner,
-              username: widget.me.username,
-              displayName: widget.me.displayName,
-            ),
-            for (final c in _picked)
-              ChatMemberInfo(
-                userId: c.userId,
-                role: ChatRole.member,
-                username: c.username,
-                displayName: c.displayName.isEmpty ? c.username : c.displayName,
-              ),
-          ],
-        ),
-      );
+      // الصف اللي على السيرفر هو الحقيقة، مش النسخة اللي بنيناها هنا:
+      // المجموعة الجديدة بتاخد مدة الاختفاء الافتراضية بتاعة صاحب الحساب
+      // من التريجر (`patch_132` في supabase/) بعد الإنشاء، والنسخة
+      // المحلية دي مالهاش علاقة بالعمود ده — كانت بتخرج بصفر، فشاشة
+      // المجموعة والشات بيعرضوا «مقفولة» والرسايل بتتمسح بعد ٧ أيام.
+      final created = await _loadCreated(chatId);
+      if (!mounted) return;
+      Navigator.of(context).pop(created ?? _localSummary(chatId, title));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -353,6 +337,44 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       });
     }
   }
+
+  /// المجموعة زي ما هي على السيرفر دلوقتي — `null` لو القراءة نفسها فشلت
+  /// (نت مثلًا).
+  ///
+  /// الفشل هنا مش فشل إنشاء: المجموعة اتعملت خلاص، فبنكمل بالنسخة المحلية
+  /// بدل ما نقول للمستخدم جرّب تاني وتتعمل مجموعة تانية.
+  Future<ChatSummary?> _loadCreated(String chatId) async {
+    try {
+      return await widget.repository.loadChat(chatId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// نسخة محلية للشاشة اللي بعد الإنشاء: الاسم والأعضاء والدور من غير
+  /// رحلة شبكة. مدة الاختفاء بتفضل صفر هنا لحد ما قراءة السيرفر توصل.
+  ChatSummary _localSummary(String chatId, String title) => ChatSummary(
+        id: chatId,
+        type: ChatType.group,
+        title: title,
+        myRole: ChatRole.owner,
+        seq: 0,
+        members: <ChatMemberInfo>[
+          ChatMemberInfo(
+            userId: widget.me.id,
+            role: ChatRole.owner,
+            username: widget.me.username,
+            displayName: widget.me.displayName,
+          ),
+          for (final c in _picked)
+            ChatMemberInfo(
+              userId: c.userId,
+              role: ChatRole.member,
+              username: c.username,
+              displayName: c.displayName.isEmpty ? c.username : c.displayName,
+            ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
