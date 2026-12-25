@@ -276,6 +276,18 @@ class _WavePainter extends CustomPainter {
         paint..strokeWidth = barWidth,
       );
     }
+    // نقطة التقدم: دايرة صغيرة على أول الموجة اللي لسه ما اتسمعتش —
+    // واتساب بيرسمها عشان تعرف مكانك من نظرة.
+    if (progress < 1) {
+      final double x = (progress * size.width).clamp(0.0, size.width);
+      canvas.drawCircle(
+        Offset(x, size.height / 2),
+        Sizes.waveformDotRadius,
+        Paint()
+          ..color = played
+          ..isAntiAlias = true,
+      );
+    }
   }
 
   @override

@@ -8351,15 +8351,14 @@ class _ChatScreenState extends State<ChatScreen>
 
     // صورة المرسل جوه الفقاعة للوارد بس، زي واتساب. الصادر مالوش صورة:
     // المستخدم عارف إنه هو اللي بعت.
-    final Widget? voiceAvatar = mine
-        ? null
-        : VoiceSenderAvatar(
-            badgeColor: c.incomingBubble,
+    final Widget? voiceAvatar = VoiceSenderAvatar(
+            badgeColor: mine ? c.outgoingBubble : c.incomingBubble,
             badgeIconColor: const Color(0xFF53BDEB), // design-lint: ok (لون مقيس من لقطة واتساب)
             child: UserAvatar(
-              uid: message.senderId,
-              name: widget.chat.nameOf(message.senderId),
-              path: widget.chat.avatarOf(message.senderId),
+              // الصادرة بتاخد صورة المرسل نفسه (المستخدم)، زي لقطة واتساب.
+              uid: mine ? widget.me.id : message.senderId,
+              name: widget.chat.nameOf(mine ? widget.me.id : message.senderId),
+              path: widget.chat.avatarOf(mine ? widget.me.id : message.senderId),
               radius: Sizes.voiceAvatarSize / 2,
             ),
           );

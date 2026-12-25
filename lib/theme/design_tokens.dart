@@ -1033,8 +1033,8 @@ abstract final class Sizes {
   static const double voiceAvatarSize = 45;
 
   /// شارة المايك على حافة صورة المرسل.
-  static const double voiceMicBadge = 14;
-  static const double voiceMicGlyph = 9;
+  static const double voiceMicBadge = 17;
+  static const double voiceMicGlyph = 11;
 
   /// ارتفاع الصف الرفيع اللي تحت الموجة (المدة + وقت الرسالة + علامة القراءة).
   ///
@@ -1074,6 +1074,9 @@ abstract final class Sizes {
 
   /// عمود الموجة الصوتية: العرض والفراغ وأقصى ارتفاع.
   static const double waveformBarWidth = 3;
+
+  /// نصف قطر نقطة التقدم على الموجة (واتساب: ٥-٦dp).
+  static const double waveformDotRadius = 5;
   static const double waveformBarGap = 2;
   static const double waveformMaxHeight = 28;
 

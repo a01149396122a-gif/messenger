@@ -212,8 +212,14 @@ class ChatVoiceBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: InkWell(
+    // الترتيب حرفي زي واتساب (قرار المستخدم): الصورة على الشمال، الموجة،
+    // والزرار على اليمين — والوقت شمال والمدة يمين. واتساب ما بيعكسش
+    // عناصر فقاعة الصوت في الواجهة العربية، فبنثبّت اتجاه الفقاعة نفسها
+    // LTR والوقت جوّاه معزول باتجاهه.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: RepaintBoundary(
+        child: InkWell(
         // وقت التحميل مفيش دوس: كان كل دوسة بتكرر onToggle وتبدأ محاولة
         // تنزيل/تشغيل جديدة فوق اللي شغالة.
         onTap: loading ? null : onToggle,
@@ -232,7 +238,8 @@ class ChatVoiceBubble extends StatelessWidget {
             // الـlayout كان كل pass بيسأل التنزيل من جديد وما بيستقرش.
             final double leading =
                 avatar != null ? Sizes.voiceAvatarSize + Space.u8 : 0;
-            final double trailing = Sizes.voicePlayButton + Space.u8;
+            // الموجة بتمتد لحد زرار التشغيل (فراغ 4 بس)، زي واتساب.
+            final double trailing = Sizes.voicePlayButton + Space.u4;
             final double waveWidth =
                 (width - leading - trailing).clamp(0.0, double.infinity);
             // clamp: على شاشة ضيقة أو سبليت العرض المتبقي ممكن يبقى سالب،
@@ -275,6 +282,12 @@ class ChatVoiceBubble extends StatelessWidget {
                           height: Sizes.voiceMetaRowHeight,
                           child: Row(
                             children: <Widget>[
+                              // الصف بيتزح بمقدار الصورة عشان يبدأ تحت
+                              // الموجة بالظبط، زي واتساب.
+                              if (avatar != null)
+                                SizedBox(
+                                  width: Sizes.voiceAvatarSize + Space.u8,
+                                ),
                               meta,
                               Expanded(
                                 child: Align(
@@ -352,6 +365,7 @@ class ChatVoiceBubble extends StatelessWidget {
             );
           },
         ),
+      ),
       ),
     );
   }
@@ -623,8 +637,8 @@ class VoiceSenderAvatar extends StatelessWidget {
         children: <Widget>[
           child,
           PositionedDirectional(
-            start: -1,
-            bottom: -1,
+            start: -2,
+            bottom: -2,
             child: Container(
               width: Sizes.voiceMicBadge,
               height: Sizes.voiceMicBadge,
