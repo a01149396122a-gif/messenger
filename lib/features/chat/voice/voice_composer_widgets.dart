@@ -20,7 +20,7 @@ import 'voice_record_controller.dart';
 ///
 /// وكل الإحداثيات بتتمرر **عامة** (global) زي ما الحدث جايبها، فالماكينة
 /// ما بتحتاجش تعرف موضع أي ويدجت.
-class VoiceRecordHost extends StatelessWidget {
+class VoiceRecordHost extends StatefulWidget {
   const VoiceRecordHost({
     super.key,
     required this.controller,
@@ -31,30 +31,115 @@ class VoiceRecordHost extends StatelessWidget {
   final Widget child;
 
   @override
+  State<VoiceRecordHost> createState() => _VoiceRecordHostState();
+}
+
+class _VoiceRecordHostState extends State<VoiceRecordHost> {
+  /// مفتاح زرار المايك: بيتحدد بيه إذا كان النزول جوه مساحته.
+  final GlobalKey _micKey = GlobalKey();
+
+  /// الإيماءة بدأت من المايك (مش من أي حتة تانية في الشريط).
+  bool _armed = false;
+
+  /// تساهل بسيط حوالين الزرار: صباع بيعدي بـ٨dp بره الدايرة لسه بيقصد الزرار.
+  static const double _hitSlop = 8;
+
+  bool _insideMic(Offset global) {
+    final RenderObject? object = _micKey.currentContext?.findRenderObject();
+    if (object is! RenderBox || !object.hasSize) return false;
+    final Offset local = object.globalToLocal(global);
+    return (Offset.zero & object.size).inflate(_hitSlop).contains(local);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final TextDirection direction = Directionality.of(context);
-    return Listener(
-      // الشفافية عشان النزول على أي جزء من الشريط (مش على الزر بس) يبدأ
-      // الإيماءة، زي زر واتساب اللي بيسحب من أي مكان على الشريط.
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (PointerDownEvent event) =>
-          controller.onPointerDown(event.position),
-      onPointerMove: (PointerMoveEvent event) =>
-          controller.onPointerMove(event.position, direction: direction),
-      onPointerUp: (_) => controller.onPointerUp(),
-      onPointerCancel: (_) => controller.onPointerCancel(),
-      // الشريط بيسحب لأعلى للقفل، وده سحب رأسي: من غير ما نمسك الـgesture
-      // arena، أي ليست حوالين الشريط بيتسكرول في نفس الحركة (اتقاس: ٩٨px
-      // والعداد بيسجل). الـ`Listener` بياخد المؤشر خام ومش بيمنع حد،
-      // فاللي بيمنع السكرول هو ده.
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onVerticalDragStart: (_) {},
-        onVerticalDragUpdate: (_) {},
-        onVerticalDragEnd: (_) {},
-        child: child,
+    return _VoiceMicScope(
+      micKey: _micKey,
+      child: AnimatedBuilder(
+        animation: widget.controller,
+        // الشريط نفسه ما بيتبنيش من جديد: الغلاف بس هو اللي بيتغيّر لما
+        // الحالة تتغيّر (ماسك السحب الرأسي بيظهر وقت التسجيل بس).
+        builder: (BuildContext context, Widget? child) {
+          final bool recording =
+              widget.controller.state != VoiceRecordState.idle;
+          return Listener(
+            // الشفافية: بنشوف النزول اللي بيحصل على المايك (واللي بيحصل
+            // في الشريط وقت التسجيل)، من غير ما ناكل أي حدث.
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (PointerDownEvent event) {
+              // **المايك بس هو اللي بيبدأ التسجيل.** قبل كده أي نزول في
+              // الكومبوزر — بما فيهم خانة الكتابة — كان بيبدأ الإيماءة،
+              // وبعد ١٣٠ms التسجيل بيبدأ والشريط بيتحوّل لشريط تسجيل،
+              // فالمستخدم اللي كان عايز يكتب كان بيلاقي نفسه بيسجّل.
+              if (!recording && !_insideMic(event.position)) return;
+              _armed = true;
+              widget.controller.onPointerDown(event.position);
+            },
+            onPointerMove: (PointerMoveEvent event) {
+              if (!_armed) return;
+              widget.controller.onPointerMove(event.position,
+                  direction: direction);
+            },
+            onPointerUp: (_) {
+              if (!_armed) return;
+              _armed = false;
+              widget.controller.onPointerUp();
+            },
+            onPointerCancel: (_) {
+              if (!_armed) return;
+              _armed = false;
+              widget.controller.onPointerCancel();
+            },
+            // ماسك السحب الرأسي (سحب لفوق للقفل) وقت التسجيل بس: في وضع
+            // الكتابة مالوش لازمة، ووجوده كان بينافس سحب الحقل نفسه
+            // (تحديد النص والسكرول جوه حقل متعدد السطور).
+            child: recording
+                ? GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onVerticalDragStart: (_) {},
+                    onVerticalDragUpdate: (_) {},
+                    onVerticalDragEnd: (_) {},
+                    child: child,
+                  )
+                : child,
+          );
+        },
+        child: widget.child,
       ),
     );
+  }
+}
+
+/// بيوصّل مفتاح زرار المايك من [VoiceRecordHost] لأي ويدجت جوّه الشريط.
+class _VoiceMicScope extends InheritedWidget {
+  const _VoiceMicScope({required this.micKey, required super.child});
+
+  final GlobalKey micKey;
+
+  static GlobalKey? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_VoiceMicScope>()?.micKey;
+
+  @override
+  bool updateShouldNotify(_VoiceMicScope oldWidget) =>
+      micKey != oldWidget.micKey;
+}
+
+/// بيعلّم زرار المايك كبداية إيماءة التسجيل.
+///
+/// [VoiceRecordHost] بيقرا مساحة الويدجت ده ويقبل النزول اللي جواه بس —
+/// فخانة الكتابة وباقي الشريط مش بيعملوا تسجيل. لو مفيش [VoiceRecordHost]
+/// فوقه (شاشات بتعرض الشريط من غير ماكينة صوت)، بيرجّع الابن زي ما هو.
+class VoiceMicAnchor extends StatelessWidget {
+  const VoiceMicAnchor({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlobalKey? key = _VoiceMicScope.of(context);
+    if (key == null) return child;
+    return KeyedSubtree(key: key, child: child);
   }
 }
 

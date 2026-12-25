@@ -192,8 +192,8 @@ class ChatComposerBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        // كبسولة واحدة: المايك/الإرسال في دايرة 44 على اليمين، الحقل في
-        // النص، والمرفقات والإيموجي على الشمال.
+        // كبسولة واحدة: الحقل في النص، والمرفقات والإيموجي على الشمال؛
+        // برّاها زرارين: الإرسال (ظاهر دايمًا) والمايك جنبه.
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
@@ -331,8 +331,8 @@ class ChatComposerBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: Space.u8),
-            // المايك/الإرسال بره الكبسولة على الشمال، زي المرجع.
-            _action(context, c, voice),
+            // زرارين منفصلين بره الكبسولة على الشمال، زي المرجع.
+            _actions(context, c, voice),
           ],
         ),
       ),
@@ -370,96 +370,114 @@ class ChatComposerBar extends StatelessWidget {
     );
   }
 
-  /// الزر الدائري الواحد: مايك والحقل فاضي، ويتحول سهم إرسال في 150ms أول
-  /// ما يكتب حرف.
+  /// **زرارين منفصلين: الإرسال ظاهر على طول، والمايك جنبه.**
   ///
-  /// نفس [ChatCircleAction] اللي بيرسم إرسال شريط التسجيل وإرسال
-  /// media_preview: دايرة مصمتة بلون الأكسنت وأيقونة سوداء، وبنفس الحجم في
-  /// التلاتة. قبل كده كل واحد كان بيرسمها بطريقته، فطلعوا تلات أشكال.
-  Widget _action(
+  /// قبل كده كان زر واحد بيتبدّل: مايك والحقل فاضي، وسهم إرسال أول ما
+  /// يكتب حرف — يعني الإرسال كان مستخبي ورا الكتابة، وماكانش فيه طريقة
+  /// تسجّل بيها غير إنك تمسح اللي كتبته.
+  ///
+  /// الترتيب في RTL: أول عنصر في الـRow = يمين، فالإرسال أقرب للحقل
+  /// (هو الابتدائي) والمايك على شماله.
+  Widget _actions(
     BuildContext context,
     AppChatColors c,
     VoiceRecordController? voice,
   ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _sendAction(context, c),
+        const SizedBox(width: Space.u6),
+        // المايك زرار تاني منفصل. VoiceMicAnchor: إيماءة التسجيل بتبدأ
+        // من الزرار ده بس — مش من الكبسولة ولا من خانة الكتابة
+        // (شوف VoiceRecordHost).
+        VoiceMicAnchor(child: _micAction(context, c, voice)),
+      ],
+    );
+  }
+
+  /// سهم الإرسال: ظاهر دايمًا وإنت في الشات.
+  ///
+  /// الحقل فاضي = الدايرة باهتة ومعطّلة ([ChatCircleAction.onPressed] بـnull
+  /// فما بتردّش على اللمس)، وأول حرف بيلوّنها. مش بيختفي ومش بيتحوّل لمايك.
+  Widget _sendAction(BuildContext context, AppChatColors c) {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
         final hasText = value.text.trim().isNotEmpty;
-        // أثناء الإرسال الزرار بيفضل «إرسال» معطّل، مش مايك: النص بيتفضى
-        // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
-        // تانية بتسجّل صوت بدل ما تبعت.
-        final sending = sendingText;
-        // طلب الميك معلّق: الزر بيفضل مقفول وبيعرض سبينر بدل المايك.
-        final pending = startingRecording;
-        // المايك المعطّل (جهاز مش بيدعم التسجيل): الزر بيبان معطّل بخلفية
-        // card وحد border وأيقونة textDisabled — أوضح وأمين على التباين
-        // من تخفيف الذهبي.
-        final voiceDisabled = !hasText && !sending && voiceUnsupported;
         return ChatCircleAction(
-          onPressed: hasText
-              ? onSend
-              : (voice != null || sending || sendingVoice || pending
-                    ? null
-                    : onStartRecording),
-          background: voiceDisabled
-              ? context.colors.card
-              : (sending
-                    ? context.p.accent.withValues(alpha: Opacities.a60)
-                    : context.p.accent),
-          border: voiceDisabled
-              ? BorderSide(
-                  color: context.colors.border,
-                  width: Sizes.borderWidth,
-                )
-              : null,
-          shadow: voiceDisabled
-              ? context.shadows.none
-              : context.shadows.goldGlow,
-          child: AnimatedSwitcher(
-            duration: context.motion.fast,
-            switchInCurve: context.motion.popCurve,
-            switchOutCurve: context.motion.exitCurve,
-            // المواصفة: الأيقونة بتكبر من 0.70 لـ1 وهي بتبدّل (صف ٢٠).
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.70, end: 1).animate(anim),
-                child: child,
-              ),
-            ),
-            child: hasText || sending
-                ? Icon(
-                    Icons.send_rounded,
-                    textDirection: TextDirection.rtl,
-                    semanticLabel: 'إرسال',
-                    key: const ValueKey<String>('send'),
-                    size: _scaled(context, 22, maxFactor: 1.2),
-                    color: context.colors.onAccentGold,
-                  )
-                : pending
-                ? SizedBox(
-                    key: const ValueKey<String>('mic-pending'),
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
-                      color: context.colors.onAccentGold,
-                    ),
-                  )
-                : Icon(
-                    Icons.mic_rounded,
-                    semanticLabel: 'تسجيل صوتي',
-                    key: const ValueKey<String>('mic'),
-                    size: _scaled(context, 24, maxFactor: 1.2),
-                    // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
-                    // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
-                    color: voiceUnsupported
-                        ? context.colors.textDisabled
-                        : context.colors.onAccentGold,
-                  ),
+          key: const ValueKey<String>('composer-send'),
+          onPressed: hasText ? onSend : null,
+          // معطّل = نفس الدايرة بلون أهدى وظل منزوع، مش اختفاء.
+          background: hasText
+              ? context.p.accent
+              : context.p.accent.withValues(alpha: Opacities.a60),
+          shadow: hasText ? context.shadows.goldGlow : context.shadows.none,
+          semanticLabel: 'إرسال',
+          child: Icon(
+            Icons.send_rounded,
+            textDirection: TextDirection.rtl,
+            // نفس المفتاح القديم: تستات بتلاقي الزرار بالـkey.
+            key: const ValueKey<String>('send'),
+            size: _scaled(context, 22, maxFactor: 1.2),
+            color: hasText
+                ? context.colors.onAccentGold
+                : context.colors.textDisabled,
           ),
         );
       },
+    );
+  }
+
+  /// المايك: زرار منفصل جنب الإرسال، ظاهر دايمًا.
+  ///
+  /// لما الجهاز ما يدعمش التسجيل بيفضل ظاهر باهت (خلفية card وحد border
+  /// وأيقونة textDisabled) والضغط عليه بيشرح السبب — بدل ما يختفي فيبان
+  /// كأن التسجيل شغال وهو ميّت.
+  Widget _micAction(
+    BuildContext context,
+    AppChatColors c,
+    VoiceRecordController? voice,
+  ) {
+    // أثناء الإرسال المايك معطّل: النص بيتفضى فورًا عشان الرسالة تظهر، ولو
+    // بقى شغال في اللحظة دي أي ضغطة تانية بتسجّل صوت بدل ما تبعت.
+    final sending = sendingText;
+    // طلب الميك معلّق: الزرار بيفضل مقفول وبيعرض سبينر بدل المايك.
+    final pending = startingRecording;
+    final blocked = voice != null || sending || sendingVoice || pending;
+    return ChatCircleAction(
+      key: const ValueKey<String>('composer-mic'),
+      size: _scaled(context, 44, maxFactor: 1.2),
+      onPressed: blocked ? null : onStartRecording,
+      background: voiceUnsupported ? context.colors.card : context.p.accent,
+      border: voiceUnsupported
+          ? BorderSide(
+              color: context.colors.border,
+              width: Sizes.borderWidth,
+            )
+          : null,
+      shadow:
+          voiceUnsupported ? context.shadows.none : context.shadows.goldGlow,
+      semanticLabel: 'تسجيل صوتي',
+      child: pending
+          ? SizedBox(
+              key: const ValueKey<String>('mic-pending'),
+              height: 18,
+              width: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
+                color: context.colors.onAccentGold,
+              ),
+            )
+          : Icon(
+              Icons.mic_rounded,
+              // نفس المفتاح القديم: test/qa_attach_chips_test.dart بيلاقيه بيه.
+              key: const ValueKey<String>('mic'),
+              size: _scaled(context, 22, maxFactor: 1.2),
+              color: voiceUnsupported
+                  ? context.colors.textDisabled
+                  : context.colors.onAccentGold,
+            ),
     );
   }
 
