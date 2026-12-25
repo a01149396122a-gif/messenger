@@ -212,7 +212,12 @@ class _StatusPageState extends State<StatusPage> {
                 dimmed: true,
               ),
           ],
-          if (arranged.unread.isEmpty && arranged.seen.isEmpty)
+          // «مفيش حالات» لما مفيش حاجة خالص — والحالة الشخصية حاجة.
+          // قبل كده الشرط كان بينسى `mine`، فتبويب التحديثات كان يقول
+          // «مفيش حالات من حد لسه» وانت ناشر حالة.
+          if (arranged.unread.isEmpty &&
+              arranged.seen.isEmpty &&
+              arranged.mine == null)
             const Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u32, Space.u16, Space.u16),

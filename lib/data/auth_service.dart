@@ -310,7 +310,7 @@ class AuthService {
     if (kIsWeb) {
       final launched = await _clientOrThrow.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kGoogleWebRedirectUrl,
+        redirectTo: googleWebRedirectUrl,
       );
       if (!launched) throw const GoogleLaunchFailed();
       return null; // الصفحة بتتحوّل، والجلسة بتيجي بعد الرجوع

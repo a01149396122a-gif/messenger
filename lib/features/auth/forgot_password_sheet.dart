@@ -146,7 +146,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       await widget.auth.sendPasswordResetLink(email);
       if (!mounted) return;
       setState(() {
-        _info = 'بعتنا لينك على $email. افتحه من المتصفح وغيّر كلمة السر من هناك.';
+        // صياغة محايدة: Supabase بيرجّع نجاح حتى لو إرسال الإيميل فشل.
+        _info = 'لو الإيميل ده مسجل، هيوصلك لينك — افتحه من المتصفح وغيّر '
+            'كلمة السر من هناك.';
       });
     } catch (e, stack) {
       _recordFailure('reset_send_link', e, stack);

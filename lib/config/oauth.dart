@@ -29,9 +29,23 @@ const String kWebAppUrl = 'https://a01149396122a-gif.github.io/messenger-web/';
 
 /// عنوان الرجوع بعد الدخول بجوجل على الويب.
 ///
-/// لازم يكون مسجّل في Supabase (Authentication → URL Configuration →
-/// Redirect URLs) وفي Google Cloud (Authorized JavaScript origins).
-const String kGoogleWebRedirectUrl = kWebAppUrl;
+/// **بيتبع العنوان اللي التطبيق شغال عليه** (`Uri.base`) مش الإنتاج
+/// دايمًا: نسخة `/staging/` كانت بترجع لنسخة الإنتاج، فالمستخدم بيدخل من
+/// نسخة ويلاقي نفسه في نسخة تانية (أو من غير جلسة). نفس اللي بيتعمل في
+/// مسار استعادة كلمة السر.
+///
+/// لازم كل عنوان من دول يكون مسجّل في Supabase (Authentication → URL
+/// Configuration → Redirect URLs) وفي Google Cloud (Authorized JS origins).
+String get googleWebRedirectUrl {
+  final Uri base = Uri.base;
+  final String path = base.path;
+  final String dir = path.isEmpty
+      ? '/'
+      : path.endsWith('/')
+          ? path
+          : '${path.substring(0, path.lastIndexOf('/') + 1)}';
+  return base.replace(path: dir, query: '', fragment: '').toString();
+}
 
 /// هل الإعداد خلص؟ طول ما الـ id فاضي، زرار جوجل بيقول للمستخدم إن
 /// الدخول بجوجل لسه مش متظبط بدل ما يبقى زرار ميّت.

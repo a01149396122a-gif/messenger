@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:typed_data';
 import 'dart:js_interop_unsafe';
 
 import 'package:http/http.dart' as http;
@@ -9,6 +10,26 @@ import 'package:web/web.dart' as web;
 /// `a.download` بيتجاهله المتصفح للينكات اللي على أصل تاني (لينك Supabase
 /// الموقّع)، والضغط كان بيعمل تنقّل والعارض بيتقفل من غير ما ينزل حاجة.
 /// الحل: بنجيب البايتس ونعمل `blob:` URL على نفس الأصل — ده بيتحمّل فعلًا.
+/// مهلة تنزيل على الويب. من غيرها طلب معلّق = العارض بيلف للأبد
+/// والمستخدم مش عارف إذا كان بينزّل ولا لأ.
+const Duration _downloadTimeout = Duration(seconds: 30);
+
+/// سقف حجم التنزيل: فيديو كبير كان بيتجمّع في رام التاب لحد ما المتصفح
+/// يقع. ١٢٠ ميجا أكبر من أي ميديا في الشات.
+const int _maxDownloadBytes = 120 * 1024 * 1024;
+
+Future<Uint8List?> _fetchBytes(String url) async {
+  try {
+    final response =
+        await http.get(Uri.parse(url)).timeout(_downloadTimeout);
+    if (response.statusCode < 200 || response.statusCode >= 300) return null;
+    if (response.bodyBytes.length > _maxDownloadBytes) return null;
+    return response.bodyBytes;
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<bool> saveMediaToDevice({
   required String? url,
   required String? filePath,
@@ -16,10 +37,10 @@ Future<bool> saveMediaToDevice({
 }) async {
   if (url == null || url.isEmpty) return false;
   try {
-    final response = await http.get(Uri.parse(url));
-    if (response.statusCode < 200 || response.statusCode >= 300) return false;
+    final bytes = await _fetchBytes(url);
+    if (bytes == null) return false;
     final blob = web.Blob(
-      <JSAny>[response.bodyBytes.toJS].toJS,
+      <JSAny>[bytes.toJS].toJS,
       web.BlobPropertyBag(type: 'application/octet-stream'),
     );
     final objectUrl = web.URL.createObjectURL(blob);
@@ -47,6 +68,32 @@ Future<bool> shareMedia({
 }) async {
   final navigator = web.window.navigator;
   if (!navigator.has('share')) return false;
+  // **الملف نفسه مش اللينك.** لينك Supabase الموقّع عمره ١٥ دقيقة، فاللي
+  // بيستقبله بيفتحه بعد شوية ويلاقيه ميت. بنجيب البايتس ونشاركها كـFile.
+  if (url != null && url.isNotEmpty) {
+    final bytes = await _fetchBytes(url);
+    if (bytes != null) {
+      try {
+        final file = web.File(
+          <JSAny>[bytes.toJS].toJS,
+          fileName,
+          web.FilePropertyBag(type: 'application/octet-stream'),
+        );
+        final data = <String, Object>{
+          'files': <JSAny>[file].toJS,
+          if (text != null && text.isNotEmpty) 'text': text,
+        }.jsify();
+        final result = navigator.callMethod<JSAny?>('share'.toJS, data);
+        if (result.isA<JSPromise>()) {
+          await (result as JSPromise).toDart;
+        }
+        return true;
+      } catch (error) {
+        if (error.toString().contains('AbortError')) return true;
+        // المتصفح رفض مشاركة الملفات: بنكمل بمشاركة اللينك زي الأول.
+      }
+    }
+  }
   try {
     final data = <String, String>{
       if (url != null && url.isNotEmpty) 'url': url,

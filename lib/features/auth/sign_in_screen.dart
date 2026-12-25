@@ -226,12 +226,16 @@ class _SignInScreenState extends State<SignInScreen> {
           : kWebAppUrl;
       await widget.auth.sendPasswordResetLink(email, redirectTo: redirect);
       if (!mounted) return;
+      // مفيش وعد كاذب: الطلب بيرجع OK حتى لما إرسال الإيميل نفسه يفشل
+      // (SMTP)، فـ«بعتنا لينك» كانت بتظهر والإيميل عمره ما وصل.
       setState(() => _info = kIsWeb
-          ? 'بعتنا لينك على $email. افتحه وحدد كلمة سر جديدة.'
-          : 'بعتنا لينك على $email. افتحه في المتصفح (بيفتح نسخة الويب)، '
-              'حدد كلمة سر جديدة، وبعدها ادخل بيها هنا.');
+          ? 'لو الإيميل ده مسجل، هيوصلك لينك لتعيين كلمة سر جديدة.'
+          : 'لو الإيميل ده مسجل، هيوصلك لينك على بريدك — افتحه في المتصفح '
+              '(بيفتح نسخة الويب)، حدد كلمة سر جديدة، وبعدها ادخل بيها هنا.');
     } catch (e) {
-      if (mounted) setState(() => _error = AuthService.arabicError(e));
+      // نفس مابر مسار الاسترجاع: «مشكلة إرسال الإيميل» ليها رسالة
+      // مفهومة، وإيميل مش مسجل مايقولش إنه مش مسجل.
+      if (mounted) setState(() => _error = AuthService.recoveryError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

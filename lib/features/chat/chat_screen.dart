@@ -4645,6 +4645,10 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(Future<void>.delayed(const Duration(milliseconds: 320), once));
     }
     var opened = false;
+    // الفتح هنا **متزامن** مع حدث الضغط: الكارت بيجهّز اللينك على نزول
+    // الصباع ([_fileBubble]) فالنداء ده بيوصل والمتصفح لسه شايف تفاعل
+    // مستخدم — عشان كده تاب جديد مقبول. لو اللينك مش جاهز، الكارت ما
+    // بيناديش الدالة دي أصلاً (كانت بتفتح about:blank).
     try {
       opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
@@ -5230,34 +5234,34 @@ class _ChatScreenState extends State<ChatScreen>
         Icons.insert_drive_file_outlined,
       );
     }
-    return ChatDocumentCard(
-      meta: meta,
-      flush: flush,
-      path: message.attachmentPath,
-      mime: message.attachmentMime,
-      name: message.attachmentName ?? 'ملف',
-      sizeLabel: _humanSize(message.attachmentSize),
-      mine: message.senderId == widget.me.id,
-      onTap: () {
-        // على الويب لازم نفتح من **جوه** حدث الضغط: أي `await` قبل
-        // الفتح بيخلي المتصفح يعتبره مش من تفاعل مستخدم، فيفتح تاب
-        // about:blank ومش بينزّل حاجة. لو اللينك جاهز في الكاش بنفتح
-        // على طول، ولو مش جاهز بنجهّزه ونفتح.
-        final cached = _signedUrls[message.id]?.url;
-        if (cached != null) {
-          unawaited(_openUrl(cached));
-          return;
-        }
-        unawaited(() async {
-          final url = await _urlFor(message);
-          if (!mounted) return;
-          if (url == null) {
-            _toast('مش قادر أفتح الملف');
+    return Listener(
+      // بنجهّز لينك الملف على **نزول الصباع** مش على الضغط: التجهيز نداء
+      // شبكة، والفتح لازم يحصل جوه حدث الضغط نفسه — أي `await` قبل الفتح
+      // بيخلي المتصفح يفتح تاب `about:blank` فاضي ويمنع التنقّل (ده كان
+      // عطل المستندات/PDF على الويب). النزول بيسبق الرفع بعشرات
+      // الميلي-ثانية، والنداء عادةً بيرجع في نفس النافذة.
+      onPointerDown: (_) => unawaited(_urlFor(message)),
+      child: ChatDocumentCard(
+        meta: meta,
+        flush: flush,
+        path: message.attachmentPath,
+        mime: message.attachmentMime,
+        name: message.attachmentName ?? 'ملف',
+        sizeLabel: _humanSize(message.attachmentSize),
+        mine: message.senderId == widget.me.id,
+        onTap: () {
+          final cached = _signedUrls[message.id]?.url;
+          if (cached == null) {
+            // لسه بيجهّز: مفيش تاب فاضي ومفيش سكوت — بنكمّل التجهيز
+            // وبنقول للمستخدم يدوس تاني.
+            unawaited(_urlFor(message));
+            _toast('بنجهّز الملف — دوس عليه تاني كمان لحظة');
             return;
           }
-          await _openUrl(url);
-        }());
-      },
+          // متزامن مع الضغط: تاب جديد شغال على الويب.
+          unawaited(_openUrl(cached));
+        },
+      ),
     );
   }
 
