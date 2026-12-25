@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/app_user.dart';
@@ -107,12 +105,13 @@ void main() {
     for (int i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    debugPrint('CLOCKS=${find.byIcon(Icons.schedule_rounded).evaluate().length}');
+    // مفيش مقارنة golden هنا بقصد: اللقطات بتتفشل على أي ماكينة غير
+    // ماكينة CI (KNOWN_BUGS #10)، والعيب ده بيتقاس بالسلوك — وجود أيقونة
+    // ساعة من عدمه — مش بصورة.
+    expect(find.byIcon(Icons.schedule_rounded), findsNothing,
+        reason: 'الحالة المجهولة بتتعرض من غير أيقونة، مش ساعة «بتتبعت»');
+    // الوقت نفسه لسه معروض، فالرسالة مش مخفية ولا مقطوعة.
+    expect(find.textContaining('٦:٥٠'), findsWidgets);
     expect(tester.takeException(), isNull);
-    final String dir = Platform.environment['SHOT_DIR'] ?? 'shots';
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('$dir/clock_320.png'),
-    );
   });
 }
