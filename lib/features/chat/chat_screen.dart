@@ -193,6 +193,39 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// الرسايل اللي جرّبنا نصلّح مسارها مرة واحدة (ما نكررش النداء).
   final Set<String> _repairTried = <String>{};
+
+  /// رسايل كاش وقتها عدّى قبل ما نعرف المحفوظين: بتستنى رد النجمة، واللي
+  /// منها محفوظ بيرجع للقايمة. من غيرها كانت بتتشال من الشاشة أول ما
+  /// الكاش يتقرا قبل النجمة.
+  final List<ChatMessage> _pendingStarCheck = <ChatMessage>[];
+
+  /// مؤقّت تجميع إعادات البناء في مرحلة الفتح.
+  Timer? _coalesceRebuild;
+
+  /// لحظة إنشاء الشاشة (≈ لحظة الضغط على المحادثة). بادئ الحقل مش
+  /// `initState` عن قصد: القياس مالوش لازمة يتلمس فيه.
+  final DateTime _openedAt = DateTime.now();
+
+  /// أقصى استنى لحفظ الكاش قبل معرفة المحفوظين (لو نداء النجمة علّق).
+  static const Duration _starredSaveGrace =
+      Duration(seconds: 10); // design-lint: ok (سقف استنى، مش حركة)
+
+  /// تغيير حالة + إعادة بناء واحدة مجمّعة.
+  ///
+  /// الحالة بتتغيّر فورًا زي `setState` بالظبط؛ اللي بيتأجّل هو إعادة
+  /// البناء بس. كل تحميل في الفتح (نجمة، ردود فعل، مثبتة، رايات، حظر)
+  /// كان بيعمل setState لوحده، وكل setState بيعيد بناء القايمة كلها —
+  /// يعني رسم الفقاعات الظاهرة من أول وجديد. الفتح كان بيدفع تمن الفقاعات
+  /// ٣–٤ مرات؛ دلوقتي مرة واحدة.
+  void _setStateBatched(VoidCallback change) {
+    if (!mounted) return;
+    change();
+    if (_coalesceRebuild != null) return;
+    _coalesceRebuild = Timer(const Duration(milliseconds: 80), () { // design-lint: ok (تجميع إعادات بناء، مش حركة)
+      _coalesceRebuild = null;
+      if (mounted) setState(() {});
+    });
+  }
   /// مرتب بالـseq دايمًا (SplayTreeMap): `_visible()` بتتنادى في `build()`،
   /// وكانت بتعمل `toList()..sort()` على كل الرسايل المحمّلة في كل بناء.
   /// الشات بيتبني مع كل إشارة (رسالة جديدة، كتابة، حضور، رد فعل، علامة
@@ -1011,6 +1044,13 @@ class _ChatScreenState extends State<ChatScreen>
   /// اتقفل بينهم، الـrevision اتحفظ والرسايل لأ، والمزامنة بعدها بتفترض إن
   /// كل اللي قبل الـrevision متخزّن — يعني رسايل بتتخطّى للأبد.
   Future<void> _saveCacheSnapshot() async {
+    // قبل معرفة المحفوظين، `_visible()` ممكن تكون شايلة رسالة محفوظة وقتها
+    // عدّى — والحفظ بيها بيمسحها من الكاش للأبد. بنستنى النجمة، بس بسقف
+    // زمني: لو نداء النجمة علّق، الكاش ما يفضلش من غير حفظ طول الجلسة.
+    if (!_starredLoaded &&
+        WallClock.now().difference(_openedAt) < _starredSaveGrace) {
+      return;
+    }
     final revision = _cachedRevision;
     final wrote = await _cacheSaveGuard.save(
       saveMessages: () => _store.save(widget.chat.id, _visible()),
@@ -1051,6 +1091,8 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    _coalesceRebuild?.cancel();
+    _coalesceRebuild = null;
     _signedUrlsSweep?.cancel();
     _signedUrlsSweep = null;
     _voiceHintTimer?.cancel();
@@ -1260,8 +1302,11 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// بتحمّل المحفوظات الأول وبعدها بتفتح الشات.
   Future<void> _bootAfterStarred() async {
-    await _loadStarred();
-    if (!mounted) return;
+    // النجمة نداء شبكة، والكاش المحلي جاهز على الجهاز: بنبدأ الاتنين مع
+    // بعض. قبل كده كان الكاش مستني رد الشبكة، فشات متخزّن بالكامل كان
+    // بيفتح بعد رحلة سيرفر كاملة. المحفوظ اللي وقته عدّى بيستنى النجمة
+    // (شوف [_pendingStarCheck]) فمفيش رسالة بتضيع.
+    unawaited(_loadStarred());
     await _boot();
   }
 
@@ -1270,7 +1315,13 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_refreshCeilings());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
-    final cached = await _store.load(widget.chat.id, keep: _starred);
+    // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
+    // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
+    final cached = await _store.load(
+      widget.chat.id,
+      keep: _starred,
+      dropExpired: _starredLoaded,
+    );
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
     // الـrevision متخزّن، تدخل فرع «التعديلات بس»، وعمرها ما تعمل
@@ -1278,9 +1329,28 @@ class _ChatScreenState extends State<ChatScreen>
     if (cached.isEmpty) _cachedRevision = 0;
     if (!mounted) return;
     if (cached.isNotEmpty) {
+      // قياس على الجهاز (PERF_TRACE): من الضغط لحد ما الرسايل المحفوظة
+      // بقت في الـstate، وبعدها لحد أول فريم بيرسمها. الرقمين دول هما
+      // اللي بيقولوا الفتح بطيء فين على الموبايل.
+      unawaited(PerfLog.record(
+        'chat_cache_ready',
+        DateTime.now().difference(_openedAt).inMilliseconds,
+      ));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(PerfLog.record(
+          'chat_first_frame',
+          DateTime.now().difference(_openedAt).inMilliseconds,
+        ));
+      });
       setState(() {
         _firstPageArrived = true;
+        final now = WallClock.now();
         for (final m in cached) {
+          // وقته عدّى ولسه ما عرفناش لو محفوظ: بيتستنى رد النجمة.
+          if (!_starredLoaded && m.isExpiredAt(now)) {
+            _pendingStarCheck.add(m);
+            continue;
+          }
           _bySeq[m.seq] = m;
         }
         // أول دفعة رسايل بتدخل بتدرّج 40ms لكل فقاعة (بحد أقصى 120ms)
@@ -2370,7 +2440,7 @@ class _ChatScreenState extends State<ChatScreen>
         messageIds: ids,
       );
       if (!mounted) return;
-      setState(() {
+      _setStateBatched(() {
         final merged = onlyMissing
             ? <String, ReactionSummary>{..._reactions, ...map}
             : <String, ReactionSummary>{...map};
@@ -2514,16 +2584,26 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       final starred = await widget.repository.myStarredMessages();
       if (!mounted) return;
-      setState(() {
+      _setStateBatched(() {
         _starred = starred.map((m) => m.id).toSet();
         _starredLoaded = true;
+        // المحفوظ اللي كان وقته عدّى وانتظر النجمة: بيرجع مكانه.
+        for (final m in _pendingStarCheck) {
+          if (_starred.contains(m.id)) _bySeq[m.seq] = m;
+        }
+        _pendingStarCheck.clear();
       });
     } catch (error, stack) {
       // الترحيل لسه ما اتطبقش — النجمة مش هتظهر، والباقي شغال.
       if (!isOfflineError(error)) {
         CrashReporting.record(error, stack, reason: 'chat.loadStarred');
       }
-      if (mounted) setState(() => _starredLoaded = true);
+      if (mounted) {
+        _setStateBatched(() {
+          _starredLoaded = true;
+          _pendingStarCheck.clear();
+        });
+      }
     }
     // بعد ما عرفنا المحفوظات: نشيل اللي عدّى وقته من غير المحفوظين.
     _pruneExpired();
@@ -2652,7 +2732,7 @@ class _ChatScreenState extends State<ChatScreen>
       final flags = await widget.repository.loadChatFlags();
       if (!mounted) return;
       final mine = flags[widget.chat.id] ?? const ChatFlags();
-      setState(() => _flags = mine);
+      _setStateBatched(() => _flags = mine);
       // الخلفية بتيجي مع نفس النداء — لو الجهاز لسه معندهوش حاجة، ناخدها.
       if (mine.wallpaper != null) {
         await _wallpapers.syncFromServer(<String, ChatWallpaper>{
@@ -2935,7 +3015,7 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       final pinned = await widget.repository.pinnedMessages(widget.chat.id);
       if (!mounted) return;
-      setState(() => _pinned = pinned);
+      _setStateBatched(() => _pinned = pinned);
     } catch (error, stack) {
       // patch_033 لسه ما اتطبقش: الشات شغال من غير مثبت
       if (!isOfflineError(error)) {
@@ -3408,7 +3488,7 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       final ids = await widget.repository.myBlockedIds();
       if (!mounted) return;
-      setState(() {
+      _setStateBatched(() {
         _blockedIds
           ..clear()
           ..addAll(ids);
@@ -3520,7 +3600,7 @@ class _ChatScreenState extends State<ChatScreen>
         wallpaper.colorA != _wallpaper.colorA ||
         wallpaper.sha256 != _wallpaper.sha256 ||
         wallpaper.dim != _wallpaper.dim) {
-      setState(() => _wallpaper = wallpaper);
+      _setStateBatched(() => _wallpaper = wallpaper);
     }
   }
 
