@@ -29,7 +29,15 @@ class CallHistoryScreen extends StatefulWidget {
     this.peerId,
     this.peerName,
     this.repository,
+    this.showBack = true,
   });
+
+  /// سهم الرجوع في الهيدر.
+  ///
+  /// الشاشة دي بتتفتح من مكانين: مسار مدفوع (من المحادثة/البروفايل) —
+  /// وساعتها السهم لازم، و**تبويب «المكالمات»** — وساعتها مفيش حاجة
+  /// يتقفل، فالسهم كان بيدوس ومفيش رد (اتشافت في الفحص: سجل المكالمات).
+  final bool showBack;
 
   /// لو جاي من محادثة معينة: نعرض مكالماتها هي بس.
   final String? chatId;
@@ -266,6 +274,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: SettingsAppBar(
         'سجل المكالمات',
+        back: widget.showBack,
         actions: <Widget>[
           IconButton(
             tooltip: 'تشخيص المكالمات',
@@ -413,11 +422,12 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
 }
 
 String callStatusLabel(CallSession call, bool outgoing) {
-    // المتصل اللي قفل قبل الرد: هو شايف «ألغيتها»، والطرف التاني شايفها
-    // «مكالمة فائتة» زي أي مكالمة مجتش.
-    if (call.endReason == 'canceled') {
-      return outgoing ? 'ألغيتها' : 'مكالمة فائتة';
-    }
+    // الحالة الأول، وبعدها سبب النهاية.
+    //
+    // قبل كده `endReason == 'canceled'` كان بيتقرا **قبل** الحالة، فأي
+    // مكالمة اتصلت وخلصت (ended/accepted) وسبب نهايتها canceled كانت
+    // بتطلع «ألغيتها» باللون الأحمر — يعني سجل كله فايت وهو فيه مكالمات
+    // واردة وصادرة. سبب النهاية بيفرق في حالة «محدش رد» بس.
     switch (call.status) {
       case CallStatus.missed:
         if (!outgoing) return 'مكالمة فائتة';

@@ -2823,7 +2823,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               refreshTick: _statusTick,
             )
           : _tab == 2
-              ? const CallHistoryScreen()
+              ? const CallHistoryScreen(showBack: false)
               : Column(
         children: <Widget>[
           // شريط التحديث الهادي: بيظهر بس لو فيه نسخة أحدث، ومش بيمنع

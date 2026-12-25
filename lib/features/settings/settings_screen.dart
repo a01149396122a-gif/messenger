@@ -19,7 +19,10 @@ import '../../design/widgets/app_header.dart';
 import '../common/user_avatar.dart';
 import '../profile/profile_screen.dart';
 import '../../design/widgets/avatar_edit_badge.dart';
+import '../../data/app_update.dart';
+import '../../data/update_service.dart';
 import '../update/update_gate.dart';
+import '../update/update_sheet.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'app_lock_settings_screen.dart';
@@ -170,25 +173,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _checkUpdate() async {
     setState(() => _checkingUpdate = true);
     try {
-      final gate = UpdateGateScope.maybeOf(context);
-      final result = await gate?.check(force: true);
+      // الشاشة دي مش جوّه بوابة التحديث دايمًا (الإعدادات بتتفتح من
+      // مسارات كتير)، و«مش قادر أفحص من الشاشة دي» كانت بتخلي الزرار
+      // يبان ميّت. الفحص مالوش علاقة بالبوابة: بنقرا الخدمة على طول،
+      // والبوابة (لو موجودة) هي اللي بتفتح الشاشة بنفسها.
+      final UpdateGateState? gate = UpdateGateScope.maybeOf(context);
+      final UpdateCheck? result =
+          gate != null ? await gate.check(force: true) : await UpdateService().check();
       if (!mounted) return;
-      // gate == null معناها إننا مش جوّه بوابة التحديث، ودي حاجة تانية خالص
-      // مش «أنت على آخر نسخة».
-      if (gate == null) {
-        _updateResult('مش قادر أفحص التحديث من الشاشة دي.');
-        return;
-      }
       if (result == null) {
         _updateResult('الفحص ما رجعش نتيجة — جرّب تاني.');
         return;
       }
-      final update = result.update;
+      final AppUpdate? update = result.update;
       if (update == null) {
         _updateResult('أنت على آخر نسخة.');
         return;
       }
-      await gate.openSheet(update, blocking: result.blocking);
+      if (gate != null) {
+        await gate.openSheet(update, blocking: result.blocking);
+      } else {
+        // من غير بوابة: نفس شاشة التحديث اللي بتفتح من قايمة المحادثات.
+        await UpdateSheet.show(context, update: update, blocking: result.blocking);
+      }
     } on SocketException catch (error) {
       debugPrint('update check: no network → $error');
       if (mounted) _updateResult('مفيش نت — التحديث محتاج اتصال.');
