@@ -794,6 +794,15 @@ class MediaService {
   Future<List<PickedMedia>> pickGalleryMediaMulti() async {
     final hook = debugGalleryMultiPicker;
     if (hook != null) return hook();
+    // التوافق: التستات القديمة بتعمل stub لـ[debugGalleryPicker] (اختيار
+    // ملف واحد). من غير السطر ده الاختيار بيرجع فاضي في كل تست بيستخدم
+    // الـhook القديم، فالتست بيفشل بسبب إن مفيش ملف اتختار — مش بسبب
+    // سلوك الشاشة.
+    final single = debugGalleryPicker;
+    if (single != null) {
+      final one = await single();
+      return one == null ? const <PickedMedia>[] : <PickedMedia>[one];
+    }
     final List<XFile> picked;
     try {
       picked = await _picker.pickMultipleMedia();
