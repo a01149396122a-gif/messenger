@@ -421,7 +421,9 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                   ],
                 ),
               ),
-            if (_busy)
+            // حالة واحدة بس في أي لحظة: الهيكل مابيظهرش لو فيه خطأ (كان
+            // بيظهر مع رسالة الخطأ ومع «مفيش نتايج» في نفس الشاشة).
+            if (_busy && _error == null)
               // المواصفة: 4 صفوف هيكل 64 بدل شريط تحميل رفيع.
               //
               // مرن وبيتسكرول مع نفسه: ٤ صفوف × ٨٤ = ٣٣٦dp ثابتة، والشيت
@@ -476,7 +478,11 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 ),
               ),
             Expanded(
-              child: _results.isEmpty
+              // «مفيش نتايج» بتظهر بس لما البحث خلص فعلًا ونجح: مش وقت
+              // التحميل ومش بعد خطأ.
+              child: (_busy || _error != null)
+                  ? const SizedBox.shrink()
+                  : _results.isEmpty
                   ? AppEmptyState(
                       icon: _query.text.trim().isEmpty && _type == null
                           ? Icons.search
