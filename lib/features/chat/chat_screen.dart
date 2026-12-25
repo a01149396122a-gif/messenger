@@ -12,6 +12,8 @@ import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/errors/app_failure.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/oauth.dart';
@@ -4252,8 +4254,8 @@ class _ChatScreenState extends State<ChatScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      _toast(AuthService.arabicError(e));
       setState(() => _bySeq[message.seq] = message);
+      _toast(deletionFailureMessage(e, what: 'الحذف للجميع'));
     }
   }
 
@@ -4630,8 +4632,11 @@ class _ChatScreenState extends State<ChatScreen>
       await widget.repository.deleteMyMessages(<String>[message.id]);
     } catch (e) {
       if (!mounted) return;
-      _toast(AuthService.arabicError(e));
+      // الإرجاع أولًا، وبعده رسالة بالسبب الحقيقي: قبل كده الرسالة كانت
+      // ترجع بصمت بعد ~٦ ثواني ومعاها «حصل خطأ غير متوقع» — المستخدم
+      // يشوف حذفها رجع من غير ما يعرف ليه.
       setState(() => _bySeq[message.seq] = message);
+      _toast(deletionFailureMessage(e, what: 'الحذف عندي'));
     }
   }
 

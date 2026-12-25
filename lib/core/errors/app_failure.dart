@@ -122,6 +122,22 @@ class AppFailure {
   }
 }
 
+
+/// رسالة فشل عملية حذف/تعديل على السيرفر.
+///
+/// الفشل اللي عمره ما هينجح (الدالة نفسها مش موجودة على السيرفر: PGRST202
+/// أو 42883) ليه رسالة مختلفة عن فشل عابر — قبل كده الاتنين كانوا
+/// «حصل خطأ غير متوقع» والمستخدم يدوس تاني للأبد.
+String deletionFailureMessage(Object error, {required String what}) {
+  if (error is PostgrestException) {
+    final String code = error.code ?? '';
+    if (code == 'PGRST202' || code == '42883') {
+      return '$what مش متاح على السيرفر دلوقتي — كلّم الدعم';
+    }
+  }
+  return '$what فشل — ${AppFailure.from(error).message}';
+}
+
 /// نتيجة عملية محمية: نجحت بقيمة، أو فشلت بفشل مفهوم.
 class Guarded<T> {
   const Guarded.ok(T this.value) : failure = null;
