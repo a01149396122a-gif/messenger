@@ -17,6 +17,7 @@ import 'media_io_stub.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../design/numerals.dart';
 import 'sticker_editor_screen.dart';
+import 'share_service.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
 const int viewerDecodeWidth = 4096;
@@ -522,18 +523,36 @@ class _MediaViewerState extends State<MediaViewer>
     return true;
   }
 
+  /// منفذ المشاركة الوحيد (بيقرر إمتى تتاح المشاركة وإمتى تتاح نسخة
+  /// اللينك الصريحة بدلها).
+  late final ShareService _shareService = ShareService(
+    share: media_io.shareMedia,
+    shareTextHandler: media_io.shareText,
+  );
+
   Future<void> _share() async {
     final item = _current;
     final fileName = _fileNameFor(item.path);
     if (kIsWeb) {
       final url = _urls[_safeIndex];
-      final ok = await media_io.shareMedia(
-        url: url,
-        filePath: null,
-        fileName: fileName,
+      final outcome = await _shareService.shareFile(url: url, fileName: fileName);
+      if (!mounted) return;
+      if (outcome == ShareOutcome.shared || outcome == ShareOutcome.cancelled) {
+        return;
+      }
+      // مفيش مشاركة لينك صامتة: المستخدم بيقرر — ينسخ اللينك (عارف إنه
+      // لينك) أو ينزّل الملف من زرار التنزيل.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(shareUnsupportedMessage),
+          action: SnackBarAction(
+            label: 'انسخ الرابط',
+            onPressed: () {
+              unawaited(_shareService.copyLink(url ?? ''));
+            },
+          ),
+        ),
       );
-      if (!mounted || ok) return;
-      _toast('المتصفح ده مش بيدعم المشاركة');
       return;
     }
     final file = await _fileFor(item.path);

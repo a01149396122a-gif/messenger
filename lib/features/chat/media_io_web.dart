@@ -90,25 +90,17 @@ Future<bool> shareMedia({
         return true;
       } catch (error) {
         if (error.toString().contains('AbortError')) return true;
-        // المتصفح رفض مشاركة الملفات: بنكمل بمشاركة اللينك زي الأول.
+        // المتصفح رفض مشاركة الملفات.
       }
     }
   }
-  try {
-    final data = <String, String>{
-      if (url != null && url.isNotEmpty) 'url': url,
-      if (text != null && text.isNotEmpty) 'text': text,
-    }.jsify();
-    final result = navigator.callMethod<JSAny?>('share'.toJS, data);
-    if (result.isA<JSPromise>()) {
-      await (result as JSPromise).toDart;
-    }
-    return true;
-  } catch (error) {
-    // إلغاء المستخدم (AbortError) مش فشل. أي حاجة تانية — المتصفح رفض
-    // المشاركة — فشل حقيقي، ولازم يبان للمستخدم بدل ما الشاشة تسكت.
-    return error.toString().contains('AbortError');
-  }
+  // **مفيش مشاركة لينك بديلة.**
+  //
+  // كان هنا fallback بيشارك `{'url': url}` لما مشاركة الملفات تفشل. ده
+  // كان بيبعت لينك موقّع عمره ١٥ دقيقة لملف **خاص** لطرف برّه التطبيق:
+  // تسريب، مش عيب عرض — والمستخدم مش عارف إنه بعت لينك أصلًا.
+  // الواجهة بتعرض عليه «انسخ الرابط» أو «نزّل الملف» صريح بدل ده.
+  return false;
 }
 
 /// الويب: مشاركة نص/لينك عبر `navigator.share`، بنفس قاعدة `shareMedia`.
