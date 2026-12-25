@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../core/errors/app_failure.dart';
 import '../../core/haptics/app_haptics.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
@@ -61,7 +63,10 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   List<CallSession>? _calls;
   Map<String, String> _names = const <String, String>{};
   String _mine = '';
-  bool _failed = false;
+  /// سبب فشل التحميل — قبل كده كان بوليان ورسالة واحدة («السجل محتاج
+  /// نت») مهما كان السبب، فخطأ صلاحيات كان بيقول للمستخدم إن النت هو
+  /// المشكلة.
+  AppFailure? _failure;
 
   /// عدد المكالمات في الصفحة الواحدة، وعدد الصفوف الخام اللي اتجابت من
   /// السيرفر (قبل فلتر المحادثة) عشان `offset` الصفحة اللي بعدها.
@@ -218,23 +223,27 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   }
 
   Future<void> _load() async {
-    try {
-      final page = await _repo.recentCalls(limit: _pageSize);
-      final mine = _repo.myUid ?? '';
-      final filtered = _filterChat(page);
-      if (!mounted) return;
-      setState(() {
-        _calls = filtered;
-        _mine = mine;
-        _failed = false;
-        _offset = page.length;
-        _hasMore = page.length == _pageSize;
-      });
-      await _loadNames(filtered, mine);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _failed = true);
+    final result = await guard(
+      () => _repo.recentCalls(limit: _pageSize),
+      stage: 'calls.history.load',
+    );
+    if (!mounted) return;
+    if (!result.ok) {
+      setState(() => _failure = result.failure);
+      return;
     }
+    final page = result.value!;
+    final mine = _repo.myUid ?? '';
+    final filtered = _filterChat(page);
+    if (!mounted) return;
+    setState(() {
+      _calls = filtered;
+      _mine = mine;
+      _failure = null;
+      _offset = page.length;
+      _hasMore = page.length == _pageSize;
+    });
+    await _loadNames(filtered, mine);
   }
 
   /// صفحة كمان تحت القايمة: أي مكالمة أقدم من أول ٥٠ بتظهر بالضغط على
@@ -325,16 +334,20 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                 ),
               ),
             Expanded(
+              // حالة واحدة بس: خطأ ← تحميل ← فاضي ← بيانات.
               child: calls == null
           ? Center(
-              child: _failed
+              child: _failure != null
                   ? AppEmptyState(
                       icon: Icons.cloud_off_rounded,
                       title: 'مش قادر أجيب السجل',
-                      description: 'السجل محتاج نت. جرّب تاني لما الشبكة ترجع.',
+                      description: _failure!.message,
                       isError: true,
-                      actionLabel: 'جرّب تاني',
-                      onAction: _load,
+                      actionLabel: AppFailure.retryLabel,
+                      onAction: () {
+                        setState(() => _failure = null);
+                        unawaited(_load());
+                      },
                     )
                   : const CircularProgressIndicator(),
             )

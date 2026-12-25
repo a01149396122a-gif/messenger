@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/errors/app_failure.dart';
+import '../../design/widgets/app_empty_state.dart';
+
 import '../../domain/models/app_user.dart';
 import '../../data/status_repository.dart';
 import '../../design/app_motion.dart';
@@ -77,10 +80,22 @@ class _StatusPageState extends State<StatusPage> {
       });
     } catch (error) {
       if (!mounted) return;
+      // رسالة عربية مفهومة بدل نص الاستثناء الخام (`'$error'` كان بيرمي
+      // «PostgrestException(message: …)» في السجل و«مش قادر» في الشاشة
+      // من غير سبب).
+      final failure = AppFailure.from(error);
+      final hadFeed = _feed != null;
       setState(() {
         _loading = false;
-        _error = '$error';
+        _error = failure.message;
       });
+      // تحديث ساكت فشل واللي معروض موجود: مانمسحش اللي المستخدم شايفه،
+      // بنقول له إن التحديث مكمّلش.
+      if (silent && hadFeed) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
     }
   }
 
@@ -169,12 +184,23 @@ class _StatusPageState extends State<StatusPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) {
+    if (_loading && _feed == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    // الخطأ بياخد الشاشة بس لما مفيش حاجة معروضة. فشل تحديث فوق بيانات
+    // موجودة بيتبلّغ بسناكبار (فوق)، مش بيمسح الحالات من قدام المستخدم.
+    if (_error != null && _feed == null) {
       return Center(
-        child: TextButton(
-          onPressed: () => _load(),
-          child: const Text('مش قادر أجيب الحالات — جرّب تاني'),
+        child: AppEmptyState(
+          icon: Icons.cloud_off_rounded,
+          title: 'مش قادر أجيب الحالات',
+          description: _error!,
+          isError: true,
+          actionLabel: AppFailure.retryLabel,
+          onAction: () {
+            setState(() => _error = null);
+            unawaited(_load());
+          },
         ),
       );
     }
