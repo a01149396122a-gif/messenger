@@ -930,8 +930,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       canReorder: index > first,
       // الإزالة للحزم اللي من عندنا بس (المدمجة مالها صف في stickers).
       canDelete: onServer,
-      canAddToPack: onServer && _caps.addToPack,
-      canEdit: onServer && _caps.editSticker,
+      // لما القدرات تكون «مش معروفة» (فشل التحقق) بنسيب الأزرار ظاهرة:
+      // إخفاؤها كان بيوحي إن الميزة اتشالت. المحاولة نفسها بتروح للسيرفر
+      // اللي بيرفض لو مش مسموح، والشيت بيقول السبب.
+      canAddToPack: onServer && (_caps.addToPack || !_caps.known),
+      canEdit: onServer && (_caps.editSticker || !_caps.known),
       sharedAcrossPacks: _sharedAcrossPacks(pack, sticker),
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {

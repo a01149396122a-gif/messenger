@@ -43,7 +43,17 @@ class StickerCapabilities {
     required this.editSticker,
     this.reorderStickers = false,
     this.editAllPacks = false,
+    this.known = true,
   });
+
+  /// هل عرفنا القدرات فعلًا؟ `false` معناها «مش قادر أتحقق» (نت، أو
+  /// الدالة مش موجودة) — مش «مش مسموح».
+  ///
+  /// قبل كده الاتنين كانوا بيرجعوا `none`، فالواجهة كانت **بتخفي** أزرار
+  /// «ضيف لحزمة» و«عدّل» لما التحقق يفشل، والمستخدم يفتكر الميزة اتشالت
+  /// من التطبيق. نفس الغلطة اللي اتعملت صح في `permission_service` (هناك
+  /// بترجع null = «مش عارفين»).
+  final bool known;
 
   /// الدالة `add_sticker_to_pack` موجودة على السيرفر.
   final bool addToPack;
@@ -64,6 +74,14 @@ class StickerCapabilities {
   static const StickerCapabilities none = StickerCapabilities(
     addToPack: false,
     editSticker: false,
+  );
+
+  /// «مش قادر أتحقق» — الأزرار بتظهر (الميزة مش متشالة)، والسيرفر بيقول
+  /// رأيه لما المستخدم يدوس.
+  static const StickerCapabilities unknown = StickerCapabilities(
+    addToPack: false,
+    editSticker: false,
+    known: false,
   );
 }
 
@@ -275,10 +293,11 @@ class StickerStore {
   /// (الباتش مش مطبَّق، مفيش نت، مفيش تسجيل دخول) معناه «مفيش إمكانيات».
   Future<StickerCapabilities> stickerCapabilities() async {
     final db = _db;
-    if (db == null) return StickerCapabilities.none;
+    // مفيش عميل: «مش عارفين»، مش «مفيش إمكانيات».
+    if (db == null) return StickerCapabilities.unknown;
     try {
       final res = await db.rpc('sticker_edit_capabilities');
-      if (res is! Map) return StickerCapabilities.none;
+      if (res is! Map) return StickerCapabilities.unknown;
       return StickerCapabilities(
         addToPack: res['add_to_pack'] == true,
         editSticker: res['edit_sticker'] == true,
@@ -286,7 +305,9 @@ class StickerStore {
         editAllPacks: res['edit_all_packs'] == true,
       );
     } catch (_) {
-      return StickerCapabilities.none;
+      // فشل التحقق (نت/سيرفر) ≠ رفض. الواجهة بتعرض الأزرار وبتحاول،
+      // والسيرفر هو اللي بيرفض لو مش مسموح.
+      return StickerCapabilities.unknown;
     }
   }
 
