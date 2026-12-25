@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_config_service.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/design/widgets/rs_list_tile.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/data/update_notice.dart';
@@ -45,7 +46,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'الشلة');
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(ListTile, 'الشلة'), findsOneWidget);
+    expect(find.widgetWithText(RsListTile, 'الشلة'), findsOneWidget);
   });
 
   testWidgets('a message signal refreshes one row, reconnect refreshes the list', (tester) async {
