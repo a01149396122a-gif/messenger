@@ -333,20 +333,29 @@ class _ContactsScreenState extends State<ContactsScreen> {
               // الحفظ جوه الديالوج: لو الرقم مكرر أو التخزين وقع، الرسالة
               // بتظهر تحت الحقل واللي المستخدم كتبه بيفضل مكانه.
               bool ok = true;
+              Object? failure;
               try {
                 if (existing == null) {
                   ok = await _store.add(contact);
                 } else {
                   await _store.update(contact);
                 }
-              } catch (_) {
+              } catch (error) {
+                failure = error;
                 ok = false;
               }
               if (!context.mounted) return;
               if (!ok) {
                 setLocal(() {
                   saving = false;
-                  error = 'مش قادر أحفظ — الرقم ده موجود في الدفتر';
+                  // سببين مختلفين مايتخلطوش: `add` بترجّع false **للتكرار
+                  // بس**، والاستثناء معناه إن الحفظ نفسه وقع (تخزين،
+                  // مساحة، صلاحية). قبل كده الاتنين كانوا بيقولوا «الرقم
+                  // ده موجود في الدفتر» — فالمستخدم يدوّر على رقم مكرر
+                  // مش موجود.
+                  error = failure != null
+                      ? 'مش قادر أحفظ — جرّب تاني'
+                      : 'الرقم ده موجود في الدفتر';
                 });
                 return;
               }

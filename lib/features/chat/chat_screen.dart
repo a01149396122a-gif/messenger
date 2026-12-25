@@ -3391,6 +3391,13 @@ class _ChatScreenState extends State<ChatScreen>
     final next = _ceilings.value.advancedBy(delivered: delivered, read: read);
     if (next == _ceilings.value || !mounted) return;
     _ceilings.value = next;
+    // **ضمانة إضافية**: `_tick` بيسمع `_ceilings` بنفسه، المفروض يكفي.
+    // بس اتشاف في ٢٠٥ إن فقاعات الميديا (صورة/فيديو/ملف) فضلت ✓ واحدة
+    // رمادية بينما فقاعات النص في نفس الشات بقت ✓✓ زرقاء بنفس السقف —
+    // يعني فيه مسار بناء مش بيتأثر بالـnotifier. `setState` هنا بتضمن إن
+    // كل فقاعة مبنية تعيد الرسم مع تغيّر السقف، مهما كان مسارها.
+    // التكلفة: إعادة بناء الشات مرة مع كل إيصال قراءة/تسليم (حدث نادر).
+    setState(() {});
   }
 
   Future<void> _refreshCeilings() async {
