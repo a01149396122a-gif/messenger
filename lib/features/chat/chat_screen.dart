@@ -5701,11 +5701,16 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (_picking) return;
     _picking = true;
-    PickedMedia? media;
+    final List<PickedMedia> picked;
     try {
-      media = image
-          ? await MediaService.instance.pickImage()
-          : await MediaService.instance.pickFile();
+      if (image) {
+        final one = await MediaService.instance.pickImage();
+        picked = one == null ? const <PickedMedia>[] : <PickedMedia>[one];
+      } else {
+        // مدير الملفات بقى بيسمح باختيار متعدد: نفس المسار، وكل ملف
+        // بياخد معاينته وتعليقه قبل الإرسال.
+        picked = await MediaService.instance.pickFiles();
+      }
     } on ImageFormatUnsupported catch (e) {
       _toast(e.message);
       return;
@@ -5718,26 +5723,8 @@ class _ChatScreenState extends State<ChatScreen>
     } finally {
       _picking = false;
     }
-    if (media == null) return;
-    if (image) {
-      await _sendPickedImage(media);
-      return;
-    }
-    if (!mounted) return;
-    // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
-    // الشاشة بتفضل مفتوحة لحد ما الإرسال يخلص (مؤشر رفع جواها).
-    final PickedMedia picked = media;
-    await _previewMedia(
-      picked,
-      onSend: (String caption, ValueNotifier<double> progress) async {
-        _previewProgress = progress;
-        try {
-          await _sendMedia(picked, caption: caption);
-        } finally {
-          _previewProgress = null;
-        }
-      },
-    );
+    if (picked.isEmpty || !mounted) return;
+    await _sendPickedBatch(picked);
   }
 
   /// مسار الصورة الواحد: من المعرض أو من الكاميرا.
@@ -5906,9 +5893,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (!mounted) return;
     if (_picking) return;
     _picking = true;
-    PickedMedia? media;
+    List<PickedMedia> picked = const <PickedMedia>[];
     try {
-      media = await MediaService.instance.pickGalleryMedia();
+      // اختيار متعدد: المستخدم بيعلّم على اللي عايزه في المعرض مرة واحدة.
+      picked = await MediaService.instance.pickGalleryMediaMulti();
     } on ImageFormatUnsupported catch (e) {
       _toast(e.message);
       return;
@@ -5924,19 +5912,118 @@ class _ChatScreenState extends State<ChatScreen>
     } finally {
       _picking = false;
     }
-    if (media == null || !mounted) return;
-    if (media.isImage) {
-      await _sendPickedImage(media);
+    if (picked.isEmpty || !mounted) return;
+    await _sendPickedBatch(picked);
+  }
+
+  /// مجموعة اتاختارت مرة واحدة (معرض أو ملفات) — الإرسال بيتنفّذ على كل
+  /// عنصر، مش على أول واحد.
+  ///
+  /// عنصر واحد بيمشي على مساره القديم بالحرف (معاينة + تعليق + ضغط).
+  /// أكتر من عنصر بيفتح معاينة واحدة فيها كل العناصر وتعليق واحد بيتحط
+  /// على كل رسالة — نفس اللي واتساب بيعمله لما تعلّم على كذا صورة.
+  Future<void> _sendPickedBatch(List<PickedMedia> items) async {
+    if (items.isEmpty) return;
+    if (items.length == 1) {
+      final PickedMedia one = items.single;
+      if (one.isImage) {
+        await _sendPickedImage(one);
+        return;
+      }
+      if (one.isVideo || VideoMedia.isVideoMime(one.mime)) {
+        await _sendPickedVideo(one);
+        return;
+      }
+      await _previewAndSendDocument(one);
       return;
     }
-    if (media.isVideo || VideoMedia.isVideoMime(media.mime)) {
-      await _sendPickedVideo(media);
-      return;
+
+    // الضغط قبل المعاينة: اللي المستخدم بيشوفه هو اللي هيتبعت فعلًا.
+    final List<PickedMedia> prepared = <PickedMedia>[];
+    for (final PickedMedia item in items) {
+      if (!mounted) return;
+      if (item.isImage) {
+        final PickedMedia? compressed = await _compressImageForSend(item);
+        prepared.add(compressed ?? item);
+      } else {
+        prepared.add(item);
+      }
     }
-    // مش صورة ولا فيديو: ملف عادي (PDF مثلًا) من نفس المنتقي. قبل كده كان
-    // بيروح على مسار الفيديو، فالمستخدم يشوف «بنجهّز الفيديو» والملف ما
-    // يوصلش. مساره هنا زي أي مرفق: معاينة وتعليق وبعدين رفع.
-    final PickedMedia picked = media;
+    if (prepared.isEmpty || !mounted) return;
+    final int totalBytes = prepared.fold<int>(0, (int sum, PickedMedia m) => sum + m.size);
+    await Navigator.of(context).push<String>(
+      AppPageRoute<String>(
+        builder: (_) => MediaPreviewScreen(
+          preview: _batchPreview(prepared),
+          name: '${Ar.number(prepared.length)} عناصر',
+          size: totalBytes,
+          onSend: (String caption, ValueNotifier<double> progress) async {
+            _previewProgress = progress;
+            try {
+              final String text = caption.trim();
+              final String? itemCaption = text.isEmpty ? null : text;
+              for (var i = 0; i < prepared.length; i++) {
+                if (!mounted) return;
+                progress.value = i / prepared.length;
+                final PickedMedia media = prepared[i];
+                if (media.isVideo || VideoMedia.isVideoMime(media.mime)) {
+                  // في دفعة مفيش شيت اختيار لكل فيديو: القرار الافتراضي
+                  // (المضغوط لو أصغر) زي ما المستخدم كان هيختار.
+                  final _VideoSendChoice? choice =
+                      await _chooseVideoSend(media, ask: false);
+                  if (choice == null) continue;
+                  await _sendVideo(
+                    choice.media,
+                    original: media.localFile,
+                    compressed: choice.compressed,
+                    duration: choice.duration,
+                    caption: itemCaption,
+                  );
+                } else {
+                  await _sendMedia(media, caption: itemCaption);
+                }
+              }
+              progress.value = 1;
+            } finally {
+              _previewProgress = null;
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  /// شبكة مصغّرات لمعاينة الدفعة: المستخدم بيشوف كل اللي هيتبعت في نظرة.
+  Widget _batchPreview(List<PickedMedia> items) {
+    return GridView.count(
+      crossAxisCount: items.length <= 4 ? 2 : 3,
+      mainAxisSpacing: Space.u6,
+      crossAxisSpacing: Space.u6,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      children: <Widget>[
+        for (final PickedMedia item in items)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.r12),
+            child: item.isImage
+                ? previewForImage(
+                    bytes: item.bytes,
+                    path: item.localFile?.path,
+                  )
+                : item.isVideo || VideoMedia.isVideoMime(item.mime)
+                    ? VideoPreviewFrame(
+                        path: item.localFile?.path,
+                        bytes: item.bytes,
+                        mime: item.mime,
+                      )
+                    : previewFallback(isVideo: false),
+          ),
+      ],
+    );
+  }
+
+  /// مستند من نفس المنتقي (PDF/Word/…): معاينة وتعليق وبعدين رفع.
+  Future<void> _previewAndSendDocument(PickedMedia picked) async {
     await _previewMedia(
       picked,
       onSend: (String caption, ValueNotifier<double> progress) async {
@@ -6068,7 +6155,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// الفيديو الصغير (أقل من ٣ ميجا) بيعدي زي ما هو — إعادة ترميزه وقت
   /// وبطارية من غير توفير محسوس. واللي أكبر من الحد بيتضغط لحد ما يدخل
   /// تحت الحد (مفيش اختيار «الأصلي» ساعتها لأنه هيترفض من الباكت).
-  Future<_VideoSendChoice?> _chooseVideoSend(PickedMedia original) async {
+  Future<_VideoSendChoice?> _chooseVideoSend(
+    PickedMedia original, {
+    bool ask = true,
+  }) async {
     final native = original.localFile != null;
     if (!native || original.size <= VideoService.compressFloor) {
       return _VideoSendChoice(media: original);
@@ -6124,6 +6214,21 @@ class _ChatScreenState extends State<ChatScreen>
       }
       return value;
     });
+    if (!ask) {
+      // دفعة: مفيش شيت لكل فيديو — بناخد الافتراضي (المضغوط لو أصغر).
+      final value = await job;
+      progress.dispose();
+      final usable = value != null && value.size > 0 && value.size < original.size;
+      if (!usable) {
+        await VideoService.instance.discard(value?.file);
+        return _VideoSendChoice(media: original);
+      }
+      return _VideoSendChoice(
+        media: _videoMediaFrom(value),
+        duration: value.duration,
+        compressed: value.file,
+      );
+    }
     final choice = await showMediaSendSheet(
       context: context,
       kind: MediaSendKind.video,

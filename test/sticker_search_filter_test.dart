@@ -82,8 +82,6 @@ void main() {
     // الشبكة ظاهرة قبل البحث.
     expect(find.byType(GridView), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey<String>('sticker_search_button')));
-    await tester.pump(const Duration(milliseconds: 200));
     await tester.enterText(
       find.byKey(const ValueKey<String>('sticker_search_field')),
       'heart',
@@ -99,8 +97,6 @@ void main() {
 
   testWidgets('بحث مفيش عليه نتايج بيقول كده صريح', (WidgetTester tester) async {
     await openPanel(tester);
-    await tester.tap(find.byKey(const ValueKey<String>('sticker_search_button')));
-    await tester.pump(const Duration(milliseconds: 200));
     await tester.enterText(
       find.byKey(const ValueKey<String>('sticker_search_field')),
       'zzz',

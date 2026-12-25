@@ -575,11 +575,18 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           ),
         ),
         PositionedDirectional(
-          bottom: 12,
+          // العداد في ركن الكانفس (تحت، ناحية بداية السطر) زي واتساب، وبعيد
+          // عن شريط الألوان تحته عشان ما يتغطّاش.
+          bottom: 16,
           start: 16,
-          child: _CounterCapsule(
-            length: length,
-            max: widget.maxTextLength,
+          // سقف لتكبير النص: العداد سطر واحد بأرقام؛ على تكبير 1.3+ كان
+          // بيتزحلق بره حدّه.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: _CounterCapsule(
+              length: length,
+              max: widget.maxTextLength,
+            ),
           ),
         ),
       ],
@@ -848,20 +855,31 @@ class _CounterCapsule extends StatelessWidget {
       background = statusInk80000000;
       textColor = statusMatWhite;
     }
+    // عداد أفقي بسطر واحد: ارتفاع ثابت 26 كان بيقصّ النص على تكبير 1.3،
+    // والقيمة اللي جوه الحد الأدنى بقت تتوسّع مع الخط بدل ما تتداخل.
     return Container(
-      height: 26,
-      padding: const EdgeInsets.symmetric(horizontal: Space.u10),
+      constraints: const BoxConstraints(minHeight: 28),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.u12,
+        vertical: Space.u4,
+      ),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(Radii.r13),
       ),
       alignment: Alignment.center,
       child: Text(
-        '${Ar.number(length)}/${Ar.number(max)}',
+        // عزل LTR: الأرقام والشرطة بيتقروا «الحالي/الأقصى» مهما كان اتجاه
+        // السطر حواليهم.
+        '\u2066${Ar.number(length)}/${Ar.number(max)}\u2069',
+        maxLines: 1,
+        softWrap: false,
+        textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: statusFont12,
+          fontSize: statusFont13,
           fontWeight: FontWeight.w600,
           color: textColor,
+          height: 1.2,
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
         ),
       ),

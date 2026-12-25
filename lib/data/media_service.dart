@@ -554,16 +554,46 @@ class MediaService {
   ];
 
   Future<PickedMedia?> pickFile() async {
+    final files = await pickFiles(multiple: false);
+    return files.isEmpty ? null : files.first;
+  }
+
+  /// اختيار ملفات من الجهاز — متعدد افتراضيًا، وكل ملف بنفس قواعد [pickFile]
+  /// بالظبط (النوع من الامتداد أو من البايتات، والاسم بياخد الامتداد الصح،
+  /// والحجم بيتفحص قبل الرفع).
+  ///
+  /// [multiple] false بيرجّع الاختيار القديم (ملف واحد) — بيستخدمه أي مسار
+  /// مش جاهز لدفعة.
+  Future<List<PickedMedia>> pickFiles({bool multiple = true}) async {
     // بنفلتر من الواجهة نفسها كمان، مش بس في الرفع.
     final result = await FilePicker.platform.pickFiles(
       withData: false,
       withReadStream: kIsWeb,
+      allowMultiple: multiple,
       type: FileType.custom,
       allowedExtensions: allowedExtensions,
     );
-    final files = result?.files;
-    if (files == null || files.isEmpty) return null;
-    final picked = files.first;
+    final files = result?.files ?? const <PlatformFile>[];
+    final out = <PickedMedia>[];
+    Object? lastError;
+    StackTrace? lastStack;
+    for (final picked in files) {
+      try {
+        final media = await _fromPickedFile(picked);
+        if (media != null) out.add(media);
+      } catch (error, stack) {
+        lastError = error;
+        lastStack = stack;
+      }
+    }
+    if (out.isEmpty && lastError != null) {
+      Error.throwWithStackTrace(lastError, lastStack!);
+    }
+    return out;
+  }
+
+  /// ملف واحد من مدير الملفات على مسار نوعه.
+  Future<PickedMedia?> _fromPickedFile(PlatformFile picked) async {
     if (kIsWeb) {
       var mime = _mimeOf(picked.name);
       final isVideo = VideoMedia.mimeFor(picked.name) != null;
@@ -751,11 +781,64 @@ class MediaService {
     if (hook != null) return hook();
     final picked = await _picker.pickMedia();
     if (picked == null) return null;
+    return _fromGalleryXFile(picked);
+  }
+
+  /// اختيار **متعدد** من المعرض: صور وفيديو ومستندات في اختيار واحد، زي
+  /// واتساب.
+  ///
+  /// قبل كده المنتقي كان `pickMedia()` (ملف واحد بس) ومفيش `allowMultiple`
+  /// في المشروع كله، فالمستخدم اللي عايز يبعت ٣ صور كان بيعيد الخطوة ٣
+  /// مرات. كل ملف راجع بيمشي على مسار نوعه، والإرسال بيتنفّذ على كلهم في
+  /// `ChatScreen._sendPickedBatch` — مش على أول واحد.
+  Future<List<PickedMedia>> pickGalleryMediaMulti() async {
+    final hook = debugGalleryMultiPicker;
+    if (hook != null) return hook();
+    final List<XFile> picked;
+    try {
+      picked = await _picker.pickMultipleMedia();
+    } on UnimplementedError {
+      // منصة مفيهاش اختيار مخلوط (صور + فيديو): بنرجع للصور المتعددة
+      // بدل ما الاختيار يفشل خالص.
+      final images = await _picker.pickMultiImage();
+      return _mapGalleryFiles(images);
+    }
+    return _mapGalleryFiles(picked);
+  }
+
+  /// تحويل ملفات المنتقي لميديا جاهزة للإرسال.
+  ///
+  /// ملف واحد مش مدعوم (نوع غريب أو تحويل فشل) ما بيفشّلش الاختيار كله:
+  /// بيتشال والباقي بيكمّل. ولو **كلهم** فشلوا، الخطأ بيطلع للمستخدم
+  /// برسالته زي ما هي.
+  @visibleForTesting
+  Future<List<PickedMedia>> _mapGalleryFiles(List<XFile> files) async {
+    final out = <PickedMedia>[];
+    Object? lastError;
+    StackTrace? lastStack;
+    for (final file in files) {
+      try {
+        final media = await _fromGalleryXFile(file);
+        if (media != null) out.add(media);
+      } catch (error, stack) {
+        lastError = error;
+        lastStack = stack;
+      }
+    }
+    if (out.isEmpty && lastError != null) {
+      Error.throwWithStackTrace(lastError, lastStack!);
+    }
+    return out;
+  }
+
+  /// ملف واحد من المنتقي على مسار نوعه.
+  ///
+  /// مش صورة ولا فيديو: منتقي النظام بيرجّع مستندات كمان (PDF وWord
+  /// وExcel، وعلى الويب أي ملف). قبل كده كانوا بيروحوا لمسار الصورة
+  /// ويرموا `UnsupportedMediaType`، فالمستخدم ما كانش عنده أي طريقة
+  /// يبعت مستند: «النوع ده مش مدعوم. المسموح: صور وفيديو».
+  Future<PickedMedia?> _fromGalleryXFile(XFile picked) async {
     if (VideoMedia.mimeFor(picked.name) != null) return _videoFromXFile(picked);
-    // مش صورة ولا فيديو: منتقي النظام بيرجّع مستندات كمان (PDF وWord
-    // وExcel، وعلى الويب أي ملف). قبل كده كانوا بيروحوا لمسار الصورة
-    // ويرموا `UnsupportedMediaType`، فالمستخدم ما كانش عنده أي طريقة
-    // يبعت مستند: «النوع ده مش مدعوم. المسموح: صور وفيديو».
     final String? guessed = _mimeOf(picked.name);
     if (guessed == null || !guessed.startsWith('image/')) {
       return documentFromGalleryXFile(picked);
@@ -876,6 +959,10 @@ class MediaService {
   /// خطّاف اختبار: بديل منتقي «المعرض» (صور وفيديو) من غير منتقي النظام.
   @visibleForTesting
   static Future<PickedMedia?> Function()? debugGalleryPicker;
+
+  /// خطّاف اختبار: بديل المنتقي المتعدد (اختيار أكتر من ملف مرة واحدة).
+  @visibleForTesting
+  static Future<List<PickedMedia>> Function()? debugGalleryMultiPicker;
 
   /// خطّاف اختبار: بديل كاميرا النظام، للصورة أو للفيديو.
   @visibleForTesting

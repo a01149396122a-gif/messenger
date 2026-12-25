@@ -561,7 +561,9 @@ class _CallRow extends StatelessWidget {
                                 ? context.colors.primary
                                 : context.colors.success),
                       ),
-                      const SizedBox(width: Space.u2),
+                      // فاصل واضح بين السهم والنوع: قبل كده كان 2dp فالسهم
+                      // كان بيلزق في الأيقونة اللي جنبه.
+                      const SizedBox(width: Space.u4),
                       // نوع المكالمة جانب السهم، زي واتساب: كل مكالمات
                       // التطبيق صوتية دلوقتي (supportsVideo: false)، فالأيقونة
                       // الصوتية هي الصح مش اختراع نوع مش موجود.
@@ -571,14 +573,23 @@ class _CallRow extends StatelessWidget {
                         color: context.colors.textSecondary,
                         semanticLabel: 'مكالمة صوتية',
                       ),
-                      const SizedBox(width: Space.u4),
-                      Flexible(
+                      // والفاصل بين الأيقونات ونص الحالة: 4dp كان بيخلّي
+                      // «ألغيتها» ملزوقة في السهم.
+                      const SizedBox(width: Space.u8),
+                      Expanded(
                         child: Text(
                           '${callStatusLabel(call, outgoing)} · $when',
                           // التاريخ/الوقت مايتقصّوش: سطرين بيلتفوا عند 320 و1.3×.
                           maxLines: 2,
                           softWrap: true,
                           overflow: TextOverflow.ellipsis,
+                          // سطر الحالة بارتفاع سطر ثابت: من غيره التفاف
+                          // السطرين على 320 كان بيرفع الصف ويزوّق الأيقونات.
+                          strutStyle: StrutStyle(
+                            fontSize: CallTokens.historySubtitle.fontSize,
+                            height: 1.35,
+                            forceStrutHeight: true,
+                          ),
                           // المكالمة الفائتة بتحمّر الاسم بس؛ الوقت بيفضل
                           // نص ثانوي زي الـAPK.
                           style: digitText(
@@ -595,11 +606,20 @@ class _CallRow extends StatelessWidget {
             ),
             if (call.durationSeconds != null && call.durationSeconds! > 0)
               Padding(
-                padding: const EdgeInsetsDirectional.only(start: Space.u8),
+                // مساحة صريحة بين مدة المكالمة والنجمة/زرار الاتصال: قبل
+                // كده كانت 8dp فالمدة كانت بتبان ملزوقة في أيقونة السماعة.
+                padding: const EdgeInsetsDirectional.only(
+                  start: Space.u12,
+                  end: Space.u4,
+                ),
                 child: Text(
                   formatCallDuration(Duration(seconds: call.durationSeconds!)),
-                  style: context.typography.meta.copyWith(
-                    color: context.colors.textSecondary,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: digitText(
+                    context.typography.meta.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
                   ),
                 ),
               ),

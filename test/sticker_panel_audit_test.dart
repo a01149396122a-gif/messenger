@@ -124,18 +124,23 @@ void main() {
   testWidgets('أرقام APK: اللوحة 230dp وشريط التابات 44dp', (tester) async {
     await open(tester);
 
-    // اللوحة: `emoji_view` = 230dp (0x7f0e085f).
+    // اللوحة: `emoji_view` = 230dp (0x7f0e085f) بقت **الحد الأدنى**.
+    // الهيدر بقى صفّين (عنوان+وصف / بحث) بدل صف واحد مزنوق، والشبكة
+    // بتوسّع لصفّين كاملين — الصف الناقص تحت شريط التابات هو العيب اللي
+    // اتصلح. الارتفاع المتوقع بيتحسب من نفس التوكنز.
     final panel = find.byKey(const ValueKey<String>('sticker_panel'));
-    expect(tester.getSize(panel).height, 230,
-        reason: 'ارتفاع لوحة الملصقات 230dp من الـAPK');
+    expect(
+      tester.getSize(panel).height,
+      StickerPanelMetrics.panelHeightFor(412),
+      reason: 'اللوحة = هيدر صفّين + شبكة صفّين كاملين + شريط التابات',
+    );
+    expect(tester.getSize(panel).height, greaterThanOrEqualTo(230),
+        reason: 'مساحة الملصقات ما نزلتش تحت رقم الـAPK (230dp)');
 
     // شريط التابات: `footer_toolbar_cont` = 44dp (0x7f070d6e).
     // شريط الحزم بقى أيقونات تحت (فريم g_296)، وارتفاعه 44dp زي الـAPK.
-    final strip = find.ancestor(
-      of: find.byKey(const ValueKey<String>('sticker_tab_favorites')),
-      matching: find.byType(SizedBox),
-    );
-    expect(tester.getSize(strip.first).height, 44,
+    final strip = find.byKey(const ValueKey<String>('sticker_tabs_bar'));
+    expect(tester.getSize(strip).height, 44,
         reason: 'شريط التابات 44dp من الـAPK');
   });
 

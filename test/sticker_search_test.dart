@@ -53,9 +53,6 @@ void main() {
   }
 
   Future<void> search(WidgetTester tester, String text) async {
-    await tester
-        .tap(find.byKey(const ValueKey<String>('sticker_search_button')));
-    await tester.pump(const Duration(milliseconds: 200));
     await tester.enterText(
         find.byKey(const ValueKey<String>('sticker_search_field')), text);
     await tester.pump(const Duration(milliseconds: 200));

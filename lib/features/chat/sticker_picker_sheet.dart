@@ -59,10 +59,41 @@ class _StickerSkeletonGrid extends StatelessWidget {
 ///   `44dp` (`0x7f070d6e`)، وعرض تاب الأيقونة `40dp` (`0x7f0713ba`)
 ///   بفاصل `6dp` (`0x7f071411`) بين التابات.
 abstract final class StickerPanelMetrics {
+  /// مساحة الملصقات في الـAPK: `emoji_view` = 230dp. بقت **الحد الأدنى**
+  /// للوحة، لأن الهيدر بقى صفّين (عنوان + بحث) بدل صف واحد مزنوق.
   static const double panelHeight = 230;
   static const double tabsBarHeight = 44;
+
+  /// صف العنوان والوصف + صف البحث. الصفّين مع بعض هو اللي بيمنع تداخل
+  /// «الملصقات» مع «Fluent Emoji» ومع زرار الاستيراد على 320.
+  static const double headerRowHeight = 44;
+  static const double searchRowHeight = 44;
   static const double tabWidth = 40;
   static const double tabGap = Space.u6;
+
+  /// حشوة شبكة الملصقات والفاصل بين البلاطات — نفس أرقام `GridView` تحت.
+  static const double gridPadding = Space.u12;
+  static const double gridGap = Space.u8;
+
+  /// أربع أعمدة زي فريم `g_296`، وصفّين كاملين ظاهرين: الصف الناقص تحت
+  /// شريط التابات هو اللي المستخدم شافه «متقطع».
+  static const int gridColumns = 4;
+  static const int gridRows = 2;
+
+  /// ارتفاع اللوحة لعرض معيّن: هيدر (صفّين) + شبكة فيها [gridRows] صفوف
+  /// كاملة + شريط التابات.
+  static double panelHeightFor(double width) {
+    final double usable =
+        width - (gridPadding * 2) - (gridGap * (gridColumns - 1));
+    final double tile = usable / gridColumns;
+    final double grid = (gridPadding * 2) +
+        (tile * gridRows) +
+        (gridGap * (gridRows - 1));
+    final double total =
+        headerRowHeight + searchRowHeight + grid + tabsBarHeight;
+    // ما ينزلش تحت رقم الـAPK.
+    return total < panelHeight ? panelHeight : total;
+  }
 }
 
 /// شيت اختيار الملصقات: المفضلة، والأخيرة، والحزمة المدمجة، وبعدها باكتات
@@ -106,7 +137,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   /// بحث محلي في الملصقات المحمّلة: بيطابق إيموجي الملصق أو اسم حزمته.
   StickerKeywords? _arKeywords;
-  bool _searching = false;
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -513,16 +543,65 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
           context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
-      // العنوان وسطر الترخيص بيلفّوا/يتقصّوا بدل ما يدفعوا زرار الاستيراد
-      // برّه الشاشة على 320 بتكبير نص كبير.
-      child: _searching
-          ? Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          // صف ١: العنوان والوصف (فوق بعض، مش ملزوقين على سطر واحد)،
+          // وزرار الاستيراد والإغلاق.
+          SizedBox(
+            height: StickerPanelMetrics.headerRowHeight,
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'الملصقات',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.labelMedium!,
+                      ),
+                      Text(
+                        // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent
+                        // Emoji (MIT).
+                        'Fluent Emoji · MIT',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.labelSmall!
+                            .copyWith(color: context.colors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                if (reorder != null) reorder,
+                TextButton.icon(
+                  key: const ValueKey<String>('sticker_import_button'),
+                  onPressed: _importing ? null : _import,
+                  icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                  label: const Text('استيراد'),
+                ),
+                IconButton(
+                  key: const ValueKey<String>('sticker_panel_close'),
+                  tooltip: 'إغلاق',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close, size: Sizes.iconSm),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+          ),
+          // صف ٢: خانة بحث حقيقية (مش أيقونة) + حزمة واتساب.
+          SizedBox(
+            height: StickerPanelMetrics.searchRowHeight,
+            child: Row(
               children: <Widget>[
                 Expanded(
                   child: TextField(
                     key: const ValueKey<String>('sticker_search_field'),
                     controller: _searchController,
-                    autofocus: true,
                     onChanged: (value) => setState(() => _query = value),
                     style: context.typography.body.copyWith(
                       fontSize: TypeSizes.s14,
@@ -532,91 +611,29 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       isDense: true,
                       hintText: 'بحث في الملصقات',
                       prefixIcon: const Icon(Icons.search, size: Sizes.iconSm),
-                      suffixIcon: IconButton(
-                        tooltip: 'قفل البحث',
-                        icon: const Icon(Icons.close, size: Sizes.iconSm),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {
-                            _searching = false;
-                            _query = '';
-                          });
-                        },
-                      ),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'قفل البحث',
+                              icon: const Icon(Icons.close, size: Sizes.iconSm),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                            ),
                     ),
                   ),
                 ),
-                // نفس زرار الإغلاق في وضع البحث: الـX اللي جوه الحقل
-                // بيقفل البحث بس، مش اللوحة.
+                // حزمة واتساب: زرار أيقونة لوحده (من غير نص) عشان الصف ما
+                // يفيضش على ٣٢٠ بكسل مع تكبير النص، والتلميح بيقول اسمه.
                 IconButton(
-                  key: const ValueKey<String>('sticker_panel_close'),
-                  tooltip: 'إغلاق',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.close, size: Sizes.iconSm),
+                  onPressed: _importing ? null : _importWastickers,
+                  tooltip: 'حزمة واتساب (.wastickers)',
+                  icon: const Icon(Icons.folder_zip_outlined, size: Sizes.iconSm),
                   visualDensity: VisualDensity.compact,
                 ),
               ],
-            )
-          : Row(
-        children: <Widget>[
-          // العنوان والترخيص في Expanded: على ٣٢٠ مع زرار البحث والاستيراد
-          // الصف كان بيفيض ٤٠ بكسل.
-          Expanded(
-            child: Row(
-              children: <Widget>[
-                Flexible(
-                  child: Text(
-                    'الملصقات',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.texts.labelMedium!,
-                  ),
-                ),
-                SizedBox(width: context.spacing.sm),
-                // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji
-                // (MIT).
-                Flexible(
-                  child: Text(
-                    'Fluent Emoji · MIT',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.texts.labelSmall!
-                        .copyWith(color: context.colors.textSecondary),
-                  ),
-                ),
-              ],
             ),
-          ),
-          if (reorder != null) reorder,
-          IconButton(
-            key: const ValueKey<String>('sticker_search_button'),
-            tooltip: 'بحث في الملصقات',
-            onPressed: () => setState(() => _searching = true),
-            icon: const Icon(Icons.search, size: Sizes.iconSm),
-            visualDensity: VisualDensity.compact,
-          ),
-          TextButton.icon(
-            onPressed: _importing ? null : _import,
-            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-            label: const Text('استيراد'),
-          ),
-          // حزمة واتساب: زرار أيقونة لوحده (من غير نص) عشان الصف ما يفيضش
-          // على ٣٢٠ بكسل مع تكبير النص، والتلميح بيقول اسمه.
-          IconButton(
-            onPressed: _importing ? null : _importWastickers,
-            tooltip: 'حزمة واتساب (.wastickers)',
-            icon: const Icon(Icons.folder_zip_outlined, size: Sizes.iconSm),
-            visualDensity: VisualDensity.compact,
-          ),
-          // إغلاق اللوحة. قبل كده مفيش أي زرار إغلاق: المستخدم كان لازم
-          // يدوس بره اللوحة أو Escape على الويب، وضغط رجوع النظام كان
-          // بيروح للمحادثة. الزرار ده أقرب حاجة لصباعه.
-          IconButton(
-            key: const ValueKey<String>('sticker_panel_close'),
-            tooltip: 'إغلاق',
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.close, size: Sizes.iconSm),
-            visualDensity: VisualDensity.compact,
           ),
         ],
       ),
@@ -660,6 +677,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// وفي آخر الشريط نجمة المفضلة وأيقونة الأخيرة.
   Widget _tabsBar(List<StickerPack> packs) {
     return Container(
+      key: const ValueKey<String>('sticker_tabs_bar'),
       height: StickerPanelMetrics.tabsBarHeight,
       // خلفية صريحة + حد علوي: الفصل البصري بين الشبكة والشريط، وأي
       // رسم بيطلع من الشبكة بيتغطى بدل ما يتداخل مع التابات.
@@ -1314,7 +1332,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               // 230dp من الـAPK، ومحدودة بارتفاع الشاشة عشان الشاشات
               // القصيرة (أفقي/تابلت صغير) ما تتكسرش.
               height: math.min(
-                StickerPanelMetrics.panelHeight,
+                StickerPanelMetrics.panelHeightFor(
+                  math.min(
+                    MediaQuery.sizeOf(context).width,
+                    Layout.maxWidthSheet,
+                  ),
+                ),
                 MediaQuery.sizeOf(context).height * 0.6,
               ),
               child: Column(

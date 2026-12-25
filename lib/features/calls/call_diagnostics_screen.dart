@@ -56,8 +56,11 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
               final when = item.startedAt;
               final theme = Theme.of(context);
               return Card(
+                // الكارت ما يقصّش محتواه: سطر التاريخ أول سطر في الكارت،
+                // وأي زيادة في ارتفاع الخط كانت بتتقص من فوق.
+                clipBehavior: Clip.none,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
@@ -68,7 +71,14 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                             // في السطر العربي. الصيغة نفسها من Ar: يوم/شهر
                             // وساعة ٢٤ بأرقام عربية-هندية.
                             : '\u2066${Ar.dayMonth(when)} ${Ar.clock(when)}\u2069',
-                        style: theme.textTheme.titleMedium,
+                        // ارتفاع سطر صريح: من غيره كانت أرقام التاريخ بتطلع
+                        // نصّها بره الحد العلوي للكارت ومتقطّعة.
+                        strutStyle: const StrutStyle(
+                          fontSize: 17,
+                          height: 1.6,
+                          forceStrutHeight: true,
+                        ),
+                        style: theme.textTheme.titleMedium?.copyWith(height: 1.6),
                       ),
                       const SizedBox(height: Space.u6),
                       // الحكم في سطر واحد قبل التفاصيل: المسار، ولو فشلت
