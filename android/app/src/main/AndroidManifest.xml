@@ -235,5 +235,24 @@
         <intent>
             <action android:name="com.whatsapp.intent.action.ENABLE_STICKER_PACK" />
         </intent>
+        <!-- أندرويد ١١+ (package visibility): من غيرهم `launchUrl` لمرفق
+             (PDF/مستند) بيرجع false من غير ما يفتح أي حاجة، فالضغطة على
+             فقاعة الملف كانت من غير أي رد فعل. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="file" />
+        </intent>
     </queries>
 </manifest>

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:video_player/video_player.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_service.dart';
 import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
@@ -470,7 +471,12 @@ class _MediaViewerState extends State<MediaViewer>
     _zoomAnim.forward(from: 0);
   }
 
-  Future<void> _save() async {
+  /// بتحفظ/تنزّل العنصر الحالي وترجّع النتيجة.
+  ///
+  /// الرسالة الناجحة جزء من العملية: قبل كده الضغط على أيقونة التحميل كان
+  /// بيدّي سبينر وبعده سكوت تام — المستخدم ما بيعرفش إذا الملف اتحفظ ولا
+  /// لأ، فيدوس تاني ويعمل نسخ مكررة.
+  Future<bool> _save() async {
     final item = _current;
     final fileName = _fileNameFor(item.path);
     if (kIsWeb) {
@@ -485,15 +491,19 @@ class _MediaViewerState extends State<MediaViewer>
         filePath: null,
         fileName: fileName,
       );
-      if (!mounted || ok) return;
-      _toast('مش قادر أنزّل الصورة — جرّب تفتحها في تاب جديد');
-      return;
+      if (!mounted) return ok;
+      if (!ok) {
+        _toast('مش قادر أنزّل الصورة — جرّب تفتحها في تاب جديد');
+        return false;
+      }
+      _toast('بدأ تنزيل $fileName');
+      return true;
     }
     final file = await _fileFor(item.path);
-    if (!mounted) return;
+    if (!mounted) return false;
     if (file == null) {
       _toast('مش قادر أجهّز الصورة — اتأكد إنها اتحمّلت وجرّب تاني');
-      return;
+      return false;
     }
     final handler = widget.onSave;
     final ok = handler != null
@@ -503,8 +513,13 @@ class _MediaViewerState extends State<MediaViewer>
             filePath: file.path,
             fileName: fileName,
           );
-    if (!mounted || ok) return;
-    _toast('مش قادر أحفظ الصورة في المعرض');
+    if (!mounted) return ok;
+    if (!ok) {
+      _toast('مش قادر أحفظ الصورة في المعرض');
+      return false;
+    }
+    _toast('اتحفظ في المعرض: $fileName');
+    return true;
   }
 
   Future<void> _share() async {
@@ -1341,6 +1356,7 @@ class _MediaViewerState extends State<MediaViewer>
         path: item.path,
         thumbPath: item.thumbPath,
         resolve: _fileFor,
+        resolveUrl: widget.resolveUrl,
         startAt: index == widget.initialIndex
             ? widget.initialVideoPosition
             : null,
@@ -1915,6 +1931,7 @@ class ViewerVideoPane extends StatefulWidget {
     required this.onDismiss,
     this.thumbPath,
     this.startAt,
+    this.resolveUrl,
   });
 
   final String path;
@@ -1923,6 +1940,10 @@ class ViewerVideoPane extends StatefulWidget {
   /// الثانية اللي التشغيل بيبدأ منها (استكمال من الفقاعة).
   final Duration? startAt;
   final Future<File?> Function(String path) resolve;
+
+  /// الويب بس: اللينك الموقّع للمسار (نفس اللي الصور بتستخدمه). من غيره
+  /// المشغّل بياخد مسار التخزين الخام ويفشل.
+  final Future<String?> Function(String path)? resolveUrl;
   final VoidCallback onDismiss;
 
   @override
@@ -1935,6 +1956,13 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
   bool _muted = false;
   double _speed = 1;
 
+  /// سبب الفشل المعروض للمستخدم — رسالة عامة واحدة كانت بتخفي السبب
+  /// (لينك مش جاي / تنزيل وقع / ملف مش موجود).
+  String? _failure;
+
+  /// تقدّم تنزيل الفيديو على الموبايل (0..1)، null = لسه ما بدأش.
+  double? _progress;
+
   @override
   void initState() {
     super.initState();
@@ -1945,11 +1973,47 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
     try {
       final VideoPlayerController controller;
       if (kIsWeb) {
-        controller = VideoPlayerController.networkUrl(Uri.parse(widget.path));
+        // الويب مفيش ملف محلي، فالمشغّل لازم لينك موقّع — زي الفقاعة
+        // بالظبط. قبل كده كان بيدّي `networkUrl` مسار التخزين الخام
+        // (chat/…/clip.mp4) بدل URL، فالتهيئة بترمي على طول وكل فيديو في
+        // العارض يقول «مش قادر أشغّل الفيديو ده» بينما نفس الفيديو
+        // شغال في الفقاعة (اللي بتوقّع اللينك بنفسها).
+        String? url;
+        final Future<String?> Function(String)? resolver = widget.resolveUrl;
+        if (resolver != null) url = await resolver(widget.path);
+        if (url == null || url.isEmpty) {
+          url = await MediaService.instance.signedUrl(widget.path);
+        }
+        if (url == null || url.isEmpty) {
+          if (mounted) {
+            setState(() {
+              _failed = true;
+              _failure = 'مش قادر أجيب لينك الفيديو — جرّب تاني';
+            });
+          }
+          return;
+        }
+        controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
-        final File? file = await widget.resolve(widget.path);
-        if (file == null) {
-          if (mounted) setState(() => _failed = true);
+        // الموبايل: نفس كاش الميديا بتاع الفقاعة، وبنتابع التقدّم — فيديو
+        // ١٠٠ ميجا كان بيقعد دقيقة على سبينر ساكت من غير نسبة.
+        File? file = await widget.resolve(widget.path);
+        if (file == null || !await file.exists()) {
+          file = await MediaCache.instance.getStreamed(
+            widget.path,
+            onProgress: (double value) {
+              if (!mounted) return;
+              setState(() => _progress = value);
+            },
+          );
+        }
+        if (file == null || !await file.exists()) {
+          if (mounted) {
+            setState(() {
+              _failed = true;
+              _failure = 'مش قادر أنزّل الفيديو — اتأكد من النت وجرّب تاني';
+            });
+          }
           return;
         }
         controller = VideoPlayerController.file(file);
@@ -1965,10 +2029,29 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
         await controller.seekTo(startAt);
       }
       await controller.play();
-      setState(() => _controller = controller);
+      setState(() {
+        _controller = controller;
+        _progress = null;
+      });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _failure ??= 'مش قادر أشغّل الفيديو ده — الملف ممكن يكون تالف';
+        });
+      }
     }
+  }
+
+  /// إعادة المحاولة بعد فشل: بترجّع الحالة وتعيد التهيئة من الأول.
+  void _retry() {
+    if (!mounted) return;
+    setState(() {
+      _failed = false;
+      _failure = null;
+      _progress = null;
+    });
+    unawaited(_init());
   }
 
   @override
@@ -1988,9 +2071,38 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
     final VideoPlayerController? controller = _controller;
     if (_failed) {
       return Center(
-        child: Text(
-          'مش قادر أشغّل الفيديو ده.',
-          style: context.typography.body.copyWith(color: context.colors.onMediaDim),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.u24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.videocam_off_outlined,
+                color: context.colors.onMediaDim,
+                size: context.sizes.iconXxl,
+              ),
+              const SizedBox(height: Space.u8),
+              Text(
+                _failure ?? 'مش قادر أشغّل الفيديو ده.',
+                textAlign: TextAlign.center,
+                style: context.typography.body
+                    .copyWith(color: context.colors.onMediaDim),
+              ),
+              const SizedBox(height: Space.u12),
+              OutlinedButton(
+                onPressed: _retry,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.colors.onMedia,
+                  minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                  side: BorderSide(
+                    color: context.colors.onMediaBorder,
+                    width: context.sizes.borderWidth,
+                  ),
+                ),
+                child: const Text('جرّب تاني'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -2008,7 +2120,22 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
               },
             ),
           Center(
-            child: CircularProgressIndicator(color: context.colors.accentGold),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                CircularProgressIndicator(color: context.colors.accentGold),
+                const SizedBox(height: Space.u8),
+                // مؤشر مكتوب: سبينر لوحده على شاشة سودا كان بيبان كأن
+                // التطبيق واقف، ومفيش أي دليل إن التنزيل شغال.
+                Text(
+                  _progress == null
+                      ? 'بنجهّز الفيديو…'
+                      : 'بنزّل الفيديو… ${(_progress! * 100).round()}٪',
+                  style: context.typography.meta
+                      .copyWith(color: context.colors.onMediaDim),
+                ),
+              ],
+            ),
           ),
         ],
       );

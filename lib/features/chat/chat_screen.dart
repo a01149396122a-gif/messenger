@@ -438,6 +438,11 @@ class _ChatScreenState extends State<ChatScreen>
 
   bool _sendingMedia = false;
 
+  /// منتقي ملفات مفتوح دلوقتي. أثناءه المايك مقفول: «ملفات وصوت» بيفتح
+  /// منتقي النظام اللي بياخد لحظة، والمستخدم كان بيدوس تاني في نفس المكان
+  /// فيلاقي نفسه بيسجّل رسالة صوتية بدل ما يفتح الملفات.
+  bool _picking = false;
+
   /// تقدّم رفع المرفق الحالي (0..1) — null يعني مفيش رفع شغال.
   ///
   /// قبل كده كان سبينر بس: المستخدم ما كانش عارف الملف بيتحرّك ولا واقف،
@@ -4609,14 +4614,49 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        _toast('مش قادر أفتح الملف');
-      }
-    } catch (_) {
-      _toast('مش قادر أفتح الملف');
+    if (uri == null) {
+      _toast('اللينك مش صالح');
+      return;
     }
+    // الموضع اللي المستخدم واقف فيه. الفتح الخارجي بيقفل الكيبورد وبيسيب
+    // الشاشة، والقايمة المقلوبة كانت بتتثبّت على آخر رسالة — يعني ضغطة
+    // على مرفق بتضيّع مكان القارئ. بنحفظ الموضع ونرجّعه بعد الفريم.
+    final double before = _scroll.hasClients ? _scroll.position.pixels : -1;
+    void restore() {
+      if (before < 0) return;
+      void once() {
+        if (!mounted || !_scroll.hasClients) return;
+        final ScrollPosition p = _scroll.position;
+        if ((p.pixels - before).abs() < 1) return;
+        _scroll.jumpTo(before.clamp(p.minScrollExtent, p.maxScrollExtent));
+      }
+
+      // مرتين: الفريم اللي بعد الفتح، وكمان بعد ما أنيميشن قفل الكيبورد
+      // (~٢٥٠ms) يخلص ويكون غيّر ارتفاع القايمة.
+      WidgetsBinding.instance.addPostFrameCallback((_) => once());
+      unawaited(Future<void>.delayed(const Duration(milliseconds: 320), once));
+    }
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      // مفيش تطبيق مسجّل للامتداد (PDF من غير قارئ، أو <queries> ناقص على
+      // أندرويد ١١+): بنفتحه في تاب جوه التطبيق بدل ما الضغطة تروح هدر.
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      } catch (_) {
+        opened = false;
+      }
+    }
+    if (!mounted) return;
+    if (!opened) {
+      _toast('مفيش تطبيق بيفتح النوع ده على الجهاز');
+      return;
+    }
+    restore();
   }
 
   /// كارت الاقتباس: عمود أخضر مستقيم بعرض 3.5 بكامل الارتفاع على اليمين،
@@ -5326,6 +5366,8 @@ class _ChatScreenState extends State<ChatScreen>
         service: widget.permissionService);
       if (!mounted) return;
     }
+    if (_picking) return;
+    _picking = true;
     PickedMedia? media;
     try {
       media = image
@@ -5340,6 +5382,8 @@ class _ChatScreenState extends State<ChatScreen>
     } catch (_) {
       _toast(image ? 'مش قادر أفتح المعرض' : 'مش قادر أفتح الملفات');
       return;
+    } finally {
+      _picking = false;
     }
     if (media == null) return;
     if (image) {
@@ -5527,6 +5571,8 @@ class _ChatScreenState extends State<ChatScreen>
     await askForPermission(context, AppPermission.photos,
         service: widget.permissionService);
     if (!mounted) return;
+    if (_picking) return;
+    _picking = true;
     PickedMedia? media;
     try {
       media = await MediaService.instance.pickGalleryMedia();
@@ -5534,14 +5580,16 @@ class _ChatScreenState extends State<ChatScreen>
       _toast(e.message);
       return;
     } on UnsupportedMediaType {
-      _toast('النوع ده مش مدعوم. المسموح: صور وفيديو.');
+      _toast('النوع ده مش مدعوم. المسموح: صور، فيديو، PDF، Word، Excel، نص، وصوت.');
       return;
     } on MediaTooLarge {
-      _toast('الملف أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.');
+      _toast('الملف أكبر من الحد — مش هينفع يتبعت. اختار ملف أصغر.');
       return;
     } catch (_) {
       _toast('مش قادر أفتح المعرض');
       return;
+    } finally {
+      _picking = false;
     }
     if (media == null || !mounted) return;
     if (media.isImage) {
@@ -5643,8 +5691,18 @@ class _ChatScreenState extends State<ChatScreen>
     if (media.isImage) {
       preview =
           previewForImage(bytes: media.bytes, path: media.localFile?.path);
+    } else if (isVideo || media.isVideo) {
+      // فيديو: أول فريم حقيقي بدل أيقونة فيلم رمادية على مربع فاضي.
+      // الفريم بيتحمّل جوه الشاشة نفسها (مش هنا) عشان المعاينة تفتح
+      // فورًا حتى لو الاستخراج اتأخر أو فشل.
+      preview = VideoPreviewFrame(
+        path: media.localFile?.path,
+        bytes: media.bytes,
+        mime: media.mime,
+      );
     } else {
-      preview = previewFallback(isVideo: isVideo || media.isVideo);
+      // مستند (PDF/Word/…): أيقونة ملف، ومفيش أي محاولة استخراج فريم.
+      preview = previewFallback(isVideo: false);
     }
     return Navigator.of(context).push<String>(
       AppPageRoute<String>(
@@ -7542,7 +7600,8 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _startRecording() async {
-    if (_recording) return;
+    // منتقي ملفات مفتوح: الضغطة التانية على نفس المكان ما تبدأش تسجيل.
+    if (_recording || _picking) return;
     // كل ضغطة محاولة جديدة: بترفع الرقم (فالمحاولة القديمة تبقى قديمة)
     // وبتنشر حالة الانتظار في نفس الفريم، قبل أي await.
     final attempt = ++_micAttempt;

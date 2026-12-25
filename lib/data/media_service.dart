@@ -752,7 +752,66 @@ class MediaService {
     final picked = await _picker.pickMedia();
     if (picked == null) return null;
     if (VideoMedia.mimeFor(picked.name) != null) return _videoFromXFile(picked);
+    // مش صورة ولا فيديو: منتقي النظام بيرجّع مستندات كمان (PDF وWord
+    // وExcel، وعلى الويب أي ملف). قبل كده كانوا بيروحوا لمسار الصورة
+    // ويرموا `UnsupportedMediaType`، فالمستخدم ما كانش عنده أي طريقة
+    // يبعت مستند: «النوع ده مش مدعوم. المسموح: صور وفيديو».
+    final String? guessed = _mimeOf(picked.name);
+    if (guessed == null || !guessed.startsWith('image/')) {
+      return documentFromGalleryXFile(picked);
+    }
     return _imageFromXFile(picked);
+  }
+
+  /// مستند جاي من منتقي الوسائط: نفس قواعد [pickFile] بالظبط — النوع من
+  /// الامتداد أو من بايتات الملف، والاسم بياخد الامتداد الصح، والحجم
+  /// بيتفحص قبل أي رفع.
+  @visibleForTesting
+  Future<PickedMedia> documentFromGalleryXFile(XFile picked) async {
+    if (kIsWeb) {
+      final Uint8List bytes = await picked.readAsBytes();
+      var mime = _mimeOf(picked.name);
+      var name = picked.name;
+      if (mime == null) {
+        mime = mimeFromSignature(_headOf(bytes), tail: _tailOf(bytes));
+        if (mime == null || !extensionForMime.containsKey(mime)) {
+          throw UnsupportedMediaType(picked.name);
+        }
+        name = _nameWithExtension(picked.name, mime);
+      }
+      final bool isVideo = VideoMedia.isVideoMime(mime);
+      if (bytes.lengthInBytes > limitFor(mime: mime, isVideo: isVideo)) {
+        throw MediaTooLarge(bytes.lengthInBytes);
+      }
+      return PickedMedia.fromBytes(
+        bytes: bytes,
+        name: name,
+        mime: mime,
+        isImage: mime.startsWith('image/'),
+        isVideo: isVideo,
+      );
+    }
+    final File file = File(picked.path);
+    final int size = await file.length();
+    var mime = _mimeOf(picked.name);
+    var name = picked.name;
+    if (mime == null) {
+      mime = await _sniffFile(file);
+      if (mime == null || !extensionForMime.containsKey(mime)) {
+        throw UnsupportedMediaType(picked.name);
+      }
+      name = _nameWithExtension(picked.name, mime);
+    }
+    final bool isVideo = VideoMedia.isVideoMime(mime);
+    if (size > limitFor(mime: mime, isVideo: isVideo)) throw MediaTooLarge(size);
+    return PickedMedia(
+      file: file,
+      name: name,
+      mime: mime,
+      size: size,
+      isImage: mime.startsWith('image/'),
+      isVideo: isVideo,
+    );
   }
 
   /// فيديو جاي من المنتقي بقت [PickedMedia] جاهزة للإرسال.

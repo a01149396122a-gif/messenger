@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../../data/video_probe.dart';
+import '../../data/video_service.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 import 'widgets/circle_action_button.dart';
@@ -338,6 +342,96 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
     );
   }
   return const _PreviewFallback(icon: Icons.image_outlined);
+}
+
+/// معاينة الفيديو قبل الإرسال: أول فريم حقيقي لو اتوفر.
+///
+/// الفريم بييجي من `VideoService.thumbnailFor` على الموبايل ومن
+/// `probeVideoBytes` على الويب. قبل كده كانت معاينة الفيديو أيقونة فيلم
+/// رمادية على مربع فاضي مهما كان الفيديو واضح، والمستخدم ما كانش شايف
+/// اللي بيبعته. لو الفريم مش متاح (ملف مش مقروء) بنرجع للأيقونة.
+Widget previewForVideo({Uint8List? bytes}) {
+  if (bytes == null || bytes.isEmpty) return previewFallback(isVideo: true);
+  return ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 520),
+    child: Image.memory(
+      bytes,
+      fit: BoxFit.contain,
+      // نفس سقف معاينة الصور: فريم ١٠٨٠p مش محتاج يتفك بأكتر من الشاشة.
+      cacheWidth: previewDecodeWidthForScreen(),
+      errorBuilder: (_, __, ___) => previewFallback(isVideo: true),
+    ),
+  );
+}
+
+/// معاينة فيديو بتحمّل أول فريم بنفسها.
+///
+/// الشاشة بتفتح فورًا بالأيقونة، والفريم بيحلّ محلها أول ما يجهز: استخراج
+/// الفريم async (بلجن على الموبايل، عنصر <video> على الويب) وممكن يتأخر
+/// أو يفشل، فما ينفعش يوقف فتح المعاينة. قبل كده معاينة الفيديو كانت
+/// أيقونة فيلم رمادية على مربع فاضي مهما كان الفيديو واضح.
+class VideoPreviewFrame extends StatefulWidget {
+  const VideoPreviewFrame({
+    super.key,
+    this.path,
+    this.bytes,
+    this.mime = 'video/mp4',
+    this.loader,
+  });
+
+  /// الموبايل: مسار الملف المختار.
+  final String? path;
+
+  /// الويب: بايتات الملف.
+  final Uint8List? bytes;
+
+  final String mime;
+
+  /// خطّاف للاختبارات: بيرجّع الفريم بدل البلجن/المتصفح.
+  final Future<Uint8List?> Function()? loader;
+
+  @override
+  State<VideoPreviewFrame> createState() => _VideoPreviewFrameState();
+}
+
+class _VideoPreviewFrameState extends State<VideoPreviewFrame> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Uint8List? bytes =
+          await (widget.loader != null ? widget.loader!() : _extract());
+      if (!mounted) return;
+      if (bytes == null || bytes.isEmpty) return;
+      setState(() => _bytes = bytes);
+    } catch (_) {
+      // فشل الاستخراج: الأيقونة بتفضل زي ما هي.
+    }
+  }
+
+  Future<Uint8List?> _extract() async {
+    final String? path = widget.path;
+    if (path != null) {
+      final File? thumb = await VideoService.instance.thumbnailFor(File(path));
+      if (thumb != null && await thumb.exists()) return thumb.readAsBytes();
+      return null;
+    }
+    final Uint8List? bytes = widget.bytes;
+    if (kIsWeb && bytes != null) {
+      final probe = await probeVideoBytes(bytes, mime: widget.mime);
+      return probe?.thumbnail;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => previewForVideo(bytes: _bytes);
 }
 
 /// بديل هادي لما المصغرة مش متاحة (فيديو لسه بيتقرأ، ملف غريب).
