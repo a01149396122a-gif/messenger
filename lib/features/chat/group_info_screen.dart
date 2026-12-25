@@ -17,6 +17,7 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
+import '../../design/widgets/app_menu.dart';
 import '../../design/widgets/handle_meta_row.dart';
 import '../../design/widgets/avatar_edit_badge.dart';
 import 'group_name_screen.dart';
@@ -1663,18 +1664,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// مجموعة مشابهة. «نقل الدردشة» مش موجودة عن قصد: مفيش تصدير/نقل
   /// محادثة في التطبيق، فالصف كان هيبقى ميّت.
   Widget _moreMenu() {
-    return PopupMenuButton<String>(
+    // `AppMenuButton` بدل `PopupMenuButton`: نفس القايمة ونفس مكانها، بس
+    // بخلفية معتمة وراها — القايمة كانت بتتراكب مع اسم المجموعة تحتها.
+    return AppMenuButton<String>(
       key: const Key('group-info-more'),
       tooltip: 'المزيد',
       // القايمة بتفتح تحت الزرار (زي الفريم)، مش فوقه على الهيدر، وبعيد
       // شوية عن حرف الشاشة وبزوايا مدوّرة وظل.
-      position: PopupMenuPosition.under,
       offset: const Offset(0, Space.u16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.r12),
       ),
       elevation: Elevations.menu,
-      icon: Icon(Icons.more_vert, color: context.colors.textPrimary),
+      icon: Icons.more_vert,
+      color: context.colors.textPrimary,
       onSelected: (value) {
         switch (value) {
           case 'name':
@@ -1910,8 +1913,12 @@ class GroupMemberRow extends StatelessWidget {
             ],
             if (canManage) ...<Widget>[
               const SizedBox(width: Space.u4),
-              PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert, color: context.colors.textSecondary),
+              // نفس `⋮` بتاع القايمة: بخلفية معتمة، بدل ما القايمة تتراكب
+              // مع صف العضو اللي فوقها والنصين يتقروا فوق بعض.
+              AppMenuButton<String>(
+                icon: Icons.more_vert,
+                color: context.colors.textSecondary,
+                tooltip: 'خيارات العضو',
                 onSelected: onAction,
                 itemBuilder: (_) => <PopupMenuEntry<String>>[
                   if (canPromote && member.role != ChatRole.admin)

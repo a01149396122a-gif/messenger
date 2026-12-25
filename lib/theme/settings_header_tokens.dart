@@ -16,6 +16,13 @@ abstract final class SettingsHeaderMetrics {
   /// ارتفاع الغلاف — من نفس الفريم (~١٣٥px على ٤١٢ ≈ ١٢٠dp).
   static const double coverHeight = 120;
 
+  /// نفس الغلاف على شاشة قصيرة (موبايل أفقي 568×320): ١٢٠ + الأفاتار
+  /// والاسم بياخدوا الشاشة كلها، فمش بيبان ولا صف إعدادات واحد.
+  static const double coverHeightCompact = 56;
+
+  /// الأفاتار على شاشة قصيرة — بيتصغّر مع الغلاف عشان النسبة تفضل زيها.
+  static const double avatarCompact = 56;
+
   /// المسافة بين الأفاتار والاسم.
   static const double nameGap = 10;
 

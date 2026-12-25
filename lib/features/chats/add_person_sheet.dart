@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
@@ -79,8 +81,19 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
   /// آخر بحث اتطلب: نتيجة بحث قديم بتوصل بعد بحث جديد بتترمي.
   int _token = 0;
 
+  /// مؤقت البحث أثناء الكتابة.
+  Timer? _debounce;
+
+  /// آخر اسم اتطلب له بحث فعلي — عشان ما نكررش نفس البحث.
+  String _searchedFor = '';
+
+  /// وقفة الكتابة اللي بعدها بنبحث. ٤٠٠ms طويلة كفاية إن الحرف الواحد
+  /// ما يعملش طلب، وقصيرة كفاية إن النتيجة تبان وإنت لسه بتكتب.
+  static const Duration _debounceDelay = Duration(milliseconds: 400);
+
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -89,6 +102,8 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
 
   Future<void> _search() async {
     final username = _username;
+    // Enter أو وقفة الكتابة: أي بحث جديد بيلغي المؤقت اللي مستني.
+    _debounce?.cancel();
     if (username.isEmpty) {
       setState(() {
         _phase = _Phase.idle;
@@ -98,6 +113,7 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
       return;
     }
     final token = ++_token;
+    _searchedFor = username;
     setState(() {
       _phase = _Phase.searching;
       _error = null;
@@ -122,15 +138,32 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
     }
   }
 
+  /// بحث فوري أثناء الكتابة.
+  ///
+  /// قبل كده البحث كان بيتبعت بـEnter بس: اللي بيكتب اسم مش موجود ماكانش
+  /// يشوف «مفيش حد بالاسم ده» غير لما يدوس Enter، وماكانش فيه أي رد فعل
+  /// أثناء الكتابة ولا زرار بحث. دلوقتي بنستنى وقفة [_debounceDelay] بعد
+  /// آخر حرف، وبعدها بنبحث بنفس مسار Enter بالظبط.
   void _onChanged(String value) {
-    if (value.trim().isEmpty && _phase != _Phase.idle) {
-      _token++;
-      setState(() {
-        _phase = _Phase.idle;
-        _result = null;
-        _error = null;
-      });
+    _debounce?.cancel();
+    final String username = value.trim().replaceAll('@', '');
+    if (username.isEmpty) {
+      if (_phase != _Phase.idle) {
+        _token++;
+        setState(() {
+          _phase = _Phase.idle;
+          _result = null;
+          _error = null;
+        });
+      }
+      _searchedFor = '';
+      return;
     }
+    if (username == _searchedFor) return;
+    _debounce = Timer(_debounceDelay, () {
+      if (!mounted) return;
+      unawaited(_search());
+    });
   }
 
   void _start(AppUser user) => Navigator.of(context).pop(user);

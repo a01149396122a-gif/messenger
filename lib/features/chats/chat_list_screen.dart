@@ -39,6 +39,7 @@ import '../update/update_banner.dart';
 import '../update/update_gate.dart';
 import '../update/update_sheet.dart';
 import '../common/highlighted_text.dart';
+import '../../design/widgets/app_menu.dart';
 import '../../design/widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
@@ -1794,15 +1795,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// صفوف نصّية بس (زي فريم ٠٠٢)، فاصل بين كل بند واللي بعده، والارتفاع
   /// ٤٠ وده من الفريم نفسه (٨ صفوف في ٣٢٢px) مش من الـAPK.
   Future<void> _openListMenu() async {
-    final Size size = MediaQuery.sizeOf(context);
-    final String? chosen = await showMenu<String>(
+    // `showAppMenu` بدل `showMenu`: نفس القائمة بنفس الشكل، بس بخلفية معتمة
+    // وراها. `showMenu` بتفتح على خلفية شفافة، فبنود القائمة وعنوان
+    // الشاشة وشريط البحث كانوا بيتقروا فوق بعض.
+    final String? chosen = await showAppMenu<String>(
       context: context,
+      anchor: _overflowRect(),
       color: context.p.surface,
       elevation: Elevations.menu,
-      position: RelativeRect.fromRect(_overflowRect(), Offset.zero & size),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.r8),
       ),
+      semanticLabel: 'خيارات المحادثات',
       items: <PopupMenuEntry<String>>[
         for (int i = 0; i < _listMenuLabels.length; i++) ...<PopupMenuEntry<String>>[
           PopupMenuItem<String>(
@@ -2676,6 +2680,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// شاشة قصيرة (موبايل أفقي 568×320، أو نافذة صغيرة): الهيدر وشريط
+  /// البحث والتاب بار بياكلوا كل الارتفاع، والقايمة كانت بتطلع بارتفاع
+  /// صفر. في الوضع ده بنشيل شرائح الفلترة (أقل عنصر أساسي) وبنقلّل الحشو
+  /// السفلي بتاع الزر العائم.
+  bool get _tight => MediaQuery.sizeOf(context).height < 480;
+
   @override
   Widget build(BuildContext context) {
     final chats = _chats;
@@ -2851,7 +2861,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // لو الشريحة لسه ظاهرة.
           // الشرائح بتفضل ظاهرة في وضع الأرشيف كمان، وإلا المستخدم
           // بيدخل الأرشيف ومفيش شريحة «الكل» يرجع بيها.
-          if (!_searching && !_selecting)
+          if (!_searching && !_selecting && !_tight)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u8, Space.u16, Space.u4),
@@ -2871,11 +2881,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   }
                   // صف أفقي بيتسحب: الشرائح + «+» في سطر واحد. الـWrap
                   // كان بينزّل «+» لسطر تاني أول ما العدّادات تكبر.
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsetsDirectional.only(end: Space.u4),
-                    child: Row(
+                  // «+» مثبّت بره الصف اللي بيتسحب: على ٣٢٠ عرض الشرائح
+                  // مش بتدخل سطر واحد، فكان بيفضل بره الشاشة — يعني مفيش
+                  // طريق لشاشة «القوائم» خالص. الشرائح نفسها لسه بتتسحب.
+                  return Row(
                     children: <Widget>[
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding:
+                              const EdgeInsetsDirectional.only(end: Space.u4),
+                          child: Row(
+                            children: <Widget>[
                       _hitChip(context,
                           label: 'الكل',
                           // في وضع الأرشيف «الكل» مش محدّد: القايمة المعروضة
@@ -2912,10 +2929,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                                   _listFilter = ChatListFilter.all;
                                 })),
                       ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: Space.u8),
                       // شريحة «+»: بتفتح نفس شاشة القوائم اللي في الإعدادات.
                       // مربوطة بـChatListsPrefs، فالشرائح اللي تضيفها هناك
                       // بتظهر هنا على طول.
-                      const SizedBox(width: Space.u8),
                       Semantics(
                         button: true,
                         label: 'قوائم المحادثات',
@@ -2938,7 +2959,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                         ),
                       ),
                     ],
-                    ),
                   );
                 },
               ),
@@ -3387,8 +3407,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // كان `const int trayCount = 0` ففرع `StatusTray` كله (٨١٣ سطر) كان
     // كود ميّت: الشريط ماكانش بيتبني في أي شاشة، والوصول الوحيد للحالات
     // كان تبويب «التحديثات».
-    final int trayCount =
-        (!_searching && !_showArchived && !_selecting) ? 1 : 0;
+    // الشريط مسموح بس في القايمة العادية. مساحته الفعلية بتتحسب تحت من
+    // ارتفاع القايمة نفسه (LayoutBuilder)، مش من رقم ثابت.
+    final bool trayAllowed = !_searching && !_showArchived && !_selecting;
     // صف «المؤرشفة» تحت شريط الحالات: بيظهر بس لو فيه محادثات مؤرشفة
     // وانت مش في وضع الأرشيف ولا بتدوّر.
     final archiveCount =
@@ -3399,26 +3420,38 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ? _lockedCountIn(chats)
         : 0;
     final lockedRow = lockedTotal > 0 ? 1 : 0;
-    final count = trayCount +
-        archiveCount +
-        lockedRow +
-        visible.length +
-        hits.length +
-        footer;
 
     // المساحة السفلية للزر العائم بتتحط **حوالين** القايمة مش جواها:
     // البادنج الداخلي بيحمي آخر صف بس لما تكون على أقصى سكرول، ولو
     // القايمة أقصر من الشاشة آخر صف بيقع تحت الـFAB.
     return Padding(
-      padding: const EdgeInsets.only(bottom: Space.u88), // design-lint: ok
-      child: RefreshIndicator(
+      padding: EdgeInsets.only(bottom: _tight ? Space.u16 : Space.u88),
+      // شريط الحالات عنصر جوه القايمة، فمساحته بتتحسب من ارتفاع القايمة
+      // نفسه: بنسيب للقايمة [_minChatListExtent] على الأقل، والشريط بياخد
+      // الباقي. على ٣٢٠×٥٦٨ الباقي ما يكفيش الشريط فبيختفي خالص والقايمة
+      // بتاخد الشاشة (كانت بتفضل ~١٥px والقايمة مش مقروءة ولا بتتسحب).
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double trayBudget = constraints.maxHeight - _minChatListExtent;
+          final int trayCount =
+              trayAllowed && trayBudget >= StatusTray.minHeight ? 1 : 0;
+          final int count = trayCount +
+              archiveCount +
+              lockedRow +
+              visible.length +
+              hits.length +
+              footer;
+          return RefreshIndicator(
         onRefresh: () async {
           if (mounted) setState(() => _statusTick++);
           await _load(silent: true);
         },
         child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
+        // في الوضع الضيّق الحشو السفلي اتقلّل (عشان القايمة تاخد مساحة)،
+        // فبنعوّضه جوه القايمة: كده آخر صف بيفضل فوق الزر العائم عند أقصى
+        // سكرول.
+        padding: EdgeInsets.only(bottom: _tight ? Space.u72 : 0),
         itemCount: count,
         itemBuilder: (_, index) {
           if (trayCount == 1 && index == 0) {
@@ -3426,6 +3459,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               repository: _statuses,
               me: widget.me,
               refreshTick: _statusTick,
+              maxHeight: trayBudget,
               // المواصفة: عنوان «شريط الحالات» فوق الشريط.
               showTitle: true,
             );
@@ -3480,6 +3514,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           return const SizedBox.shrink();
         },
         ),
+          );
+        },
       ),
     );
   }
@@ -3544,6 +3580,13 @@ class _UnreadPill extends StatelessWidget {
     );
   }
 }
+
+/// أقل مساحة تتسيب لقايمة المحادثات تحت شريط الحالات: صفّين تقريبًا.
+///
+/// الشريط بيقعد جوه القايمة، فلو أخد كل المساحة على شاشة قصيرة القايمة
+/// بتختفي (٣٢٠×٥٦٨ كان بيتبقى لها ~١٥px). الرقم ده محجوز للقايمة دايماً،
+/// والشريط بياخد اللي بعده.
+const double _minChatListExtent = 150;
 
 /// فلتر قائمة المحادثات (الشرائح فوق القايمة).
 enum ChatListFilter { all, unread, favourites, groups }

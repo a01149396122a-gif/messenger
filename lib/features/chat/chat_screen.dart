@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
+import '../../design/widgets/app_menu.dart';
 import '../../design/numerals.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9325,19 +9326,15 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _openChatMenu() async {
-    final OverlayState overlay = Overlay.of(context);
-    final RenderBox box = overlay.context.findRenderObject()! as RenderBox;
-    final String? value = await showMenu<String>(
+    // `showAppMenu` بدل `showMenu`: نفس البنود ونفس مكانها تحت الزرار، بس
+    // بخلفية معتمة وراها. `showMenu` بتفتح على خلفية شفافة، فاسم المحادثة
+    // والرسايل ورا القائمة كانوا بيتقروا مع بنودها.
+    final Size screen = MediaQuery.sizeOf(context);
+    final double top = MediaQuery.paddingOf(context).top + Space.u48;
+    final String? value = await showAppMenu<String>(
       context: context,
-      // المسافة من تحت كانت بتتحسب غلط (size.height - top - 48)، فالقائمة
-      // كانت بتتحشر في مساحة ضيقة و«حذف» بيتقطع. الصح: مسافة صغيرة من
-      // تحت، والقائمة تاخد الطول المتاح بين الهيدر وآخر الشاشة.
-      position: RelativeRect.fromLTRB(
-        Space.u8,
-        MediaQuery.paddingOf(context).top + Space.u48,
-        Space.u8,
-        MediaQuery.paddingOf(context).bottom + Space.u16,
-      ),
+      anchor: Rect.fromLTWH(screen.width - Space.u8 - 1, top - 1, 1, 1),
+      semanticLabel: 'خيارات المحادثة',
       items: _chatMenuItems(),
     );
     if (value != null) _chatMenu(value);

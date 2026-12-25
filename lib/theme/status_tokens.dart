@@ -409,4 +409,15 @@ abstract final class StatusRingTokens {
   /// `status_tile_layout` layout_height = @dimen 0x7f0710a2 = 160dp
   /// (والعرض 90dp من 0x7f0710a6).
   static const double tileHeight = 160;
+
+  /// أقل ارتفاع مفيد للخانة: الحلقة (٥٦) + الاسم تحتها.
+  ///
+  /// الشريط بيقعد جوه قايمة المحادثات، وعلى شاشة قصيرة كان الـ١٦٠ بياكل
+  /// كل مساحة القايمة. تحت الحد ده الشريط بيتشال خالص بدل ما يبقى شريط
+  /// مقصوص.
+  static const double minTileHeight = 84;
+
+  /// أقصى ارتفاع للخانة في الوضع المضغوط (شاشة قصيرة): الحلقة والاسم
+  /// يفضلوا مقروئين، والفراغ الزيادة يروح للقايمة.
+  static const double compactTileHeight = 120;
 }

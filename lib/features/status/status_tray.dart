@@ -33,6 +33,7 @@ class StatusTray extends StatefulWidget {
     this.header,
     this.showTitle = false,
     this.title = 'شريط الحالات',
+    this.maxHeight,
   });
 
   final StatusRepository repository;
@@ -51,6 +52,21 @@ class StatusTray extends StatefulWidget {
   /// start/end 16 وtop 12 وbottom 6) بدل ما كل شاشة ترسمه بطريقتها.
   final bool showTitle;
   final String title;
+
+  /// أقصى ارتفاع متاح للشريط في المكان اللي هو فيه.
+  ///
+  /// `null` = الارتفاع الأصلي (١٦٠ + حشو القايمة + العنوان)، وده اللي كل
+  /// الشاشات بتاخده غير قايمة المحادثات. لو محدد، الشريط بيسيب مساحة
+  /// القايمة اللي تحته:
+  ///  • مساحة أقل من [minHeight] → بيرجع فاضي (بيختفي).
+  ///  • مساحة أقل من الارتفاع الكامل → الوضع المضغوط: من غير عنوان،
+  ///    وخانة أقصر (بين ٨٤ و١٢٠).
+  ///  • غير كده → الشكل الأصلي زي ما هو.
+  final double? maxHeight;
+
+  /// أقل ارتفاع بيشتغل بيه الشريط: خانة مفيدة + حشو القايمة فوق/تحت.
+  static const double minHeight =
+      StatusRingTokens.minTileHeight + Space.u12 + Space.u8;
 
   @override
   State<StatusTray> createState() => StatusTrayState();
@@ -359,10 +375,11 @@ class StatusTrayState extends State<StatusTray> {
 
   /// عنوان اختياري فوق الشريط. الشاشة اللي بتحط الشريط هي اللي بتقرر
   /// تعرضه ولا لأ، فمفيش تغيير في سلوك أي شاشة قائمة.
-  Widget _withHeader(BuildContext context, Widget child) {
+  Widget _withHeader(BuildContext context, Widget child,
+      {bool withTitle = true}) {
     final header = widget.header;
     final Widget? above = header ??
-        (widget.showTitle
+        (widget.showTitle && withTitle
             ? Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(
                   context.spacing.lg,
@@ -391,6 +408,24 @@ class StatusTrayState extends State<StatusTray> {
     final t = statusTokensOf(context);
     final spacing = context.spacing;
     final sizes = context.sizes;
+
+    // ارتفاع الشريط محسوب من المساحة اللي الأب سايبها. العنوان بيتشال الأول
+    // (أرخص حاجة)، بعدين الخانة بتتقلّص لحد ٨٤، وبعد كده الشريط بيختفي
+    // عشان القايمة ما تفضلش ١٥px على شاشة ٣٢٠×٥٦٨.
+    final double? budget = widget.maxHeight;
+    final bool compact = budget != null &&
+        budget < StatusRingTokens.tileHeight + spacing.md + spacing.sm;
+    final double tileHeight = budget == null || !compact
+        ? StatusRingTokens.tileHeight
+        : (budget - spacing.md - spacing.sm).clamp(
+            StatusRingTokens.minTileHeight,
+            StatusRingTokens.compactTileHeight,
+          );
+    if (budget != null && budget < StatusTray.minHeight) {
+      return const SizedBox.shrink();
+    }
+    final double stripHeight = tileHeight + spacing.md + spacing.sm;
+
     final arranged = _arranged();
     final mine = arranged.mine;
     final all = <StatusGroup>[
@@ -435,8 +470,9 @@ class StatusTrayState extends State<StatusTray> {
     if (_loading && _feed.isEmpty) {
       return _withHeader(
         context,
+        withTitle: !compact,
         SizedBox(
-          height: StatusRingTokens.tileHeight + spacing.md + spacing.sm,
+          height: stripHeight,
           child: _StripSkeleton(tokens: t),
         ),
       );
@@ -452,6 +488,7 @@ class StatusTrayState extends State<StatusTray> {
           group: group,
           avatarImage: widget.avatarImages?[group.author.id],
           style: style,
+          height: tileHeight,
           onTap: () => unawaited(_openViewer(all, all.indexOf(group))),
           onLongPress: () => unawaited(_showMiniSheet(group)),
         );
@@ -472,6 +509,7 @@ class StatusTrayState extends State<StatusTray> {
           me: widget.me,
           avatarImage: widget.avatarImages?[widget.me.id],
           mine: mine,
+          height: tileHeight,
           onOpen: () {
             if (mine == null) {
               unawaited(_openComposer());
@@ -509,7 +547,7 @@ class StatusTrayState extends State<StatusTray> {
     // + حشو القايمة فوق/تحت (12/8) — من غير الحشو الخانة بتتصغّر لـ140.
     // الخانة نفسها `height: StatusRingTokens.tileHeight`، فالمجموع مش تقديري.
     final Widget strip = SizedBox(
-      height: StatusRingTokens.tileHeight + spacing.md + spacing.sm,
+      height: stripHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsetsDirectional.only(
@@ -524,7 +562,7 @@ class StatusTrayState extends State<StatusTray> {
         itemBuilder: (context, index) => tileAt(index),
       ),
     );
-    return _withHeader(context, strip);
+    return _withHeader(context, strip, withTitle: !compact);
   }
 }
 
@@ -562,6 +600,7 @@ class _MineTile extends StatelessWidget {
     required this.me,
     required this.mine,
     this.avatarImage,
+    this.height = StatusRingTokens.tileHeight,
     required this.onOpen,
     required this.onAdd,
   });
@@ -569,6 +608,7 @@ class _MineTile extends StatelessWidget {
   final AppUser me;
   final ImageProvider? avatarImage;
   final StatusGroup? mine;
+  final double height;
   final VoidCallback onOpen;
   final VoidCallback onAdd;
 
@@ -581,7 +621,7 @@ class _MineTile extends StatelessWidget {
 
     return SizedBox(
       width: _tileWidth,
-      height: StatusRingTokens.tileHeight,
+      height: height,
       // من غير حالة نشطة: أي لمسة تفتح شاشة النشر. ومع حالة نشطة: أي لمسة
       // تفتح حالتي. كان `onTap: null` وقت وجود حالة، فاسم «حالتي» تحت
       // الحلقة كان منطقة ميتة (الحلقة بس هي اللي بتفتح).
@@ -716,6 +756,7 @@ class _PersonTile extends StatelessWidget {
     required this.group,
     required this.style,
     this.avatarImage,
+    this.height = StatusRingTokens.tileHeight,
     required this.onTap,
     required this.onLongPress,
   });
@@ -723,6 +764,7 @@ class _PersonTile extends StatelessWidget {
   final StatusGroup group;
   final StatusRingStyle style;
   final ImageProvider? avatarImage;
+  final double height;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -734,7 +776,7 @@ class _PersonTile extends StatelessWidget {
 
     return SizedBox(
       width: _tileWidth,
-      height: StatusRingTokens.tileHeight,
+      height: height,
       // الخانة كلها هدف لمس — زي `@id/status_tile_layout` في الـAPK، وهو
       // الـFrameLayout اللي بيستقبل الدوس/الضغط المطول على الخانة بحالها.
       // قبل كده الجيستشر كان على الحلقة بس، فاسم الشخص (النص تحت الحلقة)

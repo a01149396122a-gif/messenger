@@ -447,7 +447,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// الغلاف والأفاتار مش في الـAPK (التصميم أحدث من البيلد اللي معانا)،
   /// فالمقاسين مقيسين من الفريم وموجودين في `SettingsHeaderMetrics`.
   Widget _buildHeader(BuildContext context) {
-    final double avatar = SettingsHeaderMetrics.avatar;
+    // شاشة قصيرة (موبايل أفقي 568×320): الغلاف والأفاتار والاسم والنبذة
+    // كانوا بياكلوا الشاشة كلها، فأول بند إعدادات ماكانش بيبان. هنا
+    // الغلاف والأفاتار بيصغروا والنبذة بتتشال، عشان صفين إعدادات يبانوا.
+    final bool tight = MediaQuery.sizeOf(context).height < 480;
+    final double avatar = tight
+        ? SettingsHeaderMetrics.avatarCompact
+        : SettingsHeaderMetrics.avatar;
+    final double cover = tight
+        ? SettingsHeaderMetrics.coverHeightCompact
+        : SettingsHeaderMetrics.coverHeight;
     final String? about = _about;
     return Material(
       color: Colors.transparent,
@@ -464,18 +473,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // الأفاتار و`bottom: 0` — نفس المكان بالبكسل بالظبط، بس كله
             // جوّه الحدود.
             SizedBox(
-              height: SettingsHeaderMetrics.coverHeight + avatar / 2,
+              height: cover + avatar / 2,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.bottomCenter,
                 children: <Widget>[
                   // الغلاف: نفس نقشة خلفية المحادثات، مش تدرّج.
-                  const Positioned(
+                  Positioned(
                     top: 0,
                     left: 0,
                     right: 0,
-                    height: SettingsHeaderMetrics.coverHeight,
-                    child: SettingsCoverBackdrop(),
+                    height: cover,
+                    child: const SettingsCoverBackdrop(),
                   ),
                   Positioned(
                     bottom: 0,
@@ -548,7 +557,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            if (about != null && about.isNotEmpty) ...<Widget>[
+            if (!tight && about != null && about.isNotEmpty) ...<Widget>[
               const SizedBox(height: SettingsHeaderMetrics.usernameGap),
               Padding(
                 padding: const EdgeInsets.symmetric(
