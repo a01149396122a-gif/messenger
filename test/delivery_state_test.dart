@@ -62,7 +62,9 @@ void main() {
         deliveredCeiling: 71,
         readCeiling: 71,
       ),
-      DeliveryState.pending,
+      // «مش اتبعتت» مش معناها «بتتبعت»: الحالة مجهولة، والشاشة بتعرض
+      // الوقت من غير أيقونة بدل ساعة كاذبة.
+      DeliveryState.unknown,
     );
   });
 

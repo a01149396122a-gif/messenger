@@ -15,6 +15,11 @@ enum DeliveryState {
   /// لسه في الجهاز: مفيش نت، أو مستنية الطابور. الساعة.
   pending,
 
+  /// مش عارفين. رسالة بلا seq حقيقي وبلا حالة محلية: نسخة كاش قديمة
+  /// أو نسخة محلية ما اتأكدتش. الساعة هنا كذبة (بتقول «بتتبعت» لرسالة
+  /// يمكن تكون وصلت واتقرت)، فالحالة دي بتتعرض من غير أي أيقونة.
+  unknown,
+
   /// السيرفر حفظها (بقى لها seq) ومحدش قال إن جهاز حد استلمها. ✓ واحدة.
   sent,
 
@@ -31,6 +36,7 @@ enum DeliveryState {
 /// ترتيب الحالات من الأقل للأعلى. العلامة مسموح لها تتقدم في الاتجاه ده
 /// بس، وعمرها ما ترجع لورا في نفس الجلسة.
 int deliveryRank(DeliveryState state) => switch (state) {
+      DeliveryState.unknown => -1,
       DeliveryState.pending => 0,
       DeliveryState.sent => 1,
       DeliveryState.delivered => 2,
@@ -60,9 +66,11 @@ DeliveryState deliveryStateOf({
   // seq بتاعها رقم محلي ضخم (2^40+). لو وصلت هنا بـ`localStatus == null`
   // (نسخة كاش مثلًا) كانت بتتقرا كأنها «اتبعتت» (✓ واحدة) **للأبد**،
   // لأن سقف القراءة بيعدّي على أرقام حقيقية صغيرة وعمره ما بيوصل 2^40.
-  if (localStatus != null || seq <= 0 || seq >= localSeqFloor) {
-    return DeliveryState.pending;
-  }
+  if (localStatus != null) return DeliveryState.pending;
+  // مفيش حالة محلية ومفيش seq حقيقي: الحالة مجهولة. زمان كانت بتترجع
+  // `pending` (ساعة)، وده اللي خلّى كل نسخة كاش أو فقاعة قديمة تفضل
+  // عليها ساعة أبدية. الشاشة بتحوّل `unknown` لـ«مفيش أيقونة».
+  if (seq <= 0 || seq >= localSeqFloor) return DeliveryState.unknown;
 
   final read = readCeiling < 0 ? 0 : readCeiling;
   final delivered = deliveredCeiling < read ? read : deliveredCeiling;

@@ -22,6 +22,10 @@ import 'voice/voice_record_controller.dart';
 bool enterSendsEnabled({required bool webDefault}) =>
     webDefault || AppSettingsStore.instance.enterSends.value;
 
+/// أقل عرض بيسمح بأربع أيقونات 48 + المايك وحقل مقروء. تحته بنقص حشو
+/// الشريط وبنسيب الكاميرا لشرائح المرفقات.
+const double narrowComposerWidth = 360;
+
 class ChatComposerBar extends StatelessWidget {
   const ChatComposerBar({
     super.key,
@@ -182,12 +186,17 @@ class ChatComposerBar extends StatelessWidget {
       );
     }
 
+    // 320dp: أربع أيقونات 48 + المايك 44 كانت بتسيب للحقل ~40dp، فالنص
+    // كان بينزل حرف في سطر والتلميح بيتقص لـ«مرا...». على العرض الضيق
+    // بنقص حشو الشريط وبنسيب «كاميرا» لشرائح المرفقات (فيها شريحة «كاميرا»
+    // بنفس الفعل)، فالحقل بيرجع له عرض يكفي للكتابة.
+    final bool narrow = MediaQuery.sizeOf(context).width < narrowComposerWidth;
     return Container(
       color: c.inputBarBg,
       // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
       // فوقه متوسّطة في النص.
       padding: EdgeInsets.symmetric(
-        horizontal: Space.u16 + sideInset,
+        horizontal: (narrow ? Space.u8 : Space.u16) + sideInset,
         vertical: Space.u8,
       ),
       child: SafeArea(
@@ -319,13 +328,17 @@ class ChatComposerBar extends StatelessWidget {
                     ),
                     // نفس السبب: الكاميرا بتفتح دايمًا، والحارس على الرفع
                     // نفسه (بيقول للمستخدم لو فيه رفع شغال).
-                    _icon(
-                      context,
-                      c,
-                      Icons.photo_camera_outlined,
-                      'كاميرا',
-                      onOpenCamera,
-                    ),
+                    //
+                    // على العرض الضيق (320dp) الأيقونة دي بتاكل عرض الحقل
+                    // كله، والكاميرا موجودة في شرائح المرفقات بنفس الفعل.
+                    if (!narrow)
+                      _icon(
+                        context,
+                        c,
+                        Icons.photo_camera_outlined,
+                        'كاميرا',
+                        onOpenCamera,
+                      ),
                     // الإرسال جوه الكبسولة جنب الحقل: بيوفّر عرض الشريط
                     // اللي كان الزرار واخده بره، والحقل بيكسبه.
                     _sendAction(context, c),

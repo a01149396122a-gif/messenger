@@ -73,6 +73,10 @@ class MediaViewerItem {
 /// الشريط العلوي فيه اسم المرسل والعداد «2 من 5»، والشريط السفلي فيه
 /// «حفظ على الجهاز» و«مشاركة». الصورة الصغيرة بتتقري في النص من غير
 /// تكبير (مش بتتمدد لتملأ الشاشة).
+/// أقل عرض بيسيب مساحة لقرص «رد» نصّي في الشريط السفلي. تحته «رد» بيبقى
+/// أيقونة، وإلا القرص بياكل الشريط ويبان كأنه خانة كتابة.
+const double _narrowViewerWidth = 360;
+
 class MediaViewer extends StatefulWidget {
   const MediaViewer({
     super.key,
@@ -1234,7 +1238,13 @@ class _MediaViewerState extends State<MediaViewer>
           if (canReact && _pickerOpen) _pickerRow(context),
           Row(
             children: <Widget>[
-              if (canReply) Expanded(child: _replyPill(context)),
+              // على 320dp القرص الواسع كان بياخد الشريط كله ويبان كأنه
+              // خانة كتابة فيها حرف واحد («رد» بتتقص لـ«ر»). على العرض
+              // الضيق «رد» بيبقى أيقونة بنفس اللمسة ونفس الـkey.
+              if (canReply)
+                _narrow(context)
+                    ? _replyPill(context)
+                    : Expanded(child: _replyPill(context)),
               if (canReact) ...<Widget>[
                 SizedBox(width: context.spacing.xs),
                 _emojiButton(context),
@@ -1247,8 +1257,42 @@ class _MediaViewerState extends State<MediaViewer>
     );
   }
 
+  /// عرض ضيق: الشريط السفلي بيضيق عن إنه يشيل قرص «رد» واسع.
+  bool _narrow(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < _narrowViewerWidth;
+
   Widget _replyPill(BuildContext context) {
     final c = context.colors;
+    if (_narrow(context)) {
+      return Tooltip(
+        message: 'رد',
+        child: Material(
+          color: c.card,
+          shape: const CircleBorder(),
+          child: InkWell(
+            key: const ValueKey<String>('viewer-reply'),
+            customBorder: const CircleBorder(),
+            onTap: () {
+              final ChatMessage? message = _currentMessage;
+              final void Function(ChatMessage)? handler = widget.onReply;
+              if (message == null || handler == null) return;
+              handler(message);
+              Navigator.of(context).maybePop();
+            },
+            child: SizedBox(
+              width: Sizes.touchTargetMin,
+              height: Sizes.touchTargetMin,
+              child: Icon(
+                Icons.reply_rounded,
+                textDirection: TextDirection.rtl,
+                size: Sizes.iconMd,
+                color: context.colors.onMedia,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: Colors.transparent, // design-lint: ok
       child: InkWell(

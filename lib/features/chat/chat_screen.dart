@@ -353,6 +353,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// المراجعة ما تلمسهمش: رد النداء نفسه هو اللي بيحسم حالتهم.
   final Set<String> _directSends = <String>{};
 
+  /// الـclient_msg_id للرسايل اللي لسه في طابور الإرسال. الساعة بتتعرض
+  /// للفقاعة اللي هنا بس (أو اللي إرسالها المباشر شغال)، مش لأي فقاعة
+  /// محلية قديمة.
+  final Set<String> _queuedIds = <String>{};
+
   /// مؤقّت المراجعة: بيفحص اللي لسه «بتتبعت» كل ١٥ ثانية.
   Timer? _pendingTimer;
 
@@ -1942,6 +1947,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// بتشتغل بعد reload أو فتح المحادثة: الطابور محفوظ على الجهاز، فلازم
   /// يبان للمستخدم إن رسالته لسه موجودة ومستنية — مش تختفي في صمت.
   void _restorePendingBubbles(List<OutboxItem> pending) {
+    _queuedIds
+      ..clear()
+      ..addAll(pending.map((e) => e.clientMsgId));
     final acked = _bySeq.values
         .map((m) => m.clientMsgId)
         .whereType<String>()
@@ -2023,10 +2031,15 @@ class _ChatScreenState extends State<ChatScreen>
         }
         final ChatMessage? confirmed;
         try {
-          confirmed = await widget.repository.fetchByClientMsgId(
-            chatId: widget.chat.id,
-            clientMsgId: id,
-          );
+          // مهلة: نداء على سوكت نص مفتوح كان بيسيب `_reconciling` مقفول
+          // للأبد، فمافيش مراجعة تانية في الجلسة كلها وكل فقاعة محلية
+          // تفضل ساعة لحد ما التطبيق يتقفل.
+          confirmed = await widget.repository
+              .fetchByClientMsgId(
+                chatId: widget.chat.id,
+                clientMsgId: id,
+              )
+              .timeout(const Duration(seconds: 10));
         } catch (_) {
           continue;
         }
@@ -2061,6 +2074,14 @@ class _ChatScreenState extends State<ChatScreen>
     }
     return out;
   }
+
+  /// فيه نص أو فلتر يستدعي طلب بحث؟ (يستخدم لعرض العدّاد)
+  bool get _searchStarted =>
+      _searchCtrl.text.trim().isNotEmpty ||
+      _searchType != null ||
+      _searchDays != null ||
+      _searchSender != null ||
+      _searchDay != null;
 
   /// فتح وضع البحث: الهيدر بيبقى شريط بحث وفلاتر تحته.
   void _enterSearchMode() {
@@ -3985,6 +4006,8 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         _outboxCount = pending.where((e) => !e.failed).length;
         _outboxFailed = pending.where((e) => e.failed).length;
+        // الرسالة دي بقت في الطابور فعلًا: الساعة عليها صح.
+        _queuedIds.add(clientId);
       });
     }
     _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
@@ -7071,12 +7094,19 @@ class _ChatScreenState extends State<ChatScreen>
     return ValueListenableBuilder<ReceiptCeilings>(
       valueListenable: _ceilings,
       builder: (BuildContext context, ReceiptCeilings ceilings, Widget? _) {
-        final state = deliveryStateOf(
+        var state = deliveryStateOf(
           localStatus: message.localStatus,
           seq: message.seq,
           deliveredCeiling: ceilings.delivered,
           readCeiling: ceilings.read,
         );
+        // «بتتبعت» دعوى محتاجة دليل: الفقاعة لازم تكون في الطابور فعلًا
+        // أو في إرسال مباشر شغال. فقاعة محلية ما اتأكدتش ولا في الطابور
+        // (طابور اتمسح، إرسال علّق وخلص، نسخة كاش) حالتها مجهولة،
+        // والساعة عليها كذبة — بنعرض الوقت من غير أيقونة.
+        if (state == DeliveryState.pending && !_pendingIsKnown(message)) {
+          state = DeliveryState.unknown;
+        }
         final mark = _tickMark(message, state, c);
         // التكات بتنبض مرة واحدة لما حالتها تتغير بس (صف ١١ و١٢):
         // 0.8→1 في 120ms بـ popCurve، والقراءة بتاخد 200ms.
@@ -7094,12 +7124,22 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// الفقاعة دي لسه بتتبعت فعلًا؟ (في الطابور أو في إرسال مباشر شغال)
+  bool _pendingIsKnown(ChatMessage message) {
+    final String? id = message.clientMsgId;
+    if (id == null) return false;
+    return _directSends.contains(id) || _queuedIds.contains(id);
+  }
+
   Widget _tickMark(
     ChatMessage message,
     DeliveryState state,
     AppChatColors c,
   ) {
     switch (state) {
+      // مش عارفين: مفيش أيقونة خالص. الوقت لوحده أصدق من ساعة كاذبة.
+      case DeliveryState.unknown:
+        return const SizedBox.shrink();
       case DeliveryState.pending:
         return Icon(
           Icons.schedule_rounded,
@@ -9588,7 +9628,12 @@ class _ChatScreenState extends State<ChatScreen>
                   onUp: () => _stepSearch(-1),
                   onDown: () => _stepSearch(1),
                   busy: _searchBusy,
-                  counter: searchCounter(_searchIndex, _searchResults.length),
+                  // قبل أي حرف أو فلتر مفيش بحث اتعمل، فمفيش نتايج مش
+                  // خبر: «مفيش نتايج» كانت بتقعد فوق الفلاتر من أول ما
+                  // وضع البحث يفتح. العدّاد بيظهر بعد أول طلب بس.
+                  counter: _searchStarted
+                      ? searchCounter(_searchIndex, _searchResults.length)
+                      : '',
                   hasResults: _searchResults.isNotEmpty,
                 );
               }
@@ -9598,7 +9643,14 @@ class _ChatScreenState extends State<ChatScreen>
         color: c.chatBackground,
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
-        title: selecting ? '${Ar.number(_selection.length)} محدد' : title,
+        // وضع التحديد من غير أي رسالة متحدة كان بيكتب «٠ محدد» — رقم
+        // بيقول للمستخدم إن اختياره ضاع وهو لسه ما اختارش حاجة. الرقم
+        // بيظهر لما يكون فيه اختيار فعلًا، وقبله الهيدر بيطلب الاختيار.
+        title: !selecting
+            ? title
+            : _selection.isEmpty
+                ? 'اختر رسايل'
+                : '${Ar.number(_selection.length)} محدد',
         // المحادثة المكتومة: جرس مشطوب صغير جنب الاسم، زي واتساب.
         titleIcon: !selecting && _flags.muted
             ? Icons.notifications_off_outlined
@@ -9611,7 +9663,9 @@ class _ChatScreenState extends State<ChatScreen>
         isOnline: selecting ? false : _headerOnline,
         onBack: () => Navigator.of(context).maybePop(),
         avatarWidget: selecting ? null : _headerAvatar(c),
-        initials: widget.chat.titleFor(widget.me.id),
+        // من غير السطر ده AppHeader بيرجع يرسم دايرة الحروف، فصورة
+        // المحادثة كانت بتقعد في نص هيدر التحديد بين «محدد» والأزرار.
+        initials: selecting ? null : widget.chat.titleFor(widget.me.id),
         leading: selecting ? _cancelSelectionButton(c) : null,
         onTitleTap: selecting
             ? null
@@ -10473,9 +10527,13 @@ class _BubbleHoverMenuState extends State<_BubbleHoverMenu> {
         children: <Widget>[
           widget.child,
           if (_hovered)
+            // برّه الفقاعة نص قطر الزرار: جوه الفقاعة كان بيقعد فوق أول
+            // كلمة (الركن العلوي من ناحية النهاية) فيغطي النص اللي
+            // المستخدم بيقراه. الـStack بـClip.none والصف عنده هامش
+            // 12/15، فالنص برّه الفقاعة بيتقري عادي.
             PositionedDirectional(
-              top: Space.u0,
-              end: Space.u0,
+              top: -Space.u12,
+              end: -Space.u12,
               child: Semantics(
                 button: true,
                 label: 'خيارات الرسالة',
@@ -10492,6 +10550,8 @@ class _BubbleHoverMenuState extends State<_BubbleHoverMenu> {
                         color: context.colors.accentGoldBorder,
                         width: Sizes.borderWidth,
                       ),
+                      // ظل خفيف: الزرار بقى طاير على حرف الفقاعة مش جواها.
+                      boxShadow: context.shadows.floating,
                     ),
                     child: Icon(
                       Icons.more_vert,

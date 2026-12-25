@@ -86,11 +86,13 @@ Future<void> _type(WidgetTester tester, String q) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  testWidgets('البار بيفتح في الهيدر والعدّاد فاضي', (tester) async {
+  testWidgets('البار بيفتح في الهيدر من غير عدّاد قبل أي بحث', (tester) async {
     await _open(tester);
     // الكومبوزر عنده TextField كمان، فالحقل بنعرفه من الـhint.
     expect(find.text('دوّر في الرسايل'), findsOneWidget);
-    expect(find.text('مفيش نتايج'), findsOneWidget);
+    // «مفيش نتايج» قبل ما المستخدم يكتب حاجة مش خبر — كانت بتقعد فوق
+    // الفلاتر من أول ما وضع البحث يفتح (عيب تدقيق ٢٦ ديسمبر).
+    expect(find.text('مفيش نتايج'), findsNothing);
     // مفيش شيت: الهيدر نفسه بقى شريط البحث.
     expect(find.byTooltip('النتيجة اللي تحت'), findsOneWidget);
     expect(find.byTooltip('النتيجة اللي فوق'), findsOneWidget);

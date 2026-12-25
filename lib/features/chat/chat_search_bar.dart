@@ -93,13 +93,14 @@ class ChatSearchBar extends StatelessWidget {
               ),
             ),
           ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.u8),
-            child: Text(
-              counter,
-              style: context.typography.meta.copyWith(color: c.secondaryText),
+          if (counter.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.u8),
+              child: Text(
+                counter,
+                style: context.typography.meta.copyWith(color: c.secondaryText),
+              ),
             ),
-          ),
           if (busy)
             // المؤشر 32dp بياخد مكان السهمين بالظبط.
             SizedBox(
