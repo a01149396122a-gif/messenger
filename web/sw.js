@@ -157,12 +157,25 @@ async function networkFirst(req) {
   }
 }
 
+// ── ليه مفيش skipWaiting ولا clients.claim (2026-12-25) ───────────────
+// كان في `.then(() => self.skipWaiting())` في install و`clients.claim()`
+// في activate. النتيجة: أي بناء جديد كان بياخد تحكم في **تاب شغال**،
+// والمستخدم كان بيشوف شاشة البوت («بنجهّز التطبيق») في نص استخدامه —
+// من غير ما يعمل حاجة (اتشافت في الجرد: 105540).
+//
+// دلوقتي الـSW الجديد بيستنى في `waiting` لحد ما كل تابات النسخة القديمة
+// تتقفل، وبيتفعّل في الفتح الجاي. التطبيق لسه عارف إن فيه تحديث عن طريق
+// `update.json` والـin-app updater — اللي بيتعطّل هنا هو **التبديل في نص
+// الجلسة** بس.
+//
+// ⚠️ ممنوع ترجّع `skipWaiting()` هنا: التحديث الفوري مش أغلى من إن
+// الاستخدام يتقطع. لو احتجت تفعيل يدوي يوم من الأيام، اعمله برسالة من
+// الصفحة (`postMessage`) بعد ما المستخدم يوافق — مش تلقائي في install.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
       .then((c) => c.addAll(CORE).catch(() => {}))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -183,7 +196,8 @@ self.addEventListener('activate', (event) => {
       } catch (e) {
         // التنضيف مش حرج
       }
-      await self.clients.claim();
+      // مفيش `clients.claim()` عن قصد: الـSW الجديد ما بياخدش تحكم في
+      // تاب شغال (شوف الكومنت فوق install). التابات الجديدة بتاخده لوحدها.
     })()
   );
 });
