@@ -13,6 +13,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'group_rows_test_utils.dart';
 
 /// تدقيق وظيفي + أرقام APK لشاشة معلومات المجموعة.
 ///
@@ -263,11 +264,9 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
-    await tester.ensureVisible(find.text('مغادرة المجموعة'));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('مغادرة المجموعة'));
-    await tester.pumpAndSettle();
+    // صف الإشعارات زوّد طول تاب الإعدادات، والشريط المثبّت بيغطي أول
+    // الصفوف: الهيلبر بينزّق الصف لتحت قبل الدوس.
+    await tapGroupSettingsRow(tester, 'مغادرة المجموعة');
     await tester.tap(find.text('اخرج'));
     await tester.pumpAndSettle();
 

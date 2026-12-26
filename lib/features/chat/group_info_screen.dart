@@ -58,6 +58,17 @@ String groupActionErrorText(Object error) {
       if (lower.contains('only the owner can do that')) {
         return 'المالك بس اللي يقدر يعمل ده.';
       }
+      // `leave_chat`: السيرفر بيرمي نصوص عربية بالحرف (المطابقة على النص
+      // نفسه، مش على ترجمة ليها). بنعرض نصه زي ما هو — أي صياغة من عندنا
+      // بتفتح باب للاختلاف مع السيرفر، والنص ده مفهوم أصلًا.
+      if (raw.contains('انت مش عضو في المجموعة') ||
+          raw.contains('لازم تحدد مين يبقى مالك المجموعة') ||
+          raw.contains('العضو اللي اخترته مش في المجموعة') ||
+          raw.contains('ما ينفعش تحوّل الملكية لنفسك') ||
+          raw.contains('انت آخر عضو في المجموعة') ||
+          raw.contains('الأعضاء العاديين ما يقدروش يحددوا مالك')) {
+        return raw;
+      }
       if (lower.contains('cannot change your own role')) {
         return 'ما ينفعش تغيّر دورك انت.';
       }
@@ -832,13 +843,46 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
+  /// بيختار المالك مين ياخد الملكية. مفيش اختيار افتراضي: أول أدمن كان
+  /// بيتسلّم الملكية من غير ما حد يسأله، والمستخدم مش عارف مين خدها.
+  Future<ChatMemberInfo?> _pickHeir() async {
+    final candidates = _members
+        .where((m) => m.userId != widget.me.id)
+        .toList(growable: false);
+    if (candidates.isEmpty) return null;
+    final picked = await showAppSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _HeirPickerSheet(
+        members: candidates,
+        nameOf: _nameOf,
+        handleOf: (m) => m.username,
+      ),
+    );
+    if (picked == null) return null;
+    for (final m in candidates) {
+      if (m.userId == picked) return m;
+    }
+    return null;
+  }
+
   Future<void> _leaveGroup() async {
+    // المالك بيسمّي الوارث قبل الخروج، والسيرفر بيعمل الاتنين في معاملة
+    // واحدة (`leave_chat`). مفيش تسليم ملكية منفصل: لو الخروج فشل ما
+    // بيحصلش تسليم أصلًا.
+    ChatMemberInfo? heir;
+    if (_isOwner) {
+      heir = await _pickHeir();
+      if (heir == null || !mounted) return;
+    }
     final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تخرج من المجموعة؟'),
-        content: const Text(
-            'هتخرج ومش هيوصلك رسايل منها تاني. تقدر ترجع لو حد ضافك.'),
+        content: Text(heir == null
+            ? 'هتخرج ومش هيوصلك رسايل منها تاني. تقدر ترجع لو حد ضافك.'
+            : 'الملكية هتتسلّم لـ ${_nameOf(heir)}، وهتخرج ومش هيوصلك '
+                'رسايل منها تاني. تقدر ترجع لو حد ضافك.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -856,24 +900,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
-      // مالك عنده أدمن تاني: الملكية بتتسلّم له الأول، وإلا الداتابيز بترفض
-      // الخروج بـ«transfer ownership first» والزرار يبان مكسور.
-      if (_isOwner) {
-        ChatMemberInfo? heir;
-        for (final member in _members) {
-          if (member.userId != widget.me.id && member.role == ChatRole.admin) {
-            heir = member;
-            break;
-          }
-        }
-        if (heir != null) {
-          await widget.repository.transferChatOwnership(
-            chatId: _chat.id,
-            uid: heir.userId,
-          );
-        }
-      }
-      await widget.repository.leaveChat(_chat.id);
+      await widget.repository.leaveChat(_chat.id, heir: heir?.userId);
       // بعد الخروج مفيش صلاحية قراءة للمحادثة، فالكاش المحلي بتاعها بيتشال
       // والمحادثة بتتشال من كاش القايمة — مش سجل السيرفر.
       await purgeLeftChat(chatId: _chat.id, uid: widget.me.id);
@@ -889,19 +916,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   @override
   Widget build(BuildContext context) {
     final title = _chat.titleFor(widget.me.id);
-    // المالك الوحيد مش يقدر يخرج — القاعدة في الداتابيز بترفض.
-    final owners = _members.where((m) => m.role == ChatRole.owner).length;
-    // فيه أدمن تاني ياخد الملكية؟ ساعتها المالك يقدر يخرج: بنسلّمها له في
-    // `_leaveGroup` وبعدها بنخرج. قبل كده الزرار كان مقفول لحد ما المستخدم
-    // ينقل الملكية بإيده من منيو العضو.
-    final hasOtherAdmin = _members.any(
-      (m) => m.userId != widget.me.id && m.role == ChatRole.admin,
-    );
-    final canLeave = !(owners == 1 &&
-            _members.any(
-              (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
-            )) ||
-        hasOtherAdmin;
+    // المالك يقدر يخرج طول ما فيه عضو تاني ياخد الملكية — بختياره هو، مش
+    // أول أدمن في اللستة. الحالة الوحيدة اللي الزرار بيتقفل فيها: مفيش
+    // حد تاني في المجموعة أصلًا.
+    final bool onlyMember = _members.length <= 1;
+    final bool canLeave = !(onlyMember && _isOwner);
     // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
       appBar: SettingsAppBar(
@@ -1400,7 +1419,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             title: 'مغادرة المجموعة',
             subtitle: canLeave
                 ? 'هتفضل تقدر ترجع لو حد ضافك'
-                : 'انت الأدمن الوحيد — عيّن أدمن تاني الأول',
+                : 'انت الوحيد في المجموعة — مفيش حد تسلّمه الملكية',
             color:
                 canLeave ? context.colors.danger : context.colors.textDisabled,
             showChevron: false,
@@ -2123,4 +2142,86 @@ class _GroupTabStripDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _GroupTabStripDelegate oldDelegate) =>
       oldDelegate.child != child;
+}
+
+/// اختيار وارث الملكية قبل الخروج.
+///
+/// مفيش اختيار مبدئي عن قصد: قبل كده أول أدمن في اللستة كان بياخد الملكية
+/// من غير ما حد يسأله، وصاحب المجموعة ما كانش عارف مين خدها. الزر مقفول
+/// لحد ما يختار، والشيت بيرجّع الـuid المختار.
+class _HeirPickerSheet extends StatefulWidget {
+  const _HeirPickerSheet({
+    required this.members,
+    required this.nameOf,
+    required this.handleOf,
+  });
+
+  final List<ChatMemberInfo> members;
+  final String Function(ChatMemberInfo) nameOf;
+  final String Function(ChatMemberInfo) handleOf;
+
+  @override
+  State<_HeirPickerSheet> createState() => _HeirPickerSheetState();
+}
+
+class _HeirPickerSheetState extends State<_HeirPickerSheet> {
+  String? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? selected = _selected;
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              context.spacing.lg,
+              context.spacing.lg,
+              context.spacing.lg,
+              context.spacing.sm,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'مين ياخد الملكية بعد ما تخرج؟',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: widget.members.length,
+              itemBuilder: (BuildContext rowContext, int i) {
+                final ChatMemberInfo m = widget.members[i];
+                final bool active = m.userId == selected;
+                return ListTile(
+                  key: ValueKey<String>('heir_${m.userId}'),
+                  title: Text(widget.nameOf(m)),
+                  subtitle: Text('@${widget.handleOf(m)}'),
+                  trailing: active
+                      ? Icon(Icons.check_rounded, color: context.colors.primary)
+                      : null,
+                  onTap: () => setState(() => _selected = m.userId),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(context.spacing.lg),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: selected == null
+                    ? null
+                    : () => Navigator.of(context).pop(selected),
+                child: const Text('التالي'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

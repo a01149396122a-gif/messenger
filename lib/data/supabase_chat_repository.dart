@@ -2498,12 +2498,16 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> leaveChat(String chatId) async {
+  Future<void> leaveChat(String chatId, {String? heir}) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw StateError('not signed in');
-    // نفس دالة الإزالة: الداتابيز بتفهم إن المستخدم بيشيل نفسه،
-    // وبترفض لو هو المالك الوحيد.
-    await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': me});
+    // نداء واحد: المالك بيمرر الوارث، والسيرفر بيحوّل الملكية ويشيله في
+    // نفس المعاملة. قبل كده كان تسليم ملكية + خروج كنداءين، ولو التاني
+    // فشل كان المالك بقى أدمن وهو لسه في المجموعة.
+    await _db.rpc('leave_chat', params: {
+      'p_chat': chatId,
+      'p_heir': heir,
+    });
   }
 
   @override

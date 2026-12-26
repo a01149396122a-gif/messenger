@@ -7,6 +7,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'group_rows_test_utils.dart';
 
 /// إصلاحين من فحص السلوك:
 /// ١) صف وصف المجموعة للعضو العادي: كان سهم ‹ وضغطة ميتة.
@@ -117,7 +118,11 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('chatDescription')), isNotEmpty);
   });
 
-  testWidgets('مالك وحيد: صف الخروج ظاهر معطّل ومفسّر', (tester) async {
+  testWidgets('مالك عنده عضو تاني: بيختار مين ياخد الملكية ويخرج',
+      (tester) async {
+    // قبل كده الزرار كان مقفول بـ«عيّن أدمن تاني الأول» وأول أدمن كان
+    // بياخد الملكية من غير ما حد يسأله. دلوقتي المالك بيسمّي الوارث،
+    // والسيرفر بيعمل التسليم والخروج في نداء واحد.
     final chat = _group(
       myRole: ChatRole.owner,
       members: <ChatMemberInfo>[
@@ -129,14 +134,50 @@ void main() {
     await openSettings(tester);
 
     expect(find.text('مغادرة المجموعة'), findsOneWidget);
-    expect(find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'), findsOneWidget);
+    expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
 
-    // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
-    await tester.ensureVisible(find.text('مغادرة المجموعة'));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('مغادرة المجموعة'));
+    await tapGroupSettingsRow(tester, 'مغادرة المجموعة');
+
+    // ignore: avoid_print
+    print('DIAG dialogs=${find.byType(AlertDialog).evaluate().length} '
+        'texts=${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).where((d) => d != null).join(" | ")}');
+    // شيت الاختيار: مفيش اختيار مبدئي، والزر مقفول لحد ما يختار.
+    expect(find.text('مين ياخد الملكية بعد ما تخرج؟'), findsOneWidget);
+    expect(repo.calls.where((c) => c.startsWith('leaveChat')), isEmpty,
+        reason: 'الخروج اتنفذ قبل ما يختار الوارث');
+    final Finder next = find.text('التالي');
+    await tester.tap(next);
     await tester.pumpAndSettle();
-    // معطّل: مفيش حوار تأكيد ومفيش نداء خروج.
+    expect(repo.calls.where((c) => c.startsWith('leaveChat')), isEmpty,
+        reason: '«التالي» شغال من غير اختيار');
+
+    await tester.tap(find.text('عمر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+
+    // التأكيد بيقول اسم الوارث قبل ما يحصل.
+    expect(find.textContaining('الملكية هتتسلّم لـ عمر'), findsOneWidget);
+    await tester.tap(find.text('اخرج'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('leaveChat:group-1:heir=omar'),
+        reason: 'الخروج مارحش بالوارث المختار');
+    expect(repo.calls.where((c) => c.startsWith('transferChatOwnership')),
+        isEmpty, reason: 'لسه بيعمل تسليم ملكية منفصل');
+  });
+
+  testWidgets('مالك لوحده في المجموعة: الزرار معطّل ومفسّر', (tester) async {
+    final chat = _group(
+      myRole: ChatRole.owner,
+      members: <ChatMemberInfo>[_m('me', ChatRole.owner, 'عبدالله')],
+    );
+    final repo = await open(tester, chat);
+    await openSettings(tester);
+
+    expect(find.text('انت الوحيد في المجموعة — مفيش حد تسلّمه الملكية'),
+        findsOneWidget);
+    await tapGroupSettingsRow(tester, 'مغادرة المجموعة');
     expect(find.byType(AlertDialog), findsNothing);
     expect(repo.calls.where((c) => c.startsWith('leaveChat')), isEmpty);
   });
@@ -154,10 +195,7 @@ void main() {
 
     expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
     // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
-    await tester.ensureVisible(find.text('مغادرة المجموعة'));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('مغادرة المجموعة'));
-    await tester.pumpAndSettle();
+    await tapGroupSettingsRow(tester, 'مغادرة المجموعة');
     await tester.tap(find.text('اخرج'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('leaveChat:group-1'));

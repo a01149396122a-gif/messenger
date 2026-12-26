@@ -37,8 +37,10 @@ void main() {
     expect(find.textContaining('مالك المجموعة'), findsWidgets);
     // أزرار الإدارة موجودة للأدمن.
     expect(find.text('ضيف عضو'), findsOneWidget);
-    // أنا المالك الوحيد في groupChat() → صف الخروج في الإعدادات معطّل
-    // ومفسّر (الداتابيز بترفض).
+    // أنا المالك وفيه عضو تاني في groupChat() → الخروج متاح: بختار مين
+    // ياخد الملكية، والسيرفر بيعمل التسليم والخروج في نداء واحد. قبل كده
+    // كان الزرار معطّل بـ«عيّن أدمن تاني الأول» وأول أدمن بياخد الملكية
+    // من غير ما حد يسأله.
     await tester.tap(find.descendant(
       of: find.byType(TabBar),
       matching: find.text('الإعدادات'),
@@ -46,7 +48,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('مغادرة المجموعة'), findsOneWidget);
-    expect(find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'), findsOneWidget);
+    expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
   });
 
   testWidgets('عضو عادي: بيشوف الخروج ومش بيشوف أزرار الإدارة', (tester) async {

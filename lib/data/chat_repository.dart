@@ -493,7 +493,10 @@ abstract class ChatRepository {
   Future<int> myBlockedCount();
 
   /// خروج من المجموعة بنفسي.
-  Future<void> leaveChat(String chatId);
+  /// خروج من المحادثة. المالك لازم يحدد [heir] — عضو في المحادثة بياخد
+  /// الملكية في نفس المعاملة (`leave_chat`)، فمفيش لحظة الملكية اتسلّمت
+  /// والخروج فشل.
+  Future<void> leaveChat(String chatId, {String? heir});
 
   /// صورة المجموعة: بتحفظ مسار الصورة على المحادثة (أدمن/مالك بس).
   Future<void> setChatPhoto({required String chatId, String? path});

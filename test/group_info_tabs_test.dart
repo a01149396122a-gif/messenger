@@ -210,7 +210,8 @@ void main() {
     expect(find.text('تمام'), findsOneWidget);
   });
 
-  testWidgets('إعدادات: الخروج معطّل للمالك الوحيد وبسبب مكتوب', (tester) async {
+  testWidgets('إعدادات: المالك بيدوس خروج فيختار مين ياخد الملكية',
+      (tester) async {
     await open(
       tester,
       myRole: ChatRole.owner,
@@ -226,10 +227,8 @@ void main() {
       matching: find.byType(GroupRow),
     );
     expect(row, findsOneWidget);
-    expect(
-      find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'),
-      findsOneWidget,
-    );
+    // فيه عضو تاني → الخروج متاح باختيار الوارث (مش أول أدمن بالسكوت).
+    expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
   });
 
   testWidgets('إعدادات: مسح المحتوى بيسأل الأول وبعدين بينادي clearChat',
