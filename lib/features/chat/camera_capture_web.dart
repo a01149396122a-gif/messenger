@@ -50,6 +50,10 @@ class _CameraDialogState extends State<_CameraDialog> {
   static int _viewSeq = 0;
   final String _viewType = 'camera-preview-${_viewSeq++}';
 
+  /// قيم `facingMode` في المتصفح: عدسة خلفية وعدسة أمامية.
+  static const String _backCamera = 'environment';
+  static const String _frontCamera = 'user';
+
   _Stage _stage = _Stage.starting;
   web.MediaStream? _stream;
   web.HTMLVideoElement? _preview;
@@ -58,6 +62,16 @@ class _CameraDialogState extends State<_CameraDialog> {
   String _recordMime = '';
   bool _recording = false;
   bool _busy = false;
+
+  /// العدسة المفتوحة دلوقتي. الافتراضي خلفية زي واتساب.
+  String _facing = _backCamera;
+
+  /// هل فيه عدسة تانية نبدّل لها؟ بيتحدد من المتصفح نفسه بعد ما الكاميرا
+  /// تفتح — لو مفيش، الزرار مبيظهرش خالص (زرار ميّت أسوأ من مفيش زرار).
+  bool _canSwitch = false;
+
+  /// التبديل جاري — بيمنع الضغط المكرر وبيلفّ الأيقونة على مؤشر.
+  bool _switching = false;
 
   @override
   void initState() {
@@ -138,7 +152,15 @@ class _CameraDialogState extends State<_CameraDialog> {
       final stream = await web.window.navigator.mediaDevices
           .getUserMedia(
             web.MediaStreamConstraints(
-              video: true.toJS,
+              // الكاميرا الخلفية هي الافتراضي — نفس سلوك واتساب.
+              // من غير القيد ده المتصفح بياخد «الكاميرا الافتراضية» بتاعة
+              // الجهاز، واللي على أغلب موبايلات أندرويد هي الأمامية،
+              // فالشات كان بيفتح على وش المستخدم.
+              // `ideal` مش `exact` مقصود: لابتوب مفيهوش عدسة خلفية كان
+              // هيرمي OverconstrainedError بدل ما يفتح الكاميرا المتاحة.
+              video: <String, Object?>{
+                'facingMode': <String, Object?>{'ideal': _backCamera},
+              }.jsify()!,
               // الصوت مش محتاجينه للصورة، وللفيديو بنسيبه كمان: الصوت
               // بيطلب إذن ميك إضافي ويعقّد التسجيل.
               audio: false.toJS,
@@ -155,18 +177,26 @@ class _CameraDialogState extends State<_CameraDialog> {
       element.srcObject = stream;
       ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) => element);
       if (!mounted) {
-        try {
-          for (final track in stream.getTracks().toDart) {
-            track.stop();
-          }
-        } catch (_) {}
+        _stopStreamTracks(stream);
+        return;
+      }
+      // اتجاه العدسة الفعلي: المتصفح مش ملزم يرضّي `ideal`، فبنقرا اللي
+      // فتحه فعلًا بدل ما نفترض. وزرار التبديل بيظهر بس لو فيه عدسة تانية.
+      final videoTrack = _videoTrack(stream);
+      final facing = _trackFacing(videoTrack);
+      final canSwitch = await _canSwitchCamera();
+      if (!mounted) {
+        _stopStreamTracks(stream);
         return;
       }
       setState(() {
         _stream = stream;
         _preview = element;
+        _facing = facing ?? _backCamera;
+        _canSwitch = canSwitch;
         _stage = _Stage.ready;
       });
+      _mirrorPreview();
     } catch (error) {
       final name = _errorName(error);
       final text = _errorText(error);
@@ -182,6 +212,150 @@ class _CameraDialogState extends State<_CameraDialog> {
             _Stage.noDevice,
           _ => _Stage.failed,
         };
+      });
+    }
+  }
+
+  /// إيقاف كل مسارات ستريم (صوت/فيديو) — بعد إغلاق الحوار أو لما نستبدله
+  /// بستريم تاني. من غيرها الكاميرا بتفضل مفتوحة والمؤشر الجانبي بيفضل مولّع.
+  static void _stopStreamTracks(web.MediaStream stream) {
+    try {
+      for (final track in stream.getTracks().toDart) {
+        track.stop();
+      }
+    } catch (error) {
+      // مسار مقفول خلاص بيرمي على بعض المتصفحات — مفيش حاجة نعملها.
+      debugPrint('camera stopTracks failed: $error');
+    }
+  }
+
+  /// مسار الفيديو في الستريم (الصوت مش مطلوب أصلًا هنا).
+  static web.MediaStreamTrack? _videoTrack(web.MediaStream? stream) {
+    if (stream == null) return null;
+    try {
+      final tracks = stream.getVideoTracks().toDart;
+      return tracks.isEmpty ? null : tracks.first;
+    } catch (error) {
+      debugPrint('camera getVideoTracks failed: $error');
+      return null;
+    }
+  }
+
+  /// اتجاه العدسة الفعلي من إعدادات المسار: `user` أو `environment`.
+  ///
+  /// null معناها إن المتصفح مش بيقول (لابتوب/كاميرا ويب عادية) — بنسيب
+  /// العدسة الحالية زي ما هي بدل ما نفترض اتجاه.
+  static String? _trackFacing(web.MediaStreamTrack? track) {
+    if (track == null) return null;
+    try {
+      final settings = track.getSettings() as JSObject;
+      final value =
+          settings.getProperty<JSString?>('facingMode'.toJS)?.toDart;
+      return (value == null || value.isEmpty) ? null : value;
+    } catch (error) {
+      debugPrint('camera getSettings failed: $error');
+      return null;
+    }
+  }
+
+  /// هل فيه عدسة تانية نبدّل لها؟
+  ///
+  /// المصدر هو عدد كاميرات الجهاز: أكتر من واحدة = فيه تبديل. مش بنسأل
+  /// قدرات المسار لأنها بتوصف العدسة الحالية بس (`facingMode` بيرجّع
+  /// اتجاه واحد)، فمش هتقول أبدًا إن فيه اتجاه تاني متاح.
+  Future<bool> _canSwitchCamera() async {
+    try {
+      final devices =
+          (await web.window.navigator.mediaDevices.enumerateDevices().toDart)
+              .toDart;
+      var cameras = 0;
+      for (final device in devices) {
+        if (device.kind == 'videoinput') cameras++;
+      }
+      return cameras > 1;
+    } catch (error) {
+      debugPrint('camera enumerateDevices failed: $error');
+      return false;
+    }
+  }
+
+  /// معاينة الكاميرا الأمامية معكوسة زي المراية — نفس واتساب.
+  ///
+  /// الرسم على الكانفس بياخد الفيديو نفسه مش الشاشة، فالصورة اللي تتبعت
+  /// مش معكوسة (ده الصح: النص في الصورة يفضل مقروء).
+  void _mirrorPreview() {
+    final element = _preview;
+    if (element == null) return;
+    element.style.transform = _facing == _frontCamera ? 'scaleX(-1)' : 'none';
+  }
+
+  /// تبديل العدسة: خلفية ↔ أمامية.
+  ///
+  /// بنجرّب الأول `applyConstraints` على نفس المسار: أسرع، ومش بيقطع
+  /// المعاينة. وبعدها بنتأكد من `settings.facingMode` نفسه — بعض المتصفحات
+  /// بتقبل النداء وترجّع نفس العدسة من غير أي خطأ، فالتأكيد هو الفرق بين
+  /// «اتبدّلت» و«الزرار اتداس وملوش أثر».
+  ///
+  /// لو مش شغال، بنجيب ستريم جديد بـ`exact` وبنحطه على نفس عنصر الفيديو
+  /// (تسجيل view factory تاني بنفس الاسم بيرمي، فبنعيد استخدام العنصر).
+  Future<void> _switchCamera() async {
+    if (_switching || _recording || _busy) return;
+    final next = _facing == _backCamera ? _frontCamera : _backCamera;
+    setState(() => _switching = true);
+    final track = _videoTrack(_stream);
+    if (track != null) {
+      try {
+        await track
+            .applyConstraints(web.MediaTrackConstraints(facingMode: next.toJS))
+            .toDart;
+        if (_trackFacing(track) == next) {
+          if (!mounted) return;
+          setState(() {
+            _facing = next;
+            _switching = false;
+          });
+          _mirrorPreview();
+          return;
+        }
+      } catch (error) {
+        debugPrint('camera switch applyConstraints failed: ${_errorName(error)}');
+      }
+    }
+    final element = _preview;
+    if (element == null) {
+      if (mounted) setState(() => _switching = false);
+      return;
+    }
+    try {
+      final stream = await web.window.navigator.mediaDevices
+          .getUserMedia(
+            web.MediaStreamConstraints(
+              video: <String, Object?>{
+                'facingMode': <String, Object?>{'exact': next},
+              }.jsify()!,
+              audio: false.toJS,
+            ),
+          )
+          .toDart;
+      if (!mounted) {
+        _stopStreamTracks(stream);
+        return;
+      }
+      _stopTracks();
+      element.srcObject = stream;
+      setState(() {
+        _stream = stream;
+        _facing = _trackFacing(_videoTrack(stream)) ?? next;
+        _switching = false;
+      });
+      _mirrorPreview();
+    } catch (error) {
+      debugPrint('camera switch getUserMedia failed: ${_errorName(error)}');
+      if (!mounted) return;
+      // الجهاز مش بيدعم العدسة التانية → الزرار يتشال بدل ما يفضل ميّت.
+      setState(() {
+        _switching = false;
+        _canSwitch = false;
       });
     }
   }
@@ -393,16 +567,71 @@ class _CameraDialogState extends State<_CameraDialog> {
       child: Stack(
         children: <Widget>[
           Positioned.fill(child: _body(context)),
+          // زرار تبديل الكاميرا فوق الشمال، والإغلاق فوق اليمين — زي واتساب.
+          // زرار التبديل بيظهر بس لما تكون فيه عدسة تانية فعلًا.
+          if (_stage == _Stage.ready && _canSwitch)
+            PositionedDirectional(
+              top: context.spacing.sm,
+              start: context.spacing.sm,
+              child: _topButton(
+                context,
+                tooltip: 'تبديل الكاميرا',
+                icon: Icons.cameraswitch_rounded,
+                busy: _switching,
+                onPressed: _switching || _recording || _busy
+                    ? null
+                    : () => unawaited(_switchCamera()),
+              ),
+            ),
           PositionedDirectional(
             top: context.spacing.sm,
             end: context.spacing.sm,
-            child: IconButton(
+            child: _topButton(
+              context,
               tooltip: 'إغلاق',
+              icon: Icons.close,
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: Icon(Icons.close, color: colors.onMedia),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// زرار فوق المعاينة: دايرة غامقة + أيقونة فاتحة.
+  ///
+  /// الدايرة مش زينة: المعاينة ممكن تبقى فاتحة (سما/شمس) وأيقونة بيضة
+  /// لوحدها بتختفي عليها.
+  Widget _topButton(
+    BuildContext context, {
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    bool busy = false,
+  }) {
+    final colors = context.colors;
+    final sizes = context.sizes;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colors.mediaScrimStrong,
+      ),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: busy
+            ? SizedBox(
+                width: sizes.iconMd,
+                height: sizes.iconMd,
+                child: CircularProgressIndicator(
+                  strokeWidth: Sizes.spinnerStroke,
+                  color: colors.onMedia,
+                ),
+              )
+            : Icon(
+                icon,
+                color: onPressed == null ? colors.onMediaDim : colors.onMedia,
+              ),
       ),
     );
   }
@@ -438,7 +667,9 @@ class _CameraDialogState extends State<_CameraDialog> {
       button: true,
       label: video ? (_recording ? 'إيقاف التسجيل' : 'ابدأ التسجيل') : 'التقاط صورة',
       child: GestureDetector(
-        onTap: _busy
+        // التبديل بيعمل وقفة قصيرة على الستريم؛ الضغط على الغالق في
+        // اللحظة دي بيصوّر فريم فاضي وبيطلع «مش قادر» بلا سبب واضح.
+        onTap: _busy || _switching
             ? null
             : () => video
                 ? (_recording ? _stopRecording() : _startRecording())

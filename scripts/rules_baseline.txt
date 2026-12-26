@@ -25,6 +25,6 @@ silent_catch|lib/data/status_mute_store.dart|2|} catch (_) {}
 silent_catch|lib/data/supabase_status_repository.dart|1|} catch (_) {}
 silent_catch|lib/data/voice_recorder_web.dart|4|} catch (_) {}
 silent_catch|lib/dev/media_bench.dart|1|} catch (_) {}
-silent_catch|lib/features/chat/camera_capture_web.dart|6|} catch (_) {}
+silent_catch|lib/features/chat/camera_capture_web.dart|4|} catch (_) {}
 silent_catch|lib/features/chat/chat_screen.dart|2|} catch (_) {}
 silent_catch|lib/features/status/status_tray.dart|1|} catch (_) {}

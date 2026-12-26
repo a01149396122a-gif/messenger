@@ -9,6 +9,7 @@ import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
+import 'camera_capture.dart';
 import 'media_preview_screen.dart' show previewForImage;
 
 /// شاشة الكاميرا: بتصوّر صورة/فيديو بكاميرا الجهاز، وبعدها تختار المحادثة
@@ -77,8 +78,12 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   Future<void> _capture() async {
-    final picker = widget.capture ??
-        () => MediaService.instance.pickImage(camera: true);
+    final injected = widget.capture;
+    // على الويب `image_picker` مالوش كاميرا (بيرجع null من غير أي واجهة)،
+    // فزرار «افتح الكاميرا» هنا كان ميّت على الويب. [captureFromCamera]
+    // بيفتح معاينة getUserMedia هناك (نفس الشات: خلفية + زرار تبديل)،
+    // وعلى الموبايل بيمشي على كاميرا النظام زي الأول بالحرف.
+    final picker = injected ?? () => captureFromCamera(context, video: false);
     // الكاميرا ممكن ترفض لأسباب كتير (إذن مرفوض، الجهاز مشغول، مفيش كاميرا).
     // قبل كده الاستثناء كان بيطلع من غير أي رسالة، والمستخدم يحسب الزرار ميّت.
     final PickedMedia? picked;

@@ -580,6 +580,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// كده التكات هي اللي بتتبني، مش القايمة والهيدر والكومبوزر.
   final Set<String> _tickDiagSeen = <String>{};
 
+  /// أعلى رقم قرأه الطرف التاني — ده اللي بيحدد العلامة، زي النسخة
+  /// اللي كانت شغالة (5992c21a). رقم واحد بسيط، مش سقفين.
+  int _readCeiling = 0;
+
   final ValueNotifier<ReceiptCeilings> _ceilings =
       ValueNotifier<ReceiptCeilings>(const ReceiptCeilings());
   Timer? _tickTimer;
@@ -984,7 +988,7 @@ class _ChatScreenState extends State<ChatScreen>
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
     // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
-    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_refreshCeilings());
       // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
       // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
@@ -3693,6 +3697,7 @@ class _ChatScreenState extends State<ChatScreen>
     final next = _ceilings.value.advancedBy(delivered: delivered, read: read);
     if (next == _ceilings.value || !mounted) return;
     _ceilings.value = next;
+    _readCeiling = next.read;
     // **ضمانة إضافية**: `_tick` بيسمع `_ceilings` بنفسه، المفروض يكفي.
     // بس اتشاف في ٢٠٥ إن فقاعات الميديا (صورة/فيديو/ملف) فضلت ✓ واحدة
     // رمادية بينما فقاعات النص في نفس الشات بقت ✓✓ زرقاء بنفس السقف —
@@ -7136,13 +7141,8 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    // أربع حالات زي واتساب: ساعة (لسه في الطابور) → ✓ (السيرفر حفظها) →
-    // ✓✓ رمادي (وصلت جهاز الطرف التاني) → ✓✓ أزرق (اتقرت).
-    //
-    // الدرس من ٢١٣: ممنوع أي حالة تعرض «مفيش علامة». الرسالة اللي ماليهاش
-    // seq حقيقي (كاش قديم أو نسخة محلية) بتاخد ✓ واحدة على الأقل — أصدق من
-    // فراغ بيسيب المستخدم مش عارف الرسالة اتبعتت ولا لأ.
-    final bool knownSeq = message.seq > 0 && message.seq < localSeqFloor;
+    // نفس منطق النسخة اللي كانت شغالة (5992c21a): ✓ واحدة لحد ما الطرف
+    // التاني يقرا، وبعدها ✓✓ بلون القراءة. مفيش حالة بتعرض فراغ.
     switch (message.localStatus) {
       case MessageStatus.sending:
         return Icon(
@@ -7158,19 +7158,15 @@ class _ChatScreenState extends State<ChatScreen>
         );
       case MessageStatus.sent:
       case null:
-        final ReceiptCeilings ceilings = _ceilings.value;
         if (_tickDiagSeen.add(message.id)) {
-          // ignore: avoid_print
           diagSink('TICKDIAG msg id=${message.id} seq=${message.seq} '
-              'known=$knownSeq ceil=$ceilings');
+              'readCeiling=$_readCeiling');
         }
-        if (knownSeq && message.seq <= ceilings.read) {
-          return TickMark(color: c.statusRead, count: 2);
-        }
-        if (knownSeq && message.seq <= ceilings.delivered) {
-          return TickMark(color: c.statusDelivered, count: 2);
-        }
-        return TickMark(color: c.statusSent, count: 1);
+        final bool read = message.seq > 0 && message.seq <= _readCeiling;
+        return TickMark(
+          color: read ? c.statusRead : c.statusSent,
+          count: read ? 2 : 1,
+        );
     }
   }
 
