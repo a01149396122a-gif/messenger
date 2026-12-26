@@ -1,12 +1,39 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// ملصق واحد زي ما هو مخزّن على السيرفر.
+/// ملصق واحد.
+///
+/// المصدر الغالب هو السيرفر ([path] مسار جوه بكت الملصقات). الحزم
+/// المستوردة من تطبيقات الملصقات محفوظة على الجهاز، وساعتها [localFilePath]
+/// هو مسار الملف المحلي و[path] بيبقى هو هو (عشان تاب «الأخيرة» اللي
+/// بيحفظ المسار بس يفضل شغال).
 class StickerItem {
-  const StickerItem({required this.id, required this.path, this.emojis = ''});
+  const StickerItem({
+    required this.id,
+    required this.path,
+    this.emojis = '',
+    this.localFilePath,
+    this.localPackKey,
+    this.localPackName,
+  });
 
   final String id;
   final String path;
   final String emojis;
+
+  /// مسار ملف على الجهاز (حزمة مستوردة). null = ملصق من السيرفر أو مدمج.
+  final String? localFilePath;
+
+  /// مفتاح الحزمة المحلية اللي الملصق جاي منها.
+  final String? localPackKey;
+
+  /// اسم الحزمة المحلية — بيتستخدم كاسم للحزمة على السيرفر أول إرسال.
+  final String? localPackName;
+
+  /// هل ده ملف محلي (مش مسار على التخزين)؟
+  ///
+  /// المسار المحلي دايمًا مطلق (`/data/user/0/...`)، ومسار التخزين نسبي
+  /// (`<uid>/<pack>/<file>`)، فالبادئة كفاية للتفريق.
+  bool get isLocalFile => (localFilePath ?? path).startsWith('/');
 }
 
 /// باكت ملصقات.

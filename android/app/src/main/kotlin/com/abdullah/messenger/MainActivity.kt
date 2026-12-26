@@ -18,6 +18,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import com.abdullah.messenger.notifications.RasayelNotificationBridge
+import com.abdullah.messenger.stickers.StickerBridgeChannel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -136,6 +137,12 @@ class MainActivity : FlutterFragmentActivity() {
         // تلقائيًا بكل محرّك — بما فيهم محرّك الإشعارات في الخلفية اللي
         // بيتعمل من غير MainActivity. التسجيل اليدوي هنا كان بيخلي كل نداء
         // من الـisolate الخلفي يرمي MissingPluginException.
+        // حزم الملصقات المستوردة من تطبيقات تانية: القناة دي بتقرا من
+        // قاعدة البيانات المحلية اللي StickerImportActivity بيكتب فيها.
+        StickerBridgeChannel.attach(
+            applicationContext,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
         // قناة الاستيراد من الموبايل: فضلت موجودة زي ما هي عشان الشيت
         // بتاع الاستيراد بيستخدمها، والقناة التانية بتاعة الأذونات فوق.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "messenger/app_settings")

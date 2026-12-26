@@ -15,4 +15,17 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- نافذة إضافة حزمة ملصقات من تطبيق تاني: شفافة وداكنة، والنافذة
+         نفسها بترسم الكارت بتاعها. مبني على ثيم أندرويد الأساسي عشان
+         الـActivity دي تشتغل من غير ما تشغّل Flutter خالص. -->
+    <style name="Theme.Rasayel.StickerImport" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.65</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#141A1E</item>
+    </style>
 </resources>

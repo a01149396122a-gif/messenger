@@ -67,6 +67,7 @@ import '../../data/saved_chat.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
+import '../../data/stickers/local_sticker_upload.dart';
 import '../../data/sync_limits.dart';
 import '../../data/video_media.dart';
 import '../../data/video_meta.dart';
@@ -7790,7 +7791,23 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// بيبعت ملصق: رسالة نوعها sticker، والمسار والباكت في الـ metadata.
+  ///
+  /// الملصقات المستوردة من تطبيقات الملصقات محفوظة على الجهاز، فبتترفع
+  /// للتخزين أول مرة تتبعت (والرفع بيتخزن، فبعدها بتبعت من غير شبكة زيادة).
   Future<void> _sendSticker(StickerItem sticker, String packId) async {
+    var path = sticker.path;
+    var pack = packId;
+    if (sticker.isLocalFile) {
+      final uploaded = await LocalStickerUpload.instance.ensureUploaded(sticker);
+      if (uploaded == null) {
+        if (!mounted) return;
+        _toast('مش قادر أرفع الملصق ده — اتأكد من النت ومن حجم الملف وجرّب تاني');
+        return;
+      }
+      path = uploaded.path;
+      pack = uploaded.packId;
+    }
+    if (!mounted) return;
     final clientId = newClientMessageId();
     final optimistic = ChatMessage(
       id: 'local-$clientId',
@@ -7800,7 +7817,7 @@ class _ChatScreenState extends State<ChatScreen>
       content: '',
       type: 'sticker',
       createdAt: DateTime.now(),
-      metadata: <String, dynamic>{'path': sticker.path, 'pack_id': packId},
+      metadata: <String, dynamic>{'path': path, 'pack_id': pack},
       clientMsgId: clientId,
       localStatus: MessageStatus.sending,
     );
@@ -7812,7 +7829,7 @@ class _ChatScreenState extends State<ChatScreen>
         text: '',
         clientMsgId: clientId,
         type: 'sticker',
-        metadata: <String, dynamic>{'path': sticker.path, 'pack_id': packId},
+        metadata: <String, dynamic>{'path': path, 'pack_id': pack},
         replyTo: _replyingTo?.id,
       );
       if (!mounted) return;

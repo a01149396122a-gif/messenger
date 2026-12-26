@@ -1,6 +1,6 @@
-import 'dart:math' as math;
-
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -8,22 +8,24 @@ import '../../data/builtin_stickers.dart';
 import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
+import '../../data/stickers/local_sticker_packs.dart';
+import '../../data/stickers/sticker_repository.dart';
 import '../../design/app_motion.dart';
-import '../../design/widgets/rs_bottom_sheet_frame.dart';
 import '../../design/numerals.dart';
-import '../../theme/app_theme.dart';
 import '../../design/widgets/app_empty_state.dart';
+import '../../design/widgets/rs_bottom_sheet_frame.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import 'sticker_keywords.dart';
+import 'sticker_long_press_sheet.dart';
+import 'sticker_pack_preview_screen.dart';
 import 'stickers/sticker_edit_screen.dart';
 import 'stickers/sticker_pack_picker_sheet.dart';
 import 'stickers/sticker_reorder_screen.dart';
 import 'widgets/message_actions_overlay.dart';
-import 'sticker_long_press_sheet.dart';
-import 'sticker_pack_preview_screen.dart';
-import '../../theme/tokens.dart';
-import 'sticker_keywords.dart';
 
 /// سكيليتون شبكة الملصقات: بلاطات بلون [AppColors.skeletonBase] بنفس المقاس.
 class _StickerSkeletonGrid extends StatelessWidget {
@@ -159,6 +161,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// الشيت بيشتغل عادي قبل الباتش — بنقص صفّين بس، مش شاشة.
   StickerCapabilities _caps = StickerCapabilities.none;
 
+  /// إشعار من الطبقة الأصلية إن حزمة اتضافت أو اتشالت (من نافذة الإضافة
+  /// اللي تطبيق الملصقات بيفتحها)، عشان الشيت يحدّث نفسه وهو مفتوح.
+  StreamSubscription<void>? _localSub;
+
   late final RecentStickersStore _recents =
       widget.recentStore ?? RecentStickersStore();
 
@@ -177,7 +183,21 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     }());
     _load();
     _loadPersonal();
-    _loadCapabilities();
+    unawaited(_loadCapabilities());
+    try {
+      _localSub = StickerRepository.instance.onPacksChanged.listen((_) {
+        if (mounted) unawaited(_load());
+      });
+    } catch (_) {
+      // القناة غير متاحة على الويب أو البيلدات القديمة: تجاهل بأمان.
+    }
+  }
+
+  @override
+  void dispose() {
+    _localSub?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
   /// بنسأل مرة واحدة عند فتح الشيت. أي فشل (الباتش مش مطبَّق، مفيش نت)
@@ -191,6 +211,35 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     }
     if (!mounted) return;
     setState(() => _caps = caps);
+  }
+
+  /// بتضيف الحزم المستوردة من تطبيقات الملصقات للي معروض، مع بلع أي خطأ
+  /// من القناة المحلية حتى لا يتعطل الشيت على الويب أو البيلدات القديمة.
+  ///
+  /// [openOnLocal]: أول فتح للشيت — لو فيه حزمة مستوردة، الشيت بيفتح عليها،
+  /// لأنها اللي المستخدم لسه ضايفها.
+  Future<void> _appendLocalPacks({required bool openOnLocal}) async {
+    List<StickerPack> local;
+    try {
+      local = await LocalStickerPacks.instance.packs();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || local.isEmpty) return;
+    final current = _packs;
+    if (current == null) return;
+    // الحزمة المحلية ممكن تكون اتضافت من إشعار تاني في النص.
+    final existing = current.map((pack) => pack.id).toSet();
+    final fresh = local.where((pack) => !existing.contains(pack.id)).toList();
+    if (fresh.isEmpty) return;
+    setState(() {
+      _packs = <StickerPack>[...current, ...fresh];
+      if (openOnLocal) {
+        final index = _packs!
+            .indexWhere((pack) => LocalStickerPacks.isLocalId(pack.id));
+        if (index >= 0) _tab = index;
+      }
+    });
   }
 
   Future<void> _load() async {
@@ -215,10 +264,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       if (builtin != null) builtin,
       ...server,
     ];
+    final wasEmpty = _packs == null;
     setState(() {
       _packs = packs;
       _error = null;
       if (_tab >= packs.length) _tab = 0;
+    });
+    // تأجيل قراءة الحزم المحلية لما بعد أول frame حتى لا يعطّل فتح الشيت.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_appendLocalPacks(openOnLocal: wasEmpty));
     });
   }
 
@@ -315,6 +370,27 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       _removing = pack.id;
       _error = null;
     });
+    // الحزمة المستوردة مالهاش صف على السيرفر: الحذف من الجهاز نفسه
+    // (الملفات + قاعدة البيانات المحلية).
+    if (LocalStickerPacks.isLocalId(pack.id)) {
+      bool deleted = false;
+      try {
+        deleted = await StickerRepository.instance
+            .deletePack(LocalStickerPacks.packKeyOf(pack.id));
+      } catch (_) {
+        deleted = false;
+      }
+      if (!mounted) return;
+      if (!deleted) {
+        setState(() {
+          _removing = null;
+          _error = 'مش قادرين نحذف الحزمة دلوقتي — جرّب تاني.';
+        });
+        return;
+      }
+      _dropPackFromList(pack);
+      return;
+    }
     try {
       await widget.store.removePack(pack.id);
     } catch (_) {
@@ -325,6 +401,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       });
       return;
     }
+    _dropPackFromList(pack);
+  }
+
+  /// شيل الحزمة من القايمة بعد ما الحذف نجح (سيرفر أو جهاز).
+  void _dropPackFromList(StickerPack pack) {
     if (!mounted) return;
     setState(() {
       _removing = null;
@@ -384,13 +465,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   /// الحزمة المدمجة مش في user_sticker_packs، فترتيبها ثابت في الأول.
   int _firstServerIndex(List<StickerPack> packs) {
-    final first = packs.indexWhere((p) => p.id != BuiltinStickers.packId);
+    final first = packs.indexWhere(
+      (p) => p.id != BuiltinStickers.packId && !LocalStickerPacks.isLocalId(p.id),
+    );
     return first < 0 ? packs.length : first;
   }
 
   // ignore: unused_element
   int _serverPackCount(List<StickerPack> packs) {
-    return packs.where((p) => p.id != BuiltinStickers.packId).length;
+    return packs
+        .where((p) =>
+            p.id != BuiltinStickers.packId && !LocalStickerPacks.isLocalId(p.id))
+        .length;
   }
 
   /// تحريك حزمة خطوة واحدة. الترتيب بيتحفظ بـ RPC بيكتب صفوف المستخدم
@@ -434,13 +520,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   List<StickerItem> _itemsForTab(List<StickerPack> packs) {
     final query = _query.trim().toLowerCase();
     if (query.isEmpty) return _itemsForTabUnfiltered(packs);
-    // البحث **في كل الحزم** مش في التاب المفتوح بس، وبيدوّر في اسم الملصق
-    // كمان مش في الإيموجي واسم الحزمة بس.
-    //
-    // قبل كده: كان بيفلتر التاب الحالي بس، وبالمطابقة على `emojis` (فاضي
-    // في الحزمة المدمجة كلها) أو اسم الحزمة. فالمستخدم بيكتب اسم ملصق →
-    // الشبكة فاضية → الحالة الفاضية بتقول «لسه مفيش ملصقات أخيرة»،
-    // والنتايج مابتتغيّرش. (اتشافت في الفحص: بحث الملصقات مش بيفلتر.)
     final packNameOf = <String, String>{
       for (final pack in packs)
         for (final sticker in pack.stickers) sticker.id: pack.name.toLowerCase(),
@@ -449,8 +528,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       for (final pack in packs)
         for (final sticker in pack.stickers) sticker.id: sticker,
     };
-    // الترتيب: الأخيرة، وبعدها المفضلة، وبعدها كل الحزم — والأحدث أولًا
-    // بمعنى إن اللي المستخدم شافه قبل كده يطلع قبل الغريب.
     final ordered = <StickerItem>[
       ..._recentItems,
       for (final id in _favoriteIds)
@@ -464,8 +541,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             (sticker.id.toLowerCase().contains(query) ||
                 sticker.emojis.toLowerCase().contains(query) ||
                 (packNameOf[sticker.id] ?? '').contains(query) ||
-                // العربي: أسماء الملفات إنجليزي، فالكلمات العربية بتيجي
-                // من ملف البيانات ومطابقة الجذور.
                 (_arKeywords?.matches(sticker.id, _query) ?? false)))
           sticker,
     ];
@@ -488,8 +563,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Widget _emptyState() {
-    // بحث مفيش عليه نتايج ≠ تاب فاضي. الرسالة لازم تقول للمستخدم إن
-    // البحث هو اللي مالقاش، مش إنه لسه مابعتش ملصقات.
     final query = _query.trim();
     if (query.isNotEmpty) {
       return AppEmptyState(
@@ -547,8 +620,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // صف ١: العنوان والوصف (فوق بعض، مش ملزوقين على سطر واحد)،
-          // وزرار الاستيراد والإغلاق.
           SizedBox(
             height: StickerPanelMetrics.headerRowHeight,
             child: Row(
@@ -566,8 +637,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                         style: context.texts.labelMedium!,
                       ),
                       Text(
-                        // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent
-                        // Emoji (MIT).
                         'Fluent Emoji · MIT',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -594,7 +663,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               ],
             ),
           ),
-          // صف ٢: خانة بحث حقيقية (مش أيقونة) + حزمة واتساب.
           SizedBox(
             height: StickerPanelMetrics.searchRowHeight,
             child: Row(
@@ -625,8 +693,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     ),
                   ),
                 ),
-                // حزمة واتساب: زرار أيقونة لوحده (من غير نص) عشان الصف ما
-                // يفيضش على ٣٢٠ بكسل مع تكبير النص، والتلميح بيقول اسمه.
                 IconButton(
                   onPressed: _importing ? null : _importWastickers,
                   tooltip: 'حزمة واتساب (.wastickers)',
@@ -642,14 +708,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   /// شيب واحد في الشريط العلوي.
-  ///
-  /// labelSmall لونه لون نص الشارة (unreadBadgeText) يعني أبيض على شيب
-  /// أبيض، فبنختار اللون حسب حالة الشيب بدل ما نسيبه للتوكن ده.
   // ignore: unused_element
   Widget _chip(String label, {required bool selected, required VoidCallback onTap}) {
     return ChoiceChip(
-      // الاسم ممكن يوصل ٦٠ حرف، فبنحدّد أقصى عرض للشيب ونقصّ بـellipsis
-      // بدل ما الشيب يطلع برّه الشاشة على ٣٢٠.
       label: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width * 0.5,
@@ -669,19 +730,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// شريط التابات: المفضلة، الأخيرة، وبعدهم الحزم.
-  ///
-  /// على تاب الحزمة فيه حاجتين زيادة: ضغط مطوّل = حذف الحزمة (من patch_123)،
-  /// وأسهم ترتيب بتظهر للحزمة المختارة بس عشان الشريط يفضل هادي. الحزمة
-  /// المدمجة مش بتتحذف ومش بتتحرك (مش في user_sticker_packs).
-  /// شريط الحزم تحت اللوحة (فريم `g_296`): أيقونة كل حزمة بدل الشيباب،
-  /// وفي آخر الشريط نجمة المفضلة وأيقونة الأخيرة.
+  /// شريط التابات الحالي (بيلد 258): الحزم (بما فيها المحلية المضافة جنبها)،
+  /// ثم الإيموجي، الأخيرة، الإدارة، والمفضلة.
   Widget _tabsBar(List<StickerPack> packs) {
     return Container(
       key: const ValueKey<String>('sticker_tabs_bar'),
       height: StickerPanelMetrics.tabsBarHeight,
-      // خلفية صريحة + حد علوي: الفصل البصري بين الشبكة والشريط، وأي
-      // رسم بيطلع من الشبكة بيتغطى بدل ما يتداخل مع التابات.
       decoration: BoxDecoration(
         color: context.colors.card,
         border: Border(
@@ -787,8 +841,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   ),
       ),
     );
-    // الحذف مش في وش المستخدم: ضغط مطوّل على أيقونة الحزمة، وبعده
-    // تأكيد. الحزمة المدمجة مش بتتحذف.
     return Tooltip(
       message: pack.name,
       child: pack.id == BuiltinStickers.packId
@@ -800,7 +852,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// أيقونة صغيرة في آخر الشريط (المفضلة/الأخيرة).
+  /// أيقونة صغيرة في آخر الشريط (المفضلة/الأخيرة/الإيموجي/الإدارة).
   Widget _stripIcon({
     required Key key,
     required IconData icon,
@@ -838,8 +890,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       context: context,
       isScrollControlled: true,
       scrollBody: false,
-      // الإطار الموحّد بدل SafeArea عريانة: بيبعد الشيت عن الكيبورد
-      // (viewInsets) وبيدي نفس السطح والاستدارة والحرف بتاع باقي الشيتات.
       builder: (sheetContext) => RsBottomSheetFrame(
         padding: EdgeInsets.zero,
         child: Column(
@@ -919,7 +969,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// الحزمة اللي فيها الملصق ده (لو موجودة في القايمة المحمّلة).
   StickerPack? _packFor(StickerItem sticker) {
     for (final pack in _packs ?? const <StickerPack>[]) {
       for (final item in pack.stickers) {
@@ -929,12 +978,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     return null;
   }
 
-  /// شيت الضغط المطوّل: مفضلة، إضافة لحزمة، تعديل، عرض الحزمة، ونقل الحزمة
-  /// للأعلى.
-  ///
-  /// بندي «إضافة إلى حزمة الملصقات» و«تعديل» بيتـرسموا بس لو السيرفر عنده
-  /// دالة patch_140 وصلاحية التعديل، وبس للملصقات اللي ليها صف في
-  /// `public.stickers` (المدمجة مالهاش).
   Future<void> _openStickerActions(StickerItem sticker) async {
     final pack = _packFor(sticker);
     if (pack == null) return;
@@ -950,11 +993,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       isFavorite: _favoriteIds.contains(sticker.id),
       canFavorite: !BuiltinStickers.isBuiltinPath(sticker.path),
       canReorder: index > first,
-      // الإزالة للحزم اللي من عندنا بس (المدمجة مالها صف في stickers).
       canDelete: onServer,
-      // لما القدرات تكون «مش معروفة» (فشل التحقق) بنسيب الأزرار ظاهرة:
-      // إخفاؤها كان بيوحي إن الميزة اتشالت. المحاولة نفسها بتروح للسيرفر
-      // اللي بيرفض لو مش مسموح، والشيت بيقول السبب.
       canAddToPack: onServer && (_caps.addToPack || !_caps.known),
       canEdit: onServer && (_caps.editSticker || !_caps.known),
       sharedAcrossPacks: _sharedAcrossPacks(pack, sticker),
@@ -970,10 +1009,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// هل نفس الملف (نفس المسار) موجود في حزمة تانية كمان؟
-  ///
-  /// الإضافة لحزمة بتعمل صف جديد بنفس المسار، فالسؤال بيتسأل على المسار مش
-  /// على الـid — الصفّين ليهم id مختلف ونفس الملف.
   bool _sharedAcrossPacks(StickerPack pack, StickerItem sticker) {
     for (final StickerPack other in _packs ?? const <StickerPack>[]) {
       if (other.id == pack.id) continue;
@@ -984,8 +1019,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     return false;
   }
 
-  /// ترتيب ملصقات الحزمة: شاشة سحب، وبعد الحفظ نداء واحد للسيرفر.
-  /// لو النداء فشل، القايمة المحلية بترجع زي ما كانت.
   Future<void> _reorderStickers(StickerPack pack) async {
     if (!mounted) return;
     final List<StickerItem>? ordered = await showStickerReorderScreen(
@@ -1030,11 +1063,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
   }
 
-  /// الحزم اللي ينفع الملصق يتضاف ليها: حزم السيرفر اللي **أملكها**، من غير
-  /// الحزمة اللي الملصق فيها أصلاً.
-  ///
-  /// المالك مش معروف للحزم المدمجة ولا للقايمة اللي جاية من سيرفر أقدم،
-  /// فبنسيبها تظهر والسيرفر هو اللي بيرفض في الآخر (رسالة واضحة للمستخدم).
   List<StickerPack> _addTargets(StickerPack source) {
     final String? me = widget.store.currentUserId;
     return <StickerPack>[
@@ -1044,10 +1072,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     ];
   }
 
-  /// إضافة الملصق لحزمة تانية (نفس الملف، صف جديد).
-  ///
-  /// بعد النجاح بنحدّث القايمة المحلية على طول بالـid اللي رجع من السيرفر،
-  /// فالملصق بيبان في الحزمة التانية من غير ما نعيد قراءة كل حاجة.
   Future<void> _addToPack(StickerPack from, StickerItem sticker) async {
     if (!mounted) return;
     final StickerPack? target = await showStickerPackTargetSheet(
@@ -1096,11 +1120,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
   }
 
-  /// تعديل إيموجي/وسوم ملصق. الصورة ما بتتغيّرش.
-  ///
-  /// المدى بيتحدد بالسيرفر: مع patch_148 النص بيتكتب على كل صفوف نفس الملف
-  /// في حزمي (الإيموجي صفة الملف)، وقبل كده على صف الحزمة دي بس — والشاشة
-  /// بتقول للمستخدم أي واحد فيهم بيحصل.
   Future<void> _editSticker(StickerPack pack, StickerItem sticker) async {
     if (!mounted) return;
     final bool everywhere = _caps.editAllPacks;
@@ -1158,8 +1177,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
   }
 
-  /// حذف ملصق واحد: بينادي السيرفر، وبعد النجاح بيشيله من القايمة
-  /// المحلية. لو فشل بنقول للمستخدم ومفيش حاجة بتتشال من الشاشة.
   Future<void> _deleteSticker(StickerPack pack, StickerItem sticker) async {
     try {
       await widget.store.deleteSticker(sticker.id);
@@ -1190,7 +1207,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
   }
 
-  /// نقل حزمة لأول الترتيب — نفس نداء الترتيب بتاع الأسهم، والرجوع لو فشل.
   Future<void> _movePackToTop(StickerPack pack) async {
     final packs = _packs;
     if (packs == null || _reordering || _removing != null) return;
@@ -1222,8 +1238,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     }
   }
 
-  /// نجمة المفضلة على البلاطة. الملصقات المدمجة مالهاش صف في public.stickers
-  /// فمالهاش نجمة: الجدول بيشترط مفتاح أجنبي على stickers(id).
   Widget _favoriteStar(StickerItem sticker) {
     final isFavorite = _favoriteIds.contains(sticker.id);
     return GestureDetector(
@@ -1243,13 +1257,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// بلاطة ملصق.
-  ///
-  /// [index] و[total] للاسم اللي قارئ الشاشة بيقوله. قبل كده كل بلاطة كانت
-  /// بتعلن «ملصق» وبس، فمستخدم قارئ الشاشة كان بيلف على ٤٠ بلاطة كلهم
-  /// بنفس الاسم وما يقدرش يعرف هو واقف على أنهي واحد.
   Widget _stickerTile(StickerItem sticker, {int? index, int? total}) {
-    final showStar = !BuiltinStickers.isBuiltinPath(sticker.path);
+    final showStar =
+        !BuiltinStickers.isBuiltinPath(sticker.path) && !sticker.isLocalFile;
     final String label = index != null && total != null
         ? 'ملصق ${Ar.number(index + 1)} من ${Ar.number(total)}'
         : 'ملصق';
@@ -1259,36 +1269,46 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           child: InkWell(
             key: ValueKey<String>('sticker_tile_${sticker.id}'),
             onTap: () => _pick(sticker),
-            // الضغط المطوّل بيفتح شيت إجراءات الملصق (فريم `g_305`).
             onLongPress: () => _openStickerActions(sticker),
             borderRadius: BorderRadius.circular(Radii.r12),
             overlayColor: WidgetStatePropertyAll<Color>(
               context.colors.pressedOverlay,
             ),
             child: RepaintBoundary(
-              child: sticker.path.startsWith('assets/')
-                  ? Image.asset(
-                      sticker.path,
-                      semanticLabel: label,
+              child: sticker.isLocalFile
+                  ? Image.file(
+                      File(sticker.path),
+                      semanticLabel: 'ملصق',
                       width: Sizes.stickerTileMin - Space.u16,
                       height: Sizes.stickerTileMin - Space.u16,
                       fit: BoxFit.contain,
-                    )
-                  : CachedMediaImage(
-                      path: sticker.path,
-                      semanticLabel: label,
-                      bucket: StickerImportService.bucket,
-                      width: Sizes.stickerTileMin - Space.u16,
-                      height: Sizes.stickerTileMin - Space.u16,
-                      fit: BoxFit.contain,
-                      // المستخدم فتح معرض الملصقات بنفسه:
-                      // ده تحميل صريح، مش تنزيل تلقائي.
-                      alwaysLoad: true,
-                      errorWidget: Icon(
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => Icon(
                         Icons.emoji_emotions_outlined,
                         color: context.colors.textSecondary,
                       ),
-                    ),
+                    )
+                  : sticker.path.startsWith('assets/')
+                      ? Image.asset(
+                          sticker.path,
+                          semanticLabel: label,
+                          width: Sizes.stickerTileMin - Space.u16,
+                          height: Sizes.stickerTileMin - Space.u16,
+                          fit: BoxFit.contain,
+                        )
+                      : CachedMediaImage(
+                          path: sticker.path,
+                          semanticLabel: label,
+                          bucket: StickerImportService.bucket,
+                          width: Sizes.stickerTileMin - Space.u16,
+                          height: Sizes.stickerTileMin - Space.u16,
+                          fit: BoxFit.contain,
+                          alwaysLoad: true,
+                          errorWidget: Icon(
+                            Icons.emoji_emotions_outlined,
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
             ),
           ),
         ),
@@ -1307,14 +1327,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final packs = _packs;
     return SafeArea(
       top: false,
-      // الشيت بارتفاع محتواه (230dp من الـAPK) وملزوق تحت. قبل كده الـAlign
-      // كان جوّه الـContainer، فالكونتينر كان بيتمدد لارتفاع الشيت كله
-      // ويسيب فراغ كبير فوق العنوان.
       child: Align(
         alignment: Alignment.bottomCenter,
-        // من غير heightFactor الـAlign بيتمدد لأقصى ارتفاع مسموح في الشيت
-        // (٩٠٪ من الشاشة)، والمحتوى بيقعد في قاعه — فالباقي بيبقى أسود فاضي
-        // والضغط «برة» واقع على الشيت نفسه مش على الحاجز.
         heightFactor: 1,
         child: Container(
           decoration: BoxDecoration(
@@ -1333,8 +1347,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             constraints: const BoxConstraints(maxWidth: Layout.maxWidthSheet),
             child: SizedBox(
               key: const ValueKey<String>('sticker_panel'),
-              // 230dp من الـAPK، ومحدودة بارتفاع الشاشة عشان الشاشات
-              // القصيرة (أفقي/تابلت صغير) ما تتكسرش.
               height: math.min(
                 StickerPanelMetrics.panelHeightFor(
                   math.min(
@@ -1368,8 +1380,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                 icon: Icons.emoji_emotions_outlined,
                                 title: 'مفيش ملصقات لسه',
                                 description:
-                                    'اضغط «استيراد» وهات الملصقات اللي عندك من '
-                                    'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
+                                    'من أي تطبيق ملصقات: اضغط «إضافة» هناك واختار '
+                                    '«رسايل» من القائمة. أو اضغط «استيراد» وهات '
+                                    'صور من جهازك.',
                                 actionLabel: 'استيراد ملصقات',
                                 onAction: _importing ? null : _import,
                               )
@@ -1388,35 +1401,27 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final items = _itemsForTab(packs);
     return Column(
       children: <Widget>[
-        // ClipRect حوالين الشبكة: الملصق أو إطار الـfocus كان بيترسم برّه
-        // حدود الـExpanded فيطلع فوق شريط التابات اللي تحته.
         Expanded(
           child: ClipRect(
             child: items.isEmpty
-              ? _emptyState()
-              : GridView.builder(
-                  padding: const EdgeInsets.all(Space.u12),
-                  // حد أقصى لعرض الخانة: على شاشة عريضة
-                  // (أو شيت بقى scroll-controlled) الأربع
-                  // خانات كانوا بيتوسّعوا لـ٣٥٠ بكسل للملصق.
-                  // ٤ أعمدة زي فريم `g_296`، مش max-extent اللي كان بيطلع
-                  // ٥ أعمدة على ٤١٢.
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: Space.u8,
-                    crossAxisSpacing: Space.u8,
+                ? _emptyState()
+                : GridView.builder(
+                    padding: const EdgeInsets.all(Space.u12),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisSpacing: Space.u8,
+                      crossAxisSpacing: Space.u8,
+                    ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) => _stickerTile(
+                      items[index],
+                      index: index,
+                      total: items.length,
+                    ),
                   ),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) => _stickerTile(
-                    items[index],
-                    index: index,
-                    total: items.length,
-                  ),
-                ),
           ),
         ),
-        // شريط الحزم تحت الشبكة زي الفريم.
         _tabsBar(packs),
       ],
     );

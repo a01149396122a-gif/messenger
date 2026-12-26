@@ -35,6 +35,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- قفل التطبيق: بصمة الإصبع -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- تطبيقات الملصقات اللي بتحمي الـContentProvider بتاعها بصلاحية
+         خاصة بواتساب: من غير الإذن ده الـquery بيرجع SecurityException،
+         والمستخدم بيشوف رسالة إن التطبيق ده بيسمح لواتساب بس. -->
+    <uses-permission android:name="com.whatsapp.sticker.READ" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <!-- تحديث التطبيق من جوه نفسه: التطبيق مش على متجر، فلازم إذن
          التثبيت من بره المتجر عشان يقدر يسلّم الـAPK للمثبّت. -->
@@ -143,6 +147,49 @@
                     android:scheme="https"
                     android:host="a01149396122a-gif.github.io"
                     android:pathPrefix="/messenger-web" />
+            </intent-filter>
+        </activity>
+        <!-- استقبال حزمة ملصقات من تطبيق ملصقات تاني.
+             الفلتر الأول هو اللي بيخلّي «رسايل» تظهر في نفس القائمة
+             اللي فيها واتساب وواتساب للأعمال وStickerConv:
+             تطبيقات الملصقات بتعمل queryIntentActivities على الأكشن ده
+             وبتعرض كل تطبيق مسجّل عليه.
+
+             تحذير: ممنوع <data android:mimeType> جوه الفلتر ده — أندرويد
+             مش بيطابق الـIntent بتاع البروتوكول لو الفلتر اتقيّد بنوع،
+             والتطبيق يختفي من القائمة.
+
+             Activity منفصلة بـlaunchMode="standard": المرسل بيفتحها
+             بـstartActivityForResult، وأي وضع تاني (singleTask/singleTop
+             مع taskAffinity مختلف) بيخلي أندرويد يبعت RESULT_CANCELED
+             فورًا ويكسر الإضافة. -->
+        <activity
+            android:name=".stickers.StickerImportActivity"
+            android:exported="true"
+            android:launchMode="standard"
+            android:excludeFromRecents="true"
+            android:label="رسايل"
+            android:theme="@style/Theme.Rasayel.StickerImport"
+            android:configChanges="orientation|keyboardHidden|screenSize|locale|layoutDirection">
+            <intent-filter>
+                <action android:name="com.whatsapp.intent.action.ENABLE_STICKER_PACK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- مسار احتياطي: ملصق أو أكتر بصيغة WebP من شيت المشاركة. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/webp" />
+            </intent-filter>
+            <!-- مسار احتياطي: فتح ملف .wastickers (ZIP) من مدير الملفات
+                 أو من شيت المشاركة بنوع zip. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/zip" />
             </intent-filter>
         </activity>
         <!-- أيقونة التطبيق على الشاشة الرئيسية.
