@@ -2191,7 +2191,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // شكل واتساب: pill بحدود هادية، والمختار بيتعبّى بلمسة أكسنت خفيفة
     // بدل التعبئة الكاملة وعلامة الصح.
     final accent = context.p.accent;
-    return ChoiceChip(
+    // قارئ الشاشة كان بيقول الشرائح دي «checkbox» — والفلاتر مش مربعات
+    // اختيار، دي اختيار واحد من مجموعة. البوابة بتعلّمها كزر مختار جوه
+    // مجموعة، وبتشيل دلالات الـChoiceChip الداخلية اللي كانت بتقول
+    // checkbox، وبتنقل فعل الضغط نفسه للـSemantics عشان قارئ الشاشة يقدر
+    // يفعّلها.
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: ChoiceChip(
       showCheckmark: false,
       side: BorderSide(
         color: selected ? accent : context.colors.border,
@@ -2220,6 +2232,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         AppHaptics.trigger(AppHaptic.selection);
         onTap();
       },
+      ),
     );
   }
 
