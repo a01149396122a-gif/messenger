@@ -276,10 +276,11 @@ class ChatComposerBar extends StatelessWidget {
                               // السقف اللي السيرفر بيفرضه على طول النص
                               // (`kMaxMessageChars`).
                               maxLength: kMaxMessageChars,
-                              // ومن غير قص صامت: النص الطويل بيتلزق كامل،
-                              // والعدّاد فوق الحقل بيقول إنه عدّى، والإرسال
-                              // بيتمنع برسالة واضحة في `chat_screen._sendNow`.
-                              maxLengthEnforcement: MaxLengthEnforcement.none,
+                              // الإدخال نفسه بيتوقف عند السقف: لصق ١٠٠٠٠ حرف
+                              // كان بيدخل كله ويقفل الإرسال، والمستخدم يلاقي
+                              // نفسه محبوس يمسح ٦٠٠٠ حرف بإيده. `enforced`
+                              // بيقصّ اللصق عند الحد بدل ما يرفضه كله.
+                              maxLengthEnforcement: MaxLengthEnforcement.enforced,
                               // العدّاد الافتراضي بيترسم تحت الحقل وبيكبّر
                               // الشريط دايماً. عدّادنا فوق الحقل وقرب السقف بس.
                               buildCounter: _noCounter,
@@ -339,6 +340,7 @@ class ChatComposerBar extends StatelessWidget {
                                 Padding(
                                   padding: const EdgeInsetsDirectional.only(
                                     top: Space.u2,
+                                    start: Space.u4,
                                     end: Space.u4,
                                   ),
                                   // liveRegion: قارئ الشاشة بيقول السبب لما
@@ -349,10 +351,16 @@ class ChatComposerBar extends StatelessWidget {
                                     liveRegion: true,
                                     container: true,
                                     child: Text(
+                                      // نص قصير: السطر ده عرضه محدود بعرض
+                                      // الحقل، والجملة الطويلة كانت بتتقص من
+                                      // أولها («الرسالة» مش ظاهرة).
                                       over
-                                          ? 'طويلة أوي — ${Ar.number(kMaxMessageChars)} حرف هو الحد الأقصى'
+                                          ? 'الحد ${Ar.number(kMaxMessageChars)} حرف'
                                           : '${Ar.number(length)} / ${Ar.number(kMaxMessageChars)}',
                                       textAlign: TextAlign.end,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 11, // design-lint: ok (عدّاد صغير جوه المكوّن)
                                         height: 1.2,

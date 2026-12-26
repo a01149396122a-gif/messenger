@@ -58,12 +58,17 @@ class ContactMatchService {
 
     if (international) {
       if (digits.length < 8 || digits.length > 15) return null;
+      // كود الدولة في E.164 ما بيبدأش بصفر: «+0000000000» مش رقم.
+      if (digits.startsWith('0')) return null;
       return '+$digits';
     }
 
     if (digits.startsWith('00')) {
       digits = digits.substring(2);
       if (digits.length < 8 || digits.length > 15) return null;
+      // «0000000000» كانت بتتحفظ وتتعرض «+00000000»: بعد شيل 00 الباقي
+      // بيبدأ بصفر، وده مش كود دولة.
+      if (digits.startsWith('0')) return null;
       return '+$digits';
     }
 

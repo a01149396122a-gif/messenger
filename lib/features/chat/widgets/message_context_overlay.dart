@@ -77,6 +77,7 @@ class MessageContextAction {
     bool canDeleteOther = false,
     bool canSelect = true,
     bool canReplyPrivately = false,
+    DateTime? deleteEveryoneUntil,
   }) {
     final DateTime currentTime = now ?? DateTime.now();
     final int ageSec = currentTime.difference(createdAt).inSeconds;
@@ -84,7 +85,12 @@ class MessageContextAction {
     // بدل ما نطفي «تعديل» على رسالة توها وصلت.
     final int age = ageSec < 0 ? 0 : ageSec;
     final bool canEdit = isMine && hasText && !isDeleted && age < editWindowSeconds;
-    final bool canDeleteEveryone = isMine && age < deleteEveryoneSeconds;
+    // النافذة: لو الرسالة شايلة موعدها من السيرفر ([deleteEveryoneUntil])
+    // بنقارن بيه. الرجوع لـ`createdAt + النافذة` للرسايل القديمة بس.
+    final bool canDeleteEveryone = isMine &&
+        (deleteEveryoneUntil != null
+            ? currentTime.isBefore(deleteEveryoneUntil)
+            : age < deleteEveryoneSeconds);
 
     return <MessageContextAction>[
       if (canSelect)
@@ -200,7 +206,8 @@ class MessageContextOverlayConfig {
       MessageContextOverlayConfig(
     reactionPalette: localPalette,
     editWindowSeconds: 900,
-    deleteEveryoneSeconds: 3600,
+    // ٤٨ ساعة — نفس رقم `app_remote_config` بعد patch_161.
+    deleteEveryoneSeconds: 172800,
   );
 
   final List<String> reactionPalette;

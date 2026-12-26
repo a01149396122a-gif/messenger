@@ -80,7 +80,9 @@ class _StarredScreenState extends State<StarredScreen> {
       final items = await widget.repository.myStarredMessages();
       if (!mounted) return;
       setState(() {
-        _items = items;
+        // المحذوفة للجميع بتتشال من المفضلة: الصف باقي على السيرفر بس
+        // نصه اتمسح، فمكانها مش هنا.
+        _items = items.where((m) => !m.isDeleted).toList();
         _error = null;
       });
     } catch (e) {
@@ -109,7 +111,7 @@ class _StarredScreenState extends State<StarredScreen> {
   Widget build(BuildContext context) {
     final items = _items;
     return Scaffold(
-      appBar: const SettingsAppBar('المحفوظات'),
+      appBar: const SettingsAppBar('مميزة بنجمة'),
       body: DesktopSettingsBody(
         child: items == null
             // هيكل تحميل بدل سبينر: الصفحة بتبان بتترتب، ومفيش قفزة في
@@ -118,7 +120,7 @@ class _StarredScreenState extends State<StarredScreen> {
             : items.isEmpty
                 ? AppEmptyState(
                     icon: Icons.bookmark_border_rounded,
-                    title: 'محفوظاتك فاضية',
+                    title: 'مفيش رسايل مميزة',
                     description: _error ??
                         'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
                     isError: _error != null,

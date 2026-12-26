@@ -137,6 +137,9 @@ import '../../core/haptics/app_haptics.dart';
 ///
 /// العرض هنا مكتوب عندنا (مش مكتبة جاهزة) عشان الشكل يبقى بتاعنا بالكامل،
 /// ويبقى RTL مظبوط من غير مفاجآت. البيانات كلها من الريبو.
+/// اختيار المستخدم في دايلوج حذف الرسالة.
+enum _DeleteChoice { forMe, forEveryone }
+
 class ChatScreen extends StatefulWidget {
   /// عدّاد بناء الشاشة — للاختبارات بس (حارس أداء السكرول).
   @visibleForTesting
@@ -840,6 +843,10 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// رسايل المحادثة دي المستنية النت.
   int _outboxCount = 0;
+  /// فيه صف في الطابور اتحاول إرساله وفشل (أو مفيش نت). نص الشريط بييجي
+  /// من حالة الطابور دي، مش من حالة الاتصال: الاتصال ممكن يقول «أونلاين»
+  /// والسيرفر رافض — و«بتتبعت دلوقتي» ساعتها كذب على المستخدم.
+  int _outboxAttempted = 0;
 
   /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
   /// "حاول تاني" بدل ما تفضل تعيد بصمت.
@@ -964,6 +971,9 @@ class _ChatScreenState extends State<ChatScreen>
     // القايمة) كان بيفتح بكومبوزر شغال و`myRole` قديم من الكاش. بنسأل
     // العضوية من أول لحظة، فالشات بيفتح مقفول لو مش عضو.
     unawaited(_verifyMembership());
+    // ساعة السيرفر: قرارات زي نافذة «حذف للجميع» بتتحسب عليها، مش على
+    // ساعة الجهاز.
+    unawaited(widget.repository.syncServerClock());
     // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
     unawaited(VoiceService.instance.bindUser(widget.me.id));
     _voiceStateSub = VoiceService.instance.playerState.listen(_onVoiceState);
@@ -2408,6 +2418,9 @@ class _ChatScreenState extends State<ChatScreen>
     setState(() {
       _outboxCount = pending.where((e) => !e.failed).length;
       _outboxFailed = pending.where((e) => e.failed).length;
+      _outboxAttempted = pending.any((e) => !e.failed && e.attempts > 0)
+          ? 1
+          : (pending.isEmpty ? 0 : _outboxAttempted);
       // بعد reload الرسايل المؤقتة مش موجودة في الذاكرة: من غير ما نرجّعها
       // المستخدم بيفتح المحادثة ومالقاش الرسالة اللي كان بعتها — يعني
       // ضياع في نظره حتى لو هي في الطابور.
@@ -3575,7 +3588,10 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       final pinned = await widget.repository.pinnedMessages(widget.chat.id);
       if (!mounted) return;
-      _setStateBatched(() => _pinned = pinned);
+      // المحذوفة للجميع مالهاش مكان في شريط المثبتات: البار بيعرض نصها،
+      // والنص ده بقى «—» على السيرفر.
+      _setStateBatched(
+          () => _pinned = pinned.where((m) => !m.isDeleted).toList());
     } catch (error, stack) {
       // patch_033 لسه ما اتطبقش: الشات شغال من غير مثبت
       if (!isOfflineError(error)) {
@@ -4477,9 +4493,19 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _sendNow() async {
-    // نفس الحارس: ما بنبعتش ونص الـIME لسه بيتكوّن. الحرف الواحد اللي كان
-    // بيتبعت بدل الجملة الكاملة كان بيطلع من هنا.
-    if (_input.value.composing.isValid) return;
+    // نص الـIME لسه بيتكوّن: بنثبّت التركيب الأول وبعدين نبعت النص الكامل.
+    //
+    // قبل كده كان `return` صامت: المستخدم يدوس إرسال ومايحصلش أي حاجة —
+    // لا فقاعة ولا خطأ ولا حتى مسح للنص. الحرف الواحد اللي كان بيتبعت بدل
+    // الجملة الكاملة هو اللي خلّى الحارس ده يتولد؛ تثبيت التركيب بيحل
+    // الاتنين: النص كامل، والضغطة بتعمل حاجة.
+    if (_input.value.composing.isValid) {
+      final String composed = _input.text;
+      _input.value = TextEditingValue(
+        text: composed,
+        selection: TextSelection.collapsed(offset: composed.length),
+      );
+    }
     final text = _input.text.trim();
     if (text.isEmpty) return;
     // رسالة من علامات بس («.» أو «…») مش رسالة: كانت بتتبعت كفقاعة خضرا
@@ -4563,9 +4589,17 @@ class _ChatScreenState extends State<ChatScreen>
           )
           .timeout(_sendTimeout);
       if (!mounted) return;
+      if (sent == null) {
+        // السيرفر رد من غير صف (رد مش 2xx اتلغى في الطريق، أو رفض مش
+        // متصنّف): الرسالة **مش** اتبعتت. قبل كده الفقاعة كانت بتتشال هنا
+        // على أي حال — يعني رسالة تختفي من الشات ومن غير صف في الطابور
+        // ولا أي خطأ. دلوقتي بترجع الطابور كمستحقة وتتعاد لوحدها.
+        await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
+        return;
+      }
       setState(() {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
-        if (sent != null) _bySeq[sent.seq] = sent;
+        _bySeq[sent.seq] = sent;
       });
       if (sent != null) {
         unawaited(PerfLog.record(
@@ -4583,11 +4617,20 @@ class _ChatScreenState extends State<ChatScreen>
         unawaited(_loadReactions(onlyMissing: true));
       }
     } catch (e) {
-      if (!mounted) return;
+      // **الحفظ قبل أي شرط على الشاشة.** كان هنا `if (!mounted) return;`
+      // قبل ما الرسالة تدخل الطابور: لو المستخدم خرج من المحادثة والطلب
+      // فشل بعدها، الرسالة كانت تضيع — لا وصلت السيرفر ولا اتحفظت في
+      // الطابور (١٢ رسالة من ٦٠ في اختبار الضغط، في تلات دفعات).
       if (e is TimeoutException || isOfflineError(e)) {
         // مفيش نت (أو الطلب علّق): بتدخل الطابور وبتتبعت لوحدها. الحالة
         // بتفضل "بتتبعت" مش "فشلت" — الفشل معناه إن حد لازم يتصرف.
         await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
+        return;
+      }
+      if (!mounted) {
+        // خطأ حقيقي والشاشة اتقفلت: بنحفظها فاشلة في الطابور عشان تظهر
+        // لصاحبها لما يرجع، بدل ما تضيع.
+        await _persistFailedSend(clientId, text, optimistic, replyTo, replyMeta);
         return;
       }
       // حد سرعة الإرسال: الرسالة مش فاشلة، بتستنى في الطابور وتتعاد
@@ -4599,7 +4642,13 @@ class _ChatScreenState extends State<ChatScreen>
           chatId: widget.chat.id,
           text: text,
           createdAt: optimistic.createdAt,
+          type: optimistic.type,
           replyTo: replyTo,
+          // **السياق لازم يمشي مع الصف.** من غير `replyMeta` الرسالة اللي
+          // بتضرب حد السرعة بتتبعت بعدين كرسالة عادية: لقطة الرد بتضيع
+          // (فالرد يبان مش رد)، و`private_to` بيضيع — يعني رد خاص يتبعت
+          // لكل أعضاء المحادثة. ده تسريب، مش شكل.
+          metadata: replyMeta,
         ));
         if (!mounted) return;
         if (queued) {
@@ -4609,7 +4658,10 @@ class _ChatScreenState extends State<ChatScreen>
             nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
           );
           if (!mounted) return;
-          setState(() => _outboxCount = _outboxCount + 1);
+          setState(() {
+            _outboxCount = _outboxCount + 1;
+            _outboxAttempted = 1;
+          });
           _syncOutboxRetryTimer();
           _toast(rateLimit.message);
           return;
@@ -4661,7 +4713,10 @@ class _ChatScreenState extends State<ChatScreen>
           : 'الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
       return;
     }
-    setState(() => _outboxCount = _outboxCount + 1);
+    setState(() {
+      _outboxCount = _outboxCount + 1;
+      _outboxAttempted = 1;
+    });
     _syncOutboxRetryTimer();
     // الأعداد من الطابور نفسه: ممكن العنصر كان في الطابور كـfailed
     // واتشال وأتضاف تاني، فالعدّاد اليدوي بيبقى غلط.
@@ -4670,6 +4725,9 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         _outboxCount = pending.where((e) => !e.failed).length;
         _outboxFailed = pending.where((e) => e.failed).length;
+        _outboxAttempted = pending.any((e) => !e.failed && e.attempts > 0)
+            ? 1
+            : (pending.isEmpty ? 0 : _outboxAttempted);
         // الرسالة دي بقت في الطابور فعلًا: الساعة عليها صح.
         _queuedIds.add(clientId);
       });
@@ -4699,9 +4757,26 @@ class _ChatScreenState extends State<ChatScreen>
         replyTo: replyTo,
         metadata: replyMeta,
       ));
-      // الطابور مليان: الفقاعة بتفضل في الذاكرة بس — أحسن من إننا نقول
-      // للمستخدم إنها محفوظة وهي مش.
-      if (!queued) return;
+      // الطابور مليان: الفقاعة بتفضل في الذاكرة بس. لازم المستخدم يعرف
+      // إنها **مش محفوظة** — السكوت هنا معناه إنها تضيع مع أول قفل للتطبيق
+      // والمستخدم فاكرها اتبعتت.
+      if (!queued) {
+        // مش قادرين نحفظها: الفقاعة لازم تبان فاشلة (مش «بتتبعت» للأبد)،
+        // والنص يرجع لصندوق الكتابة عشان المستخدم يقدر ينسخه، ومسودة
+        // محفوظة كخط أخير لو الشاشة اتقفلت قبل ما ياخد باله.
+        unawaited(_drafts.save(widget.chat.id, text));
+        if (!mounted) return;
+        setState(() => _markOutgoing(clientId, MessageStatus.failed));
+        if (_input.text.trim().isEmpty) {
+          _input.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+        }
+        _toast('مش قادر أحفظ الرسالة على الجهاز — الطابور مليان. '
+            'النص رجع في صندوق الكتابة.');
+        return;
+      }
       await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
       if (!mounted) return;
       final pending = await Outbox.instance.forChat(widget.chat.id);
@@ -4709,6 +4784,9 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         _outboxCount = pending.where((e) => !e.failed).length;
         _outboxFailed = pending.where((e) => e.failed).length;
+        _outboxAttempted = pending.any((e) => !e.failed && e.attempts > 0)
+            ? 1
+            : (pending.isEmpty ? 0 : _outboxAttempted);
       });
       _syncOutboxRetryTimer();
     } catch (_) {
@@ -5188,39 +5266,68 @@ class _ChatScreenState extends State<ChatScreen>
   /// عدد الفقاعات اللي بتدخل بتدرّج أول ما الشات يفتح.
   static const int _staggerCount = 6;
 
-  /// حذف ناعم: مفيش حوار تأكيد، والتراجع متاح.
+  /// **كل** مسارات حذف الرسالة بتعدي من هنا: زرار السلة في شريط الأكشن،
+  /// بنود ⋮، وشاشة المحفوظات. الدايلوج بيسأل اختيارين زي واتساب، وبعده
+  /// كل اختيار بيمشي على مساره الحقيقي ([_deleteForEveryone] أو
+  /// [_deleteForMe]) — مفيش حذف مباشر بضغطة واحدة من غير تأكيد.
+  ///
+  /// «حذف للجميع» مابيتعرضش أصلًا لو مش مسموح (مش رسالتي، أو عدّت نافذة
+  /// الحذف، أو محادثة محفوظة) — بدل ما يتعرض وبعدين يفشل على السيرفر.
+  Future<void> _confirmDelete(ChatMessage message) async {
+    final bool canEveryone = _messageActionsFor(message).any(
+      (MessageContextAction a) => a.id == MessageContextAction.idDelete,
+    );
+    final _DeleteChoice? choice = await showAppDialog<_DeleteChoice>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('حذف الرسالة'),
+        contentPadding: const EdgeInsets.symmetric(vertical: Space.u8),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              key: const Key('delete_for_me'),
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('حذف عندي'),
+              subtitle: const Text('هتتشال من عندك بس، والباقي هيفضل شايفها.'),
+              onTap: () =>
+                  Navigator.of(dialogContext).pop(_DeleteChoice.forMe),
+            ),
+            if (canEveryone)
+              ListTile(
+                key: const Key('delete_for_everyone'),
+                leading: const Icon(Icons.delete_sweep_outlined),
+                title: const Text('حذف للجميع'),
+                subtitle: const Text('هتتشال من عندك وعند كل اللي في المحادثة.'),
+                onTap: () =>
+                    Navigator.of(dialogContext).pop(_DeleteChoice.forEveryone),
+              ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == _DeleteChoice.forEveryone) {
+      await _deleteForEveryone(message);
+    } else {
+      await _deleteForMe(message);
+    }
+  }
+
+  /// حذف للجميع بعد التأكيد: طوي ← تراجع ٦ ثواني ← نداء السيرفر.
   ///
   /// الرسالة بتطوي ([MaybeCollapseAway] هي اللي بترسم الطي) وبتتشال من
   /// القايمة على طول، ورسالة الحالة بتدّي «تراجع» 6 ثواني. النداء للسيرفر
   /// بيتبعت بعد المهلة دي، فلو المستخدم رجعها مفيش حاجة بتوصل للسيرفر
   /// أصلًا. لو السيرفر رفض، بترجع في مكانها بالخطأ المكتوب.
-  Future<void> _deleteMessage(ChatMessage message) async {
-    // واتساب بيسأل قبل الحذف للجميع. نفس الترتيب: تأكيد ← طوي ← تراجع ٦ ثواني.
-    final bool? confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        // المحفوظ مالوش «للجميع»: الجروب ده عضو واحد بس (أنا)، فالنص
-        // القديم كان بيوعد بحذف عند ناس مش موجودة.
-        title: Text(_isSavedChat ? 'تمسح الرسالة المحفوظة؟' : 'حذف للجميع؟'),
-        content: Text(
-          _isSavedChat
-              ? 'الرسالة المحفوظة هتتشال ومش ترجع تاني.'
-              : 'هتتشال من عندك وعند كل اللي في المحادثة.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          destructiveTextButton(
-            dialogContext,
-            label: 'حذف',
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+  Future<void> _deleteForEveryone(ChatMessage message) async {
+    if (!mounted) return;
     // بنطويها الأول (200ms) وبعدين بنشيلها، بدل ما تختفي في فريم واحد
     // والصفوف اللي تحتها تنط لفوق.
     setState(() => _collapsing.add(message.id));
@@ -5231,25 +5338,13 @@ class _ChatScreenState extends State<ChatScreen>
       _collapsing.remove(message.id);
       _bySeq.remove(message.seq);
     });
-    _pendingDeletes[message.id] = (message: message, forEveryone: true);
-    // مش «اتحذفت»: السيرفر لسه ما وافقش. النجاح بيتقال بعد النداء
-    // ([_commitDelete])، والفشل بيرجّع الرسالة برسالة فيها السبب.
-    _toast(
-      'بيتحذف للجميع…',
-      actionLabel: 'تراجع',
-      onAction: () {
-        if (!mounted) return;
-        _deleteTimers.remove(message.id)?.cancel();
-        _pendingDeletes.remove(message.id);
-        setState(() => _putUnlessNewer(message));
-      },
-    );
-    _deleteTimers.remove(message.id)?.cancel();
-    _deleteTimers[message.id] = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      _deleteTimers.remove(message.id);
-      _pendingDeletes.remove(message.id);
-      unawaited(_commitDelete(message));
-    });
+    // **مفيش مهلة تراجع هنا.** الحذف للجميع بيتنفّذ فورًا زي واتساب:
+    // المهلة كانت وعد في الذاكرة بس — المستخدم يقفل التطبيق أو يعمل
+    // reload في الست ثواني، المؤقّت يموت، والرسالة تفضل على السيرفر
+    // ومختفية من الشات (فراغ ما بيتحلّش، ورسالة «اتحذفت» وهي ما اتحذفتش).
+    // النجاح بيتقال بعد رد السيرفر ([_commitDelete])، والفشل بيرجّع
+    // الرسالة بتوست فيه السبب.
+    await _commitDelete(message);
   }
 
   /// «حذف عندي» نجح على السيرفر: بنسجّله في طقم المخفي في الكاش.
@@ -5315,12 +5410,52 @@ class _ChatScreenState extends State<ChatScreen>
         chatId: widget.chat.id,
         messageId: message.id,
       );
+      // **الكاش لازم يتعلّم الحذف كمان، مش الليستة في الذاكرة بس.**
+      // «حذف عندي» كان بيعمل كده من الأول؛ «حذف للجميع» لأ — فالرسالة
+      // كانت تختفي من الشات وترجع تبان أول ما الشات يتفتح من اللقطة
+      // المخزّنة (وبعدها الرد من السيرفر هو اللي يشيلها، ولو مفيش رد
+      // تفضل راجعة).
+      _rememberHidden(<String>[message.id]);
+      // الردود اللي بتقتبس الرسالة دي: الاقتباس بيتعرض من اللمحة المحفوظة
+      // في `metadata`، فبتفضل فيها نص الرسالة الأصلية. السيرفر بيكتب
+      // «رسالة محذوفة» في نسخته، والكاش المحلي لازم يعمل نفس الشيء.
+      _scrubReplySnapshots(message.id);
       if (mounted) _toast('الرسالة اتحذفت');
     } catch (e) {
       if (!mounted) return;
       setState(() => _putUnlessNewer(message));
       _toast(deletionFailureMessage(e, what: 'الحذف للجميع'));
     }
+  }
+
+  /// بيمسح نص الرسالة المحذوفة من لمحات الردود المحمّلة.
+  ///
+  /// بيشتغل على الذاكرة والكاش مع بعض: لو اشتغل على الذاكرة بس، اللمحة
+  /// القديمة ترجع مع أول فتح للشات من اللقطة.
+  void _scrubReplySnapshots(String deletedId) {
+    var changed = false;
+    for (final MapEntry<int, ChatMessage> entry in _bySeq.entries.toList()) {
+      final ChatMessage m = entry.value;
+      final Map<String, dynamic>? meta = m.metadata;
+      if (meta == null) continue;
+      final Object? snap = meta[replySnapshotKey];
+      if (snap is! Map) continue;
+      if (snap['id'] != deletedId) continue;
+      if (snap['preview'] == 'رسالة محذوفة') continue;
+      _bySeq[entry.key] = m.copyWith(
+        metadata: <String, dynamic>{
+          ...meta,
+          replySnapshotKey: <String, dynamic>{
+            ...Map<String, dynamic>.from(snap),
+            'preview': 'رسالة محذوفة',
+          },
+        },
+      );
+      changed = true;
+    }
+    if (!changed) return;
+    _scheduleCacheSave();
+    if (mounted) setState(() {});
   }
 
   /// مين عمل التفاعل — بيتفتح بالدوس المطول على شريط التفاعل تحت
@@ -5537,6 +5672,9 @@ class _ChatScreenState extends State<ChatScreen>
     const MessageContextOverlayConfig limits =
         MessageContextOverlayConfig.serverDefaults;
     return MessageContextAction.buildStandardActions(
+      // ساعة السيرفر: نفس مصدر قرار السيرفر في النافذة، مش ساعة الجهاز.
+      now: widget.repository.now,
+      deleteEveryoneUntil: message.deleteEveryoneUntil,
       isMine: mine,
       hasText: hasText,
       isPinned: _pinned.any((m) => m.id == message.id),
@@ -5673,6 +5811,13 @@ class _ChatScreenState extends State<ChatScreen>
           repository: widget.repository,
           chat: widget.chat,
           me: widget.me,
+          // نفس الحالة المرسومة على الفقاعة بالحرف.
+          delivery: deliveryStateOf(
+            localStatus: message.localStatus,
+            seq: message.seq,
+            deliveredCeiling: _ceilings.value.delivered,
+            readCeiling: _ceilings.value.read,
+          ),
         ));
       case MessageContextAction.idReplyPrivately:
         setState(() {
@@ -5694,9 +5839,10 @@ class _ChatScreenState extends State<ChatScreen>
       case MessageContextAction.idEdit:
         _editMessage(message);
       case MessageContextAction.idDelete:
-        _deleteMessage(message);
       case MessageContextAction.idDeleteForMe:
-        _deleteForMe(message);
+        // الاتنين بيفتحوا نفس الدايلوج: القايمة بتقول نية مبدئية، والقرار
+        // النهائي (عندي/للجميع) بيتاخد جوه الدايلوج.
+        unawaited(_confirmDelete(message));
       case MessageContextAction.idReport:
         unawaited(_reportMessage(message));
     }
@@ -5806,12 +5952,35 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// مشاركة نص الرسالة (أو اللينك اللي جواها) لتطبيق تاني عبر شيت النظام.
+  ///
+  /// على الويب `navigator.share` مش موجود في كل المتصفحات (كروم لينكس
+  /// مثلًا). زمان الضغطة كانت بتقفل القايمة وتضيع في سكوت: الدالة بترجع
+  /// false والشرط كان بيطلع من غير توست، وأي استثناء كان بيتبلع في
+  /// `unawaited`. دلوقتي أي طريق غير «المشاركة حصلت» بينسخ النص ويقول
+  /// للمستخدم إنه اتنسخ.
   Future<void> _shareMessage(ChatMessage message) async {
     final text = message.content.trim();
-    if (text.isEmpty) return;
-    final ok = await media_io.shareText(text);
-    if (!mounted || ok) return;
-    _toast('مش قادر أشارك — انسخ النص وانشره');
+    if (text.isEmpty) {
+      _toast('الرسالة دي مفيهاش نص يتشارك');
+      return;
+    }
+    bool shared = false;
+    try {
+      shared = await media_io.shareText(text);
+    } catch (_) {
+      shared = false;
+    }
+    if (!mounted || shared) return;
+    bool copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {
+      copied = false;
+    }
+    if (!mounted) return;
+    _toast(copied
+        ? 'المشاركة مش متاحة هنا — النص اتنسخ'
+        : 'مش قادر أشارك — انسخ النص وانشره');
   }
 
   Future<void> _openUrl(String url) async {
@@ -6603,7 +6772,7 @@ class _ChatScreenState extends State<ChatScreen>
             return true;
           },
           onDelete: (ChatMessage m) async {
-            await _deleteMessage(m);
+            await _confirmDelete(m);
             return true;
           },
           onReact: (ChatMessage m, String emoji) async {
@@ -8179,35 +8348,40 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    // نفس منطق النسخة اللي كانت شغالة (5992c21a): ✓ واحدة لحد ما الطرف
-    // التاني يقرا، وبعدها ✓✓ بلون القراءة. مفيش حالة بتعرض فراغ.
-    switch (message.localStatus) {
-      case MessageStatus.sending:
+    // **مصدر واحد**: [deliveryStateOf] هي نفس الدالة اللي شيت «معلومات
+    // الرسالة» بيقرا منها، فالفقاعة والشيت ما يتناقضوش أبدًا.
+    //
+    // أربع حالات زي واتساب: ✓ = السيرفر حفظها، ✓✓ رمادي = وصلت جهاز الطرف
+    // التاني ولسه مفتحهاش، ✓✓ سماوي = قراها. السقفين جايين من السيرفر
+    // (`fetchCeilings`) ومن إشارات الـrealtime.
+    final DeliveryState state = deliveryStateOf(
+      localStatus: message.localStatus,
+      seq: message.seq,
+      deliveredCeiling: _ceilings.value.delivered,
+      readCeiling: _ceilings.value.read,
+    );
+    switch (state) {
+      case DeliveryState.pending:
         return Icon(
           Icons.schedule_rounded,
           size: Sizes.tickIconState,
           color: c.outgoingTime,
         );
-      case MessageStatus.failed:
+      case DeliveryState.failed:
         return Icon(
           Icons.error_outline_rounded,
           size: Sizes.tickIconState,
           color: context.colors.danger,
         );
-      case MessageStatus.sent:
-      case null:
-        // أربع حالات زي واتساب: ✓ = السيرفر حفظها، ✓✓ رمادي = وصلت جهاز
-        // الطرف التاني ولسه مفتحهاش، ✓✓ سماوي = قراها. السقفين جايين من
-        // السيرفر (`fetchCeilings`) ومن إشارات الـrealtime.
-        final int delivered = _ceilings.value.delivered;
-        final int read = _ceilings.value.read;
-        final bool hasSeq = message.seq > 0 && message.seq < localSeqFloor;
-        final bool isRead = hasSeq && message.seq <= read;
-        final bool isDelivered = hasSeq && message.seq <= delivered;
-        return TickMark(
-          color: isRead ? c.statusRead : c.statusSent,
-          count: isRead || isDelivered ? 2 : 1,
-        );
+      case DeliveryState.unknown:
+        // رسالة بلا seq حقيقي وبلا حالة محلية: مفيش أيقونة بدل ✓ كدابة.
+        return const SizedBox.shrink();
+      case DeliveryState.sent:
+        return TickMark(color: c.statusSent, count: 1);
+      case DeliveryState.delivered:
+        return TickMark(color: c.statusSent, count: 2);
+      case DeliveryState.read:
+        return TickMark(color: c.statusRead, count: 2);
     }
   }
 
@@ -10054,6 +10228,9 @@ class _ChatScreenState extends State<ChatScreen>
     return OutboxBar(
       failed: _outboxFailed,
       pending: _outboxCount,
+      // «مستنية» = صف في الطابور اتحاول وفشل (أو مفيش نت خالص).
+      // «بتتبعت دلوقتي» = الصف لسه ما اتحاولش والنت شغال.
+      offline: pending > 0 && (offline || _outboxAttempted > 0),
       onRetry: _retryFailedOutbox,
       onRetryPending: _retryOutboxNow,
     );
@@ -11674,10 +11851,16 @@ class OutboxBar extends StatelessWidget {
     required this.pending,
     required this.onRetry,
     required this.onRetryPending,
+    this.offline = false,
   });
 
   final int failed;
   final int pending;
+
+  /// الشبكة واقعة فعلًا؟ لو لأ، الطابور بيتبعت دلوقتي (بحد سرعة السيرفر)،
+  /// والنص لازم يقول كده بدل ما يقول «مستنية النت» والنت شغال.
+  final bool offline;
+
   final VoidCallback onRetry;
 
   /// المستني مش مرفوض: محاولة فورية بعد تصفير الباك أوف.
@@ -11728,7 +11911,7 @@ class OutboxBar extends StatelessWidget {
                 two: 'رسالتين',
                 few: 'رسايل',
                 many: 'رسالة',
-              )} مستنية النت',
+              )} ${offline ? 'مستنية النت' : 'بتتبعت دلوقتي'}',
               // المحاولة اليدوية للطابور المستني: من غيرها المستخدم مستني
               // الباك أوف لوحده ومفيش قدامه أي تصرف (كانت في الشريط القديم
               // وضاعت وقت توحيد الشريط).

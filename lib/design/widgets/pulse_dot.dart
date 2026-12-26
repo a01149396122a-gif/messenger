@@ -23,6 +23,13 @@ class _PulseDotState extends State<PulseDot>
     duration: activeMotion.pulse,
   );
 
+  /// منحنى النبض بيتعمل مرة واحدة ويتشال في [dispose].
+  ///
+  /// قبل كده كان بيتعمل جوه `build()`، وكل `CurvedAnimation` بيسجّل مستمع
+  /// على الـcontroller ومبيتشالش — فكل rebuild كان بيزوّد مستمع دايم.
+  CurvedAnimation? _curved;
+  Animation<double>? _opacity;
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +49,7 @@ class _PulseDotState extends State<PulseDot>
 
   @override
   void dispose() {
+    _curved?.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -49,10 +57,14 @@ class _PulseDotState extends State<PulseDot>
   @override
   Widget build(BuildContext context) {
     if (motionLocked) return widget.child;
+    final curved = _curved ??= CurvedAnimation(
+      parent: _controller,
+      curve: activeMotion.standardCurve,
+    );
+    final opacity =
+        _opacity ??= Tween<double>(begin: 1, end: 0.35).animate(curved);
     return FadeTransition(
-      opacity: Tween<double>(begin: 1, end: 0.35).animate(
-        CurvedAnimation(parent: _controller, curve: activeMotion.standardCurve),
-      ),
+      opacity: opacity,
       child: widget.child,
     );
   }

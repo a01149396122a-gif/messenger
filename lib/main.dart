@@ -66,8 +66,11 @@ Future<void> main() async {
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
       // بعد initializeApp: التقاط أخطاء الواجهة والـ zone الرئيسي.
       await CrashReporting.init();
-    } catch (_) {
-      // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة ولا تقارير أخطاء
+    } catch (error, stack) {
+      // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة ولا تقارير أخطاء.
+      // بنسيب أثر في اللوج بدل ما الفشل يضيع تمامًا: `adb logcat` على الجهاز
+      // هو المكان الوحيد اللي بيبان فيه قبل ما أي تقارير تشتغل.
+      debugPrint('[boot] firebase init failed: $error\n$stack');
     }
   }
 

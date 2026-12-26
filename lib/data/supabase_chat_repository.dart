@@ -9,6 +9,7 @@ import 'ar_text.dart';
 import 'auto_download_settings.dart';
 import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
+import 'saved_chat.dart';
 import 'crash_reporting.dart';
 import '../domain/models/app_user.dart';
 import '../domain/models/linked_device.dart';
@@ -19,6 +20,7 @@ import '../domain/models/avatar_update.dart';
 import '../domain/models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_delivery.dart';
+import 'media_storage.dart' show activeMediaStorage;
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import '../domain/models/message.dart';
@@ -1160,8 +1162,22 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<String> createGroupChat(String title, List<String> memberUids) async {
+    final String trimmed = title.trim();
+    final String? me = _db.auth.currentUser?.id;
+    // «الرسائل المحفوظة» محادثة مع النفس: جروب بعضو واحد (أنا).
+    // `create_group_chat` بتشيل المنشئ من القايمة وبتطلب عضو واحد على
+    // الأقل بعده، فبترجع 400 «at least one member» — والمحفوظات ما
+    // بتتعملش خالص. بنروح لـRPC مستقلة (`patch_160`) بدل ما نرخّي شرط
+    // إنشاء المجموعات.
+    final bool selfOnly = me != null &&
+        memberUids.where((String uid) => uid != me).isEmpty &&
+        trimmed == savedChatTitle;
+    if (selfOnly) {
+      final result = await _db.rpc('ensure_saved_chat');
+      return result as String;
+    }
     final result = await _db.rpc('create_group_chat', params: {
-      'p_title': title.trim(),
+      'p_title': trimmed,
       'p_members': memberUids,
     });
     return result as String;
@@ -1868,6 +1884,54 @@ class SupabaseChatRepository implements ChatRepository {
       throw MessageGoneException('الرسالة دي مبقاش ينفع تتشال — يمكن اتشالت.');
     }
     invalidateChatListCache();
+    // الميديا: السيرفر بيقول المسار **بس لو** مفيش رسالة تانية (غير
+    // محذوفة) بتشاور على نفس الملف — الرفع بالـsha256 فالصورة ممكن تكون
+    // في رسايل تانية. أي فشل هنا مش فشل حذف: الرسالة اتشالت خلاص.
+    await _deleteMediaIfUnreferenced(messageId);
+  }
+
+  /// فرق ساعة السيرفر عن ساعة الجهاز. صفر لحد أول مزامنة.
+  Duration _serverOffset = Duration.zero;
+
+  /// وقت آخر مزامنة للساعة.
+  DateTime? _clockSyncedAt;
+
+  @override
+  DateTime get now => WallClock.now().add(_serverOffset);
+
+  @override
+  Future<void> syncServerClock() async {
+    final DateTime? last = _clockSyncedAt;
+    // مزامنة كل ٥ دقايق كفاية: الساعة بتنجرف ببطء، وكل فتح شات مش محتاج نداء.
+    if (last != null &&
+        DateTime.now().difference(last) <
+            const Duration(minutes: 5)) {
+      return;
+    }
+    try {
+      final result = await _db.rpc('server_now');
+      final DateTime? server = result is String ? DateTime.tryParse(result) : null;
+      if (server == null) return;
+      _serverOffset = server.difference(WallClock.now());
+      _clockSyncedAt = DateTime.now();
+    } catch (error) {
+      debugPrint('[clock] مزامنة ساعة السيرفر فشلت: $error');
+    }
+  }
+
+  /// بتنضّف ملف الرسالة المحذوفة من التخزين لو مبقاش فيه مرجع ليه.
+  Future<void> _deleteMediaIfUnreferenced(String messageId) async {
+    try {
+      final path = await _db.rpc('message_media_path', params: <String, dynamic>{
+        'p_id': messageId,
+      });
+      if (path is! String || path.isEmpty) return;
+      await activeMediaStorage.delete(path);
+    } catch (error) {
+      // مش بنبلعها بصمت: بتتسجل، وبتظهر في تشخيص العميل.
+      debugPrint('[media] تنظيف ميديا رسالة محذوفة فشل: $error');
+      _logReadDiagnostic('delete_media_failed message=$messageId error=$error');
+    }
   }
 
   // ================= الأعضاء =================

@@ -392,6 +392,16 @@ abstract class ChatRepository {
   });
   Future<void> deleteMessage({required String chatId, required String messageId});
 
+  /// ساعة السيرفر المقدّرة على الجهاز ده.
+  ///
+  /// القرارات اللي السيرفر بيفرضها (نافذة «حذف للجميع» مثلًا) بتتحسب على
+  /// ساعة السيرفر. أي مقارنة بساعة الجهاز بتغلط لو الساعة متظبطة غلط،
+  /// فالواجهة بتسأل الريبو عن الوقت ده بدل `DateTime.now()`.
+  DateTime get now;
+
+  /// بيزامن فرق ساعة السيرفر عن ساعة الجهاز. بيتنادى عند فتح الشات.
+  Future<void> syncServerClock();
+
   /// كل المحظورين ببياناتهم من دالة واحدة على السيرفر.
   Future<List<AppUser>> blockedUsers();
 

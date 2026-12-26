@@ -66,13 +66,20 @@ Future<void> tapMessageMenuLabel(WidgetTester tester, String label) async {
 }
 
 /// «حذف للجميع» بيسأل قبل ما ينفّذ (حوار «حذف للجميع؟»). بيدوس «حذف» لو ظهر.
-Future<void> confirmDeleteDialog(WidgetTester tester) async {
+/// بيكمّل دايلوج الحذف: بيختار [choose] (افتراضي «حذف عندي»).
+///
+/// الدايلوج بقى هو المسار الوحيد لكل أنواع الحذف (زرار السلة، بنود ⋮،
+/// المحفوظات)، وبيعرض اختيارين بدل زرار «حذف» واحد.
+Future<void> confirmDeleteDialog(
+  WidgetTester tester, {
+  String choose = 'حذف عندي',
+}) async {
   final Finder dialog = find.byType(AlertDialog);
   if (dialog.evaluate().isEmpty) return;
-  final Finder confirm = find.descendant(
+  final Finder option = find.descendant(
     of: dialog,
-    matching: find.text('حذف'),
+    matching: find.text(choose),
   );
-  await tester.tap(confirm.last);
+  await tester.tap(option.last);
   await tester.pumpAndSettle();
 }

@@ -55,7 +55,14 @@ class OutboxPrefsStore implements OutboxStore {
     if (raw == null) return;
     final stamp = DateTime.now().millisecondsSinceEpoch;
     // المتصفح ماعندهوش ملفات: بنحط النسخة تحت مفتاح تاني ونشيل الأصلي.
-    await prefs.setString('$key.unreadable-$stamp', raw);
+    //
+    // الشرط على نتيجة الحجز: `setString` بترجع false لو الكوتا خلصت. قبل
+    // كده كنا بنشيل الأصل على أي حال، فلو الحجز فشل البيانات تروح خلاص
+    // (لا نسخة ولا أصل). الأهون إننا نسيب الأصل زي ما هو ونقول بصراحة
+    // إننا مش قادرين ننقله.
+    final saved =
+        await prefs.setString('$key.unreadable-$stamp', raw);
+    if (!saved) throw StateError('outbox: تعذّر نقل الطابور التالف جانبًا');
     await prefs.remove(key);
   }
 }
@@ -93,7 +100,14 @@ class OutboxFileStore implements OutboxStore {
       await file.rename(target);
     } catch (_) {
       // rename ممكن يفشل (ملف مقفول، أو نظام ملفات مختلف): بننسخ ونمسح.
-      await file.copy(target);
+      // بنمسح الأصل بس بعد ما نتأكد إن النسخة اتحفظت وطوله نفس الطول —
+      // نسخة ناقصة + مسح = ضياع كامل.
+      final copy = await file.copy(target);
+      final int targetLen = await copy.length();
+      final int sourceLen = await file.length();
+      if (targetLen != sourceLen || targetLen == 0) {
+        throw StateError('outbox: النسخة الجانبية ناقصة — الأصل ما اتمسحش');
+      }
       await file.delete();
     }
   }
@@ -362,6 +376,12 @@ class Outbox {
 
   List<OutboxItem> _items = <OutboxItem>[];
   bool _loaded = false;
+
+  /// القراءة فشلت فشل عابر: ممنوع نكتب على الملف لحد ما قراءة تنجح.
+  ///
+  /// الكتابة في الحالة دي معناها إن الليستة اللي في الذاكرة (فاضية أو
+  /// ناقصة) هتحل محل الملف اللي فيه الرسايل المستنية.
+  bool _writesBlocked = false;
   String? _uid;
   OutboxStore? _store;
   Future<void> _writeLock = Future<void>.value();
@@ -390,7 +410,13 @@ class Outbox {
 
   /// أقصى عدد رسايل مستنية — حماية من طابور بيكبر للأبد لو الجهاز
   /// قعد أسبوع من غير نت.
-  static const int _maxItems = 200;
+  ///
+  /// كان ٢٠٠، وده كان بيسيب رسايل برّه الطابور في أي دفعة كتابة سريعة:
+  /// حد السيرفر ٣٠ رسالة/دقيقة، فـ٢٠٠ رسالة = ٧ دقايق كتابة بس. اللي
+  /// بيترفض بعد كده مش بيتخزن، والفشل اللي بعده بيبقى في الذاكرة لوحده
+  /// ويضيع مع أول قفل للتطبيق. ٢٠٠٠ رسالة نصية ≈ ١.٥ ميجا في أسوأ حالة،
+  /// وده رقم آمن على الموبايل والويب.
+  static const int _maxItems = 2000;
 
   /// عدد مرات الرفض من السيرفر بعدها العنصر بيبقى failed ومش بيتحاول
   /// لوحده تاني (المستخدم بيدوس "حاول تاني").
@@ -410,6 +436,7 @@ class Outbox {
     _uid = uid;
     _store = null;
     _loaded = false;
+    _writesBlocked = false;
     _items = <OutboxItem>[];
     if (uid != null) {
       await load();
@@ -480,6 +507,7 @@ class Outbox {
     _userEpoch++;
     _store = store;
     _loaded = false;
+    _writesBlocked = false;
     _items = <OutboxItem>[];
     // الأقفال اللي بتتسلسل عليها العمليات بتتبني في زون معيّن؛ في
     // الاختبارات الزون بيتغيّر بين الاختبارات، فبنبدأ من جديد.
@@ -524,16 +552,24 @@ class Outbox {
       // يعني رسالة مستنية تختفي من الطابور بسبب قرص مشغول لحظة.
       if (e is FormatException) {
         await _quarantine();
-      } else {
-        CrashReporting.record(e, st, reason: 'outbox:read');
+        if (epoch != _userEpoch) return;
+        _loaded = true;
+        _items = <OutboxItem>[];
+        return;
       }
-      if (epoch != _userEpoch) return;
-      _loaded = true;
-      _items = <OutboxItem>[];
+      // فشل قراءة عابر (ملف مقفول، قرص مشغول، صلاحية مؤقتة) **مش** معناه
+      // إن الطابور فاضي. قبل كده كنا بنعلّم `_loaded` وبنفضّي الذاكرة،
+      // وأول `enqueue` بعدها كان بيكتب الليستة الفاضية فوق الملف — يعني
+      // كل الرسايل المستنية القديمة اتمسحت في صمت. دلوقتي: `_loaded` بيفضل
+      // false (القراءة بتتعاد في النداء اللي بعده) وبنمنع أي كتابة على
+      // الملف لحد ما قراءة تنجح.
+      CrashReporting.record(e, st, reason: 'outbox:read');
+      _writesBlocked = true;
       return;
     }
     if (epoch != _userEpoch) return;
     _loaded = true;
+    _writesBlocked = false;
     if (raw == null || raw.trim().isEmpty) return;
     try {
       final decoded = jsonDecode(raw);
@@ -570,6 +606,7 @@ class Outbox {
   /// الفشل، الرسالة كانت بتفضل في الذاكرة بس والمستخدم فاكرها محفوظة،
   /// وأول قفل للتطبيق بتضيع في صمت.
   Future<bool> _flushToDisk() async {
+    if (_writesBlocked) return false;
     final epoch = _userEpoch;
     final snapshot = List<OutboxItem>.from(_items);
     var ok = true;

@@ -165,7 +165,12 @@ Future<bool> shareText(String text) async {
     final data = <String, String>{'text': body}.jsify();
     final result = navigator.callMethod<JSAny?>('share'.toJS, data);
     if (result.isA<JSPromise>()) {
-      await (result as JSPromise).toDart;
+      // سقف زمني: لو المتصفح فتح شيت النظام وعلق (أو الوعد ما اتحلّش)،
+      // الضغطة ما تفضلش معلّقة للأبد من غير أي رد للمستخدم.
+      await (result as JSPromise).toDart.timeout(
+        const Duration(seconds: 90), // design-lint: ok (مهلة، مش حركة)
+        onTimeout: () => null,
+      );
     }
     return true;
   } catch (error) {

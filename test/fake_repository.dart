@@ -97,6 +97,10 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// محادثات موجودة على السيرفر ومش في القايمة المحمّلة (صفحة تانية).
+  final Map<String, ChatSummary> extraChats = <String, ChatSummary>{};
+
+  @override
   Future<ChatSummary?> loadChat(String chatId) async {
     calls.add('loadChat:$chatId');
     final err = loadChatError;
@@ -104,7 +108,7 @@ class FakeRepository implements ChatRepository {
     for (final chat in _chats) {
       if (chat.id == chatId) return chat;
     }
-    return null;
+    return extraChats[chatId];
   }
 
   @override
@@ -451,6 +455,19 @@ class FakeRepository implements ChatRepository {
       editError = null;
       throw error;
     }
+  }
+
+  /// ساعة الريبو الوهمي: الاختبارات بتقدر تقدّمها أو تأخّرها عشان تختبر
+  /// قرارات «السيرفر» من غير ما تلمس ساعة الجهاز الحقيقية.
+  DateTime? serverNowOverride;
+  int serverClockSyncs = 0;
+
+  @override
+  DateTime get now => serverNowOverride ?? DateTime.now();
+
+  @override
+  Future<void> syncServerClock() async {
+    serverClockSyncs++;
   }
 
   @override
@@ -1303,6 +1320,7 @@ ChatMessage message({
   String type = 'text',
   DateTime? expiresAt,
   DateTime? createdAt,
+  DateTime? deleteEveryoneUntil,
 }) =>
     ChatMessage(
       id: id,
@@ -1313,4 +1331,5 @@ ChatMessage message({
       type: type,
       createdAt: createdAt ?? DateTime(2026, 12, 20, 10, 30),
       expiresAt: expiresAt,
+      deleteEveryoneUntil: deleteEveryoneUntil,
     );

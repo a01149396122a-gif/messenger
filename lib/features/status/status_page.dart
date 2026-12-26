@@ -271,7 +271,7 @@ class _StatusPageState extends State<StatusPage> {
               padding: EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u32, Space.u16, Space.u16),
               child: Text(
-                'مفيش تحديثات من جهات اتصالك. لما حد تنشر حالته هتلاقيها هنا.',
+                'مفيش تحديثات من جهات اتصالك. لما حد ينشر حالته هتلاقيها هنا.',
                 textAlign: TextAlign.center,
               ),
             ),

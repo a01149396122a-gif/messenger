@@ -26,6 +26,7 @@ abstract final class AppErrors {
 
     final raw = error.toString();
     final lower = raw.toLowerCase();
+    final statusCode = _statusCode.firstMatch(lower)?.group(1);
 
     if (lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
@@ -36,20 +37,25 @@ abstract final class AppErrors {
     if (lower.contains('timeout') || lower.contains('timed out')) {
       return 'السيرفر اتأخر في الرد — جرّب تاني';
     }
+    // المطابقة هنا كانت substring: أي رسالة فيها `session_id` كانت بتطلع
+    // «الجلسة انتهت»، وأي معرّف فيه `401` كان بياخد نفس الرسالة.
     if (lower.contains('jwt') ||
-        lower.contains('401') ||
+        statusCode == '401' ||
         lower.contains('unauthorized') ||
-        lower.contains('session')) {
+        lower.contains('authsessionmissing') ||
+        lower.contains('refresh token') ||
+        _hasWord(lower, 'session')) {
       return 'الجلسة انتهت — سجّل الدخول تاني';
     }
-    if (lower.contains('403') || lower.contains('permission') ||
-        lower.contains('policy')) {
+    if (statusCode == '403' ||
+        lower.contains('permission') ||
+        _hasWord(lower, 'policy')) {
       return 'مالكش صلاحية للخطوة دي';
     }
-    if (lower.contains('404') || lower.contains('not found')) {
+    if (statusCode == '404' || lower.contains('not found')) {
       return 'الحاجة دي مش موجودة — يمكن اتمسحت';
     }
-    if (lower.contains('429') || lower.contains('rate limit')) {
+    if (statusCode == '429' || lower.contains('rate limit')) {
       return 'محاولات كتير ورا بعض — استنى شوية وجرّب';
     }
     if (lower.contains('duplicate') || lower.contains('already exists')) {
@@ -63,6 +69,14 @@ abstract final class AppErrors {
 
   /// رسالة قصيرة في توست، بلون الخطأ وبأيقونة واحدة. بترجّع الرسالة
   /// النهائية عشان الاختبارات تقدر تتأكد إنها عربية.
+  /// كود HTTP كتوكن لوحده — مش جوه معرّف أطول (`chat_2401`، uuid فيه 401).
+  static final RegExp _statusCode =
+      RegExp(r'(?<![0-9a-z_-])(401|403|404|429)(?![0-9a-z_-])');
+
+  /// كلمة كاملة: `session_id` مش «جلسة»، و`privacy_policy` مش «صلاحية».
+  static bool _hasWord(String text, String word) =>
+      RegExp('(?<![a-z_])$word(?![a-z_])').hasMatch(text);
+
   static String showToast(BuildContext context, Object error, {IconData? icon}) {
     final message = humanize(error);
     _show(context, message, icon: icon ?? Icons.error_outline, isError: true);

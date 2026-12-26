@@ -23,6 +23,7 @@ class ChatMessage {
     this.editedAt,
     this.deletedAt,
     this.expiresAt,
+    this.deleteEveryoneUntil,
     this.replyTo,
     this.metadata,
     this.revision = 0,
@@ -45,6 +46,13 @@ class ChatMessage {
   /// بيجي من السيرفر: `created_at + إعداد المحادثة وقت الإرسال`، يعني العدّاد
   /// بيبدأ من لحظة الإرسال. `null` = الرسالة مش بتختفي.
   final DateTime? expiresAt;
+
+  /// آخر لحظة مسموح فيها «حذف للجميع» — من **ساعة السيرفر**.
+  ///
+  /// العميل بيقارنها بساعة السيرفر ([ChatRepository.now]) مش بساعة الجهاز:
+  /// قبل كده كان بيحسب `createdAt + نافذة` بساعة الجهاز، وساعة متأخرة أو
+  /// مقدّمة كانت بتخفي البند أو تظهره وهو هيفشل.
+  final DateTime? deleteEveryoneUntil;
 
   /// الرسالة المردود عليها (uuid) — الحماية في الداتابيز بتتحقق إنها
   /// في نفس المحادثة.
@@ -253,6 +261,9 @@ class ChatMessage {
       editedAt: edited is String ? DateTime.tryParse(edited)?.toLocal() : null,
       deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
       expiresAt: expires is String ? DateTime.tryParse(expires)?.toLocal() : null,
+      deleteEveryoneUntil: map['delete_everyone_until'] is String
+          ? DateTime.tryParse(map['delete_everyone_until'] as String)?.toLocal()
+          : null,
       revision: (map['revision'] as num?)?.toInt() ?? 0,
       replyTo: map['reply_to'] as String?,
       clientMsgId: map['client_msg_id'] as String?,
@@ -273,6 +284,7 @@ class ChatMessage {
         'edited_at': editedAt?.toIso8601String(),
         'deleted_at': deletedAt?.toIso8601String(),
         'expires_at': expiresAt?.toIso8601String(),
+        'delete_everyone_until': deleteEveryoneUntil?.toIso8601String(),
         'revision': revision,
         'reply_to': replyTo,
         'metadata': metadata,

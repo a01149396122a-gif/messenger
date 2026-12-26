@@ -52,6 +52,13 @@ class _BubbleEnterState extends State<BubbleEnter>
   /// الـTransform والـOpacity بيفضلوا بقيمهم المحايدة، فالرسم ما بيتغيّرش.
   late final bool _animated = widget.fresh;
 
+  /// منحنى الحركة بيتعمل **مرة واحدة** مع الـcontroller.
+  ///
+  /// قبل كده كان بيتعمل جوه `build()`، وكل `CurvedAnimation` بيسجّل مستمع
+  /// على الـcontroller ومبيتشالش — فكل إعادة بناء للفقاعة كانت بتسيب مستمع
+  /// زيادة على نفس الـcontroller للأبد.
+  CurvedAnimation? _curved;
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +67,10 @@ class _BubbleEnterState extends State<BubbleEnter>
       _controller.value = 1;
       return;
     }
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: activeMotion.emphasizedCurve,
+    );
     _controller.addStatusListener(_onStatus);
     if (widget.delay == Duration.zero) {
       _controller.forward();
@@ -78,6 +89,7 @@ class _BubbleEnterState extends State<BubbleEnter>
 
   @override
   void dispose() {
+    _curved?.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -86,11 +98,7 @@ class _BubbleEnterState extends State<BubbleEnter>
   Widget build(BuildContext context) {
     // رسالة قديمة: من غير أي طبقة زيادة.
     if (!_animated) return widget.child;
-    final motion = activeMotion;
-    final curved = CurvedAnimation(
-      parent: _controller,
-      curve: motion.emphasizedCurve,
-    );
+    final curved = _curved!;
     return AnimatedBuilder(
       animation: curved,
       builder: (context, child) {

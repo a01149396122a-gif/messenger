@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/message_delivery.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
@@ -25,6 +26,12 @@ Future<void> showMessageInfoSheet({
   required ChatRepository repository,
   required ChatSummary chat,
   required AppUser me,
+  /// حالة التسليم المشتقة من نفس دالة الفقاعة ([deliveryStateOf]).
+  ///
+  /// الشيت كان بيقرا `localStatus` بس، وده بيفضل `sent` للأبد بعد ما
+  /// السيرفر يستلم — فالفقاعة تعرض ✓✓ والشيت يقول «اتبعتت». دلوقتي
+  /// الاتنين بياخدوا نفس القيمة من نفس المكان.
+  DeliveryState? delivery,
 }) {
   return showAppSheet<void>(
     context: context,
@@ -35,6 +42,7 @@ Future<void> showMessageInfoSheet({
       repository: repository,
       chat: chat,
       me: me,
+      delivery: delivery,
     ),
   );
 }
@@ -45,12 +53,14 @@ class _MessageInfoSheet extends StatefulWidget {
     required this.repository,
     required this.chat,
     required this.me,
+    this.delivery,
   });
 
   final ChatMessage message;
   final ChatRepository repository;
   final ChatSummary chat;
   final AppUser me;
+  final DeliveryState? delivery;
 
   @override
   State<_MessageInfoSheet> createState() => _MessageInfoSheetState();
@@ -137,18 +147,27 @@ class _MessageInfoSheetState extends State<_MessageInfoSheet> {
     return '${Ar.dayLabel(at)}، ${Ar.date(at)}، ${Ar.clock12(at)}';
   }
 
+  /// نفس [DeliveryState] اللي الفقاعة بترسم منها العلامة، بترجمة عربية.
   String get _statusLabel {
     final ChatMessage m = widget.message;
     if (m.senderId != widget.me.id) return 'تم الاستلام';
-    switch (m.localStatus) {
-      case MessageStatus.sending:
-        return 'بيتبعت';
-      case MessageStatus.failed:
-        return 'فشل الإرسال';
-      case MessageStatus.sent:
-      case null:
-        return 'اتبعتت';
-    }
+    final DeliveryState state = widget.delivery ??
+        deliveryStateOf(
+          localStatus: m.localStatus,
+          seq: m.seq,
+          // من غير سقوف (الشيت اتفتح لوحده في تست أو من مكان تاني):
+          // أقل حالة معروفة، مش «اتقرت» بالغلط.
+          deliveredCeiling: 0,
+          readCeiling: 0,
+        );
+    return switch (state) {
+      DeliveryState.pending => 'بيتبعت',
+      DeliveryState.failed => 'فشل الإرسال',
+      DeliveryState.unknown => 'مش معروف',
+      DeliveryState.sent => 'اتبعتت',
+      DeliveryState.delivered => 'اتسلّمت',
+      DeliveryState.read => 'اتقرت',
+    };
   }
 
   String get _senderName => widget.message.senderId == widget.me.id

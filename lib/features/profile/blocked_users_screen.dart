@@ -9,6 +9,7 @@ import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/chat_list_skeleton.dart';
+import '../../design/ltr_text.dart';
 
 /// قايمة المحظورين: تشوفهم وتفك الحظر من هنا.
 ///
@@ -121,7 +122,13 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                         ),
                       ),
                       title: Text(user.displayName, style: context.texts.titleMedium),
-                      subtitle: Text('@${user.username}', style: context.texts.bodySmall),
+                      // عزل LTR: من غيره الـ@ بتقف في آخر الاسم على RTL
+                      // («qa_212b@») لأن النص بيبدأ بحرف لاتيني والمحرك
+                      // بيحسب اتجاه السطر من أول حرف قوي.
+                      subtitle: LtrText(
+                        '@${user.username}',
+                        style: context.texts.bodySmall,
+                      ),
                       trailing: TextButton(
                         onPressed: _busy ? null : () => _unblock(user),
                         child: const Text('إلغاء الحظر'),

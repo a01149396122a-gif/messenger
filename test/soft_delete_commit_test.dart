@@ -57,7 +57,7 @@ void main() {
     await tester.longPress(find.text('رسالة رقم 1'));
     await tester.pumpAndSettle();
     await tapMessageMenuLabel(tester, 'حذف للجميع');
-    await confirmDeleteDialog(tester);
+    await confirmDeleteDialog(tester, choose: 'حذف للجميع');
     // مش pumpAndSettle: بيقدّم الوقت وممكن يعدّي الست ثواني.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

@@ -18,10 +18,13 @@ const EdgeInsetsDirectional _rowPadding = EdgeInsetsDirectional.symmetric(
   horizontal: SettingsType.rowHorizontalPadding,
 );
 
-/// سطر الشرح: 14sp + 3dp = 17dp.
-const double _subtitleLineHeight = (SettingsType.rowSubtitleSize +
-        SettingsType.rowSubtitleLineSpacing) /
-    SettingsType.rowSubtitleSize;
+/// سطر الشرح: 14sp + 3dp = 17dp، بس **بحد أدنى** يفصل الحروف العربية.
+///
+/// `(14+3)/14 = 1.21` كان بيطلع صندوق السطر أقصر من ارتفاع الحروف العربية
+/// (الألف والهمزة والشدّة بتطلع فوق الصندوق)، فالسطر كان بيتراكب على الصف
+/// اللي فوقه في شاشة الإشعارات. 1.32 هو نفس الـ17dp تقريبًا بصريًا مع مساحة
+/// كافية للحروف.
+const double _subtitleLineHeight = 1.32;
 
 /// قالب شاشات الإعدادات الفرعية (مواصفة ٥): عنوان قسم، كارت، صف، سويتش،
 /// راديو، وهيكل تحميل.

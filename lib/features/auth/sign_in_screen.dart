@@ -610,6 +610,15 @@ class _SignInScreenState extends State<SignInScreen> {
                               ),
                             ),
                             onFieldSubmitted: (_) => _busy ? null : _submit(),
+                            // تعديل كلمة السر لازم يعيد تقييم حقل التأكيد:
+                            // الخطأ «الكلمتين مش زي بعض» كان بيفضل ظاهر بعد
+                            // ما المستخدم يصلّح الحقل الأول، لأن الفاليديشن
+                            // بيشتغل على الحقل اللي اتغيّر بس.
+                            onChanged: (_) {
+                              if (_autovalidate) {
+                                _formKey.currentState?.validate();
+                              }
+                            },
                             validator: (v) {
                               if ((v ?? '').isEmpty) return 'اكتب كلمة السر';
                               // الطول بيتحقق منه في التسجيل بس. في الدخول

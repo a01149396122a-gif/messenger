@@ -20,7 +20,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
 BASE=scripts/rules_baseline.txt
-KNOWN_RULES="raw_color silent_catch secret"
+KNOWN_RULES="raw_color silent_catch secret arabic_typo"
 WRITE=0
 MIGRATE=0
 [ "${1:-}" = "--write-baseline" ] && WRITE=1
@@ -95,9 +95,36 @@ scan_list() {
     | LC_ALL=C sort
 }
 
+# أخطاء إملائية عربية مؤكدة في نصوص الواجهة. القايمة بتكبر لما نلاقي
+# غلطة: «ملها» بدل «ليها» كانت ظاهرة على الشاشة شهور ومحدش لقطها.
+#
+# القاعدة دي **مش** مدقّق إملائي: كلمات قليلة، كل واحدة غلط بشكل مؤكد ومش
+# جزء من كلمة تانية (grep بالكلمة الكاملة).
+arabic_typo_occ() {
+  # Python عشان حدود الكلمة العربية: grep -P هنا مبني من غير دعم UTF-8.
+  python3 - "$work/typo.out" <<'PYEOF'
+import os, re, sys
+words = ["ملها"]  # غلط مؤكد؛ الصح «ليها»
+out = sys.argv[1]
+rx = re.compile(r"(?<![\u0621-\u064A])(?:" + "|".join(map(re.escape, words)) + r")(?![\u0621-\u064A])")
+with open(out, "w", encoding="utf-8") as fh:
+    for root in ("lib", "test"):
+        for dirpath, _dirs, files in os.walk(root):
+            for name in files:
+                if not name.endswith(".dart"):
+                    continue
+                path = os.path.join(dirpath, name)
+                with open(path, encoding="utf-8", errors="replace") as src:
+                    for n, line in enumerate(src, 1):
+                        if rx.search(line):
+                            fh.write("arabic_typo|%s|%d|%s\n" % (path, n, line.strip()))
+PYEOF
+  cat "$work/typo.out" 2>/dev/null || true
+}
+
 # كل المخالفات: rule|file|line|snippet
 collect() {
-  { raw_color_occ; silent_catch_occ; secret_occ; } > "$work/raw"
+  { raw_color_occ; silent_catch_occ; secret_occ; arabic_typo_occ; } > "$work/raw"
   awk -F'|' '{
       rule=$1; file=$2; line=$3;
       snippet=$0; sub(/^[^|]*\|[^|]*\|[^|]*\|/, "", snippet);

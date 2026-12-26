@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/models/chat_summary.dart';
@@ -12,10 +13,14 @@ import '../domain/models/chat_summary.dart';
 /// وتشتغل معاها كل الميزات (رد، تحويل، مرفقات) من غير مسار خاص.
 ///
 /// التمييز: جروب عنوانه [title] وعضو واحد بس هو أنا.
+/// عنوان محادثة «الرسائل المحفوظة» — ثابت على مستوى البيانات كمان عشان
+/// طبقة الريبو تقدر تميّز الحالة دي من غير ما تعرف الواجهة.
+const String savedChatTitle = 'الرسائل المحفوظة';
+
 class SavedChat {
   const SavedChat._();
 
-  static const String title = 'الرسائل المحفوظة';
+  static const String title = savedChatTitle;
 
   /// id المحادثة لكل مستخدم — بيتقرا مرة عند فتح القايمة.
   ///
@@ -40,6 +45,10 @@ class SavedChat {
   }
 
   /// بيسجّل المحادثة كـ«محفوظات» للمستخدم.
+  /// للاختبارات: نمسح الذاكرة المؤقتة بين تستات.
+  @visibleForTesting
+  static void resetForTest() => _ids.clear();
+
   static Future<void> remember(String meId, String chatId) async {
     _ids[meId] = chatId;
     try {

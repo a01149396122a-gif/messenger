@@ -74,7 +74,8 @@ Future<void> _openMenu(WidgetTester tester, String anchor) async {
 /// القائمة بتتسحب جواها لو البنود أطول من الشاشة.
 Future<void> _tapItem(WidgetTester tester, String label) async {
   await tapMessageMenuLabel(tester, label);
-  await confirmDeleteDialog(tester);
+  // البند في ⋮ بيفتح دايلوج التأكيد، والاختيار اللي جواه هو اللي بينفّذ.
+  await confirmDeleteDialog(tester, choose: label);
 }
 
 void main() {
@@ -106,15 +107,16 @@ void main() {
 
   testWidgets('رسالة قديمة: مفيش تعديل، والحذف بقى «حذف عندي»',
       (tester) async {
+    // ٣ أيام: أقدم من نافذة الحذف للجميع (٤٨ ساعة بعد patch_161).
     final repo = await _open(
       tester,
-      _msg(age: const Duration(hours: 2)),
+      _msg(age: const Duration(days: 3)),
     );
     await _openMenu(tester, 'النص');
 
     // نافذة التعديل ١٥ دقيقة والسيرفر بيرفض بعدها.
     await expectInMenu(tester, 'تعديل', present: false);
-    // بعد نافذة الساعة: الحذف للجميع بيختفي، والحذف عندي بيفضل.
+    // بعد نافذة الـ٤٨ ساعة: الحذف للجميع بيختفي، والحذف عندي بيفضل.
     await expectInMenu(tester, 'حذف للجميع', present: false);
     await expectInMenu(tester, 'حذف عندي');
 

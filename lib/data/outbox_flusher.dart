@@ -117,6 +117,73 @@ class OutboxFlusher {
     return <OutboxItem>[...quick, ...media];
   }
 
+  /// تصريف دوري **مستقل عن أي شاشة**.
+  ///
+  /// كان التصريف الدوري مؤقّت جوه `_ChatScreenState`: يقفل المستخدم الشات
+  /// (أو يتنقّل) والمؤقّت بيتشال مع الشاشة، والطابور يقف لحد ما يفتح شات
+  /// تاني. في اختبار الضغط ده كان ١٢ رسالة من ٦٠ بتفضل في الطابور من غير
+  /// ما حد يحاول يبعتها.
+  static Timer? _sweep;
+  static ChatRepository? _sweepRepository;
+  static String? _sweepUid;
+
+  /// كل قد إيه بنحاول نصرف الطابور من غير أي شاشة مفتوحة.
+  static Duration sweepInterval = const Duration(seconds: 10); // design-lint: ok (مؤقّت، مش حركة)
+
+  /// قد إيه بنستنى عنصر مستحق من غير ولا محاولة قبل ما نعلنه فاشل.
+  static Duration stalePendingAge = const Duration(seconds: 60); // design-lint: ok (مهلة، مش حركة)
+
+  /// أول مرة شاف فيها التصريف عنصر مستحق من غير ولا محاولة.
+  ///
+  /// العدّ من اللحظة دي مش من `createdAt`: تطبيق في الخلفية ١٠ دقايق
+  /// (المؤقّت مش بيشتغل والتطبيق موقوف) مش معناه إن الرسالة فشلت —
+  /// معناه إن محدش كان بيحاول أصلًا. العدّ هنا بيقيس «التصريف شغال
+  /// وباين العنصر ومش بيحاول»، وده اللي يستاهل إعلان فشل.
+  static final Map<String, DateTime> _firstSeenDue = <String, DateTime>{};
+
+  /// بيشغّل التصريف الدوري للتطبيق كله. آمن لو اتنادى أكتر من مرة.
+  static void startSweeper({
+    required ChatRepository repository,
+    required String uid,
+    Duration? interval,
+  }) {
+    _sweepRepository = repository;
+    _sweepUid = uid;
+    _sweep ??= Timer.periodic(
+      interval ?? sweepInterval,
+      (_) {
+        final repo = _sweepRepository;
+        final id = _sweepUid;
+        if (repo == null || id == null) return;
+        unawaited(flush(repository: repo, uid: id));
+      },
+    );
+  }
+
+  /// تفريغ فورًا لو التصريف الدوري متظبّط (رجوع التطبيق للمقدمة).
+  ///
+  /// المؤقّتات مش بتشتغل والتطبيق في الخلفية، فبعد رجوعه أول دورة كانت
+  /// بتستنى لحد ١٠ ثواني زيادة. النداء ده بيلغي الانتظار.
+  static void resumeNow() {
+    final repo = _sweepRepository;
+    final id = _sweepUid;
+    if (repo == null || id == null) return;
+    unawaited(flush(repository: repo, uid: id));
+  }
+
+  /// بيوقفه مع الخروج من الحساب.
+  static void stopSweeper() {
+    _sweep?.cancel();
+    _sweep = null;
+    _sweepRepository = null;
+    _sweepUid = null;
+    _firstSeenDue.clear();
+  }
+
+  /// للاختبارات: هل التصريف الدوري شغال؟
+  @visibleForTesting
+  static bool get sweeperRunning => _sweep != null;
+
   static Duration backoffFor(int attempts) {
     final seconds = 10 * pow(2, min(attempts, 6)).toInt();
     return Duration(seconds: min(seconds, 600)); // design-lint: ok
@@ -281,11 +348,42 @@ class OutboxFlusher {
   }
 
   /// [chatId] فاضي = كل المحادثات.
+  /// عناصر مستحقة من غير ولا محاولة بقالها [stalePendingAge]: بنعلنها
+  /// فاشلة بزر «حاول تاني» بدل ما الفقاعة تفضل «بتتبعت» كدبة.
+  ///
+  /// ليه دورة منفصلة قبل قفل التشغيل: عنصر واحد بيعلّق (سوكت مفتوح أو
+  /// رفع كبير) بيقفل باقي الطابور، ولو الفحص كان جوه الحلقة مكانش هشتغل
+  /// خالص — وهو ده بالظبط الوقت اللي محتاجينه فيه.
+  static Future<void> _flagStalePending({String? chatId}) async {
+    final raw = chatId == null
+        ? await Outbox.instance.all()
+        : await Outbox.instance.forChat(chatId);
+    final now = DateTime.now();
+    final live = <String>{};
+    for (final item in raw) {
+      if (item.failed || item.tooLarge || item.lostFile) continue;
+      if (item.attempts > 0) continue;
+      if (_inFlight.containsKey(item.clientMsgId)) continue;
+      if (!item.isDue(now)) continue;
+      live.add(item.clientMsgId);
+      final seen = _firstSeenDue.putIfAbsent(item.clientMsgId, () => now);
+      if (now.difference(seen) <= stalePendingAge) continue;
+      _firstSeenDue.remove(item.clientMsgId);
+      await Outbox.instance.fail(
+        item.clientMsgId,
+        rejections: Outbox.maxRejections,
+      );
+    }
+    // الذاكرة ما تتضخّمش: اللي مش بقى مستحق أو مش في الطابور بيتشال.
+    _firstSeenDue.removeWhere((String id, DateTime _) => !live.contains(id));
+  }
+
   static Future<void> flush({
     required ChatRepository repository,
     required String uid,
     String? chatId,
   }) async {
+    await _flagStalePending(chatId: chatId);
     if (_running) {
       if (_runningFor.elapsed < maxFlushAge) return;
       // محاولة سابقة عالقة: بنفكّها بدل ما الطابور يفضل مقفول للأبد.

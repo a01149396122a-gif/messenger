@@ -326,7 +326,13 @@ class _NewPinDialogState extends State<_NewPinDialog> {
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(AppLockService.maxPinLength),
             ],
-            decoration: const InputDecoration(labelText: 'الرقم السري'),
+            decoration: InputDecoration(
+              labelText: 'الرقم السري',
+              // الحد الأدنى معلن قبل المحاولة بدل ما المستخدم يكتب ٣ أرقام
+              // ويكتشف بعد الضغط. الرقم من `minPinLength` نفسه.
+              helperText:
+                  '${AppLockService.minPinLength} أرقام على الأقل',
+            ),
           ),
           TextField(
             controller: _second,

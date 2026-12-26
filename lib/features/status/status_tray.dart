@@ -676,6 +676,9 @@ class _MineTile extends StatelessWidget {
                         style: active
                             ? StatusRingStyle.unseen
                             : StatusRingStyle.muted,
+                        // قطاع لكل حالة (بحد أقصى ٨ زي واتساب): الحلقة
+                        // كانت صلبة دايمًا حتى لو فيه خمس حالات.
+                        segmentCount: group?.items.length ?? 1,
                       ),
                     ),
                   ),
@@ -756,6 +759,7 @@ class _MineRing extends StatelessWidget {
   const _MineRing({
     required this.me,
     required this.style,
+    this.segmentCount = 1,
     this.avatarImage,
     this.avatar,
   });
@@ -765,9 +769,13 @@ class _MineRing extends StatelessWidget {
   final Widget? avatar;
   final StatusRingStyle style;
 
+  /// عدد الحالات: قطاع لكل واحدة في الحلقة.
+  final int segmentCount;
+
   @override
   Widget build(BuildContext context) {
     return StatusRing(
+      segmentCount: segmentCount,
       initial: me.initial,
       seed: me.displayName.isEmpty ? me.username : me.displayName,
       avatarUrl: me.avatarUrl,

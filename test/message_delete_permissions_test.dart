@@ -66,7 +66,7 @@ void main() {
 
     await openMenu(tester);
     await tapMessageMenuLabel(tester, 'حذف للجميع');
-    await confirmDeleteDialog(tester);
+    await confirmDeleteDialog(tester, choose: 'حذف للجميع');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -138,7 +138,7 @@ void main() {
     await tester.longPress(find.textContaining('كلامي أنا'));
     await tester.pumpAndSettle();
     await tapMessageMenuLabel(tester, 'حذف للجميع');
-    await confirmDeleteDialog(tester);
+    await confirmDeleteDialog(tester, choose: 'حذف للجميع');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(seconds: 7));

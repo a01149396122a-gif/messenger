@@ -127,6 +127,36 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
   }
 
   @override
+  /// شيل جهة اتصال — بتأكيد زي حذف المجموعة.
+  ///
+  /// كان بيتمسح بضغطة واحدة من غير سؤال، وبعكسه حذف المجموعة اللي بيسأل.
+  /// الاتنين بقوا بنفس السياسة.
+  Future<void> _confirmRemove(AppUser contact) async {
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('تشيل جهة الاتصال؟'),
+        content: Text(
+          '${contact.displayName} هتشال من قايمة جهات الاتصال. '
+          'مش هيتمسح حساب ولا محادثة، وتقدر تضيفه تاني في أي وقت.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'شيلها',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await _mutate(() => widget.repository.removePrivacyContact(contact.id));
+  }
+
   Widget build(BuildContext context) => Scaffold(
         appBar: const SettingsAppBar('جهات الاتصال'),
         body: DesktopSettingsBody(
@@ -182,10 +212,8 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                     trailing: IconButton(
                         tooltip: 'شيل ${contact.displayName} من القائمة',
                         icon: const Icon(Icons.person_remove_outlined),
-                        onPressed: _saving
-                            ? null
-                            : () => _mutate(() => widget.repository
-                                .removePrivacyContact(contact.id))));
+                        onPressed:
+                            _saving ? null : () => _confirmRemove(contact)));
               },
             );
           },

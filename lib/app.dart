@@ -12,7 +12,9 @@ import 'data/auth_service.dart';
 import 'data/boot_reload.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_list_cache.dart';
+import 'data/account_wipe_guard.dart';
 import 'data/chat_repository.dart';
+import 'data/outbox_flusher.dart';
 import './domain/models/app_user.dart';
 import 'data/local_message_store.dart';
 import 'data/media_cache.dart';
@@ -171,6 +173,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   /// المستخدم يدوس خروج. بنقولها في شاشة الدخول بدل ما الشاشة تتقلب له
   /// من غير أي كلمة.
   bool _sessionEnded = false;
+
+  /// شفنا مستخدم في الجلسة دي؟ بيقيس الفرق بين «خرج» و«لسه ما عرفناش».
+  ///
+  /// وقت الإقلاع `_auth.currentUser` بيكون null والجلسة لسه بترجع، فمسح
+  /// الطابور والكاش على الحالة دي معناه محو الرسايل المستنية في كل مرة
+  /// التطبيق يفتح.
+  bool _hadUser = false;
   StreamSubscription<AuthState>? _sub;
   StreamSubscription<bool>? _networkSub;
   StreamSubscription<AuthState>? _recoverySub;
@@ -332,6 +341,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (!force && user != null && _profileFuture != null && !_profileFailed) {
       return;
     }
+    if (user != null) _hadUser = true;
     _profileFuture = user == null ? null : _profileWithCache(user.id);
     unawaited(AutoDownloadSettings.instance.load());
     if (user == null) {
@@ -372,11 +382,22 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // الكاش نفسه مش بيتمسح (بقى لكل مستخدم لوحده)، بس المؤشر بيتصفّر
       // عشان لو حساب تاني دخل، مجلده هو اللي يتقرأ.
       MediaCache.instance.resetScope();
-      unawaited(Outbox.instance.clearAll());
-      unawaited(LocalMessageStore.clearAllUsers());
-      // كاش قايمة المحادثات كمان: بدونه الحساب التالي بيفتح على أسماء
-      // ومحادثات الحساب اللي خرج، من الجهاز، قبل ما السيرفر يرد.
-      unawaited(ChatListCache.instance.clearAll());
+      // تصريف الطابور ملك التطبيق: بيتوقف مع الخروج عشان حساب تاني على
+      // نفس الجهاز ما يصرفش طابور الأول.
+      OutboxFlusher.stopSweeper();
+      // **المسح على خروج حقيقي بس.** وقت الإقلاع الجلسة لسه ما رجعتش،
+      // و`user == null` ساعتها معناها «مش عارف» مش «خرج»: المسح هنا كان
+      // بيمحو طابور الرسايل المستنية والكاش في كل reload.
+      if (shouldWipeAccountData(
+        hadUser: _hadUser,
+        signingOutManually: AuthService.signingOutManually,
+      )) {
+        unawaited(Outbox.instance.clearAll());
+        unawaited(LocalMessageStore.clearAllUsers());
+        // كاش قايمة المحادثات كمان: بدونه الحساب التالي بيفتح على أسماء
+        // ومحادثات الحساب اللي خرج، من الجهاز، قبل ما السيرفر يرد.
+        unawaited(ChatListCache.instance.clearAll());
+      }
       // خرائط حالة قنوات الريبو: نفس السبب. القناة اللي ماتت من غير
       // callback كانت بتسيب 'subscribed' قديمة، وفحص صحة الشات بيرجع
       // بدري على أساسها بدل ما يعيد الاشتراك.
@@ -388,6 +409,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       LocalMessageStore.currentUser = user.id;
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
+      // الطابور بيتصرف من هنا (عمر التطبيق) مش من شاشة المحادثة: قبل كده
+      // المؤقّت كان جوه `_ChatScreenState` وبيتشال مع قفل الشات، فالرسايل
+      // المستنية كانت بتقف لحد ما حد يفتح شات تاني.
+      OutboxFlusher.startSweeper(repository: _repository, uid: user.id);
       unawaited(NotificationService.instance
           .start(uid: user.id, repository: _repository));
       // القفل بيتبع الحساب اللي فعّله: حساب تاني على نفس الجهاز بيصفّره
@@ -456,6 +481,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         PresenceService.instance.start(() => _repository.touchLastSeen());
       }
       unawaited(PushService.instance.retryIfNeeded());
+      // المؤقّتات بتقف في الخلفية: أول حاجة بعد الرجوع هي محاولة تصريف
+      // فورية بدل ما الطابور يستنى الدورة الجاية.
+      OutboxFlusher.resumeNow();
     }
   }
 

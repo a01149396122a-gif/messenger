@@ -340,10 +340,15 @@ Future<T?> showAppSheet<T>({
           padding: EdgeInsets.only(bottom: keyboard),
           // والسقف بينقص بمقدار الكيبورد: من غيره الشيت اللي واصل ٩٠٪ من
           // الشاشة بيطلع فوق الشاشة من فوق لما الكيبورد يفتح.
+          //
+          // وبيتقصّ من تحت عند [Space.u120]: كيبورد أكبر من ٩٠٪ من الشاشة
+          // (شاشة قصيرة + كيبورد كبير + مقياس خط) كان بيطلّع سقف سالب،
+          // و`BoxConstraints` بترفض القيمة دي في وضع الـdebug.
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight:
-                  MediaQuery.sizeOf(sheetContext).height * 0.9 - keyboard,
+              maxHeight: (MediaQuery.sizeOf(sheetContext).height * 0.9 -
+                      keyboard)
+                  .clamp(Space.u120, double.infinity),
             ),
             child: content,
           ),

@@ -1341,7 +1341,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       setState(() {
         _chats = chats;
         _flags = flags;
-        _hasMoreChats = chats.length >= want;
+        // `boot_snapshot` بيرجّع عدد محدود من المحادثات (مش كل الحساب)،
+        // فالحكم إن «مفيش صفحات تانية» مايتاخدش منه: كان بيقفل الترقيم
+        // عند ١٠ محادثات وحساب فيه ٢٠٥. النداء الجاي هو اللي بيحسم.
+        _hasMoreChats = snapshot != null || chats.length >= want;
         _error = null;
         _loading = false;
       });
@@ -1383,6 +1386,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   bool _savedChatEnsured = false;
 
   /// «المحفوظات» من قائمة ⋮: بنفتح محادثة «الرسائل المحفوظة» نفسها.
+  ///
+  /// المحادثة ممكن تكون موجودة وبرضه مش في القايمة المحمّلة (قديمة، خرجت
+  /// من الصفحة الأولى). قبل كده المسار ده كان بيسأل عن الـid، يلاقيه حي،
+  /// ومايضيفهوش للقايمة — وبعدين يدوّر عليه في القايمة ومايلاقيهوش ويطلع
+  /// توست «مش قادر أفتح المحفوظات». دلوقتي بيفتحها على طول من الـid.
   Future<void> _openSavedChat() async {
     final chats = _chats;
     final existing =
@@ -1391,13 +1399,57 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       await _open(existing);
       return;
     }
-    // مش في القايمة (أول فتحة، أو المحادثة لسه ما اتحمّلتش): بنتأكد إنها
-    // موجودة وبعدين بنفتحها من القايمة المحدّثة.
+    // مش في الصفحة المحمّلة: بنسأل عن الـid المحفوظ بالظبط.
+    final storedId = await SavedChat.loadId(widget.me.id);
+    if (!mounted) return;
+    if (storedId != null) {
+      ChatSummary? alive;
+      try {
+        alive = await widget.repository.loadChat(storedId);
+      } catch (_) {
+        // فشل قراءة (نت/صلاحيات) مش دليل على إنها اتمسحت: بنقول للمستخدم
+        // يجرّب تاني بدل ما نعمل نسخة جديدة على شك.
+        alive = null;
+        if (!mounted) return;
+        _toast('مش قادر أفتح المحفوظات دلوقتي — جرّب تاني.');
+        return;
+      }
+      if (!mounted) return;
+      if (alive != null) {
+        // موجودة: بنحطها في القايمة (عشان صفها يفضل ظاهر) وبنفتحها.
+        _savedChatEnsured = true;
+        await SavedChat.remember(widget.me.id, alive.id);
+        _addChatToList(alive);
+        if (!mounted) return;
+        await _open(alive);
+        return;
+      }
+      // مش موجودة فعلًا (الـid بقى معلّق): بنكمّل ونعمل واحدة جديدة.
+    }
     await _ensureSavedChat(chats ?? const <ChatSummary>[]);
     if (!mounted) return;
     final after = _chats;
     final created = after == null ? null : SavedChat.find(after, widget.me.id);
-    if (created != null) await _open(created);
+    if (created != null) {
+      await _open(created);
+      return;
+    }
+    // ما اتعملتش (سيرفر قديم من غير `ensure_saved_chat`، أو النت قطع):
+    // قبل كده كانت الدوسة بتعدّي في السكوت وكأن الزرار ميّت.
+    _toast('مش قادر أفتح المحفوظات دلوقتي — جرّب تاني.');
+  }
+
+  /// بتضيف محادثة للقايمة المعروضة (أو بتحدّثها) من غير تحميل كامل.
+  void _addChatToList(ChatSummary chat) {
+    final current = _chats;
+    if (current == null) return;
+    setState(() {
+      current.removeWhere((c) => c.id == chat.id);
+      current.add(chat);
+      _sortChats(current);
+      _chats = current;
+    });
+    unawaited(ChatListCache.instance.save(widget.me.id, current));
   }
 
   Future<void> _ensureSavedChat(List<ChatSummary> chats) async {
@@ -1485,12 +1537,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       );
       if (!mounted || generation != _fullLoadGeneration) return;
       setState(() {
+        final int before = _chats?.length ?? 0;
         final byId = {for (final row in more) row.id: row};
         for (final row in _chats ?? const <ChatSummary>[]) {
           byId[row.id] = row;
         }
         _chats = byId.values.toList();
-        _hasMoreChats = more.length >= _pageSize;
+        // صفحة فاضية أو أقل من صفحة = خلصنا. وصفحة كلها صفوف معروفة
+        // (الـoffset زحزح) = مفيش جديد، وبنقفل الترقيم بدل ما نلف على نفس
+        // الصفحة للأبد.
+        _hasMoreChats =
+            more.length >= _pageSize && _chats!.length > before;
         _sortChats(_chats!);
       });
     } catch (_) {
@@ -1522,10 +1579,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
       final at = a.at;
       final bt = b.at;
-      if (at == null && bt == null) return 0;
+      if (at == null && bt == null) return b.chat.id.compareTo(a.chat.id);
       if (at == null) return 1;
       if (bt == null) return -1;
-      return bt.compareTo(at);
+      final int byTime = bt.compareTo(at);
+      // نفس اللحظة: ترتيب ثابت بالـid زي السيرفر، مش ترتيب عشوائي بيتغير
+      // من rebuild لـrebuild.
+      return byTime != 0 ? byTime : b.chat.id.compareTo(a.chat.id);
     });
     for (var i = 0; i < keyed.length; i++) {
       chats[i] = keyed[i].chat;
@@ -1672,9 +1732,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// عدد غير المقروء اللي بيتعرض: غير المقروء الحقيقي، وإلا العلامة
   /// اليدوية.
-  int _unreadOf(ChatSummary chat) => chat.unreadCount > 0
-      ? chat.unreadCount
-      : (_manualUnread.contains(chat.id) ? 1 : 0);
+  ///
+  /// محادثة «الرسائل المحفوظة» مالهاش غير مقروء أبدًا: هي محادثة مع نفسك،
+  /// ورسايلك أنت مش «وارد». السيرفر كان بيرجّع لها عدّاد (+99) لأن
+  /// `last_read_seq` فيها ما بيتحدّثش زي أي محادثة عادية.
+  int _unreadOf(ChatSummary chat) {
+    if (SavedChat.isSaved(chat, widget.me.id)) return 0;
+    return chat.unreadCount > 0
+        ? chat.unreadCount
+        : (_manualUnread.contains(chat.id) ? 1 : 0);
+  }
 
   Future<void> _loadDrafts() async {
     final drafts = await _draftStore.loadAll();
@@ -2917,7 +2984,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               icon: _showArchived
                   ? Icons.unarchive_outlined
                   : Icons.archive_outlined,
-              tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
+              // نفس صياغة بند القائمة («رجّعها للقايمة») عشان الواجهة ما
+              // تقولش نفس الفعل بصيغتين مختلفتين.
+              tooltip: _showArchived ? 'رجّعها للقايمة' : 'المؤرشفة',
               onPressed: () => setState(() => _showArchived = !_showArchived),
             ),
           // بديل الزر العائم في الأفقي: نفس الفعل، في الهيدر، من غير ما
