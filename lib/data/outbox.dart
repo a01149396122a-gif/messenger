@@ -638,6 +638,30 @@ class Outbox {
         return count;
       });
 
+  /// هل العنصر ده لسه في الطابور؟
+  ///
+  /// بيتسأل قبل الإرسال الفعلي: المستخدم ممكن يكون شال الرسالة من الطابور
+  /// والرفع لسه شغال، ومن غير السؤال ده كانت بتتبعت برضه بعد ما الحوار
+  /// قاله إنها مش هتتبعت.
+  Future<bool> contains(String clientMsgId) async {
+    await load();
+    return _items.any((e) => e.clientMsgId == clientMsgId);
+  }
+
+  /// بيرجّع عنصر واحد مرفوض للمحاولة من الأول.
+  ///
+  /// الرسالة اللي فيها ميديا لازم ترجع الطابور عشان الملف يترفع من جديد؛
+  /// الإرسال المباشر بالـmetadata القديمة بيبعت رسالة بلا مسار، فالطرف
+  /// التاني يشوف «تعذّر التحميل» للأبد.
+  Future<bool> retryOne(String clientMsgId) => _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return false;
+        _items[index] = _items[index].resetForRetry();
+        await _flushToDisk();
+        return true;
+      });
+
   /// بيعلم العنصر إن ملفه ضاع — من غير ما يتشال.
   Future<void> markLostFile(String clientMsgId) => _serialize(() async {
         await load();

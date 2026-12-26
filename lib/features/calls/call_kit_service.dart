@@ -197,8 +197,10 @@ class CallKitService {
         unawaited(CallService.instance.timeoutFromCallKit(id));
         break;
       case CallEventActionCallEnded(:final callKitParams):
+        // «إنهاء» من شاشة النظام مش رفض. لو المكالمة شغالة، لازم تتقفل
+        // فعلًا؛ الرفض بيرجع فورًا لأي مكالمة مش بترن.
         unawaited(
-          CallService.instance.declineFromCallKit(_callIdOf(callKitParams)),
+          CallService.instance.endFromCallKit(_callIdOf(callKitParams)),
         );
         break;
       default:

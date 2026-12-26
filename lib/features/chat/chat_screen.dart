@@ -1242,7 +1242,9 @@ class _ChatScreenState extends State<ChatScreen>
     // يضيع. من غير setState ولا رسالة (الشاشة بتتقفل)، والخطأ بيتاكل
     // بصمت عشان مفيش مستقبل من غير مستمع.
     for (final pending in _pendingDeletes.values) {
-      unawaited(_commitDeleteSilently(pending));
+      unawaited(pending.forEveryone
+          ? _commitDeleteSilently(pending.message)
+          : _commitDeleteForMeSilently(pending.message));
     }
     _pendingDeletes.clear();
     // مسح محادثة لسه في مهلة التراجع: بيتنفذ على طول، زي الحذف المعلّق.
@@ -1430,7 +1432,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// الأول. الهيكل بيرجع مكانه لحد ما أول صفحة توصل، والخطأ بيتشال عشان
   /// المستخدم يشوف إن الزرار عمل حاجة.
   void _retryLoad() {
+    // لازم يتصفّر: `_listen` بترجع فورًا لو `_sub != null`، فمن غير السطر
+    // ده الزرار كان بيقفل الهيكل بس والاشتراك عمره ما بيرجع — الشاشة تفضل
+    // على الهيكل للأبد.
     _sub?.cancel();
+    _sub = null;
     setState(() {
       _error = null;
       _firstPageArrived = false;
@@ -3269,7 +3275,7 @@ class _ChatScreenState extends State<ChatScreen>
         if (ids.contains(m.id)) {
           removed.add(m);
           _bySeq.remove(m.seq);
-          _pendingDeletes[m.id] = m;
+          _pendingDeletes[m.id] = (message: m, forEveryone: false);
         }
       }
       _selection.clear();
@@ -4341,6 +4347,20 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() => _outgoing.removeWhere((m) => m.id == message.id));
       return;
     }
+    // ميديا: الملف ممكن ما يكونش اترفع أصلًا، فالإرسال المباشر بالـmetadata
+    // القديمة بيبعت رسالة بلا مسار والطرف التاني يشوف «تعذّر التحميل» للأبد.
+    // الرجوع للطابور هو المسار اللي بيرفع الملف الأول.
+    if (message.type != 'text') {
+      final queued = await Outbox.instance
+          .retryOne(clientId)
+          .catchError((Object _) => false);
+      if (!mounted) return;
+      if (queued) {
+        setState(() => _markOutgoing(clientId, MessageStatus.sending));
+        unawaited(_flushOutbox());
+        return;
+      }
+    }
     setState(() => _markOutgoing(clientId, MessageStatus.sending));
     // بنشيلها من الطابور قبل المحاولة عشان لو رجعت للطابور تبقى نسخة
     // نضيفة (مش `failed` — العنصر المرفوض مش بيتحاول لوحده).
@@ -4613,7 +4633,12 @@ class _ChatScreenState extends State<ChatScreen>
   /// الشاشة لو اتقفلت قبل المهلة، الحذف لازم يتنفذ برضه: من غير الخريطة دي
   /// كان المؤقت بيتلغي والرسالة تفضل على السيرفر وتظهر تاني لما المحادثة
   /// تتفتح — يعني المستخدم شافها اتشذفت وهي راجعة.
-  final Map<String, ChatMessage> _pendingDeletes = <String, ChatMessage>{};
+  /// الرسايل اللي مستنية مهلة التراجع. النية محفوظة معاها: «للجميع»
+  /// ولا «عندي بس». من غيرها كان الخروج من الشات جوه المهلة بيحوّل
+  /// «حذف عندي» لحذف للجميع، فالطرف التاني يشوف «رسالة محذوفة» في
+  /// حاجة المستخدم قصد يشيلها من عنده هو بس.
+  final Map<String, ({ChatMessage message, bool forEveryone})> _pendingDeletes =
+      <String, ({ChatMessage message, bool forEveryone})>{};
 
   /// مؤقت التراجع عن مسح المحادثة، والرقم اللي بيتبعت للسيرفر لو نفّذنا.
   Timer? _clearChatTimer;
@@ -4666,7 +4691,7 @@ class _ChatScreenState extends State<ChatScreen>
       _collapsing.remove(message.id);
       _bySeq.remove(message.seq);
     });
-    _pendingDeletes[message.id] = message;
+    _pendingDeletes[message.id] = (message: message, forEveryone: true);
     _toast(
       'الرسالة اتحذفت',
       actionLabel: 'تراجع',
@@ -4698,6 +4723,21 @@ class _ChatScreenState extends State<ChatScreen>
         CrashReporting.record(error, stack, reason: 'chat.commitDeleteSilently');
       }
       // الشاشة اتقفلت: مفيش حد يسمع. الحذف هيتكرر مع أي محاولة تانية.
+    }
+  }
+
+  /// نفس فكرة [_commitDeleteSilently] لكن للحذف من عندي أنا بس.
+  Future<void> _commitDeleteForMeSilently(ChatMessage message) async {
+    try {
+      await widget.repository.deleteMyMessages(<String>[message.id]);
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(
+          error,
+          stack,
+          reason: 'chat.commitDeleteForMeSilently',
+        );
+      }
     }
   }
 
@@ -5109,7 +5149,7 @@ class _ChatScreenState extends State<ChatScreen>
       _collapsing.remove(message.id);
       _bySeq.remove(message.seq);
     });
-    _pendingDeletes[message.id] = message;
+    _pendingDeletes[message.id] = (message: message, forEveryone: false);
     _toast(
       'اتشالت من عندك',
       actionLabel: 'تراجع',

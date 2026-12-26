@@ -1403,6 +1403,26 @@ class CallService {
   }
 
   /// رفض من إشعار CallKit.
+  /// «إنهاء» من شاشة القفل أو شاشة النظام.
+  ///
+  /// قبل كده كان بيتحوّل لـ[declineFromCallKit]، واللي بيرجع فورًا لو
+  /// الحالة مش `incoming` أو لو الصف مش `ringing`. النتيجة: المستخدم
+  /// يدوس الأحمر في شاشة القفل، الإشعار يختفي، والمكالمة تكمل بصوت
+  /// والمايك مفتوح لحد ما الطرف التاني يقفل.
+  Future<void> endFromCallKit(String callId) async {
+    if (callId.isEmpty) return;
+    final current = _call;
+    if (current != null && current.id == callId) {
+      final phase = _state.phase;
+      if (phase != CallPhase.idle && phase != CallPhase.ended) {
+        await hangUp();
+      }
+      return;
+    }
+    // مش المكالمة الحالية: سيب الرفض العادي يتصرف (صف لسه بيرن عندي).
+    await declineFromCallKit(callId);
+  }
+
   Future<void> declineFromCallKit(String callId) async {
     if (callId.isEmpty || _accepting) return;
     if (_myUid == null) {

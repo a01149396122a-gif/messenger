@@ -391,6 +391,8 @@ class OutboxFlusher {
           }
 
           if (!stillCurrent()) return;
+          // المستخدم ممكن يكون شال الرسالة من الطابور وهو الرفع شغال.
+          if (!await Outbox.instance.contains(item.clientMsgId)) return;
           await repository.sendMessage(
             chatId: item.chatId,
             senderId: uid,
