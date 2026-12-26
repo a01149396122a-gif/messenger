@@ -258,14 +258,15 @@ class _StatusPageState extends State<StatusPage> {
           // «مفيش حالات» لما مفيش حاجة خالص — والحالة الشخصية حاجة.
           // قبل كده الشرط كان بينسى `mine`، فتبويب التحديثات كان يقول
           // «مفيش حالات من حد لسه» وانت ناشر حالة.
-          if (arranged.unread.isEmpty &&
-              arranged.seen.isEmpty &&
-              arranged.mine == null)
+          // التبويب ده لحالات **جهات الاتصال**؛ حالاتك انت مكانها «حالتي»
+          // فوق. فلو مفيش حالات من غيرك، لازم تبقى فيه رسالة واضحة بدل
+          // مساحة فاضية — حتى لو انت نفسك ناشر.
+          if (arranged.unread.isEmpty && arranged.seen.isEmpty)
             const Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u32, Space.u16, Space.u16),
               child: Text(
-                'مفيش حالات من حد لسه. لما حد ينشر حالة هتلاقيها هنا.',
+                'مفيش تحديثات من جهات اتصالك. لما حد تنشر حالته هتلاقيها هنا.',
                 textAlign: TextAlign.center,
               ),
             ),

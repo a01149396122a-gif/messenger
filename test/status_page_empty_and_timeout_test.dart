@@ -35,7 +35,7 @@ Widget _app(Widget home) => MaterialApp(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('تبويب التحديثات وهو فاضي بيقول «مفيش حالات»',
+  testWidgets('تبويب التحديثات وهو فاضي بيقول «مفيش تحديثات»',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -47,7 +47,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('مفيش حالات'), findsOneWidget,
+    expect(find.textContaining('مفيش تحديثات من جهات اتصالك'), findsOneWidget,
         reason: 'شاشة فاضية من غير رسالة مش مفهومة');
   });
 

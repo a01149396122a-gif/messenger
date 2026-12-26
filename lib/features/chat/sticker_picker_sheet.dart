@@ -1382,7 +1382,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                 description:
                                     'من أي تطبيق ملصقات: اضغط «إضافة» هناك واختار '
                                     '«رسايل» من القائمة. أو اضغط «استيراد» وهات '
-                                    'صور من جهازك، وبتفضل معاك في كل الأجهزة.',
+                                    'صور من جهازك. الملصقات اللي بتبعتها بتفضل معاك على كل أجهزتك.',
                                 actionLabel: 'استيراد ملصقات',
                                 onAction: _importing ? null : _import,
                               )

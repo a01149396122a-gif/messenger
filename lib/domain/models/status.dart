@@ -257,9 +257,21 @@ class StatusViewer {
   required String meId,
   required DateTime now,
 }) {
+  // ساعة الجهاز مش مصدر الحقيقة: RLS على `statuses` بتفلتر المنتهي بساعة
+  // السيرفر لكل الناس **إلا صاحب الحالة** (بيشوف حالته مهما كان). يعني أي
+  // صف رجع لينا سليم من ناحية السيرفر، والفلتر المحلي ده للتفريق بين حالة
+  // صاحبها لسه شغالة وحالة خلصت. لو ساعة الجهاز متقدّمة (جهاز QA مضبوط على
+  // تاريخ غلط، أو مستخدم غيّر الساعة)، الفلتر بيرمي **حالاته هو** — وده اللي
+  // كان بيخلي «حالتي» من غير حلقة ومفيش مقاطع، وضغطها يفتح النشر.
+  //
+  // أحدث `created_at` في القايمة جاي من السيرفر وعمره ما يكون في المستقبل
+  // بالنسبة له، فبنستخدمه كسقف: لو ساعة الجهاز عدّت السقف بفارق كبير،
+  // بنقارن بسقف السيرفر بدلها.
+  final effectiveNow = _serverAnchoredNow(items, now);
+
   final byAuthor = <String, List<StatusItem>>{};
   for (final item in items) {
-    if (item.isExpiredAt(now)) continue;
+    if (item.isExpiredAt(effectiveNow)) continue;
     byAuthor.putIfAbsent(item.userId, () => <StatusItem>[]).add(item);
   }
 
@@ -290,6 +302,27 @@ class StatusViewer {
 
   return (mine: mine, others: others);
 }
+
+/// الوقت اللي نفلتر بيه الحالات: ساعة الجهاز، بس متقفلة عند أحدث
+/// `created_at` اللي جاي من السيرفر لو الجهاز سابق بأكتر من [skewTolerance].
+///
+/// الفكرة: `created_at` مستحيل يكون في المستقبل بالنسبة لساعة السيرفر، فأعلى
+/// قيمة في القايمة هي حد أدنى موثوق لـ«دلوقتي» عند السيرفر. جهاز ساعته
+/// مقدّمة أيام كان بيرمي حالات سارية (ومعاها حالات صاحب الحالة نفسه).
+DateTime _serverAnchoredNow(List<StatusItem> items, DateTime deviceNow) {
+  DateTime? newest;
+  for (final item in items) {
+    if (newest == null || item.createdAt.isAfter(newest)) newest = item.createdAt;
+  }
+  if (newest == null) return deviceNow;
+  final DateTime anchor = newest.toLocal();
+  if (deviceNow.isAfter(anchor.add(skewTolerance))) return anchor;
+  return deviceNow;
+}
+
+/// أكبر فارق مقبول بين ساعة الجهاز وأحدث صف جاي من السيرفر قبل ما نعتبر
+/// ساعة الجهاز متقدّمة.
+const Duration skewTolerance = Duration(minutes: 5); // design-lint: ok (حدّ انحراف ساعة، مش حركة)
 
 /// «قبل ٣ ساعات» — وصف مختصر لعمر الحالة.
 String statusAgeLabel(DateTime createdAt, DateTime now) {
