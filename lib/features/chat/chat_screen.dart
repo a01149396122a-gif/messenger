@@ -7234,10 +7234,17 @@ class _ChatScreenState extends State<ChatScreen>
         );
       case MessageStatus.sent:
       case null:
-        final bool read = message.seq > 0 && message.seq <= _readCeiling;
+        // أربع حالات زي واتساب: ✓ = السيرفر حفظها، ✓✓ رمادي = وصلت جهاز
+        // الطرف التاني ولسه مفتحهاش، ✓✓ سماوي = قراها. السقفين جايين من
+        // السيرفر (`fetchCeilings`) ومن إشارات الـrealtime.
+        final int delivered = _ceilings.value.delivered;
+        final int read = _ceilings.value.read;
+        final bool hasSeq = message.seq > 0 && message.seq < localSeqFloor;
+        final bool isRead = hasSeq && message.seq <= read;
+        final bool isDelivered = hasSeq && message.seq <= delivered;
         return TickMark(
-          color: read ? c.statusRead : c.statusSent,
-          count: read ? 2 : 1,
+          color: isRead ? c.statusRead : c.statusSent,
+          count: isRead || isDelivered ? 2 : 1,
         );
     }
   }
