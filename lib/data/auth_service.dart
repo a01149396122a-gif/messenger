@@ -26,9 +26,20 @@ class AuthService {
   User? get currentUser => _clientOrThrow.auth.currentUser;
 
   /// الحالة دي لتوجيه واجهة الدعوة بس. صلاحية المحادثات من السيرفر.
+  ///
+  /// **المهلة هنا مش تجميل:** الشاشة بتستنى النتيجة دي قبل ما تعرض قايمة
+  /// المحادثات (بوابة الدعوة في `app.dart`). على شبكة بطيئة أو مشغولة
+  /// النداء ده قعد ٦٨ ثانية في القياس، والتطبيق كله واقف على «بنجهّز
+  /// التطبيق…» طول الوقت ده. أربع ثواني كفاية للنداء السريع، واللي بعدها
+  /// بياخد **نفس مسار «مفيش نت» الموجود** (`isOfflineError` بيعتبر
+  /// `TimeoutException` شبكة)، يعني `null` والباقي بيكمّل عادي —
+  /// والصلاحية الحقيقية على السيرفر أصلًا.
+  static const Duration _inviteGateTimeout = Duration(seconds: 4); // design-lint: ok (مهلة شبكة، مش حركة)
+
   Future<bool?> inviteActivated() async {
     try {
-      final result = await _clientOrThrow.rpc('is_allowed');
+      final result =
+          await _clientOrThrow.rpc('is_allowed').timeout(_inviteGateTimeout);
       return result is bool ? result : null;
     } on Exception {
       return null;

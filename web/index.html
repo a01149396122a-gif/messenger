@@ -35,6 +35,13 @@
        preconnect لنفس السيرفر اللي بيجيب canvaskit، عشان الـTLS يبقى
        جاهز قبل الطلب. -->
   <link rel="preload" href="main.dart.js" as="script">
+  <!-- الخطوط اللي التطبيق بيرسم بيها أول إطار. من غيرهم المتصفح بيكتشفهم
+       بعد ما الباندل يخلص ويشتغل، فبينزلوا بعديه بدل ما ينزلوا معاه
+       (القياس: الباندل خلص ٦٧٥٦ms والخطوط خلصت ٨٥٩٢ms — يعني ~١٫١ ثانية
+       زيادة على المسار الحرج). crossorigin مطلوب حتى لو نفس الأصل. -->
+  <link rel="preload" href="assets/assets/fonts/cairo/Cairo-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/cairo/Cairo-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
   <style>

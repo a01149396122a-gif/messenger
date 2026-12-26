@@ -951,11 +951,6 @@ class _ChatScreenState extends State<ChatScreen>
       });
     });
     unawaited(_flushOutbox());
-    // فقاعة «بتتبعت» ما ينفعش تفضل كده من غير رقابة: كل 15 ثانية بنسأل
-    // السيرفر عن اللي لسه معلّق (الدالة بترجع فورًا لو مفيش حاجة معلّقة).
-    _pendingTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (مؤقت مراجعة، مش حركة)
-      unawaited(_reconcilePending());
-    });
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
     _settleTimer = Timer(const Duration(milliseconds: 900), () { // design-lint: ok (مهلة استقرار العرض، مش حركة)
       if (mounted) setState(() => _settled = true);
@@ -985,19 +980,9 @@ class _ChatScreenState extends State<ChatScreen>
       // وصلتش. بنعمل مزامنة كاملة بدل ما نستنى رسالة جديدة تحرّك الشاشة.
       unawaited(_syncAfterResume());
     });
-    // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها).
-    // في الفردي مفيش سؤال دوري: القراءة بتوصل لحظيًا من إشارة القناة
-    // (`_typing.receipts`) ومن قناة المستخدم، والسؤال كل ٢٠ ثانية كان
-    // ٣ طلبات في الدقيقة لكل محادثة مفتوحة من غير أي معلومة جديدة.
-    // الجروب ليه شبكة أمان كل ٦٠ ثانية: السقف فيه أضعف عضو، فالسؤال
-    // فيه معنى.
-    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      if (widget.chat.isGroup) unawaited(_refreshCeilings());
-      // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
-      // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
-      // تجيله رسالة جديدة. بنعيد المحاولة طول ما إحنا تحت في آخر الشات.
-      if (_atBottom) _scheduleSeenRead();
-    });
+    // المؤقتات اللي بتشتغل طول ما الشات مفتوح. في دالة لوحدها عشان
+    // الإيقاف في الخلفية والرجوع يرجعوا يشغّلوها بدل ما يتكرروا.
+    _startLiveTimers();
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;
       _typers.value = <String, DateTime>{
@@ -1045,12 +1030,7 @@ class _ChatScreenState extends State<ChatScreen>
     // كل دقيقتين مش كل ٣٠ ثانية: النبضة اللي بتكتب last_seen_at بقت كل
     // ٥ دقايق، فالسؤال أسرع من المصدر نفسه معناه طلبات من غير أي معلومة
     // جديدة.
-    if (!widget.chat.isGroup) {
-      unawaited(_refreshPresence());
-      _presenceTimer = Timer.periodic(const Duration(minutes: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-        unawaited(_refreshPresence());
-      });
-    }
+    if (!widget.chat.isGroup) unawaited(_refreshPresence());
     _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (_typers.value.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
@@ -1270,10 +1250,51 @@ class _ChatScreenState extends State<ChatScreen>
     await _catchUp();
   }
 
+  /// المؤقتات الدورية للشات المفتوح: علامة القراءة (شبكة أمان للجروب)،
+  /// مراجعة الرسايل المعلّقة، وآخر ظهور في الفردي.
+  ///
+  /// في دالة لوحدها عشان الإيقاف في الخلفية والرجوع للمقدمة يشغّلوها
+  /// بنفس التعريف. تعريفها في `initState` لوحده كان معناه إن الرجوع
+  /// للمقدمة ما بيرجّعهاش، وتكرارها في المكانين معناه نسختين تفرّقوا.
+  void _startLiveTimers() {
+    // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها).
+    // في الفردي مفيش سؤال دوري: القراءة بتوصل لحظيًا من إشارة القناة
+    // (`_typing.receipts`) ومن قناة المستخدم، والسؤال كان ٣ طلبات في
+    // الدقيقة لكل محادثة مفتوحة من غير أي معلومة جديدة. الجروب ليه
+    // شبكة أمان كل ٦٠ ثانية: السقف فيه أضعف عضو، فالسؤال فيه معنى.
+    _tickTimer?.cancel();
+    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      if (widget.chat.isGroup) unawaited(_refreshCeilings());
+      // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
+      // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
+      // تجيله رسالة جديدة. بنعيد المحاولة طول ما إحنا تحت في آخر الشات.
+      if (_atBottom) _scheduleSeenRead();
+    });
+    // فقاعة «بتتبعت» ما ينفعش تفضل كده من غير رقابة: كل 15 ثانية بنسأل
+    // السيرفر عن اللي لسه معلّق (الدالة بترجع فورًا لو مفيش حاجة معلّقة).
+    _pendingTimer?.cancel();
+    _pendingTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (مؤقت مراجعة، مش حركة)
+      unawaited(_reconcilePending());
+    });
+    // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال طول ما الشات مفتوح.
+    //
+    // كل دقيقتين مش كل ٣٠ ثانية: النبضة اللي بتكتب last_seen_at بقت كل
+    // ٥ دقايق، فالسؤال أسرع من المصدر نفسه معناه طلبات من غير أي معلومة
+    // جديدة.
+    if (!widget.chat.isGroup) {
+      _presenceTimer?.cancel();
+      _presenceTimer = Timer.periodic(const Duration(minutes: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        unawaited(_refreshPresence());
+      });
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listen();
+      // المؤقتات اللي اتقفلت في الخلفية ترجع تشتغل.
+      _startLiveTimers();
       unawaited(_refreshPresence());
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
@@ -1294,6 +1315,17 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(_flushRead());
       unawaited(_flushCacheSave());
       _stopListening();
+      // مؤقتات الشات مالهاش لازمة واحنا بره التطبيق: مفيش حد شايف
+      // العلامة ولا «بيكتب»، والوقت اللي بتقضيه في الخلفية بيتحسب في
+      // البطارية. الرجوع بيرجع يشغّلهم ويــسأل عن السقفين فورًا
+      // (`_refreshCeilings` في فرع resumed فوق)، فأي حاجة فاتت بتتلم
+      // في اللحظة اللي المستخدم بيرجع فيها.
+      _tickTimer?.cancel();
+      _tickTimer = null;
+      _pendingTimer?.cancel();
+      _pendingTimer = null;
+      _presenceTimer?.cancel();
+      _presenceTimer = null;
       // الفيديو مش بيتشغل واحنا في الخلفية: الصوت بيكمل والجهاز مش شايف
       // حاجة، والمستخدم فاكر إن الفيديو وقف.
       VideoPlayback.instance.stopAll();

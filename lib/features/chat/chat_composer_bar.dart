@@ -466,7 +466,10 @@ class ChatComposerBar extends StatelessWidget {
           semanticLabel: 'إرسال',
           child: Icon(
             Icons.send_rounded,
-            textDirection: TextDirection.rtl,
+            // ltr مقصودة: الأيقونة دي سهم بيشاور ناحية الإرسال. تحت RTL
+            // فلاتر بيقلبها فتطلع شايرة للشمال، وده عكس اللي المستخدم
+            // متوقعه (زي واتساب). الاتجاه بيتحدد للأيقونة لوحدها.
+            textDirection: TextDirection.ltr,
             // نفس المفتاح القديم: تستات بتلاقي الزرار بالـkey.
             key: const ValueKey<String>('send'),
             size: _scaled(context, 22, maxFactor: 1.2),
@@ -867,7 +870,8 @@ class ChatComposerBar extends StatelessWidget {
                   : Icon(
                       Icons.send_rounded,
                       size: _scaled(context, 22, maxFactor: 1.2),
-                      textDirection: TextDirection.rtl,
+                      // نفس سبب الأيقونة فوق: السهم مايتقلبش تحت RTL.
+                      textDirection: TextDirection.ltr,
                       color: context.colors.onAccentGold,
                     ),
             ),
