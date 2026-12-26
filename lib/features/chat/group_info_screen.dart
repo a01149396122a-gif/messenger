@@ -512,6 +512,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// تعديل الوصف — الأدمن/المالك بس، والسيرفر بيرفض غيرهم.
   Future<void> _editDescription() async {
     final controller = TextEditingController(text: _description ?? '');
+    // الكنترولر ملك الحوار: بيتشال بعد ما يقفل، وإلا بيفضل ماسك مستمع
+    // على لوحة المفاتيح (تحذير `dispose` في وضع التصحيح).
     final result = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -541,6 +543,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ],
       ),
     );
+    controller.dispose();
     if (result == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -573,6 +576,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   Future<void> _addMember() async {
     final controller = TextEditingController();
+    // نفس السبب: بيتشال مع قفل الحوار.
     final username = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -599,6 +603,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ],
       ),
     );
+    controller.dispose();
     if (username == null || username.isEmpty) return;
     if (!mounted) return;
     // السقف بيتحقق هنا كمان مش على السيرفر بس: الطلب الفاشل بيدور على
@@ -1079,7 +1084,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           label: 'الوسائط',
           onTap: _openMedia,
         ),
-        if (_isAdmin) ...<Widget>[
+        // «أي حد يقدر يضيف» إعداد حقيقي على السيرفر (`anyoneCanAdd`)،
+        // وكان الحقل موجود في الموديل ومحدش بيقراه: المدخلين دول كانوا
+        // على `_isAdmin` بس، فالإعداد كان ميت في الواجهة.
+        if (_isAdmin || _chat.anyoneCanAdd) ...<Widget>[
           const SizedBox(width: GroupTabsMetrics.circleGap),
           _CircleAction(
             icon: Icons.person_add_alt_1,
@@ -1139,7 +1147,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       padding: EdgeInsets.only(bottom: context.spacing.xxl),
       children: <Widget>[
         _membersSearchRow(),
-        if (_isAdmin)
+        if (_isAdmin || _chat.anyoneCanAdd)
           GroupCard(children: <Widget>[
             GroupRow(
               icon: Icons.person_add_alt_1,

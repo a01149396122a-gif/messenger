@@ -67,7 +67,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final at = _usernameChangedAt;
     if (at == null) return null;
     final left = at.add(kUsernameChangeCooldown).difference(DateTime.now());
-    if (left.isNegative || left.inHours < 24) return null;
+    if (left.isNegative) return null;
+    // أقل من يوم: السيرفر لسه بيرفض التغيير، فالسطر ما يختفيش قبل ميعاده
+    // — كان بيختفي وهو لسه بيمنع.
+    if (left.inHours < 24) {
+      final int hours = left.inHours < 1 ? 1 : left.inHours;
+      return 'باقي ${Ar.number(hours)} ساعة وتقدر تغيّره';
+    }
     return 'باقي ${Ar.number(left.inDays)} يوم وتقدر تغيّره';
   }
 

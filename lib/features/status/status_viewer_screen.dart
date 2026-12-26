@@ -173,8 +173,17 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   void _onReplyFocus() {
     if (!mounted) return;
-    setState(() => _paused = _replyFocus.hasFocus || _paused);
-    if (_replyFocus.hasFocus) _progress.stop();
+    // الحالة بتتحسب من الفوكس نفسه، مش OR مع اللي قبلها: الـOR كانت
+    // بتثبّت `_paused` على true أول مرة يتشال الفوكس، والستوري ما بيكملش
+    // تاني خالص.
+    final bool paused = _replyFocus.hasFocus;
+    if (_paused == paused) return;
+    setState(() => _paused = paused);
+    if (paused) {
+      _progress.stop();
+    } else {
+      _progress.forward();
+    }
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
 import '../../data/request_timeout.dart';
+import 'server_messages.dart';
 
 /// نوع الفشل — اللي بيحدد الرسالة والتصرف (يعيد؟ يقول للمستخدم يستنى؟).
 enum FailureKind {
@@ -80,6 +81,17 @@ class AppFailure {
           detail: code,
         );
       }
+      // 22023 بتيجي من `raise exception` في دوال التعديل/الحذف ورسالتها
+      // إنجليزية ومفهومة (نافذة قفلت، محتوى فاضي، طلبات كتير). قبل كده
+      // كان أي 23xxx بيتقال عنه «الحاجة دي موجودة بالفعل».
+      final String? known = serverMessageArabic(error.message);
+      if (known != null) {
+        return AppFailure(
+          kind: FailureKind.permission,
+          message: known,
+          detail: code.isEmpty ? error.message : code,
+        );
+      }
       if (code.startsWith('23')) {
         return AppFailure(
           kind: FailureKind.conflict,
@@ -129,6 +141,9 @@ class AppFailure {
 /// أو 42883) ليه رسالة مختلفة عن فشل عابر — قبل كده الاتنين كانوا
 /// «حصل خطأ غير متوقع» والمستخدم يدوس تاني للأبد.
 String deletionFailureMessage(Object error, {required String what}) {
+  // السيرفر رد إن الرسالة مش موجودة أو النافذة قفلت: الرسالة نفسها بتقول
+  // السبب، مش «حصل خطأ غير متوقع».
+  if (error is MessageGoneException) return error.message;
   if (error is PostgrestException) {
     final String code = error.code ?? '';
     if (code == 'PGRST202' || code == '42883') {

@@ -9,6 +9,7 @@ import '../config/oauth.dart';
 import '../design/numerals.dart';
 import 'avatar_service.dart';
 import 'media_cache.dart';
+import '../core/errors/server_messages.dart';
 import 'offline_error.dart';
 import 'request_timeout.dart';
 
@@ -503,7 +504,12 @@ class AuthService {
       }
       return unexpectedError;
     }
+    if (error is MessageGoneException) return error.message;
     if (error is PostgrestException) {
+      // نوافذ التعديل/الحذف وحدود الاستخدام: نص السيرفر مفهوم، بنترجمه
+      // بدل «حصل خطأ غير متوقع».
+      final String? known = serverMessageArabic(error.message);
+      if (known != null) return known;
       if (error.code == '23505') return 'الاسم ده محجوز، جرّب غيره.';
       if (error.code == '42501') return 'مش مسموح لك تعمل العملية دي.';
       if (error.message.contains('already deleted')) {

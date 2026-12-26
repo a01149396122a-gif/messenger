@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../domain/models/chat_summary.dart';
 
 /// «الرسائل المحفوظة» — محادثة مع نفسك.
@@ -15,11 +17,51 @@ class SavedChat {
 
   static const String title = 'الرسائل المحفوظة';
 
+  /// id المحادثة لكل مستخدم — بيتقرا مرة عند فتح القايمة.
+  ///
+  /// الاعتماد على العنوان لوحده كان معناه إن المستخدم لو غيّر اسم
+  /// المحفوظات، الفتحة الجاية ما تلاقيهاش وبتعمل واحدة تانية فاضية.
+  static final Map<String, String> _ids = <String, String>{};
+
+  static String _key(String meId) => 'saved_chat_v1_$meId';
+
+  /// بيقرا الـid المحفوظ للمستخدم (مرة واحدة لكل عملية).
+  static Future<String?> loadId(String meId) async {
+    final cached = _ids[meId];
+    if (cached != null) return cached;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getString(_key(meId));
+      if (id != null && id.isNotEmpty) _ids[meId] = id;
+      return id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// بيسجّل المحادثة كـ«محفوظات» للمستخدم.
+  static Future<void> remember(String meId, String chatId) async {
+    _ids[meId] = chatId;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key(meId), chatId);
+    } catch (_) {
+      // التخزين مش متاح: بنفضل على مطابقة العنوان.
+    }
+  }
+
+  /// بيتنادى عند الخروج عشان حساب تاني ما يورثش الـid.
+  static void forget(String meId) => _ids.remove(meId);
+
   /// هل المحادثة دي هي المحفوظات؟
   static bool isSaved(ChatSummary chat, String meId) {
     if (!chat.isGroup) return false;
     if (chat.members.length != 1) return false;
     if (chat.members.first.userId != meId) return false;
+    // الـid المحفوظ أولًا (بيصمد لو الاسم اتغيّر)، والعنوان بديل لما
+    // المفتاح لسه ما اتكتبش.
+    final id = _ids[meId];
+    if (id != null && id.isNotEmpty) return chat.id == id;
     return chat.title.trim() == title;
   }
 

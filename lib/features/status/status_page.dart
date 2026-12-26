@@ -84,7 +84,9 @@ class _StatusPageState extends State<StatusPage> {
       // «PostgrestException(message: …)» في السجل و«مش قادر» في الشاشة
       // من غير سبب).
       final failure = AppFailure.from(error);
-      final hadFeed = _feed != null;
+      // `_feed` عمره ما null (بيبدأ `StatusFeed.empty()`)، فالمقارنة
+      // القديمة كانت دايمًا true: لا شاشة خطأ ولا سبينر أول تحميل.
+      final hadFeed = !_feed.isEmpty;
       setState(() {
         _loading = false;
         _error = failure.message;
@@ -184,12 +186,12 @@ class _StatusPageState extends State<StatusPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _feed == null) {
+    if (_loading && _feed.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
     // الخطأ بياخد الشاشة بس لما مفيش حاجة معروضة. فشل تحديث فوق بيانات
     // موجودة بيتبلّغ بسناكبار (فوق)، مش بيمسح الحالات من قدام المستخدم.
-    if (_error != null && _feed == null) {
+    if (_error != null && _feed.isEmpty) {
       return Center(
         child: AppEmptyState(
           icon: Icons.cloud_off_rounded,

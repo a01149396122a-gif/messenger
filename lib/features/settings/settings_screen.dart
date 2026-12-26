@@ -10,6 +10,7 @@ import '../../data/app_version.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_store.dart';
 import '../../data/chat_repository.dart';
+import '../../data/push_service.dart';
 import '../../data/ar_text.dart';
 import '../../domain/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
@@ -280,6 +281,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (sure != true || !mounted) return;
     setState(() => _signingOut = true);
     try {
+      // قبل الخروج: التوكن بيتشال من السيرفر وهو لسه شغال. بعده النداء
+      // بيرجع «مش داخل» والخطأ بيتاكل، فالصف يفضل في device_tokens
+      // والجهاز يستقبل نص رسايل حساب خرج منه في الإشعار.
+      await _unregisterPush();
       await signOut();
     } catch (_) {
       _toast('الخروج مكملش. جرّب تاني.');
@@ -324,11 +329,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     setState(() => _signingOut = true);
     try {
+      // نفس الترتيب: «خروج من كل الأجهزة» بيموت الجلسة على طول، فالتوكن
+      // بيتشال الأول وإلا كل الأجهزة دي تفضل مسجلة.
+      await _unregisterPush();
       await widget.auth.signOutEverywhere();
     } catch (e) {
       _toast(AuthService.arabicError(e));
     } finally {
       if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  /// بيلغي توكن الإشعارات للجهاز ده. الفشل ما يمنعش الخروج.
+  Future<void> _unregisterPush() async {
+    try {
+      await PushService.instance.unregister(widget.repository);
+    } catch (_) {
+      // نت أو صلاحيات: الخروج أهم، والتوكن هيتشال في أول دخول تاني.
     }
   }
 

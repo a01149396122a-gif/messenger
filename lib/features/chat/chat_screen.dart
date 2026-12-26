@@ -17,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/errors/app_failure.dart';
+import '../../core/errors/server_messages.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/oauth.dart';
@@ -932,6 +933,10 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(VoiceService.instance.bindUser(widget.me.id));
     _voiceStateSub = VoiceService.instance.playerState.listen(_onVoiceState);
     WidgetsBinding.instance.addObserver(this);
+    // كليك يمين على الرسالة كان بيفتح قائمة المتصفح، فالتطبيق عمره ما شاف
+    // الزر التاني. بنقفلها هنا مش في `main`: قفلها للتطبيق كله كان بيقتل
+    // لصق بيمين في الكومبوزر ونسخ النص وفتح في تاب جديد.
+    if (kIsWeb) BrowserContextMenu.disableContextMenu();
     // علامة «الفريم الأول اترسم»: بعدها بس يبدأ الشغل المؤجّل (لو
     // استعلام الرسايل كان طلع قبله).
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1349,6 +1354,9 @@ class _ChatScreenState extends State<ChatScreen>
     // قفل الشات = مشغل الفيديو يقف ويتشال من الذاكرة.
     _autoplayId = null;
     VideoPlayback.instance.stopAll();
+    // القائمة رجعت للمتصفح: الشات مش مفتوح خلاص، فلصق بيمين وفتح في تاب
+    // جديد لازم يشتغلوا زي أي صفحة تانية.
+    if (kIsWeb) BrowserContextMenu.enableContextMenu();
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
     unawaited(_pinSub?.cancel());
@@ -1537,7 +1545,27 @@ class _ChatScreenState extends State<ChatScreen>
     await _boot();
   }
 
+  /// الفتح نفسه: أي استثناء هنا ما يصحّش يوقف باقي الشات.
+  ///
+  /// [_startDeferredWork] بيتشغّل لما `_messagesRequested` يبقى true، والحقل
+  /// ده بيتحط في آخر [_bootInner]. من غير الحماية دي، استثناء واحد في أي
+  /// مكان قبل كده كان بيسيب الشات من غير محظورين ولا مثبت ولا أعلام ولا
+  /// حضور ولا كتابة ولا علامات — ومفيش حاجة بتعيد المحاولة.
   Future<void> _boot() async {
+    try {
+      await _bootInner();
+    } catch (error, stack) {
+      CrashReporting.record(error, stack, reason: 'chat.boot');
+    } finally {
+      // حتى لو الفتح وقع في النص: الشغل التاني بيمشي، والاستعلام بيتعاد
+      // من غير الكاش بدل ما الشات يفضل فاضي.
+      if (mounted && _sub == null) _listen();
+      _messagesRequested = true;
+      _maybeStartDeferred();
+    }
+  }
+
+  Future<void> _bootInner() async {
     final bootStarted = DateTime.now();
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا.
     //
@@ -1701,7 +1729,7 @@ class _ChatScreenState extends State<ChatScreen>
         final current = _bySeq[m.seq];
         // ما نكتبش فوق نسخة أحدث وصلت في الوقت ده.
         if (current != null && current.revision > m.revision) return;
-        setState(() => _bySeq[full.seq] = full);
+        setState(() => _put(full));
       }());
     }
   }
@@ -2369,7 +2397,7 @@ class _ChatScreenState extends State<ChatScreen>
         _reconcileFailures.remove(id);
         if (confirmed != null) {
           setState(() {
-            _bySeq[confirmed!.seq] = confirmed;
+            _put(confirmed!);
             _outgoing.removeWhere((e) => e.clientMsgId == id);
           });
           continue;
@@ -2619,7 +2647,7 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   void _jumpToSearchHit(ChatMessage m) {
-    setState(() => _bySeq[m.seq] = m);
+    setState(() => _put(m));
     unawaited(_jumpToSeq(seq: m.seq, messageId: m.id));
   }
 
@@ -2641,7 +2669,7 @@ class _ChatScreenState extends State<ChatScreen>
     );
     if (picked == null || !mounted) return;
 
-    setState(() => _bySeq[picked.seq] = picked);
+    setState(() => _put(picked));
     // نتيجة البحث: نمرّر الـseq كمان عشان `_jumpToSeq` تعرف تحمّل حوالين
     // الرسالة وتقرّب المكان قبل ensureVisible (القايمة lazy).
     unawaited(_jumpToSeq(seq: picked.seq, messageId: picked.id));
@@ -3497,15 +3525,19 @@ class _ChatScreenState extends State<ChatScreen>
       final count = await widget.repository.deleteMyMessages(
         messages.map((m) => m.id).toList(),
       );
-      // نفس قاعدة الفردي: مفيش صف إخفاء = مفيش نجاح.
-      if (count <= 0) {
+      // السيرفر بيرجّع عدد الصفوف اللي اتكتبت فعلًا. أي عدد أقل من المختار
+      // معناه إن فيه رسايل ما اتخفتش: تسجيلها كلها مخفية كان بيخليها
+      // تختفي من الجهاز للأبد وهي لسه موجودة عنده.
+      if (count < messages.length) {
         if (!mounted) return;
         setState(() {
           for (final m in messages) {
-            _bySeq[m.seq] = m;
+            _put(m);
           }
         });
-        _toast('الحذف ما تمّش — الرسايل رجعت زي ما هي');
+        _toast(count <= 0
+            ? 'الحذف ما تمّش — الرسايل رجعت زي ما هي'
+            : 'مقدرناش نحذف كل الرسايل — جرّب تاني');
         return;
       }
       _rememberHidden(messages.map((m) => m.id));
@@ -4151,7 +4183,7 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         if (older.isEmpty) _hasMore = false;
         for (final m in older) {
-          _bySeq[m.seq] = m;
+          _put(m);
         }
         _trimHeld();
       });
@@ -4680,6 +4712,11 @@ class _ChatScreenState extends State<ChatScreen>
           );
         });
       }
+    } on MessageGoneException catch (e) {
+      // السيرفر قال إن التعديل مش ممكن (الرسالة اتشالت أو النافذة قفلت):
+      // مش حالة شبكة، فمفيش طابور ومفيش «هيتبعت لما النت يرجع».
+      if (mounted) _toast(e.message);
+      return;
     } on PostgrestException catch (e) {
       // أخطاء الداتابيز بتتقال زي ما هي — أشهرها إن الرسالة اتحذفت
       // وانت مش واصل، والتعديل ساعتها مستحيل ينجح.
@@ -10630,7 +10667,11 @@ class _ChatScreenState extends State<ChatScreen>
     // الرسايل المؤقتة فوق الكل ومثبتة مكانها: ترتيبها بوقتها المحلي،
     // مش بالـ seq المزيف. من غير كده رسالة مستنية كانت بتقفز فوق رسالة
     // وصلت في نفس اللحظة، والمستخدم يشوف ترتيب مش حقيقي.
-    final pending = List<ChatMessage>.from(_outgoing)
+    // المستنية لسه ما اتأكدتش من السيرفر: لو اتخفت (حذف عندي) بتتشال من
+    // العرض هنا كمان، وإلا كانت ترجع تبان لحظة التأكيد.
+    final pending = _outgoing
+        .where((m) => !_hidden.contains(m.id))
+        .toList(growable: false)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
     // ألبومات: الصور المتتالية المتوافقة بتتقسم لمجموعات من صورتين بترتيب

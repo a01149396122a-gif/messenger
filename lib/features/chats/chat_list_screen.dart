@@ -1287,8 +1287,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   Future<void> _ensureSavedChat(List<ChatSummary> chats) async {
     if (_savedChatEnsured) return;
-    if (SavedChat.find(chats, widget.me.id) != null) {
+    // الـid المحفوظ قبل أي قرار: من غيره (اسم متغيّر) كنا بنعمل محادثة
+    // تانية فاضية والمستخدم يفكر إن كل حاجة ضاعت.
+    await SavedChat.loadId(widget.me.id);
+    if (!mounted) return;
+    final existing = SavedChat.find(chats, widget.me.id);
+    if (existing != null) {
       _savedChatEnsured = true;
+      await SavedChat.remember(widget.me.id, existing.id);
       return;
     }
     _savedChatEnsured = true;
@@ -1297,6 +1303,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         SavedChat.title,
         <String>[widget.me.id],
       );
+      await SavedChat.remember(widget.me.id, chatId);
       if (!mounted) return;
       // كنا بنعمل `_load(silent: true)` هنا: تحميل كامل للقايمة تاني، وده
       // كان بيخلي الفتح الأول يطلب القايمة مرتين من السيرفر (مرة من

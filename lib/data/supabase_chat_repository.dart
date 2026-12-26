@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
+import '../core/errors/server_messages.dart';
 import 'ar_text.dart';
 import 'auto_download_settings.dart';
 import 'chat_presence_channel.dart';
@@ -1696,7 +1697,9 @@ class SupabaseChatRepository implements ChatRepository {
       'p_content': content,
     });
     if (ok != true) {
-      throw StateError('مش مسموح لك تعدّل الرسالة دي');
+      // السيرفر رد false: الرسالة مش موجودة، أو مش بتاعتك، أو النافذة
+      // قفلت. نوع لوحده عشان ما يتحفظش في طابور الأوفلاين.
+      throw MessageGoneException('الرسالة دي مبقاش ينفع تتعدّل — يمكن اتشالت.');
     }
     invalidateChatListCache();
   }
@@ -1710,7 +1713,7 @@ class SupabaseChatRepository implements ChatRepository {
       'p_id': messageId,
     });
     if (ok != true) {
-      throw StateError('مش مسموح لك تحذف الرسالة دي');
+      throw MessageGoneException('الرسالة دي مبقاش ينفع تتشال — يمكن اتشالت.');
     }
     invalidateChatListCache();
   }

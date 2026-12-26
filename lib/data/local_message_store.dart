@@ -447,9 +447,12 @@ class LocalMessageStore {
       final prefs = await debugPrefs();
       final keys = prefs
           .getKeys()
+          // `hidden_v1_` كمان: من غيرها معرّفات اللي اتخفت بتفضل على
+          // الجهاز بعد تسجيل الخروج وحذف الحساب.
           .where((k) =>
               k.startsWith('msgs_v2_') ||
               k.startsWith('rev_v1_') ||
+              k.startsWith('hidden_v1_') ||
               k.startsWith('hint_v1_'))
           .toList();
       for (final key in keys) {

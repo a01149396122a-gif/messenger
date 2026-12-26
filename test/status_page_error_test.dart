@@ -18,8 +18,13 @@ void main() {
   test('الخطأ مابيمسحش بيانات معروضة', () {
     final source =
         File('lib/features/status/status_page.dart').readAsStringSync();
-    // شرط العرض بقى «مفيش feed»، وفشل التحديث الساكت بيتبلّغ بسناكبار.
-    expect(source.contains('_error != null && _feed == null'), isTrue);
+    // شرط العرض «مفيش حاجة معروضة»، وفشل التحديث الساكت بيتبلّغ بسناكبار.
+    //
+    // `_feed` مش nullable (بيبدأ `StatusFeed.empty()`)، فالمقارنة بـnull
+    // كانت دايمًا false: لا شاشة خطأ ولا سبينر أول تحميل. الصح `isEmpty`.
+    expect(source.contains('_error != null && _feed.isEmpty'), isTrue);
+    expect(source.contains('_feed == null'), isFalse);
+    expect(source.contains('final hadFeed = !_feed.isEmpty;'), isTrue);
     expect(source.contains('silent && hadFeed'), isTrue);
   });
 }

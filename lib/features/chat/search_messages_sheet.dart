@@ -178,7 +178,14 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
       if (!mounted || _activeQuery != text) return;
       setState(() {
         // الاتنين: دمج النتايج المحلية مع نتايج السيرفر، وبعدها فلترة النوع.
-        _results = _merge(local, found, limit: _limit).where(_matchesFilters).toList();
+        // الفلتر قبل القص: قبل كده كنا بنقصّ على الـlimit وبعدين نفلتر،
+        // فلو أول ٥٠ نتيجة كلها بره الفلتر الشاشة تقول «مفيش نتايج» وفي
+        // نتايج مطابقة بعدهم.
+        _results = _merge(
+          local.where(_matchesFilters).toList(),
+          found.where(_matchesFilters).toList(),
+          limit: _limit,
+        );
         // صفحة كاملة = فيه احتمال نتايج بعدها. السقف بتاع السيرفر ١٠٠،
         // فمن غير ما نحسبه الزرار بيفضل ظاهر وهو مش قادر يجيب حاجة.
         _serverHasMore = found.length >=
