@@ -252,11 +252,24 @@
   </script>
 
   <!-- PWA: service worker (network-first) so the app installs and works
-       offline without breaking the "no stale bundle" rule above. -->
+       offline without breaking the "no stale bundle" rule above.
+
+       تسجيل واحد بس على الـscope: لو فيه تسجيل موجود (نسخة أقدم من
+       التطبيق، أو SW تاني على نفس المسار)، بنسيب المتصفح يحدّثه بنفسه
+       بدل ما نسجّل فوقه — التسجيل التاني بيستبدل الأول وبيعمل دورة
+       تثبيت/إلغاء تظهر للمستخدم كإعادة تحميل. -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          var scope = new URL('./', location.href).href;
+          for (var i = 0; i < regs.length; i++) {
+            if (regs[i].scope === scope) return; // مفيش تسجيل تاني
+          }
+          navigator.serviceWorker.register('sw.js').catch(function () {});
+        }).catch(function () {
+          navigator.serviceWorker.register('sw.js').catch(function () {});
+        });
       });
     }
   </script>

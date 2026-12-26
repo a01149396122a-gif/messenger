@@ -303,7 +303,10 @@ class StatusTrayState extends State<StatusTray> {
           initialGroup: index,
           repository: widget.repository,
           meId: widget.me.id,
-          now: widget.now,
+          // نفس قاعدة الشريط: ساعة السيرفر سقف، وإلا العارض يقفل فورًا
+          // على جهاز ساعته مقدّمة.
+          now: () => serverAnchoredNow(
+              _feed.items, widget.now?.call() ?? DateTime.now()),
           onNewStatus: () => wantsNewStatus = true,
         ),
         from: 0.92,

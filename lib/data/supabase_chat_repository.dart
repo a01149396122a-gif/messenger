@@ -1045,6 +1045,10 @@ class SupabaseChatRepository implements ChatRepository {
   /// تشخيص مؤقت لمسار القراءة: بيروح لـ`client_error_logs` (اللي الإدارة
   /// بتقراها) عشان نشوف النداء والرد بالحرف من جهاز حقيقي. بيتشال بعد ما
   /// المشكلة تتقفل.
+  /// نسخة عامة: شاشات بتشتغل مع `ChatRepository` المجرّد بتستخدمها لما
+  /// تبقى هي صاحب الرسالة التشخيصية (زي «قراءة الكل»).
+  void logDiagnostic(String message) => _logReadDiagnostic(message);
+
   void _logReadDiagnostic(String message) {
     try {
       final uid = _db.auth.currentUser?.id;

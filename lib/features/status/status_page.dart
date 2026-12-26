@@ -164,6 +164,11 @@ class _StatusPageState extends State<StatusPage> {
     await _load(silent: true);
   }
 
+  /// الوقت اللي العارض بيحكم بيه: نفس قاعدة الصفحة (ساعة السيرفر كسقف)،
+  /// وإلا العارض بيقفل فورًا على جهاز ساعته مقدّمة — الصف بيفتح ويرجع.
+  DateTime _viewerNow() =>
+      serverAnchoredNow(_feed.items, widget.now?.call() ?? DateTime.now());
+
   Future<void> _openViewer(
     List<StatusGroup> groups,
     int index, {
@@ -181,7 +186,7 @@ class _StatusPageState extends State<StatusPage> {
           initialItem: itemIndex,
           repository: widget.repository,
           meId: widget.me.id,
-          now: widget.now,
+          now: _viewerNow,
           onNewStatus: () => wantsNewStatus = true,
         ),
         from: 0.92,
@@ -266,7 +271,7 @@ class _StatusPageState extends State<StatusPage> {
               padding: EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u32, Space.u16, Space.u16),
               child: Text(
-                'مفيش تحديثات من جهات اتصالك. لما حد ينشر حالته هتلاقيها هنا.',
+                'مفيش تحديثات من جهات اتصالك. لما حد تنشر حالته هتلاقيها هنا.',
                 textAlign: TextAlign.center,
               ),
             ),

@@ -267,7 +267,7 @@ class StatusViewer {
   // أحدث `created_at` في القايمة جاي من السيرفر وعمره ما يكون في المستقبل
   // بالنسبة له، فبنستخدمه كسقف: لو ساعة الجهاز عدّت السقف بفارق كبير،
   // بنقارن بسقف السيرفر بدلها.
-  final effectiveNow = _serverAnchoredNow(items, now);
+  final effectiveNow = serverAnchoredNow(items, now);
 
   final byAuthor = <String, List<StatusItem>>{};
   for (final item in items) {
@@ -309,7 +309,7 @@ class StatusViewer {
 /// الفكرة: `created_at` مستحيل يكون في المستقبل بالنسبة لساعة السيرفر، فأعلى
 /// قيمة في القايمة هي حد أدنى موثوق لـ«دلوقتي» عند السيرفر. جهاز ساعته
 /// مقدّمة أيام كان بيرمي حالات سارية (ومعاها حالات صاحب الحالة نفسه).
-DateTime _serverAnchoredNow(List<StatusItem> items, DateTime deviceNow) {
+DateTime serverAnchoredNow(List<StatusItem> items, DateTime deviceNow) {
   DateTime? newest;
   for (final item in items) {
     if (newest == null || item.createdAt.isAfter(newest)) newest = item.createdAt;

@@ -55,6 +55,7 @@ import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
 import '../../data/chat_list_cache.dart';
+import '../../data/supabase_chat_repository.dart';
 import '../../data/chat_font_loader.dart';
 import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
@@ -568,13 +569,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بيسجّل القراءة فعليًا ويرجّع الرقم اللي السيرفر سجّله (٠ = مفيش حاجة
   /// اتسجلت). لو الرقم اللي معانا قديم، بنجيب المحادثة من السيرفر ونحاول
   /// تاني بالرقم الحقيقي بدل ما نقول للمستخدم إنها اتعلّمت وهي ما اتعلّمتش.
+  /// تشخيص مؤقت: الكونسول + `client_error_logs`. الـ`debugPrint` بيتشال في
+  /// build الـrelease على الويب، فسطر في الكونسول مش دليل ولا وسيلة متابعة.
+  void _diag(String message) {
+    debugPrint(message);
+    final repo = widget.repository;
+    if (repo is SupabaseChatRepository) repo.logDiagnostic(message);
+  }
+
   Future<int> _applyRead(ChatSummary chat) async {
     // ١) الطريق الصح: السيرفر بيحدّ لسقف المحادثة بنفسه (patch_155)، فمفيش
     // رقم قديم يتبعت. بيرجّع -1 لو الدالة لسه ما اترحّلتش.
     final int viaRpc = await widget.repository.markChatRead(chat.id);
-    // سطر تشخيص: بيبان في logcat/console، ومنه بنعرف هل الـRPC اتنادى
-    // وبيرجّع إيه — من غير تخمين.
-    debugPrint('[mark_read] chat=${chat.id} rpc=$viaRpc '
+    // سطر تشخيص: بيروح لـ`client_error_logs` كمان مش للكونسول بس — في
+    // release web الـ`debugPrint` بيتشال، فالكونسول بيفضل فاضي.
+    _diag('[mark_read] chat=${chat.id} rpc=$viaRpc '
         'listSeq=${chat.seq} myLastRead=${chat.myLastReadSeq} '
         'unread=${chat.unreadCount}');
     if (viaRpc >= 0) return viaRpc;
@@ -582,12 +591,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     var target = _readTargetOf(chat);
     if (target <= 0) return 0;
     var applied = await widget.repository.markRead(chatId: chat.id, seq: target);
-    debugPrint('[mark_read] fallback target=$target applied=$applied');
+    _diag('[mark_read] fallback target=$target applied=$applied');
     if (applied > 0) return applied;
     final fresh = await widget.repository.loadChat(chat.id);
     if (fresh == null || fresh.seq <= target) return applied;
     applied = await widget.repository.markRead(chatId: chat.id, seq: fresh.seq);
-    debugPrint('[mark_read] retry freshSeq=${fresh.seq} applied=$applied');
+    _diag('[mark_read] retry freshSeq=${fresh.seq} applied=$applied');
     return applied;
   }
 
@@ -620,7 +629,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final stillUnread = (_chats ?? const <ChatSummary>[])
         .where((c) => _unreadOf(c) > 0)
         .length;
-    debugPrint('[mark_read] markAll done=$done stillUnread=$stillUnread');
+    _diag('[mark_read] markAll done=$done stillUnread=$stillUnread');
     if (done > 0 && stillUnread == 0) {
       _toast('اتعلّمت مقروءة');
     } else if (attempted > 0) {
