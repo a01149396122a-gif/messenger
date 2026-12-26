@@ -784,6 +784,38 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<BootSnapshot?> bootSnapshot() async {
+    final raw = await _db.rpc('boot_snapshot');
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final chats = <ChatSummary>[];
+    final chatRows = map['chats'];
+    if (chatRows is List) {
+      for (final row in chatRows) {
+        if (row is! Map) continue;
+        try {
+          chats.add(ChatSummary.fromMap(Map<String, dynamic>.from(row)));
+        } catch (_) {
+          // صف واحد بايظ ما يمنعش القايمة كلها — بيرجع للمسار القديم لو
+          // القايمة طلعت فاضية.
+        }
+      }
+    }
+    final flags = <String, ChatFlags>{};
+    final flagRows = map['flags'];
+    if (flagRows is List) {
+      for (final row in flagRows) {
+        if (row is! Map) continue;
+        final flagMap = Map<String, dynamic>.from(row);
+        final id = flagMap['chat_id'] as String?;
+        if (id == null) continue;
+        flags[id] = ChatFlags.fromMap(flagMap);
+      }
+    }
+    return BootSnapshot(chats: chats, flags: flags);
+  }
+
+  @override
   Future<ChatMeta?> loadChatMeta(String chatId) async {
     // عمودين بس: الرد بيبقى صغير، والفرق في الزمن هو ما بينزّل مع
     // الـview الكامل (٦٥٧ مللي مقابل قراءة ضيقة).

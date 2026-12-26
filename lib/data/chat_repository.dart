@@ -257,6 +257,13 @@ abstract class ChatRepository {
   /// مرتبطة بحجم الرد، بس صف `chat_list` الكامل (بكل أعمدة العرض) أخد
   /// ٦٥٧ مللي في القياس. الشات المفتوح محتاج الحقلين دول بس.
   Future<ChatMeta?> loadChatMeta(String chatId);
+
+  /// كل اللي شاشة القايمة بتحتاجه عند الإقلاع في نداء واحد (patch_169).
+  ///
+  /// كل نداء PostgREST بيكلف ~٣٠٠–٤٠٠ مللي ثابتة، والاستعلام نفسه أقل من
+  /// ١٠ مللي — فالعدد هو التكلفة. `null` = الدالة مش مطبقة على القاعدة
+  /// بعد، واللي بينادي بيرجع للمسار القديم بنداءاته.
+  Future<BootSnapshot?> bootSnapshot();
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
   Future<void> renameChat({required String chatId, required String title});
@@ -645,4 +652,13 @@ class ChatMeta {
 
   /// `null` = الصف مش راجع بالعمود (نسخة قديمة من الـview).
   final int? disappearingSeconds;
+}
+
+/// رد `boot_snapshot()`: القايمة والرايات (والباقي بيتضاف مع النسخة
+/// الموسّعة: البروفايل وis_allowed).
+class BootSnapshot {
+  const BootSnapshot({required this.chats, required this.flags});
+
+  final List<ChatSummary> chats;
+  final Map<String, ChatFlags> flags;
 }

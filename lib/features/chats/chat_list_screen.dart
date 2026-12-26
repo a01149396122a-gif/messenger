@@ -1286,16 +1286,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       final want = loaded > _pageSize ? loaded : _pageSize;
       // القايمة والرايات بيتمّوا مع بعض: الاتنين مستقلين، وواحد ورا
       // التاني كان بيضيف رحلة شبكة كاملة (≈ نصف زمن فتح القايمة).
-      final results = await Future.wait<Object?>([
-        widget.repository.loadChats(limit: want),
-        // الحالة دي إضافية: لو الترحيل لسه ما اتطبقش، القائمة تفضل شغالة
-        widget.repository.loadChatFlags().catchError(
-          (Object _) => <String, ChatFlags>{},
-        ),
-      ]);
-      final chats = results[0] as List<ChatSummary>;
-      final flags = (results[1] as Map<String, ChatFlags>?) ??
-          <String, ChatFlags>{};
+      // نداء واحد بدل اتنين: `boot_snapshot()` بترجّع القايمة والرايات مع
+      // بعض (patch_169). كل نداء PostgREST بيكلف ~٣٠٠–٤٠٠ مللي ثابتة،
+      // فالأولى إننا نوفر رحلة كاملة عند الفتح.
+      //
+      // أي فشل (الدالة مش مطبقة، شكل رد غير متوقع، شبكة) بيرجع للمسار
+      // القديم بنفس النداءين — البوابة مش بتاخد الشاشة معاها.
+      BootSnapshot? snapshot;
+      try {
+        snapshot = await widget.repository.bootSnapshot();
+      } catch (_) {
+        snapshot = null;
+      }
+      List<ChatSummary> chats;
+      Map<String, ChatFlags> flags;
+      if (snapshot != null) {
+        chats = snapshot.chats.take(want).toList();
+        flags = snapshot.flags;
+      } else {
+        final results = await Future.wait<Object?>([
+          widget.repository.loadChats(limit: want),
+          // الحالة دي إضافية: لو الترحيل لسه ما اتطبقش، القائمة تفضل شغالة
+          widget.repository.loadChatFlags().catchError(
+            (Object _) => <String, ChatFlags>{},
+          ),
+        ]);
+        chats = results[0] as List<ChatSummary>;
+        flags = (results[1] as Map<String, ChatFlags>?) ??
+            <String, ChatFlags>{};
+      }
       if (!mounted || generation != _fullLoadGeneration) return;
       NotificationService.instance.setMutedChats(
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),

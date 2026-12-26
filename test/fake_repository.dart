@@ -73,6 +73,15 @@ class FakeRepository implements ChatRepository {
   /// لو اتحط، فتح المحادثة بيرمي بيه (حالة «فشل التحميل» في اللقطات).
   Object? loadChatError;
 
+  /// لو اتحط، `_load` بياخد القايمة والرايات من هنا بدل النداءين.
+  BootSnapshot? bootSnapshotResult;
+
+  @override
+  Future<BootSnapshot?> bootSnapshot() async {
+    calls.add('bootSnapshot');
+    return bootSnapshotResult;
+  }
+
   @override
   Future<ChatMeta?> loadChatMeta(String chatId) async {
     calls.add('loadChatMeta:$chatId');
