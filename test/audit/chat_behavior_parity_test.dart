@@ -272,8 +272,9 @@ void main() {
     await _menu(tester, 'أهلاً بيك');
     await _menuItem(tester, 'حذف عندي');
 
-    expect(find.text('اتشالت من عندك'), findsOneWidget,
-        reason: 'مفيش تأكيد «اتشالت من عندك» ولا زرار تراجع');
+    // وقت التراجع: «بيتشال…» مش «اتشالت» — النجاح بيتقال بعد رد السيرفر.
+    expect(find.text('بيتشال من عندك…'), findsOneWidget,
+        reason: 'مفيش حالة انتظار ولا زرار تراجع بعد «حذف عندي»');
     expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')), isEmpty,
         reason: 'الحذف اتنفّذ قبل مهلة التراجع');
     await tester.pump(const Duration(seconds: 7));
@@ -282,6 +283,8 @@ void main() {
         reason: 'deleteMyMessages ماتناداش بعد المهلة');
     expect(repo.calls.where((c) => c == 'deleteMessage:m1'), isEmpty,
         reason: '«حذف عندي» نادى الحذف للجميع');
+    expect(find.text('اتشالت من عندك'), findsOneWidget,
+        reason: 'النجاح ما اتقالش بعد ما السيرفر أكّد');
     _verdict('حذف عندي', 'شغال', 'deleteMyMessages:1 بعد ٦ ثواني');
   });
 

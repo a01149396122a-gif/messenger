@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,6 +31,12 @@ Future<void> main() async {
   final coldStart = DateTime.now();
   PerfLog.beginBoot(coldStart);
   WidgetsFlutterBinding.ensureInitialized();
+  // على الويب: كليك يمين على الرسالة كان بيفتح قائمة المتصفح، فالتطبيق
+  // عمره ما شاف الزر التاني. التطبيق عنده قايمته (رد/تفاعل/⋮) على نفس
+  // الزر، فبنقفل قائمة المتصفح عشان الزر يوصل.
+  if (kIsWeb) {
+    BrowserContextMenu.disableContextMenu();
+  }
   // سقف كاش الصور في الرام (الافتراضي ١٠٠ ميجا/١٠٠٠ صورة كثير على جهاز ضعيف).
   applyImageCacheBudget();
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه

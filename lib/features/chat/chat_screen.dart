@@ -1504,6 +1504,13 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_refreshCeilings());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
+    // المخفي لازم يبقى في الذاكرة قبل أي رسالة تدخل: الكاش بيفلتر بنفسه،
+    // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
+    final hidden = await _store.loadHidden(widget.chat.id);
+    if (!mounted) return;
+    _hidden
+      ..clear()
+      ..addAll(hidden);
     // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
     // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
     final cached = await _store.load(
@@ -1540,7 +1547,7 @@ class _ChatScreenState extends State<ChatScreen>
             _pendingStarCheck.add(m);
             continue;
           }
-          _bySeq[m.seq] = m;
+          _put(m);
         }
         // أول دفعة رسايل بتدخل بتدرّج 40ms لكل فقاعة (بحد أقصى 120ms)
         // عشان الشاشة تحس إنها بتترتب، مش إنها ظهرت كلها مرة واحدة.
@@ -1649,7 +1656,7 @@ class _ChatScreenState extends State<ChatScreen>
           for (final m in incoming) {
             // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
             if (m.seq > _maxSeenSeq) _fresh[m.id] = Duration.zero;
-            _bySeq[m.seq] = m;
+            _put(m);
             if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
           }
           // الرسالة رجعت من السيرفر: نشيل نسختها المؤقتة.
@@ -1840,7 +1847,7 @@ class _ChatScreenState extends State<ChatScreen>
         if (!mounted || recent.isEmpty) return;
         setState(() {
           for (final m in recent) {
-            _bySeq[m.seq] = m;
+            _put(m);
           }
           _trimHeld();
           _error = null;
@@ -1867,7 +1874,7 @@ class _ChatScreenState extends State<ChatScreen>
         if (!mounted || rows.isEmpty) return;
         setState(() {
           for (final m in rows) {
-            _bySeq[m.seq] = m;
+            _put(m);
           }
           _trimHeld();
           _error = null;
@@ -1938,7 +1945,7 @@ class _ChatScreenState extends State<ChatScreen>
       if (inside.isNotEmpty) {
         setState(() {
           for (final m in inside) {
-            _bySeq[m.seq] = m;
+            _put(m);
           }
         });
       }
@@ -2141,7 +2148,7 @@ class _ChatScreenState extends State<ChatScreen>
       if (mounted && refreshed.isNotEmpty) {
         setState(() {
           for (final m in refreshed) {
-            _bySeq[m.seq] = m;
+            _put(m);
           }
         });
       }
@@ -2603,7 +2610,7 @@ class _ChatScreenState extends State<ChatScreen>
       }
       setState(() {
         for (final m in window) {
-          _bySeq[m.seq] = m;
+          _put(m);
         }
         _hasMore = true;
       });
@@ -2842,7 +2849,7 @@ class _ChatScreenState extends State<ChatScreen>
         _starredLoaded = true;
         // المحفوظ اللي كان وقته عدّى وانتظر النجمة: بيرجع مكانه.
         for (final m in _pendingStarCheck) {
-          if (_starred.contains(m.id)) _bySeq[m.seq] = m;
+          if (_starred.contains(m.id)) _put(m);
         }
         _pendingStarCheck.clear();
       });
@@ -3381,7 +3388,7 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(_commitBulkDelete(removed));
     });
     _toast(
-      'اتشالوا',
+      'بيتشالوا…',
       actionLabel: 'تراجع',
       onAction: () {
         if (!mounted) return;
@@ -3402,10 +3409,22 @@ class _ChatScreenState extends State<ChatScreen>
   /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع الجماعي تخلص.
   Future<void> _commitBulkDelete(List<ChatMessage> messages) async {
     try {
-      await widget.repository.deleteMyMessages(
+      final count = await widget.repository.deleteMyMessages(
         messages.map((m) => m.id).toList(),
       );
+      // نفس قاعدة الفردي: مفيش صف إخفاء = مفيش نجاح.
+      if (count <= 0) {
+        if (!mounted) return;
+        setState(() {
+          for (final m in messages) {
+            _bySeq[m.seq] = m;
+          }
+        });
+        _toast('الحذف ما تمّش — الرسايل رجعت زي ما هي');
+        return;
+      }
       _rememberHidden(messages.map((m) => m.id));
+      if (mounted) _toast('اتشالوا');
     } catch (e) {
       if (!mounted) return;
       _toast(AuthService.arabicError(e));
@@ -3989,6 +4008,16 @@ class _ChatScreenState extends State<ChatScreen>
     Navigator.of(context).maybePop();
   }
 
+  /// بتحط رسالة في الذاكرة، إلا لو مخفية عن صاحب الحساب.
+  ///
+  /// كل مسار بيجيب رسايل من السيرفر بيمر من هنا (الصفحة الأولى، السحب،
+  /// الفتحات، الأقدم، التحريك). سياسة القراءة بتستثني المخفي، بس أي مسار
+  /// تاني ممكن يرجّعه، والرسالة المخفية ممنوع ترجع للشاشة.
+  void _put(ChatMessage message) {
+    if (_hidden.contains(message.id)) return;
+    _bySeq[message.seq] = message;
+  }
+
   List<ChatMessage> _visible() {
     final now = WallClock.now();
     // المحذوفة بتفضل في القايمة: المستخدم لازم يشوف «رسالة محذوفة» في مكانها،
@@ -3999,7 +4028,9 @@ class _ChatScreenState extends State<ChatScreen>
     // بيتنفّذ على كل بناء (≈ كل إشارة واردة) مش على تغيير في الرسايل بس.
     // المحفوظة بتفضل معروضة حتى لو وقتها عدّى (نفس قاعدة الشيل).
     return _bySeq.values
-        .where((m) => !m.isExpiredAt(now) || _starred.contains(m.id))
+        .where((m) =>
+            !_hidden.contains(m.id) &&
+            (!m.isExpiredAt(now) || _starred.contains(m.id)))
         .toList();
   }
 
@@ -4811,6 +4842,8 @@ class _ChatScreenState extends State<ChatScreen>
   void _rememberHidden(Iterable<String> ids) {
     final list = ids.toList();
     if (list.isEmpty) return;
+    // الذاكرة فورًا: أي رسالة ترجع من السيرفر بعد كده بتتفلتر في [_put].
+    _hidden.addAll(list);
     unawaited(_store.addHidden(widget.chat.id, list));
     _scheduleCacheSave();
   }
@@ -4834,7 +4867,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// نفس فكرة [_commitDeleteSilently] لكن للحذف من عندي أنا بس.
   Future<void> _commitDeleteForMeSilently(ChatMessage message) async {
     try {
-      await widget.repository.deleteMyMessages(<String>[message.id]);
+      final count =
+          await widget.repository.deleteMyMessages(<String>[message.id]);
+      // صفر = الإخفاء ما اتحفظش: منسجلش حاجة، والرسالة تفضل في الكاش
+      // (اللقطة بتشمل المستني) فترجع تبان زي ما هي.
+      if (count <= 0) return;
       // الشاشة اتقفلت: مفيش setState ولا حفظ مجدول، بس الطقم لازم يتكتب
       // وإلا الرسالة ترجع من الكاش في الفتحة الجاية.
       await _store.addHidden(widget.chat.id, <String>[message.id]);
@@ -5263,8 +5300,10 @@ class _ChatScreenState extends State<ChatScreen>
       _bySeq.remove(message.seq);
     });
     _pendingDeletes[message.id] = (message: message, forEveryone: false);
+    // مش «اتشالت»: السيرفر لسه ما ردّش. النجاح بيتقال بعد ردّه
+    // ([_commitDeleteForMe])، والفشل بيرجّع الرسالة ويقول السبب.
     _toast(
-      'اتشالت من عندك',
+      'بيتشال من عندك…',
       actionLabel: 'تراجع',
       onAction: () {
         if (!mounted) return;
@@ -5283,8 +5322,19 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _commitDeleteForMe(ChatMessage message) async {
     try {
-      await widget.repository.deleteMyMessages(<String>[message.id]);
+      final count =
+          await widget.repository.deleteMyMessages(<String>[message.id]);
+      // صفر = السيرفر ما أضافش صف إخفاء (الرسالة مش موجودة عنده، أو
+      // العضوية اتلغت). قبل كده كنا بنعدّ النداء اللي ما رجعش خطأ نجاح،
+      // فبنقول «اتشالت» ونسجلها مخفية وهي هترجع بعد إعادة الفتح.
+      if (count <= 0) {
+        if (!mounted) return;
+        setState(() => _bySeq[message.seq] = message);
+        _toast('الحذف عندي ما تمّش — الرسالة لسه موجودة');
+        return;
+      }
       _rememberHidden(<String>[message.id]);
+      if (mounted) _toast('اتشالت من عندك');
     } catch (e) {
       if (!mounted) return;
       // الإرجاع أولًا، وبعده رسالة بالسبب الحقيقي: قبل كده الرسالة كانت
@@ -5578,6 +5628,14 @@ class _ChatScreenState extends State<ChatScreen>
   /// حالة كل ميديا اتسألنا عنها: مش متحمّلة / بتتنزّل بنسبة / فشلت بسبب.
   final Map<String, _ManualMediaState> _manualMedia =
       <String, _ManualMediaState>{};
+
+  /// معرّفات الرسايل المخفية عن صاحب الحساب («حذف عندي») في المحادثة دي.
+  ///
+  /// بتتحمّل من الكاش أول ما الشات يفتح، وبتزيد مع كل إخفاء بينجح. كل
+  /// مسار بيحط رسالة في [_bySeq] بيمر على [_put] اللي بيفلترها، و[_visible]
+  /// بتفلتر كمان — لأن الإخفاء على السيرفر بيستثني الصف من القراءة، وأي
+  /// مسار تاني (بث، نسخة قديمة، RPC) ممكن يرجّعه.
+  final Set<String> _hidden = <String>{};
 
   /// رسايل اتشالت عنها علامة الفشل في الفريم ده (صورة رجعت اترسمت).
   /// بيتجمّعوا في setState واحد بدل setState لكل صورة.
@@ -8296,6 +8354,10 @@ class _ChatScreenState extends State<ChatScreen>
         // السريعة اللي بتتعمل كل يوم.
         // الضغط المطوّل شغّال بالماوس كمان على الويب (Flutter بيبعت
         // long-press للماوس)، ومش متعطّل بأي شرط kIsWeb.
+        // السلوك opaque: من غيره المساحة الفاضية جوه الفقاعة (جنب نص
+        // قصير، أو حشوة الفقاعة) مش بتتحسب لمس، والضغط المطول عليها كان
+        // بيروح للخلفية وما بيفتحش القايمة. النص هو اللي كان بيمسك اللمس.
+        behavior: HitTestBehavior.opaque,
         onLongPress: openActions,
         onTap: message.localStatus == MessageStatus.failed
             ? () => _retryOutgoing(message)
