@@ -53,6 +53,8 @@ import 'media_io_stub.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../data/media_storage.dart';
 import '../../data/message_delivery.dart';
+import '../../data/diag_sink_stub.dart'
+    if (dart.library.js_interop) '../../data/diag_sink_web.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
 import '../../data/user_realtime.dart';
@@ -3704,11 +3706,11 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       final value = await widget.repository.fetchCeilings(widget.chat.id);
       // ignore: avoid_print
-      print('TICKDIAG ceil-ok delivered=${value.delivered} read=${value.read}');
+      diagSink('TICKDIAG ceil-ok delivered=${value.delivered} read=${value.read}');
       _applyCeilings(delivered: value.delivered, read: value.read);
     } catch (error, stack) {
       // ignore: avoid_print
-      print('TICKDIAG ceil-FAIL $error');
+      diagSink('TICKDIAG ceil-FAIL $error');
       // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
       // ما يملاش التقارير بنفس السطر كل ثانية.
       recordOncePerSession(error, stack, stage: 'chat.refreshCeilings');
@@ -7159,7 +7161,7 @@ class _ChatScreenState extends State<ChatScreen>
         final ReceiptCeilings ceilings = _ceilings.value;
         if (_tickDiagSeen.add(message.id)) {
           // ignore: avoid_print
-          print('TICKDIAG msg id=${message.id} seq=${message.seq} '
+          diagSink('TICKDIAG msg id=${message.id} seq=${message.seq} '
               'known=$knownSeq ceil=$ceilings');
         }
         if (knownSeq && message.seq <= ceilings.read) {
