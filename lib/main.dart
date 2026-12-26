@@ -25,6 +25,7 @@ import 'theme/arabic_material_localizations.dart';
 import 'core/perf/image_cache_budget.dart';
 import 'core/settings/app_settings_store.dart';
 import 'core/settings/notification_alerts.dart';
+import 'design/keyboard_inset.dart';
 
 Future<void> main() async {
   final coldStart = DateTime.now();
@@ -32,6 +33,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // سقف كاش الصور في الرام (الافتراضي ١٠٠ ميجا/١٠٠٠ صورة كثير على جهاز ضعيف).
   applyImageCacheBudget();
+  // قياس كيبورد الويب (visualViewport): Flutter مابيبلّغش بارتفاع الكيبورد
+  // على الويب، فالشيتات محتاجة الرقم ده من المتصفح نفسه.
+  KeyboardInset.start();
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
   WidgetsBinding.instance.addPostFrameCallback((_) {
     PerfLog.record(

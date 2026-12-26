@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/design/app_motion.dart';
+import 'package:messenger/design/keyboard_inset.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 /// الكيبورد والـbottom sheets: العيب اللي الاختبار ده بيقفله كان في
@@ -12,6 +13,8 @@ import 'package:messenger/theme/app_theme.dart';
 /// `viewInsets.bottom` بنفسه. الحل هنا في الـhelper نفسه، فالاختبار
 /// بيقيس النتيجة النهائية: محتوى الشيت لازم يبقى فوق الكيبورد.
 void main() {
+  group('قياس كيبورد الويب', _keyboardInsetMath);
+
   Widget host(VoidCallback onOpen) => MaterialApp(
         theme: AppTheme.dark(),
         home: Scaffold(
@@ -73,5 +76,28 @@ void main() {
     // بمسافة ثابتة — ده اللي كان هيحصل لو الحل كان padding دايم.
     final Rect sheet = tester.getRect(find.byType(SizedBox).last);
     expect(sheet.bottom, closeTo(844, 1));
+  });
+}
+
+/// حساب كيبورد الويب: المتصفح مابيبعتش ارتفاع كيبورد، هو بيصغّر
+/// `visualViewport`. الرقم = الفرق بين النافذة والجزء المرئي (مع إزاحته).
+void _keyboardInsetMath() {
+  test('الفرق بين النافذة والـvisual viewport هو ارتفاع الكيبورد', () {
+    expect(
+      KeyboardInset.compute(innerHeight: 844, visualHeight: 544, offsetTop: 0),
+      300,
+    );
+    expect(
+      KeyboardInset.compute(innerHeight: 844, visualHeight: 544, offsetTop: 40),
+      260,
+    );
+    expect(
+      KeyboardInset.compute(innerHeight: 844, visualHeight: 844, offsetTop: 0),
+      0,
+    );
+    expect(
+      KeyboardInset.compute(innerHeight: 844, visualHeight: 900, offsetTop: 0),
+      0,
+    );
   });
 }

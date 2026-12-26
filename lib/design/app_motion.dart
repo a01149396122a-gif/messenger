@@ -3,6 +3,7 @@ import 'dart:ui' as ui show SemanticsHitTestBehavior;
 import 'package:flutter/material.dart';
 
 import 'app_design.dart' show activeMotion;
+import 'keyboard_inset.dart';
 import '../theme/tokens.dart';
 
 /// كل حركة في التطبيق بتمر من هنا: الانتقال بين الشاشات، الشيت، والحوار.
@@ -312,14 +313,23 @@ Future<T?> showAppSheet<T>({
       curve: enterCurve ?? motion.decelerateCurve,
       reverseCurve: motion.exitCurve,
     ),
-    builder: (sheetContext) {
+    builder: (sheetContext) => ValueListenableBuilder<double>(
+          // قياس كيبورد الويب مش جاي من MediaQuery، فلازم نعيد بناء الشيت
+          // لما الرقم يتغيّر.
+          valueListenable: KeyboardInset.value,
+          builder: (BuildContext sheetContext, double _, Widget? __) {
       // الكيبورد: `isScrollControlled: true` معناها إن الشيت **مش** بيتزحزح
       // لوحده لما الكيبورد يفتح — Flutter بيسيب المساحة دي على اللي فاتح
       // الشيت. من غير السطر ده، الشيت بيفضل في مكانه والكيبورد بيغطيه،
       // والحقل اللي عليه التركيز بس هو اللي بيفضل باين فوق الكيبورد من غير
       // كونتينر (ده اللي بيحصل في «إضافة شخص»). المسافة دي بتتحسب هنا
       // مرة واحدة لكل الشيتات بدل ما كل شيت يحسبها لوحده.
-      final double keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
+      // على الأصلي الرقم جاي من Flutter، وعلى الويب من قياس الـvisualViewport
+      // ([KeyboardInset])، والأكبر فيهم هو اللي يهمنا.
+      final double keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom >
+              KeyboardInset.value.value
+          ? MediaQuery.viewInsetsOf(sheetContext).bottom
+          : KeyboardInset.value.value;
       Widget content = builder(sheetContext);
       if (keyboard > 0) {
         content = Padding(
@@ -360,7 +370,8 @@ Future<T?> showAppSheet<T>({
         ),
         child: content,
       );
-    },
+          },
+        ),
   );
 }
 
