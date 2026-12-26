@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../theme/design_tokens.dart';
+import 'chat_font_loader_io.dart'
+    if (dart.library.js_interop) 'chat_font_loader_web.dart';
 
 /// تحميل خط شاشة المحادثة وقت التشغيل بدل وقت الإقلاع.
 ///
@@ -30,6 +32,9 @@ abstract final class ChatFontLoader {
   /// بيحمّل الخط مرة واحدة. النداءات المتكررة بترجع نفس الـfuture.
   static Future<void> ensureLoaded() {
     if (_loaded) return Future<void>.value();
+    // الاختبارات بتحمّل الخط بنفسها؛ التحميل هنا بيسيب إعادة تخطيط معلّقة
+    // بعد ما الشجرة تتشال (شوف `chat_font_loader_io.dart`).
+    if (runningUnderFlutterTest) return Future<void>.value();
     return _loading ??= _load();
   }
 
