@@ -634,9 +634,16 @@ class CallService {
     final fast = !slowWhenHealthy ||
         !UserRealtime.instance.isConnected ||
         (_fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!));
+    // ومكالمة مفتوحة أصلًا: فيه مؤقت تاني بيقرا نفس الصف كل ١٫٥ ثانية
+    // لمتابعة المكالمة نفسها، فالقراءة دي بقت مكرّرة. ١٥ ثانية كفاية
+    // لالتقاط مكالمة تانية جاية، وتوفر تلات أرباع الطلبات طول المكالمة.
+    final bool inCall = _state.phase != CallPhase.idle &&
+        _state.phase != CallPhase.ended;
     final delay = immediate
         ? Duration.zero
-        : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30));  // design-lint: ok (مهلة شبكة، مش حركة)
+        : inCall
+            ? const Duration(seconds: 15) // design-lint: ok (مهلة شبكة، مش حركة)
+            : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30));  // design-lint: ok (مهلة شبكة، مش حركة)
     _incomingTimer = Timer(delay, () {
       unawaited(_pollIncoming());
       _scheduleIncomingPoll();

@@ -244,7 +244,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// الـ seq المحلي عالي عمدًا (2^40) عشان ما يتعارضش مع seq الحقيقي،
   /// والترتيب على الشاشة بيفضل بالـ seq.
   final List<ChatMessage> _outgoing = <ChatMessage>[];
-  int _localSeqCounter = 1 << 40;
+  // نفس سبب [localSeqFloor]: `1 << 40` بيطلع صفر على الويب، والعدّاد كان
+  // بيبدأ من صفر فتتصادم أرقام الرسايل المحلية مع seq حقيقي.
+  int _localSeqCounter = localSeqFloor;
 
   int _localSeq() => ++_localSeqCounter;
 
