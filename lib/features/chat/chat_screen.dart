@@ -194,6 +194,12 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
+/// في التست مفيش إطار بيتجدول بعد آخر جزء، فانتظار `endOfFrame` بعلّق
+/// اللوب للأبد. التست بيقفلها، واللوب بيستنى microtask بدالها — نفس
+/// التقسيم بالظبط، من غير ما يكون مربوط بدورة الرسم.
+@visibleForTesting
+bool kChunkedDecodeAwaitFrame = true;
+
 class _ChatScreenState extends State<ChatScreen>
     with WidgetsBindingObserver, RouteAware {
   /// علامات لوحدها مش محتوى: «.» أو «…» أو سطور فاضية. نفس فلتر المعاينة
@@ -1618,11 +1624,17 @@ class _ChatScreenState extends State<ChatScreen>
     final hintFuture = _store.loadHint(widget.chat.id);
     // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
     // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
-    final cachedFuture = _store.load(
-      widget.chat.id,
-      keep: _starred,
-      dropExpired: _starredLoaded,
-    );
+    //
+    // **مهم:** النداء ده ما بيبدأش غير لما المسار القديم يحتاجه فعلًا.
+    // قبل كده كان بيتنادى هنا على طول، و`load()` بتفك الكاش كله في مهمة
+    // واحدة — فالفك على أجزاء تحت ماكانش بيلغي الفك الكامل، الاتنين كانوا
+    // بيشتغلوا (٥٥٨ مللي كتلة واحدة في القياس على ٢٠٠ رسالة).
+    Future<List<ChatMessage>>? cachedFuture;
+    Future<List<ChatMessage>> loadWholeCache() => cachedFuture ??= _store.load(
+          widget.chat.id,
+          keep: _starred,
+          dropExpired: _starredLoaded,
+        );
     // الاستعلام ده طلع من البصمة قبل الفك؟ (بيتحسب هنا لأن
     // `_cachedRevision` بيتصفّر تحت لو الكاش طلع فاضي.)
     var hintUsed = false;
@@ -1661,7 +1673,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (items == null) {
       // مفيش كاش، أو النص بايظ، أو المفتاح مقفول: نفس المسار القديم.
-      cached = await cachedFuture;
+      cached = await loadWholeCache();
     } else {
       final now = WallClock.now();
       final watch = Stopwatch()..start();
@@ -1683,6 +1695,9 @@ class _ChatScreenState extends State<ChatScreen>
       }
       decodeFrom = i;
       cached.sort((a, b) => a.seq.compareTo(b.seq));
+      // تشخيص مؤقت (٢٦٠): بيتشال بعد ما نثبت إن الفك على أجزاء شغال.
+      debugPrint('[cache] أول فريم: ${cached.length} رسالة من '
+          '${items.length} (${watch.elapsedMilliseconds}ms)');
     }
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
@@ -1786,7 +1801,9 @@ class _ChatScreenState extends State<ChatScreen>
   ) async {
     final all = <ChatMessage>[...first];
     var next = end;
+    var frames = 0;
     while (next > 0 && mounted) {
+      frames++;
       final watch = Stopwatch()..start();
       final chunk = <ChatMessage>[];
       var i = next;
@@ -1824,8 +1841,15 @@ class _ChatScreenState extends State<ChatScreen>
         all.addAll(chunk);
       }
       // فريم بيتنفس: من غير كده اللوب ده بيقفل المين ثريد زي الأول.
-      await WidgetsBinding.instance.endOfFrame;
+      if (kChunkedDecodeAwaitFrame) {
+        await WidgetsBinding.instance.endOfFrame;
+      } else {
+        await Future<void>.delayed(Duration.zero);
+      }
     }
+    // تشخيص مؤقت (٢٦٠): بيتشال بعد ما نثبت إن الفك على أجزاء شغال.
+    debugPrint('[cache] باقي الكاش: ${all.length - first.length} رسالة '
+        'في $frames فريم');
     if (mounted && all.length > first.length) _repairMissingMedia(all);
   }
 
