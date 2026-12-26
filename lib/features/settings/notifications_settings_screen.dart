@@ -234,6 +234,17 @@ class _NotificationsSettingsScreenState
     final NotificationAlert? picked = await showModalBottomSheet<NotificationAlert>(
       context: context,
       showDragHandle: true,
+      // الشيت ده كان بيفتح بخلفية شفافة: سطور الشاشة اللي تحته كانت
+      // بتتداخل مع نص الشيت. باقي شيتات التطبيق بتعدي على `showAppSheet`
+      // اللي بيحط سطح صريح، وده الوحيد اللي بينادي `showModalBottomSheet`
+      // على طول.
+      backgroundColor: context.colors.surface,
+      // وعلى الشاشات العريضة الشيت كان بيفرد على العرض كله؛ بنحصوره
+      // في عمود مقروء زي باقي الشيتات.
+      constraints: const BoxConstraints(maxWidth: 560),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.r16)),
+      ),
       // أربع صفوف بعنوان وشرح: من غير سكرول وبحد أقصى للارتفاع، آخر صف كان
       // بيتقطع على الشاشات القصيرة أو مع تكبير الخط.
       isScrollControlled: true,
