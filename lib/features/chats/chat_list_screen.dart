@@ -2851,7 +2851,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             )
           : _tab == 2
               ? const CallHistoryScreen(showBack: false)
-              : Column(
+              // عمود بعرض أقصى ومتوسّط على الشاشات العريضة: على ١٢٨٠
+              // كان العنوان في أقصى اليمين وأزرار الهيدر في أقصى الشمال،
+              // والصفوف مفرودة على العرض كله. نفس قاعدة عمود المحادثة
+              // وعمود الإعدادات (`Layout.maxWidthList`).
+              //
+              // على الموبايل العرض أقل من السقف، فالـConstrainedBox مش
+              // بيأثر خالص.
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: Layout.maxWidthList,
+                    ),
+                    child: Column(
         children: <Widget>[
           // شريط التحديث الهادي: بيظهر بس لو فيه نسخة أحدث، ومش بيمنع
           // استخدام التطبيق.
@@ -3004,7 +3016,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ),
           ),
         ],
-      ),
+                    ),
+                  ),
+                ),
     );
   }
 
