@@ -4834,6 +4834,19 @@ class _ChatScreenState extends State<ChatScreen>
     if (mounted) _scheduleCacheSave();
   }
 
+  /// سبب السيرفر لو التحويل اترفض لأن الطرف التاني حاظر بداية المحادثة،
+  /// وإلا `null` (واللي بينادي بيقع على الرسالة العامة).
+  ///
+  /// المطابقة على **النص** زي `serverMessageArabic` مش على كود 42501:
+  /// الكود ده بيجي من RLS كمان، وأي رفض صلاحيات تاني مالهوش نفس المعنى.
+  static String? _blockedChatReason(Object error) {
+    if (error is PostgrestException) {
+      final String? known = serverMessageArabic(error.message);
+      if (known == chatWithBlockedUserText) return known;
+    }
+    return null;
+  }
+
   /// تحويل رسالة (نص أو ميديا) لمحادثة واحدة أو أكتر.
   ///
   /// الميديا مش بتترفع تاني: نفس مسار التخزين بيتحفظ في الرسالة الجديدة،
@@ -4874,15 +4887,19 @@ class _ChatScreenState extends State<ChatScreen>
     // الموجودة لو كانت موجودة أصلًا، فمفيش محادثة مكررة.
     final targets = <String>{...selection.chatIds};
     var openFailed = 0;
+    // سبب السيرفر لو الفشل كله كان رفض بداية محادثة (الطرف التاني حاظر):
+    // «التحويل فشل» العامة مابتقولش للمستخدم يعمل إيه ولا ليه.
+    String? blockedReason;
     for (final uid in selection.userIds) {
       try {
         targets.add(await widget.repository.createDirectChat(uid));
-      } catch (_) {
+      } catch (e) {
         openFailed++;
+        blockedReason ??= _blockedChatReason(e);
       }
     }
     if (targets.isEmpty) {
-      if (mounted) _toast('التحويل فشل — جرّب تاني');
+      if (mounted) _toast(blockedReason ?? 'التحويل فشل — جرّب تاني');
       return;
     }
 
@@ -4925,8 +4942,9 @@ class _ChatScreenState extends State<ChatScreen>
           metadata: metadata,
         );
         sent++;
-      } catch (_) {
+      } catch (e) {
         failed++;
+        blockedReason ??= _blockedChatReason(e);
       }
     }
     if (!mounted) return;
@@ -4940,7 +4958,8 @@ class _ChatScreenState extends State<ChatScreen>
     if (failed == 0) {
       _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sentLabel');
     } else if (sent == 0) {
-      _toast('التحويل فشل — جرّب تاني');
+      // كل التحويل فشل: لو السبب إن الطرف التاني حاظر، بنقول السبب.
+      _toast(blockedReason ?? 'التحويل فشل — جرّب تاني');
     } else {
       final String failedLabel = _countLabel(
         failed,
