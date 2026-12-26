@@ -102,6 +102,9 @@ import 'voice/audio_recorder_adapter.dart';
 import 'voice/record_package_adapter.dart';
 import 'voice/voice_record_controller.dart';
 import 'voice/voice_temp_file_store_io.dart';
+import 'voice/voice_temp_file_store_web_stub.dart'
+    if (dart.library.js_interop) 'voice/voice_temp_file_store_web.dart';
+import 'voice/voice_web_mime.dart';
 import 'chat_info_screen.dart';
 import 'chat_voice_bubble.dart';
 import 'voice_progress.dart';
@@ -682,6 +685,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// والسلوك القديم (ضغطة تبدأ التسجيل) بيرجع بالكامل.
   VoiceRecordController? _voice;
   LazyRecordPackageAdapter? _voiceAdapter;
+
+  /// مخزن تسجيل الويب (بايتس في الذاكرة). null على الموبايل، واللي بيقرا
+  /// التسجيل بعد كده بيعرف من هنا إنه على الويب.
+  WebVoiceTempFileStore? _voiceWebStore;
 
   /// رقم محاولة بدء التسجيل. كل ضغطة بترفع الرقم، فأي نتيجة بترجع لمحاولة
   /// بقت قديمة بتترمي بدل ما تلمس حالة المحاولة الجديدة.
@@ -8495,10 +8502,19 @@ class _ChatScreenState extends State<ChatScreen>
     if (!FeatureFlags.voiceLockAndPause) return;
     final LazyRecordPackageAdapter adapter = LazyRecordPackageAdapter();
     _voiceAdapter = adapter;
+    // على الويب مفيش ملفات: `record` بيسجل في الذاكرة وبيرجّع لينك `blob:`
+    // بعد `stop()`، و`getTemporaryDirectory()` بيرمي هناك. فبنختار مخزن
+    // الذاكرة ومسار وهمي على الويب بس — الموبايل زي ما هو بالظبط.
+    final WebVoiceTempFileStore? webStore =
+        kIsWeb ? WebVoiceTempFileStore() : null;
+    _voiceWebStore = webStore;
     _voice = VoiceRecordController(
       recorder: adapter,
-      fileStore: const IoVoiceTempFileStore(),
+      fileStore: webStore ?? const IoVoiceTempFileStore(),
       buildFilePath: (String localId) async {
+        // المسار اللي بيتكتب هنا مش مستخدم على الويب (مفيش ملف يتكتب
+        // فيه)، بس لازم يبقى فريد عشان يبقى مفتاح التسجيل في الذاكرة.
+        if (webStore != null) return 'mem://$localId';
         final Directory dir = await getTemporaryDirectory();
         return '${dir.path}/$localId.m4a';
       },
@@ -8510,12 +8526,31 @@ class _ChatScreenState extends State<ChatScreen>
       onReadyToSend: _onVoiceReady,
       onQuickTapHint: () => setState(() => _voiceHint = true),
       onPermissionDenied: () => _toast('محتاج إذن الميكروفون عشان تسجل صوت'),
-      onRecorderError: (_) => _toast('مش قادر أسجل دلوقتي — جرّب تاني'),
+      onRecorderError: (Object error) => _toast(_voiceRecorderError(error)),
     );
+  }
+
+  /// نص فشل المسجل.
+  ///
+  /// على الويب أشهر سبب إن المتصفح مش بيسجل الصيغة اللي المكتبة بتطلبها
+  /// (AAC جوه mp4). الرسالة العامة بتخلي المستخدم يحاول تاني على الفاضي،
+  /// فبنقول له الحقيقة بدل ما الزرار يبان «بيعلق».
+  String _voiceRecorderError(Object error) {
+    if (!kIsWeb) return 'مش قادر أسجل دلوقتي — جرّب تاني';
+    final String text = error.toString().toLowerCase();
+    if (text.contains('not supported') || text.contains('unsupported')) {
+      return 'التسجيل مش متاح في المتصفح ده — جرّب كروم أو سفاري';
+    }
+    return 'مش قادر أسجل دلوقتي — جرّب تاني';
   }
 
   /// تسجيل جاهز من الماكينة: بيروح لنفس مسار رفع الصوت القديم بالظبط.
   void _onVoiceReady(RecordedVoicePayload payload) {
+    final WebVoiceTempFileStore? webStore = _voiceWebStore;
+    if (webStore != null) {
+      unawaited(_sendWebVoice(webStore, payload));
+      return;
+    }
     final File file = File(payload.localPath);
     unawaited(
       _sendVoice(
@@ -8527,6 +8562,47 @@ class _ChatScreenState extends State<ChatScreen>
           // فالمستقبِل يشوف شكل الصوت قبل ما ينزّل الملف.
           waveform: payload.waveformQuantized,
         ),
+      ),
+    );
+  }
+
+  /// تسجيل الويب: بايتس في الذاكرة، مفيش ملف.
+  ///
+  /// بنحوّلهم لنفس الحمولة اللي مسار الرفع بيعرفها ([RecordedVoice.bytes])،
+  /// وبناخد النوع من المتصفح نفسه بعد شيل باراميتر الكوديك — الباكيت عنده
+  /// قائمة أنواع صريحة.
+  Future<void> _sendWebVoice(
+    WebVoiceTempFileStore store,
+    RecordedVoicePayload payload,
+  ) async {
+    VoiceBlob? blob;
+    try {
+      blob = await store.bytesOf(payload.localPath);
+    } catch (_) {
+      blob = null;
+    }
+    // البايتس بقت في الإيد: لينك الـblob المؤقت بيتشال على طول.
+    unawaited(store.delete(payload.localPath));
+    if (!mounted) return;
+    if (blob == null || blob.bytes.isEmpty) {
+      _toast('مش قادر أقرا التسجيل — جرّب تاني');
+      return;
+    }
+    final ({String mime, String ext})? type = voiceUploadType(blob.mime);
+    if (type == null) {
+      // الباكيت بيرفض أنواع زي webm: بنقول للمستخدم إن المتصفح مش مدعوم
+      // بدل ما نرفع ملف هيرجع «النوع مش مسموح».
+      _toast('التسجيل مش متاح في المتصفح ده — جرّب كروم أو سفاري');
+      return;
+    }
+    await _sendVoice(
+      RecordedVoice.bytes(
+        bytes: blob.bytes,
+        name: '${payload.localId}.${type.ext}',
+        duration: Duration(milliseconds: payload.durationMs),
+        size: blob.bytes.lengthInBytes,
+        mime: type.mime,
+        waveform: payload.waveformQuantized,
       ),
     );
   }
