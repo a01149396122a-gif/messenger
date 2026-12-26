@@ -55,9 +55,12 @@ class AppearanceScreen extends StatelessWidget {
                 const SettingsSectionLabel('ألوان التطبيق'),
                 SettingsCard(
                   children: <Widget>[
+                    // الوضع الفاتح مقفول: `AppTheme.colors()` بياخد الأسطح
+                    // من الباليتة مهما كان الـbrightness، فاختيار «فاتح»
+                    // كان بيحفظ ويسيب الشاشات داكنة — زرار ميّت. هنرجّعه
+                    // لما يبقى ليه باليتة فاتحة حقيقية.
                     for (final option in <ThemeMode>[
                       ThemeMode.dark,
-                      ThemeMode.light,
                       ThemeMode.system,
                     ])
                       SettingsRadioTile<ThemeMode>(

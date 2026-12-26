@@ -44,7 +44,10 @@ class ThemeModeService {
   static ThemeMode parse(String? raw) {
     switch (raw) {
       case 'light':
-        return ThemeMode.light;
+        // الوضع الفاتح مقفول دلوقتي: الباليتة بتفرض أسطحها مهما كان
+        // الـbrightness، فالاختيار بيحفظ ويفضل داكن. بنطبّع أي قيمة قديمة
+        // محفوظة للداكن عشان ما يفضلش التطبيق على ثيم مش متظبّط.
+        return ThemeMode.dark;
       case 'system':
         return ThemeMode.system;
       case 'dark':

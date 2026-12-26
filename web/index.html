@@ -41,7 +41,9 @@
        زيادة على المسار الحرج). crossorigin مطلوب حتى لو نفس الأصل. -->
   <link rel="preload" href="assets/assets/fonts/cairo/Cairo-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="assets/assets/fonts/cairo/Cairo-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="assets/assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <!-- ملفين صغيرين (23KB) كانوا بيتنزّلوا متأخرين ويوقفوا المحرك ~360ms. -->
+  <link rel="preload" href="assets/FontManifest.json" as="fetch" type="application/json" crossorigin>
+  <link rel="preload" href="assets/fonts/MaterialIcons-Regular.otf" as="font" type="font/otf" crossorigin>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
   <style>

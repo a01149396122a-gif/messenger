@@ -692,9 +692,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) => SimpleDialog(
         title: const Text('المظهر'),
         children: <Widget>[
+          // الوضع الفاتح مقفول (شوف appearance_screen.dart).
           for (final mode in <ThemeMode>[
             ThemeMode.dark,
-            ThemeMode.light,
             ThemeMode.system,
           ])
             RadioListTile<ThemeMode>(
