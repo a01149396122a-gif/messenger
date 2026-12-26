@@ -6,8 +6,9 @@ import '../../core/errors/app_failure.dart';
 import 'package:flutter/services.dart';
 
 import '../../design/app_motion.dart';
-import '../../data/chat_repository.dart';
 import '../../data/ar_text.dart';
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../domain/models/app_user.dart';
@@ -441,7 +442,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
   }
 
   Future<ContactTarget?> _targetFor(AppContact contact) async {
-    final target = await _resolve(contact);
+    final ContactTarget? target;
+    try {
+      target = await _resolve(contact);
+    } catch (e) {
+      // بداية محادثة مرفوضة (حساب محظور مثلًا): السبب من السيرفر بدل ما
+      // الضغطة تعدي من غير أي رد خالص.
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
+      return null;
+    }
     if (!mounted) return null;
     if (target == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(

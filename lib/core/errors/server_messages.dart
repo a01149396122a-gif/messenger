@@ -27,6 +27,15 @@ const String editWindowClosedText =
 const String deleteWindowClosedText =
     'وقت الحذف للجميع خلص — ينفع تحذفها عندك بس.';
 
+/// بداية محادثة مع حساب محظور (`create_direct_chat`).
+///
+/// الدالة بترفض بكود 42501 ومعاها النص العربي ده. بنطابق على **النص** مش
+/// على الكود: 42501 هو كود RLS كمان، فمطابقة الكود كانت هتقول «مش مسموح
+/// لك تعمل العملية دي» لأي رفض صلاحيات تاني — والنص هنا بيقول السبب
+/// الحقيقي (إن الطرف التاني حاظرك أو إنك حاظره).
+const String chatWithBlockedUserText =
+    'مش مسموح تبدأ محادثة مع المستخدم ده';
+
 /// الفعل اترفض لأن الرسالة مش موجودة/مش بتاعتك/النافذة قفلت — سواء جاله
 /// من `MessageGoneException` (مسار الـRPC بيرجّع false) أو من `StateError`
 /// اللي بترميه نسخة أقدم من الريبو. الاتنين نفس المعنى للمستخدم، وممنوع
@@ -57,6 +66,9 @@ String? serverMessageArabic(String? raw) {
   }
   if (text.contains('too many requests')) {
     return 'طلبات كتير في وقت قصير — استنى شوية وجرّب تاني.';
+  }
+  if (text.contains('مش مسموح تبدأ محادثة')) {
+    return chatWithBlockedUserText;
   }
   return null;
 }

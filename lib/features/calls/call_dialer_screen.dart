@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/haptics/app_haptics.dart';
+import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/supabase_chat_repository.dart';
@@ -232,6 +233,13 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             ? 'اتضاف للمفضلة'
             : 'اتشال من المفضلة'),
       ));
+    } catch (e) {
+      // رقم حسابه محظور: السبب من السيرفر بدل ما الضغطة تعدي في صمت.
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _favouriteBusy = false);
     }
@@ -271,6 +279,14 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
         peerId: target.peerId,
         peerName: target.name,
       );
+    } catch (e) {
+      // نفس السبب: بداية محادثة مع حساب محظور بترجع من السيرفر برسالة
+      // عربية، وكانت بتضيع والزرار يبان كأنه ماعملش حاجة.
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
