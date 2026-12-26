@@ -1687,33 +1687,32 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     final content = text.trim();
     if (content.isEmpty) return;
-    // RLS بترجّع 0 صفوف من غير خطأ — لازم نتأكد إن صف واحد اتعدّل فعلًا
-    final rows = await _db
-        .from('messages')
-        // edited_at مش بيتبعت من هنا: السيرفر هو اللي بيحطه (now())
-        // في التريجر، وأي قيمة من العميل بتتجاهل. ساعتها مش محتاجين
-        // صلاحية كتابة عليه أصلاً.
-        .update({'content': content})
-        .eq('id', messageId)
-        .eq('chat_id', chatId)
-        .select('id');
-    if (rows.isEmpty) {
+    // التعديل بقى RPC. الكتابة المباشرة على `messages` مرفوضة للمستخدم
+    // (صلاحيته SELECT بس)، فكانت بترجع 0 صفوف والرسالة ما بتتعدّلش.
+    // الـRPC بيتحقق من الملكية ونافذة الـ١٥ دقيقة ومن إن الرسالة نصية،
+    // وهو اللي بيحط `edited_at`.
+    final ok = await _db.rpc('edit_message', params: {
+      'p_id': messageId,
+      'p_content': content,
+    });
+    if (ok != true) {
       throw StateError('مش مسموح لك تعدّل الرسالة دي');
     }
+    invalidateChatListCache();
   }
 
   @override
   Future<void> deleteMessage({required String chatId, required String messageId}) async {
-    final rows = await _db
-        .from('messages')
-        // deleted_at كمان السيرفر بيحطه، ومحتوى الرسالة بيتشال من عنده.
-        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
-        .eq('id', messageId)
-        .eq('chat_id', chatId)
-        .select('id');
-    if (rows.isEmpty) {
+    // الحذف للجميع بقى RPC كمان. الـupdate المباشر كان بيترفض (الصلاحية
+    // SELECT بس) والكلاينت كان بيبلع الرفض، فيقول للمستخدم «اتحذفت
+    // للجميع» وهي ما اتحذفتش لحد، وترجع له بعد reload.
+    final ok = await _db.rpc('delete_message_for_everyone', params: {
+      'p_id': messageId,
+    });
+    if (ok != true) {
       throw StateError('مش مسموح لك تحذف الرسالة دي');
     }
+    invalidateChatListCache();
   }
 
   // ================= الأعضاء =================
