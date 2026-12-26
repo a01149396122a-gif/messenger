@@ -1158,6 +1158,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// الحفظ بيتم بعد ثانيتين من آخر تغيير، أو فورًا لما الشات يتقفل
   /// أو التطبيق يروح للخلفية.
   void _scheduleCacheSave() {
+    // بعد سحب الوصول مفيش حفظ خالص: مؤقت هنا معناه لقطة بتتكتب بعد
+    // `purgeLeftChat` وبترجّع رسايل المجموعة للكاش.
+    if (_accessRevoked) return;
     _cacheSaveTimer?.cancel();
     _cacheSaveTimer = Timer(_cacheSaveDebounce, () {
       _cacheSaveTimer = null;
@@ -1293,6 +1296,10 @@ class _ChatScreenState extends State<ChatScreen>
     // بعد الطرد/الحذف مفيش حفظ: الحفظ بيكتب الرسايل في المخزن المحلي،
     // والمفروض إنها اتشالت خلاص.
     if (!_accessRevoked) unawaited(_flushCacheSave());
+    // شبكة أمان: `_flushCacheSave` بيقفل المؤقت بس لما بيتنادى، ولو الحفظ
+    // ممنوع (الوصول اتشال) المؤقت بيفضل معلّق بعد dispose.
+    _cacheSaveTimer?.cancel();
+    _cacheSaveTimer = null;
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
     final draft = _input.text;
     if (draft.trim() != _lastSavedDraft.trim()) {
@@ -2870,6 +2877,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// القديم فوق الجديد. دلوقتي العملية الواحدة بتخلص قبل ما اللي بعدها
   /// تبتدي، والسيرفر هو المرجع في الآخر.
   Future<void> _react(ChatMessage message, String emoji) {
+    // الرد بيتنادى من كولباكات بعد await (قائمة الرسالة، العارض): لو
+    // الشاشة اتقفلت في النص، الـsetState هنا بيرمي.
+    if (!mounted) return Future<void>.value();
     final id = message.id;
     final version = (_reactionVersion[id] ?? 0) + 1;
     _reactionVersion[id] = version;
@@ -3060,7 +3070,7 @@ class _ChatScreenState extends State<ChatScreen>
         ],
       ),
     );
-    if (sure != true) return;
+    if (sure != true || !mounted) return;
 
     // المسح بيتنفذ بعد مهلة «تراجع» زي حذف الرسالة: الشاشة بتفضى على طول،
     // والنداء للسيرفر (clear_chat بيرفع cleared_seq) بيستنى المهلة. مفيش RPC
@@ -3083,22 +3093,20 @@ class _ChatScreenState extends State<ChatScreen>
         if (!mounted) return;
         _clearChatTimer?.cancel();
         _clearChatTimer = null;
-        setState(() => _bySeq.addAll(snapshot));
+        setState(() {
+          for (final ChatMessage m in snapshot.values) {
+            _putUnlessNewer(m);
+          }
+        });
       },
     );
   }
 
   /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
   Future<void> _commitClearChat(int seq) async {
-    // «مسح المحادثة» لازم يمسح اللي على الجهاز كمان: الرسايل في المخزن
-    // المحلي واللينكات الموقّعة في الذاكرة. قبل كده كان بيفضّي `_bySeq`
-    // في الرام بس، فإعادة فتح المحادثة بترجّع الرسايل من القرص.
-    _signedUrls.clear();
-    try {
-      await _store.clear(widget.chat.id);
-    } catch (_) {
-      // المخزن مش متاح: السيرفر لسه بيتمسح تحت.
-    }
+    // السيرفر الأول، والمحلي بعد ما ينجح: مسح الكاش قبل النداء كان معناه
+    // إن فشل النداء بيسيب الشاشة فاضية والمخزن رايح، والرسايل ترجع من
+    // السيرفر أول ما المحادثة تتفتح تاني — يعني «اتمسحت» وبعدين رجعت.
     try {
       await widget.repository.clearChat(widget.chat.id);
       if (seq > 0) {
@@ -3108,6 +3116,16 @@ class _ChatScreenState extends State<ChatScreen>
       }
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
+      return;
+    }
+    // «مسح المحادثة» لازم يمسح اللي على الجهاز كمان: الرسايل في المخزن
+    // المحلي واللينكات الموقّعة في الذاكرة. قبل كده كان بيفضّي `_bySeq`
+    // في الرام بس، فإعادة فتح المحادثة بترجّع الرسايل من القرص.
+    _signedUrls.clear();
+    try {
+      await _store.clear(widget.chat.id);
+    } catch (_) {
+      // المخزن مش متاح: السيرفر اتمسح خلاص.
     }
   }
 
@@ -3177,6 +3195,8 @@ class _ChatScreenState extends State<ChatScreen>
 
     try {
       await widget.repository.leaveChat(widget.chat.id);
+      // الحفظ المؤجل يتقفل قبل المسح، وإلا الـdispose بيرجّع الرسايل للكاش.
+      _revokeAccess();
       // نفس تنظيف الخروج من شاشة المعلومات: كاش الرسايل والوسائط والقايمة.
       await purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id);
       if (!mounted) return;
@@ -3468,9 +3488,15 @@ class _ChatScreenState extends State<ChatScreen>
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('حذف ${Ar.number(ids.length)} رسالة؟'),
+        title: Text(_isSavedChat
+            ? 'حذف ${Ar.number(ids.length)} رسالة محفوظة؟'
+            : 'حذف ${Ar.number(ids.length)} رسالة؟'),
         content: Text(
-          'هتتشال من عندك انت بس. الطرف التاني هيفضل شايفها.',
+          // المحفوظ مالهوش طرف تاني: الكلام عن «الطرف التاني» بيعكس
+          // الحقيقة، والرسايل المحفوظة بتتشال خلاص ومش بترجع.
+          _isSavedChat
+              ? 'الرسايل المحفوظة هتتشال ومش ترجع تاني.'
+              : 'هتتشال من عندك انت بس. الطرف التاني هيفضل شايفها.',
           style: context.typography.body,
         ),
         actions: <Widget>[
@@ -3522,8 +3548,8 @@ class _ChatScreenState extends State<ChatScreen>
           _pendingDeletes.remove(m.id);
         }
         setState(() {
-          for (final m in removed) {
-            _bySeq[m.seq] = m;
+          for (final ChatMessage m in removed) {
+            _putUnlessNewer(m);
           }
         });
       },
@@ -3557,8 +3583,8 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted) return;
       _toast(AuthService.arabicError(e));
       setState(() {
-        for (final m in messages) {
-          _bySeq[m.seq] = m;
+        for (final ChatMessage m in messages) {
+          _putUnlessNewer(m);
         }
       });
     }
@@ -3587,11 +3613,14 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// شريط المثبت فوق الرسايل: العدد وأحدث رسالة، والدوس بيروح لها.
   /// تسمية المدة بالعربي (نفس القيم اللي السيرفر بيقبلها).
+  /// نفس تسميات `disappearingLabel` في `chat_info_screen.dart` بالحرف،
+  /// بما فيها الاحتياطي: القيمة اللي مش معروفة بتتقال «مقفولة» بدل سلسلة
+  /// فاضية بتخلي الشريط يقول «الرسايل بتختفي بعد » من غير مدة.
   String _disappearingLabel(int seconds) => switch (seconds) {
         86400 => '٢٤ ساعة',
         604800 => '٧ أيام',
         7776000 => '٩٠ يوم',
-        _ => '',
+        _ => 'مقفولة',
       };
 
   /// بيشيل من الشاشة أي رسالة عدّى وقتها.
@@ -4021,7 +4050,7 @@ class _ChatScreenState extends State<ChatScreen>
         store: _wallpapers,
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     // الشيت بيرجّع نفس القيمة اللي اتمررت له لو المستخدم مالمسش حاجة، فلو
     // كتبناها على السيرفر كنا بنرجّع الخلفية القديمة بعد ما تتمسح. بنقارن
     // قبل الـsetState عشان منكتبش نفس القيمة مرتين.
@@ -4123,14 +4152,29 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// الوصول للمحادثة اتشال (خروج، طرد، أو تأكدنا إنك مش عضو).
+  ///
+  /// لازم يتنادى **قبل** أي مسح للكاش: [dispose] بينادي `_flushCacheSave`
+  /// اللي بيكتب `_bySeq` في المخزن المحلي، فلو الحفظ المؤجل فضل شغّال
+  /// بيرجّع الرسايل اللي `purgeLeftChat` مسحها للقرص من تاني — والمجموعة
+  /// اللي خرجت منها تفضل مقروءة على الجهاز من غير صلاحية.
+  void _revokeAccess() {
+    _accessRevoked = true;
+    _cacheSaveTimer?.cancel();
+    _cacheSaveTimer = null;
+  }
+
   void _handleRemoved() {
     if (!mounted) return;
     // الصلاحية اتشالت: بنوقف الحفظ المؤجل قبل أي حاجة، وبنمسح الكاش
     // المحلي (رسايل + ملفات وسائط نزّلتها) زي ما `GroupInfoScreen`
     // بيعمل لما المستخدم يخرج بنفسه.
-    _accessRevoked = true;
-    _cacheSaveTimer?.cancel();
-    _cacheSaveTimer = null;
+    //
+    // والكومبوزر بيتقفل كمان: `maybePop` مابتعملش حاجة لو الشات مفتوح
+    // كراوت جذري (من إشعار أو لينك)، والمستخدم كان يقدر يكتب ويبعت في
+    // مجموعة اتشال منها.
+    _revokeAccess();
+    setState(() => _leftGroup = true);
     unawaited(purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id));
     _toast('اتشلت من المجموعة دي.');
     Navigator.of(context).maybePop();
@@ -4143,6 +4187,19 @@ class _ChatScreenState extends State<ChatScreen>
   /// تاني ممكن يرجّعه، والرسالة المخفية ممنوع ترجع للشاشة.
   void _put(ChatMessage message) {
     if (_hidden.contains(message.id)) return;
+    _bySeq[message.seq] = message;
+  }
+
+  /// نفس [_put]، بس بيسيب النسخة الأحدث لو اللي في القايمة أحدث من دي.
+  ///
+  /// مسارات الحذف والتعديل بتمسك الرسالة قبل نداء شبكة وبترجّعها بعدين.
+  /// لو الطرف التاني عدّل أو مسح في النص، الكتابة العمياء بترجّع النسخة
+  /// القديمة فوق الأحدث — رسالة محذوفة ترجع بنصها القديم، أو «تم تعديل»
+  /// يطلع فوق شاهد قبر. نفس حماية [_repairMissingMedia] بالظبط.
+  void _putUnlessNewer(ChatMessage message) {
+    if (_hidden.contains(message.id)) return;
+    final ChatMessage? current = _bySeq[message.seq];
+    if (current != null && current.revision > message.revision) return;
     _bySeq[message.seq] = message;
   }
 
@@ -4717,10 +4774,10 @@ class _ChatScreenState extends State<ChatScreen>
       // نحدّث الشاشة فورًا بدل ما نستنى إشارة الـ realtime
       if (mounted) {
         setState(() {
-          _bySeq[message.seq] = message.copyWith(
+          _putUnlessNewer(message.copyWith(
             content: result,
             editedAt: DateTime.now(),
-          );
+          ));
         });
       }
     } on MessageGoneException catch (e) {
@@ -4763,10 +4820,10 @@ class _ChatScreenState extends State<ChatScreen>
         return;
       }
       setState(() {
-        _bySeq[message.seq] = message.copyWith(
+        _putUnlessNewer(message.copyWith(
           content: result,
           editedAt: DateTime.now(),
-        );
+        ));
         _outboxCount = _outboxCount + 1;
       });
       _toast('مفيش نت — التعديل هيتحفظ ويتبعت لما يرجع');
@@ -4873,12 +4930,26 @@ class _ChatScreenState extends State<ChatScreen>
       }
     }
     if (!mounted) return;
+    final String sentLabel = _countLabel(
+      sent,
+      one: 'محادثة واحدة',
+      two: 'محادثتين',
+      few: 'محادثات',
+      many: 'محادثة',
+    );
     if (failed == 0) {
-      _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sent محادثة');
+      _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sentLabel');
     } else if (sent == 0) {
       _toast('التحويل فشل — جرّب تاني');
     } else {
-      _toast('اتحوّلت لـ$sent وفشلت في $failed');
+      final String failedLabel = _countLabel(
+        failed,
+        one: 'محادثة واحدة',
+        two: 'محادثتين',
+        few: 'محادثات',
+        many: 'محادثة',
+      );
+      _toast('اتحوّلت لـ$sentLabel وفشلت في $failedLabel');
     }
   }
 
@@ -4929,8 +5000,14 @@ class _ChatScreenState extends State<ChatScreen>
     final bool? confirmed = await showAppDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('حذف للجميع؟'),
-        content: const Text('هتتشال من عندك وعند كل اللي في المحادثة.'),
+        // المحفوظ مالوش «للجميع»: الجروب ده عضو واحد بس (أنا)، فالنص
+        // القديم كان بيوعد بحذف عند ناس مش موجودة.
+        title: Text(_isSavedChat ? 'تمسح الرسالة المحفوظة؟' : 'حذف للجميع؟'),
+        content: Text(
+          _isSavedChat
+              ? 'الرسالة المحفوظة هتتشال ومش ترجع تاني.'
+              : 'هتتشال من عندك وعند كل اللي في المحادثة.',
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -4965,7 +5042,7 @@ class _ChatScreenState extends State<ChatScreen>
         if (!mounted) return;
         _deleteTimers.remove(message.id)?.cancel();
         _pendingDeletes.remove(message.id);
-        setState(() => _bySeq[message.seq] = message);
+        setState(() => _putUnlessNewer(message));
       },
     );
     _deleteTimers.remove(message.id)?.cancel();
@@ -5042,7 +5119,7 @@ class _ChatScreenState extends State<ChatScreen>
       if (mounted) _toast('الرسالة اتحذفت');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _bySeq[message.seq] = message);
+      setState(() => _putUnlessNewer(message));
       _toast(deletionFailureMessage(e, what: 'الحذف للجميع'));
     }
   }
@@ -5078,7 +5155,8 @@ class _ChatScreenState extends State<ChatScreen>
                         children: [
                           Text(entry.key, style: const TextStyle(fontSize: 20)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                           SizedBox(width: context.spacing.sm),
-                          Text('${entry.value}', style: context.typography.button),
+                          Text(Ar.number(entry.value),
+                              style: context.typography.button),
                           if (summary.mine == entry.key) ...[
                             const SizedBox(width: Space.u6),
                             Text('(انت)', style: context.typography.meta),
@@ -5451,7 +5529,7 @@ class _ChatScreenState extends State<ChatScreen>
         if (!mounted) return;
         _deleteTimers.remove(message.id)?.cancel();
         _pendingDeletes.remove(message.id);
-        setState(() => _bySeq[message.seq] = message);
+        setState(() => _putUnlessNewer(message));
       },
     );
     _deleteTimers.remove(message.id)?.cancel();
@@ -5471,7 +5549,7 @@ class _ChatScreenState extends State<ChatScreen>
       // فبنقول «اتشالت» ونسجلها مخفية وهي هترجع بعد إعادة الفتح.
       if (count <= 0) {
         if (!mounted) return;
-        setState(() => _bySeq[message.seq] = message);
+        setState(() => _putUnlessNewer(message));
         _toast('الحذف عندي ما تمّش — الرسالة لسه موجودة');
         return;
       }
@@ -5482,7 +5560,7 @@ class _ChatScreenState extends State<ChatScreen>
       // الإرجاع أولًا، وبعده رسالة بالسبب الحقيقي: قبل كده الرسالة كانت
       // ترجع بصمت بعد ~٦ ثواني ومعاها «حصل خطأ غير متوقع» — المستخدم
       // يشوف حذفها رجع من غير ما يعرف ليه.
-      setState(() => _bySeq[message.seq] = message);
+      setState(() => _putUnlessNewer(message));
       _toast(deletionFailureMessage(e, what: 'الحذف عندي'));
     }
   }
@@ -6270,6 +6348,7 @@ class _ChatScreenState extends State<ChatScreen>
             return true;
           },
           onReply: (ChatMessage m) {
+            if (!mounted) return;
             setState(() {
               _replyingTo = m;
               _privateReplyUid = null;
@@ -7038,10 +7117,15 @@ class _ChatScreenState extends State<ChatScreen>
     File? compressed,
     Duration? duration,
     String? caption,
+    String? clientMsgId,
   }) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
+    // الـid بيتعمل مرة واحدة قبل `_beginUpload` ويتقفل عليه في إعادة
+    // المحاولة: كل محاولة كانت بتولّد id جديد، والسيرفر ماعندهوش حاجة
+    // يمنع بيها تكرار الرسالة لو المحاولة الأولى وصلت والرد ضاع.
+    final String clientId = clientMsgId ?? newClientMessageId();
     _beginUpload(
       'الفيديو',
       () => _sendVideo(
@@ -7050,6 +7134,7 @@ class _ChatScreenState extends State<ChatScreen>
         compressed: compressed,
         duration: duration,
         caption: caption,
+        clientMsgId: clientId,
       ),
     );
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
@@ -7107,7 +7192,6 @@ class _ChatScreenState extends State<ChatScreen>
           debugPrint('video thumb: رفع المصغرة فشل — الرسالة هتتحفظ بلا مصغرة');
         }
       }
-      final clientId = newClientMessageId();
       final sent = await _insertVideoMessage(
         media: media,
         path: path,
@@ -7526,7 +7610,11 @@ class _ChatScreenState extends State<ChatScreen>
     await _sendSticker(picked, BuiltinStickers.packIdForPath(picked.path));
   }
 
-  Future<void> _sendMedia(PickedMedia media, {String? caption}) async {
+  Future<void> _sendMedia(
+    PickedMedia media, {
+    String? caption,
+    String? clientMsgId,
+  }) async {
     if (_sendingMedia) return;
     // سقف الحجم قبل الرفع: قبل كده المستخدم كان بيستنى الرفع كله وبعدين
     // يشوف «فشل» من غير سبب مفهوم.
@@ -7542,11 +7630,15 @@ class _ChatScreenState extends State<ChatScreen>
     setState(() => _sendingMedia = true);
     // نفس الـclientMsgId للفقاعة المؤقتة وللرسالة الحقيقية، فالاستبدال
     // بيمشي على نفس مسار التطابق الموجود (clientMsgId).
-    final String clientId = newClientMessageId();
+    final String clientId = clientMsgId ?? newClientMessageId();
     if (media.isImage) _showPendingImage(media, clientId, caption);
-    // إعادة المحاولة بتعيد نفس الملف بنفس التعليق: الشبكة تقطع في النص
-    // فالمستخدم ما يبقاش مضطر يختار الملف ويكتب التعليق من الأول.
-    _beginUpload(label, () => _sendMedia(media, caption: caption));
+    // إعادة المحاولة بتعيد نفس الملف بنفس التعليق **وبنفس الـclientMsgId**:
+    // الشبكة تقطع في النص فالمستخدم ما يبقاش مضطر يختار الملف ويكتب
+    // التعليق من الأول، والسيرفر بيمنع تكرار الرسالة بنفس الـid.
+    _beginUpload(
+      label,
+      () => _sendMedia(media, caption: caption, clientMsgId: clientId),
+    );
     // المصغّرة بتتولد بالتوازي مع رفع الأصل، والصور بس. أي فشل فيها بيرجّع
     // null والإرسال بيكمل زي ما هو.
     final Future<CompressedImage?> thumbWork = media.isImage
@@ -7856,15 +7948,17 @@ class _ChatScreenState extends State<ChatScreen>
     if (diff.inHours < 24) return presence.label;
     // تاريخ نسبي مش رقم مجرد: أيام، وبعد شهر شهور، وبعد سنة سنوات.
     if (diff.inDays < 30) {
-      final days = diff.inDays;
-      return 'آخر ظهور قبل ${Ar.number(days)} ${days == 1 ? 'يوم' : 'يوم'}';
+      return 'آخر ظهور قبل ${_countLabel(diff.inDays,
+          one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يوم')}';
     }
     final months = (diff.inDays / 30).floor();
     if (months < 12) {
-      return 'آخر ظهور قبل ${Ar.number(months)} ${months == 1 ? 'شهر' : 'شهور'}';
+      return 'آخر ظهور قبل ${_countLabel(months,
+          one: 'شهر واحد', two: 'شهرين', few: 'شهور', many: 'شهر')}';
     }
     final years = (months / 12).floor();
-    return 'آخر ظهور قبل ${Ar.number(years)} ${years == 1 ? 'سنة' : 'سنين'}';
+    return 'آخر ظهور قبل ${_countLabel(years,
+        one: 'سنة واحدة', two: 'سنتين', few: 'سنين', many: 'سنة')}';
   }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
@@ -9002,8 +9096,9 @@ class _ChatScreenState extends State<ChatScreen>
   void _voiceProblem(VoiceStartResult result) {
     final message = switch (result) {
       VoiceStartResult.noDevice => 'مفيش ميك متاح على الجهاز',
-      VoiceStartResult.denied =>
-        'الإذن مرفوض — افتح إعدادات المتصفح واسمح بالميك',
+      VoiceStartResult.denied => kIsWeb
+          ? 'الإذن مرفوض — افتح إعدادات المتصفح واسمح بالميك'
+          : 'الإذن مرفوض — افتح إعدادات التطبيق واسمح بالميك',
       VoiceStartResult.busy => 'الميك مشغول بتطبيق تاني',
       VoiceStartResult.unsupported => 'التسجيل مش مدعوم في المتصفح ده',
       VoiceStartResult.failed => 'مش قادر أبدأ التسجيل — جرّب تاني',
@@ -9036,10 +9131,18 @@ class _ChatScreenState extends State<ChatScreen>
     await _sendVoice(clip);
   }
 
-  Future<void> _sendVoice(RecordedVoice clip) async {
-    if (_sendingVoice) return;
+  Future<void> _sendVoice(RecordedVoice clip, {String? clientMsgId}) async {
+    // الماكينة بتنده من `onReadyToSend`، وممكن تبلّغ بعد ما الشات يتقفل.
+    if (!mounted || _sendingVoice) return;
     setState(() => _sendingVoice = true);
-    _beginUpload('الرسالة الصوتية', () => _sendVoice(clip));
+    // الـid بيتعمل مرة واحدة ويتقفل عليه في إعادة المحاولة: السيرفر بيمنع
+    // التكرار على العمود ده، فلو المحاولة الأولى وصلت والرد ضاع، الإعادة
+    // بترجّع نفس الصف بدل ما تطلع رسالة صوتية تانية.
+    final String clientId = clientMsgId ?? newClientMessageId();
+    _beginUpload(
+      'الرسالة الصوتية',
+      () => _sendVoice(clip, clientMsgId: clientId),
+    );
     // على الويب التسجيل بيبقى بايتس في الذاكرة (مفيش ملف)، وعلى الموبايل
     // ملف في الكاش. الاتنين بيروحوا لنفس مسار الرفع.
     final bytes = clip.bytes;
@@ -9067,6 +9170,7 @@ class _ChatScreenState extends State<ChatScreen>
         chatId: widget.chat.id,
         senderId: widget.me.id,
         text: '',
+        clientMsgId: clientId,
         type: 'voice',
         metadata: {
           ...media.toMetadata(path),
@@ -10183,6 +10287,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (!mounted || member) return;
     setState(() => _leftGroup = true);
+    _revokeAccess();
     unawaited(purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id));
     _toast('انت مش عضو في المجموعة دي — الكومبوزر اتقفل.');
   }
@@ -10236,6 +10341,7 @@ class _ChatScreenState extends State<ChatScreen>
       // خرجت من معلومات المجموعة: الشاشة بتتقفل، ولو مقدرتش (الشات مفتوح
       // كجذر من إشعار أو لينك) الكومبوزر بيتقفل ويقول إنك مش عضو.
       if (mounted) setState(() => _leftGroup = true);
+      _revokeAccess();
       Navigator.of(context).maybePop();
       return;
     }
@@ -11142,6 +11248,25 @@ class _MessageImage extends ImageProvider<_MessageImage> {
   int get hashCode => messageId.hashCode;
 }
 
+/// عدّ + اسم بصيغة عربية صح: ١ «يوم واحد»، ٢ «يومين»، ٣–١٠ «٤ أيام»،
+/// ١١+ «١١ يوم».
+///
+/// نفس قاعدة [Ar.membersLabel]، ومكتوبة هنا لأن الأسماء اللي بنحتاجها
+/// (يوم/شهر/سنة/رسالة/محادثة) مش كلها في `Ar`. اللي كان قبل كده
+/// «قبل ١ يوم» و«قبل ٢ شهر» و«قبل ٢ سنة» — صيغ مكسورة في واجهة عربية.
+String _countLabel(
+  int count, {
+  required String one,
+  required String two,
+  required String few,
+  required String many,
+}) {
+  if (count == 1) return one;
+  if (count == 2) return two;
+  if (count >= 3 && count <= 10) return '${Ar.number(count)} $few';
+  return '${Ar.number(count)} $many';
+}
+
 /// شريط حالة الطابور اللي فوق الكومبوزر.
 ///
 /// السبب والزرار كانوا على طرفي الشاشة (Text متمدّد + TextButton في الآخر):
@@ -11180,9 +11305,13 @@ class OutboxBar extends StatelessWidget {
               context,
               icon: Icons.error_outline_rounded,
               color: context.colors.danger,
-              label: failed == 1
-                  ? 'رسالة السيرفر رفضها'
-                  : '$failed رسايل السيرفر رفضها',
+              label: 'السيرفر رفض ${_countLabel(
+                failed,
+                one: 'رسالة',
+                two: 'رسالتين',
+                few: 'رسايل',
+                many: 'رسالة',
+              )}',
               action: TextButton(
                 onPressed: onRetry,
                 style: TextButton.styleFrom(
@@ -11198,9 +11327,13 @@ class OutboxBar extends StatelessWidget {
               context,
               icon: Icons.cloud_off,
               color: context.colors.warning,
-              label: pending == 1
-                  ? 'رسالة مستنية النت'
-                  : '$pending رسايل مستنية النت',
+              label: '${_countLabel(
+                pending,
+                one: 'رسالة',
+                two: 'رسالتين',
+                few: 'رسايل',
+                many: 'رسالة',
+              )} مستنية النت',
               // المحاولة اليدوية للطابور المستني: من غيرها المستخدم مستني
               // الباك أوف لوحده ومفيش قدامه أي تصرف (كانت في الشريط القديم
               // وضاعت وقت توحيد الشريط).
