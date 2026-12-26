@@ -8,6 +8,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
+// حالة المشغل نفسها: هي اللي بتقول «خلص» و«اتوقف»، مش مؤقت ثابت.
+import 'package:just_audio/just_audio.dart' show PlayerState, ProcessingState;
 import '../../design/app_motion.dart';
 import '../../design/widgets/app_menu.dart';
 import '../../design/numerals.dart';
@@ -101,6 +103,7 @@ import 'voice/voice_record_controller.dart';
 import 'voice/voice_temp_file_store_io.dart';
 import 'chat_info_screen.dart';
 import 'chat_voice_bubble.dart';
+import 'voice_progress.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
 import 'media_viewer.dart';
@@ -790,18 +793,37 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<String>? _reconnectSub;
   String? _playingVoiceUrl;
 
+  /// مسار الرسالة اللي بتتشغّل دلوقتي (مش اللينك).
+  ///
+  /// على الويب بنشغّل لينك موقّع جديد كل مرة، واللينك بيتغيّر مع كل طلب،
+  /// فالمقارنة باللينك كانت بتخلي الضغطة التانية على رسالة شغالة تفتكرها
+  /// رسالة جديدة وتعيد التشغيل من الأول بدل ما توقف.
+  String? _playingVoicePath;
+
   /// موضع تشغيل الرسالة الصوتية.
   ///
-  /// ValueNotifier واحدة بتتحدّث من ستريم واحد في الشات، وفقاعة الصوت
-  /// الشغالة هي اللي بتسمعها. قبل كده كل نبضة كانت بتمشي في setState على
-  /// الشاشة كلها.
+  /// ValueNotifier واحدة بتتحدّث من نبضة كل ٢٠٠ مللي في الشات (من
+  /// [VoiceProgressClock])، وفقاعة الصوت الشغالة هي اللي بتسمعها. قبل كده
+  /// كل نبضة كانت بتمشي في setState على الشاشة كلها.
   /// المسار اللي بيتنزّل دلوقتي: مؤشر صغير جوه زر التشغيل بدل ما الدوس
   /// يبان كأنه ما عملش حاجة.
   String? _voiceLoadingPath;
 
   final ValueNotifier<Duration> _voicePosition =
       ValueNotifier<Duration>(Duration.zero);
-  StreamSubscription<Duration>? _voicePositionSub;
+  StreamSubscription<PlayerState>? _voiceStateSub;
+
+  /// مؤقت نبض الشريط: بيقرا الموضع الحقيقي كل ٢٠٠ مللي.
+  ///
+  /// الستريم لوحده مش كفاية على الويب (شوف [VoiceProgressClock])، ومؤقت
+  /// ثابت في الشات هو اللي بيملأ الفراغ.
+  Timer? _voiceTick;
+  final VoiceProgressClock _voiceClock = VoiceProgressClock();
+  ProcessingState _voiceState = ProcessingState.idle;
+
+  /// آخر حالة تشغيل شوفناها من المشغل: منها بنعرف إن الوقفة جت من برّه
+  /// (تحميل المقطع بيمرّ بـ`playing = false` كمان، وده مش وقفة).
+  bool _voicePlaying = false;
 
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
   ///
@@ -826,8 +848,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_verifyMembership());
     // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
     unawaited(VoiceService.instance.bindUser(widget.me.id));
-    _voicePositionSub =
-        VoiceService.instance.positionStream.listen(_onVoicePosition);
+    _voiceStateSub = VoiceService.instance.playerState.listen(_onVoiceState);
     WidgetsBinding.instance.addObserver(this);
     // فتح المحادثة = قراءة اللي وصل وانت بره.
     //
@@ -1191,7 +1212,8 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_flushRead());
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
-    unawaited(_voicePositionSub?.cancel());
+    unawaited(_voiceStateSub?.cancel());
+    _voiceTick?.cancel();
     _voicePosition.dispose();
     _uploadProgress.dispose();
     _videoJobProgress.dispose();
@@ -8346,24 +8368,30 @@ class _ChatScreenState extends State<ChatScreen>
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     if (mounted) setState(() => _voiceLoadingPath = path);
     File? file;
-    try {
-      file = await MediaCache.instance.get(path);
-    } catch (error, stack) {
-      // شبكة أمان: MediaCache.get بتبلع أخطاء التنزيل وترجّع null، فالمسار
-      // ده نادر — الفشل الحقيقي بيتغطى في الفرع اللي تحت.
-      // قبل كده الخطأ كان بيتاكل في
-      // unawaited، فالمستخدم بيدوس على التشغيل ومفيش أي رد خالص — لا صوت
-      // ولا رسالة. دلوقتي بيقول له إيه اللي حصل، والسبب بيتسجل.
-      CrashReporting.recordUnexpected(
-        error,
-        stack,
-        reason: 'voice_download',
-        stage: 'voice_download',
-      );
-      if (!mounted) return;
-      setState(() => _voiceLoadingPath = null);
-      _toast('الملف الصوتي مش راضي ينزل — جرّب تاني');
-      return;
+    // على الويب مفيش ملفات على القرص أصلًا، فالبحث في الكاش بيفشل بعد ما
+    // ياخد دورة كاملة لطلب لينك موقّع، وبعدها بنطلب لينك تاني — كل ده قبل
+    // ما الصوت يبدأ. ده كان سبب التأخير بعد الدوس، فبنروح على اللينك
+    // الموقّع مرة واحدة.
+    if (!kIsWeb) {
+      try {
+        file = await MediaCache.instance.get(path);
+      } catch (error, stack) {
+        // شبكة أمان: MediaCache.get بتبلع أخطاء التنزيل وترجّع null، فالمسار
+        // ده نادر — الفشل الحقيقي بيتغطى في الفرع اللي تحت.
+        // قبل كده الخطأ كان بيتاكل في
+        // unawaited، فالمستخدم بيدوس على التشغيل ومفيش أي رد خالص — لا صوت
+        // ولا رسالة. دلوقتي بيقول له إيه اللي حصل، والسبب بيتسجل.
+        CrashReporting.recordUnexpected(
+          error,
+          stack,
+          reason: 'voice_download',
+          stage: 'voice_download',
+        );
+        if (!mounted) return;
+        setState(() => _voiceLoadingPath = null);
+        _toast('الملف الصوتي مش راضي ينزل — جرّب تاني');
+        return;
+      }
     }
     if (mounted) setState(() => _voiceLoadingPath = null);
     String? url = file?.path;
@@ -8395,13 +8423,29 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (!mounted) return;
     final direct = kIsWeb && file == null;
-    if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
+    if (_playingVoicePath == path && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
+      _stopVoiceTick();
+      _voiceClock.reset();
       _voicePosition.value = Duration.zero;
-      if (mounted) setState(() => _playingVoiceUrl = null);
+      if (mounted) {
+        setState(() {
+          _playingVoiceUrl = null;
+          _playingVoicePath = null;
+        });
+      }
       return;
     }
-    setState(() => _playingVoiceUrl = url);
+    // تشغيل جديد: الشريط بيرجع للصفر قبل أي رقم قديم، وإلا الفقاعة الجديدة
+    // بتظهر على نسبة الرسالة اللي قبلها لحد ما أول نبضة توصل (كانت بتقف
+    // عند ٤٥٪ وهي لسه ما بدأتش).
+    _voiceClock.start();
+    _voicePosition.value = Duration.zero;
+    _startVoiceTick();
+    setState(() {
+      _playingVoiceUrl = url;
+      _playingVoicePath = path;
+    });
     final started = direct
         ? await VoiceService.instance.play(url)
         : await VoiceService.instance.playFile(url);
@@ -8414,8 +8458,13 @@ class _ChatScreenState extends State<ChatScreen>
           ? await VoiceService.instance.play(signed)
           : false;
       if (!played) {
+        _stopVoiceTick();
+        _voiceClock.reset();
         if (mounted) {
-          setState(() => _playingVoiceUrl = null);
+          setState(() {
+            _playingVoiceUrl = null;
+            _playingVoicePath = null;
+          });
           final why = VoiceService.instance.lastPlaybackError;
           _toast(why == null || why.isEmpty
               ? 'الرسالة الصوتية مش بتشتغل على الجهاز ده'
@@ -8423,21 +8472,14 @@ class _ChatScreenState extends State<ChatScreen>
         }
         return;
       }
-    }
-    // لما الأغنية تخلص، الزر يرجع لحالته.
-    //
-    // ٨٠٠ مللي مش ٢٠٠: على ٤G الصوت من لينك موقّع بياخد نص ثانية قبل ما
-    // يبدأ، و٢٠٠ كانت بترجّع الزرار لوضع «شغّل» قبل ما الصوت يطلع أصلًا.
-    // ومش بنرجّعه لو فيه خطأ حقيقي — ساعتها رسالة الخطأ هي اللي بتظهر.
-    await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
-    if (!mounted) return;
-    if (!VoiceService.instance.isPlaying &&
-        VoiceService.instance.lastPlaybackError == null &&
-        _playingVoiceUrl == url) {
-      // خلص: المؤشر يرجع لأول الرسالة زي واتساب، مش يفضل عند الآخر.
+      // الاحتياطي شغّل اللينك الموقّع: الساعة تبدأ من الأول للرابط ده.
+      _voiceClock.start();
       _voicePosition.value = Duration.zero;
-      setState(() => _playingVoiceUrl = null);
     }
+    // نهاية التشغيل بقت من حالة المشغل نفسها ([_onVoiceState])، مش من
+    // فحص بعد ٨٠٠ مللي: just_audio بيسيب `playing = true` بعد نهاية المقطع
+    // (الحالة بتبقى `completed`)، فالفحص القديم ما كانش بيلقط النهاية أبدًا،
+    // والزرار والمؤشر بيفضلوا «شغّال» على آخر رقم للأبد.
   }
 
   String _durationLabel(int seconds) => formatVoiceDuration(seconds);
@@ -8475,11 +8517,18 @@ class _ChatScreenState extends State<ChatScreen>
       );
     }
     final c = AppChatColors.of(context);
-    final playing = _playingVoiceUrl != null &&
-        _playingVoiceUrl!.contains(path.split('/').last);
-    final total = message.voiceSeconds > 0
+    final playing = _playingVoicePath == path && _playingVoiceUrl != null;
+    final Duration stored = message.voiceSeconds > 0
         ? Duration(seconds: message.voiceSeconds) // design-lint: ok
-        : (VoiceService.instance.duration ?? Duration.zero);
+        : Duration.zero;
+    // مدة المشغل الحقيقية أدق من ثواني الميتاداتا (بتتقرب لثانية، وبتختلف
+    // عن طول الملف الفعلي)، فبنستخدمها للفقاعة اللي بتتشغّل لما تكون أطول.
+    final Duration? realTotal = playing ? VoiceService.instance.duration : null;
+    final Duration total = realTotal != null && realTotal > stored
+        ? realTotal
+        : (stored > Duration.zero
+            ? stored
+            : (VoiceService.instance.duration ?? Duration.zero));
     // المدة ووقت الرسالة بنفس ستايل الميتا بالظبط، وعلى خلفية الفقاعة نفسها.
     final Color onColor = mine ? c.outgoingBubble : c.incomingBubble;
 
@@ -8523,14 +8572,93 @@ class _ChatScreenState extends State<ChatScreen>
       loading: _voiceLoadingPath == path,
       speed: VoiceService.instance.speed,
       onToggle: () => unawaited(_toggleVoice(message)),
-      onSeek: (target) => unawaited(VoiceService.instance.seekTo(target)),
+      onSeek: (target) => unawaited(_seekVoice(target)),
       onCycleSpeed: () => unawaited(_cycleVoiceSpeed()),
     );
   }
 
-  /// نبضة موضع التشغيل: بتحدّث النوتیفاير بس، مفيش setState.
-  void _onVoicePosition(Duration position) {
-    if (_voicePosition.value != position) _voicePosition.value = position;
+  /// حالة المشغل الحقيقية: هي اللي بتقول «خلص» و«اتوقف».
+  ///
+  /// قبل كده كان فيه `await Future<void>.delayed(800ms)` وبعدها فحص
+  /// `isPlaying`، وده ما كانش بيشتغل: just_audio بيسيب `playing = true`
+  /// بعد نهاية المقطع (الحالة بتبقى `completed`)، فالزرار والمؤشر بيفضلوا
+  /// «شغّال» للأبد على آخر رقم.
+  void _onVoiceState(PlayerState state) {
+    final bool wasPlaying = _voicePlaying;
+    _voicePlaying = state.playing;
+    _voiceState = state.processingState;
+    if (state.processingState == ProcessingState.completed) {
+      unawaited(_endVoicePlayback());
+      return;
+    }
+    if (wasPlaying && !state.playing && _voiceTick != null) {
+      // اتوقف من برّه (مكالمة، تطبيق تاني، سحب الأوديو فوكس): الشريط يقف
+      // والفقاعة ترجع لزرار التشغيل بدل ما تفضل «بتشغّل».
+      _stopVoiceTick();
+      if (mounted) {
+        setState(() {
+          _playingVoiceUrl = null;
+          _playingVoicePath = null;
+        });
+      }
+    }
+  }
+
+  /// نهاية الرسالة: المشغل يتوقف فعلًا والشريط يرجع لأولها زي واتساب.
+  Future<void> _endVoicePlayback() async {
+    _stopVoiceTick();
+    // stop() مش pause(): بعد `completed` الـ`playing` لسه true، فالضغطة
+    // الجاية على الزرار كانت هترجع من غير صوت.
+    await VoiceService.instance.stopPlayback();
+    _voiceClock.reset();
+    _voicePosition.value = Duration.zero;
+    if (mounted) {
+      setState(() {
+        _playingVoiceUrl = null;
+        _playingVoicePath = null;
+      });
+    }
+  }
+
+  void _startVoiceTick() {
+    _voiceTick?.cancel();
+    _voiceTick = Timer.periodic(
+      const Duration(milliseconds: 200), // design-lint: ok (نبضة عرض، مش حركة)
+      (_) => _tickVoice(),
+    );
+  }
+
+  void _stopVoiceTick() {
+    _voiceTick?.cancel();
+    _voiceTick = null;
+  }
+
+  /// نبضة الشريط: بتقرا الموضع الحقيقي من المشغل وبتحدّث النوتیفاير بس.
+  void _tickVoice() {
+    if (!mounted) return;
+    final VoiceService voice = VoiceService.instance;
+    final Duration before = _voicePosition.value;
+    final Duration next = _voiceClock.tick(
+      real: voice.position,
+      playing: voice.isPlaying,
+      state: _voiceState,
+      speed: voice.speed,
+    );
+    if (next != before) _voicePosition.value = next;
+    if (kDebugMode) {
+      // القياس اللي بيطلبوه: الرقم الحقيقي من المشغل مقابل المعروض.
+      debugPrint('[voice-progress] real=${voice.position.inMilliseconds}ms '
+          'shown=${before.inMilliseconds}->${next.inMilliseconds}ms '
+          'state=${_voiceState.name} playing=${voice.isPlaying}');
+    }
+  }
+
+  /// التنقل من الموجة: الشريط بيروح للمكان الجديد فورًا، وإلا الساعة ترجّعه
+  /// لآخر رقم قديم لحد ما المشغل يبلّغ عن الـseek.
+  Future<void> _seekVoice(Duration target) async {
+    _voiceClock.seekTo(target);
+    _voicePosition.value = target;
+    await VoiceService.instance.seekTo(target);
   }
 
   /// 1x → 1.5x → 2x → 1x. السرعة بتتحفظ للمستخدم في الخدمة.
