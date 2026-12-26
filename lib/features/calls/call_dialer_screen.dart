@@ -309,7 +309,13 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
           ),
         ],
       ),
-      body: SafeArea(
+      // عمود بعرض أقصى ومتوسّط: على الشاشات العريضة لوحة الأرقام كانت
+      // بتتفرد على العرض كله (٤ أعمدة متباعدة على ١٢٨٠). نفس سقف عمود
+      // النماذج (`Layout.maxWidthForm`).
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
+          child: SafeArea(
         child: Column(
           children: <Widget>[
             // `keypad_display`: 30sp، سطر واحد، ellipsize من الأول.
@@ -374,6 +380,8 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             Expanded(child: _pad(context)),
             _actions(context),
           ],
+        ),
+          ),
         ),
       ),
     );
