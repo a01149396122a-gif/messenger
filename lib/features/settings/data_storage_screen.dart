@@ -288,12 +288,12 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                         icon: Icons.swap_vert,
                         title: 'استهلاك الشبكة',
                         subtitle: kIsWeb
-                            ? 'المتصفح هو اللي بينزّل الوسائط على الويب'
+                            ? 'على الويب، المتصفح هو اللي بينزّل الوسائط'
                             : 'وسائط نزلت على الجهاز ده',
                         // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
                         // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
                         value: kIsWeb
-                            ? 'بيتحسب على الموبايل'
+                            ? 'الاستهلاك بيتحسب على جهازك'
                             : AppSettings.formatBytes(bytes),
                         showChevron: false,
                         trailing: kIsWeb

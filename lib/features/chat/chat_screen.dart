@@ -834,6 +834,12 @@ class _ChatScreenState extends State<ChatScreen>
   /// (تحميل المقطع بيمرّ بـ`playing = false` كمان، وده مش وقفة).
   bool _voicePlaying = false;
 
+  /// طول الرسالة الصوتية اللي بتتشغّل دلوقتي.
+  ///
+  /// الساعة بتزوّد الزمن لوحدها لما المشغل يفضل `buffering`، فمن غير السقف
+  /// ده الشريط بيعدّي آخر الرسالة ويفضل ماشي لو `completed` ما وصلش.
+  Duration _voiceTotal = Duration.zero;
+
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
   ///
   /// النسبة Notifier لنفس سبب [_uploadProgress]: الضغط بيبلّغ تقدّم
@@ -8526,6 +8532,7 @@ class _ChatScreenState extends State<ChatScreen>
     // بتظهر على نسبة الرسالة اللي قبلها لحد ما أول نبضة توصل (كانت بتقف
     // عند ٤٥٪ وهي لسه ما بدأتش).
     _voiceClock.start();
+    _voiceTotal = Duration(seconds: message.voiceSeconds);
     _voicePosition.value = Duration.zero;
     _startVoiceTick();
     setState(() {
@@ -8729,8 +8736,15 @@ class _ChatScreenState extends State<ChatScreen>
       playing: voice.isPlaying,
       state: _voiceState,
       speed: voice.speed,
+      total: _voiceTotal,
     );
     if (next != before) _voicePosition.value = next;
+    // وصلنا آخر الرسالة والمشغل ما بعتش `completed` (سيناريو الويب):
+    // بنقفل التشغيل بنفس مسار النهاية بدل ما الزرار يفضل «شغّال» والشريط
+    // يعدّي آخر الرسالة.
+    if (_voiceClock.reachedEnd && _voicePlaying) {
+      unawaited(_endVoicePlayback());
+    }
     if (kDebugMode) {
       // القياس اللي بيطلبوه: الرقم الحقيقي من المشغل مقابل المعروض.
       debugPrint('[voice-progress] real=${voice.position.inMilliseconds}ms '

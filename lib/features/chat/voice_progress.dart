@@ -42,6 +42,17 @@ class VoiceProgressClock {
 
   bool _running = false;
 
+  /// الشريط وصل آخر الرسالة؟
+  ///
+  /// **المشكلة اللي بيحلها:** الساعة بتزوّد الزمن لوحدها لما المشغل يفضل
+  /// `buffering` وهو فعلاً بيشغّل. لو المشغل ما بعتش `completed` (وده
+  /// بالظبط سيناريو الويب اللي الساعة دي موجودة عشانه)، المؤشر كان بيعدّي
+  /// آخر الرسالة ويفضل ماشي، والزرار يفضل «شغّال» للأبد. المؤشر بيتقطع
+  /// عند الطول الكلي، واللي بينادي بيعرف من [reachedEnd] إنه يقفل التشغيل.
+  bool _atEnd = false;
+
+  bool get reachedEnd => _atEnd;
+
   /// اللي بيتعرض دلوقتي على الشريط.
   Duration get shown => _shown;
 
@@ -52,6 +63,7 @@ class VoiceProgressClock {
     _anchorAt = _now();
     _readySeen = false;
     _running = true;
+    _atEnd = false;
   }
 
   /// وقف التشغيل: المؤشر يرجع لأول الرسالة زي واتساب.
@@ -61,6 +73,7 @@ class VoiceProgressClock {
     _anchorAt = _now();
     _readySeen = false;
     _running = false;
+    _atEnd = false;
   }
 
   /// تنقّل يدوي: المكان الجديد هو الأساس فورًا.
@@ -68,6 +81,7 @@ class VoiceProgressClock {
     _shown = target;
     _anchor = target;
     _anchorAt = _now();
+    _atEnd = false;
     _readySeen = true;
   }
 
@@ -80,7 +94,19 @@ class VoiceProgressClock {
     required bool playing,
     required ProcessingState state,
     required double speed,
+    Duration? total,
   }) {
+    /// السقف: الشريط ما يعدّي طول الرسالة أبدًا.
+    Duration capped(Duration value) {
+      final Duration? end = total;
+      if (end == null || end <= Duration.zero) return value;
+      if (value >= end) {
+        _atEnd = true;
+        return end;
+      }
+      return value;
+    }
+
     if (!_running) return _shown;
     final DateTime now = _now();
     if (state == ProcessingState.ready) {
@@ -88,16 +114,16 @@ class VoiceProgressClock {
       _anchor = real;
       _anchorAt = now;
       _shown = real;
-      return _shown;
+      return capped(_shown);
     }
     if (!playing) {
       // واقف: بنثبّت على آخر رقم، ومش بننزل بيه لورا.
       if (real > _shown) _shown = real;
-      return _shown;
+      return capped(_shown);
     }
     if (!_readySeen) {
       // لسه بيحمّل: مفيش صوت بعد، فالشريط واقف على الأول.
-      return _shown;
+      return capped(_shown);
     }
     // المشغل بيقول مش `ready` وهو فعلاً بيشغّل: نمشي بالساعة من آخر رقم
     // حقيقي، وأي قراءة حقيقية تطلع أعلى منه بترجّعه لفوق.
@@ -109,6 +135,6 @@ class VoiceProgressClock {
       _anchor = real;
       _anchorAt = now;
     }
-    return _shown;
+    return capped(_shown);
   }
 }

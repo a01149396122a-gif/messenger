@@ -119,15 +119,15 @@ class AppConfigService {
 
   Future<AppConfig?> load() async {
     if (AppConfig.feedOverride.isNotEmpty) return _loadOverride();
-    AppConfig? fromDb;
-    try {
-      final row =
-          await client.from('app_config').select().eq('id', 1).maybeSingle();
-      if (row != null) fromDb = AppConfig.fromJson(row);
-    } catch (_) {
-      // لو الجدول مش موجود أو النت واقف، منمنعش التطبيق من الشغل
-    }
-    final fromFeed = await _loadReleaseFeed();
+    // المصدرين مستقلين (جدول `app_config` وملف الـfeed على الموقع) وكل
+    // واحد فيهم بيفشل بهدوء لوحده. كانوا متسلسلين، فالزمن كان مجموعهم
+    // وهو ده اللي بيتستنى في فحص التحديث عند فتح التطبيق.
+    final results = await Future.wait<AppConfig?>([
+      _loadFromDb(),
+      _loadReleaseFeed(),
+    ]);
+    final AppConfig? fromDb = results[0];
+    final AppConfig? fromFeed = results[1];
     if (fromDb == null) return fromFeed;
     if (fromFeed == null) return fromDb;
     // الأحدث هو اللي بيحكم: الصف اليدوي ممكن يكون قديم، والملف بيتكتب
@@ -143,6 +143,19 @@ class AppConfigService {
       return fromFeed;
     }
     return fromDb;
+  }
+
+  /// صف الإعدادات من الداتابيز — بيرجع null لو الجدول مش موجود أو النت
+  /// واقف، ومنمنعش التطبيق من الشغل.
+  Future<AppConfig?> _loadFromDb() async {
+    try {
+      final row =
+          await client.from('app_config').select().eq('id', 1).maybeSingle();
+      if (row == null) return null;
+      return AppConfig.fromJson(row);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// ملف آخر نسخة على الموقع — بيفشل بهدوء لو النت واقف أو الملف مش موجود.
