@@ -55,6 +55,7 @@ import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
 import '../../data/chat_list_cache.dart';
+import '../../data/chat_font_loader.dart';
 import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
@@ -290,6 +291,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (!mounted) return;
       NotificationService.instance.attachNativeChatOpener(_openNativeChat);
       unawaited(_askNotificationPermission());
+      // خط الشات (159KB) بيتحمّل هنا مش في الإقلاع: بعد أول إطار، وانت
+      // لسه في القايمة، يعني جاهز قبل ما أي محادثة تتفتح. تفاصيل القياس
+      // في `data/chat_font_loader.dart`.
+      unawaited(ChatFontLoader.ensureLoaded());
     });
   }
 

@@ -62,6 +62,12 @@ flutter:
     - assets/stickers/fluent_keywords_ar.json
     - assets/sounds/
     - assets/brand/
+    # خط شاشة المحادثة مش معلَن في `fonts:` تحت عن قصد: أي عيلة معلَنة
+    # هناك بتدخل `FontManifest`، والمحرك بيحمّلها كلها مع أول فريم —
+    # 159KB في المسار الحرج للإقلاع على الويب (اتقاس: 7492→8328ms).
+    # الملف هنا كـasset عادي وبيتحمّل بـFontLoader بعد أول إطار
+    # (`lib/data/chat_font_loader.dart`).
+    - assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf
   # خط التطبيق: Cairo (SIL Open Font License 1.1 — assets/fonts/cairo/OFL.txt).
   # الملفات مشحونة جوه التطبيق، فمفيش أي تحميل خط من النت وقت التشغيل.
   fonts:
@@ -75,9 +81,6 @@ flutter:
           weight: 600
         - asset: assets/fonts/cairo/Cairo-Bold.ttf
           weight: 700
-    # خط شاشة المحادثة (Noto Naskh Arabic، SIL OFL 1.1): نفس شكل العربي
-    # في واتساب على أندرويد، مشحون جوه التطبيق فمش معتمد على خط الجهاز.
-    - family: NotoNaskhArabic
-      fonts:
-        - asset: assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf
+    # خط شاشة المحادثة (Noto Naskh Arabic، SIL OFL 1.1) بيتحمّل وقت
+    # التشغيل مش مع الإقلاع — شوف `assets:` فوق.
 
