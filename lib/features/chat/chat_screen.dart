@@ -1316,8 +1316,14 @@ class _ChatScreenState extends State<ChatScreen>
     // الدقيقة لكل محادثة مفتوحة من غير أي معلومة جديدة. الجروب ليه
     // شبكة أمان كل ٦٠ ثانية: السقف فيه أضعف عضو، فالسؤال فيه معنى.
     _tickTimer?.cancel();
-    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      if (widget.chat.isGroup) unawaited(_refreshCeilings());
+    _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      // السؤال الدوري اتشال من الفردي في 219 اعتمادًا على إشارات
+      // الـrealtime، والقياس على 226 أثبت إن ده غلط: الطرف التاني استلم
+      // وقرا (`last_delivered_seq` و`last_read_seq` بقوا 3 على السيرفر)
+      // والعلامة عند المُرسِل فضلت ✓ واحدة. الإشارة مش مضمونة توصّل.
+      // فالمرجع اللي عبدالله طلب الرجوع له (5992c21a) كان بيسأل كل ٢٠
+      // ثانية، وده اللي رجّعناه.
+      unawaited(_refreshCeilings());
       // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
       // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
       // تجيله رسالة جديدة. بنعيد المحاولة طول ما إحنا تحت في آخر الشات.
