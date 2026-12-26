@@ -157,7 +157,7 @@ class ChatImageBubble extends StatelessWidget {
 }
 
 /// ارتفاع جراديينت آخر الصورة (وقت الرسالة بيقعد فوقه).
-const double _photoScrimHeight = 38;
+const double _photoScrimHeight = 56;
 
 /// جراديينت آخر الصورة اللي وقت الرسالة بيقعد فوقه.
 ///
@@ -170,7 +170,8 @@ Widget _photoScrim(BuildContext context) => DecoratedBox(
           end: Alignment.bottomCenter,
           colors: <Color>[
             context.p.scrim.withValues(alpha: 0),
-            context.p.scrim.withValues(alpha: 0.55),
+            context.p.scrim.withValues(alpha: 0.35),
+            context.p.scrim.withValues(alpha: 0.78),
           ],
         ),
       ),

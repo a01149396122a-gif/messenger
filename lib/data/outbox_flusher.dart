@@ -64,6 +64,19 @@ class OutboxFlusher {
   /// الطابور كله ١٥ دقيقة، وكل رسالة بعده بتستنى على الفاضي.
   static const Duration maxFlushAge = Duration(minutes: 3); // design-lint: ok (مهلة، مش حركة)
 
+  /// أقصى عمر لعنصر في الطابور قبل ما نعلنه فاشل.
+  ///
+  /// العنصر اللي السيرفر بيرفضه صريح بيتعلّم فاشل على طول (`maxRejections`)،
+  /// لكن الفشل العابر (نت متقطع، مهلة، أو كتابة الطابور نفسها بتفشل) عمره
+  /// ما بيوقف المحاولة: `attempts` بيزيد و`nextAttemptAt` بيتبعد للأبد.
+  /// النتيجة كانت فقاعة «بتتبعت» بساعة كدّابة لساعات، من غير أي أثر
+  /// للمستخدم. ٣٠ دقيقة هي النقطة اللي بعدها «مش هتوصل خلاص» أصدق من
+  /// «لسه بتحاول» — وبعدها الفقاعة بتتحوّل لعلامة خطأ بزر «حاول تاني».
+  static const Duration maxQueuedAge = Duration(minutes: 30); // design-lint: ok (مهلة، مش حركة)
+
+  /// عدد المحاولات اللي بعدها بنستسلم للعنصر اللي عدّى [maxQueuedAge].
+  static const int giveUpAfterAttempts = 3;
+
   /// مهلة الطلب الواحد (إرسال/تعديل).
   ///
   /// `Duration` مش `const` عشان الاختبارات تقدر تقصّرها من غير ما تستنى
@@ -254,6 +267,18 @@ class OutboxFlusher {
         // وعلّمه، والشات هو اللي بيشيله.
         if (!stillCurrent()) return;
         if (item.tooLarge || item.failed || item.lostFile) continue;
+
+        // عنصر قعد في الطابور أكتر من [maxQueuedAge] ومعاه محاولات كفاية:
+        // بنعلنه فاشل بدل ما الفقاعة تفضل «بتتبعت» للأبد. `fail` بيعمل
+        // `failed: true`، والشات بيحوّلها لعلامة خطأ بزر «حاول تاني».
+        if (now.difference(item.createdAt) > maxQueuedAge &&
+            item.attempts >= giveUpAfterAttempts) {
+          await Outbox.instance.fail(
+            item.clientMsgId,
+            rejections: Outbox.maxRejections,
+          );
+          continue;
+        }
         if (!item.isDue(now)) continue;
         // عنصر شغال في تفريغ تاني: منأجّلهوش، هو بيعرف يخلص لوحده.
         if (_inFlight.containsKey(item.clientMsgId)) continue;

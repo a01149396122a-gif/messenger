@@ -353,6 +353,14 @@ class _ChatScreenState extends State<ChatScreen>
   /// المراجعة ما تلمسهمش: رد النداء نفسه هو اللي بيحسم حالتهم.
   final Set<String> _directSends = <String>{};
 
+  /// عدد نداءات التحقق الفاشلة المتتالية لكل رسالة معلّقة.
+  ///
+  /// نداء فاشل واحد مش دليل إن الرسالة ضاعت، لكن نداء بيفشل كل ١٥ ثانية
+  /// للأبد معناه فقاعة «بتتبعت» من غير أي أثر. بعد [maxReconcileFailures]
+  /// بنعلّمها فاشلة — علامة خطأ بزرار «حاول تاني» أصدق من ساعة كدّابة.
+  final Map<String, int> _reconcileFailures = <String, int>{};
+  static const int maxReconcileFailures = 3;
+
   /// الـclient_msg_id للرسايل اللي لسه في طابور الإرسال. الساعة بتتعرض
   /// للفقاعة اللي هنا بس (أو اللي إرسالها المباشر شغال)، مش لأي فقاعة
   /// محلية قديمة.
@@ -1922,8 +1930,10 @@ class _ChatScreenState extends State<ChatScreen>
           }
         });
       }
-    } catch (_) {
-      // مش حرج: الإشارة الحية هتجيبها
+    } catch (error, stack) {
+      // مش حرج للعرض (الإشارة الحية هتجيبها)، بس الفشل الصامت هنا بيسيب
+      // فقاعة «بتتبعت» من غير أثر — بنسجّله مرة في الجلسة.
+      recordOncePerSession(error, stack, stage: 'chat.flushLoadNewer');
     }
     final remaining = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
@@ -2041,9 +2051,15 @@ class _ChatScreenState extends State<ChatScreen>
               )
               .timeout(const Duration(seconds: 10));
         } catch (_) {
+          final int misses = (_reconcileFailures[id] ?? 0) + 1;
+          _reconcileFailures[id] = misses;
+          if (misses >= maxReconcileFailures && mounted) {
+            setState(() => _markOutgoing(id, MessageStatus.failed));
+          }
           continue;
         }
         if (!mounted) return;
+        _reconcileFailures.remove(id);
         if (confirmed != null) {
           setState(() {
             _bySeq[confirmed!.seq] = confirmed;
