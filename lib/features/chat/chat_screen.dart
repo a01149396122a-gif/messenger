@@ -1167,6 +1167,9 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    // مستمع Escape بيتشال مع الشاشة، وإلا بيفضل ماسك مفتاح على مستوى
+    // التطبيق بعد ما الشات يتقفل.
+    HardwareKeyboard.instance.removeHandler(_handleEscape);
     _coalesceRebuild?.cancel();
     _coalesceRebuild = null;
     _signedUrlsSweep?.cancel();
@@ -3978,6 +3981,9 @@ class _ChatScreenState extends State<ChatScreen>
     // الحارس للزرار بس (شكله). لو حاول يبعت وهو مشغول، الرسالة الجديدة
     // لازم تروح — مش تختفي. الدوسة على الفاضي = مفيش نص، سيبها ترجع.
     if (_sendingText && _input.text.trim().isEmpty) return;
+    // شرائح المرفقات بتقفل مع الإرسال: كانت تفضل مفتوحة تحت الكومبوزر
+    // بعد ما الرسالة تتبعت، فالمستخدم يشوف صف أزرار مش ليه لازمة.
+    if (_attachChips) _setAttachChips(false);
     setState(() => _sendingText = true);
     try {
       await _sendNow();
@@ -4778,6 +4784,31 @@ class _ChatScreenState extends State<ChatScreen>
   /// شرائح المرفقات فوق مربع الكتابة (فريم ١٠٨) — بتتفتح من زر المرفقات
   /// وبتقفل بعد أي اختيار، مش بوتوم شيت.
   bool _attachChips = false;
+
+  /// فتح/قفل شرائح المرفقات، ومعاه مستمع Escape.
+  ///
+  /// Escape مش بيوصل للكومبوزر لما الفوكس يطلع منه (ودوسة زرار «مرفقات»
+  /// بتطلّعه)، فالمستمع على `HardwareKeyboard` — بيشتغل مهما كان الفوكس
+  /// فين، وبيتشال أول ما الشرائح تقفل عشان ما يسرقش Escape من أي حاجة
+  /// تانية.
+  void _setAttachChips(bool open) {
+    if (open == _attachChips) return;
+    setState(() => _attachChips = open);
+    if (open) {
+      HardwareKeyboard.instance.addHandler(_handleEscape);
+    } else {
+      HardwareKeyboard.instance.removeHandler(_handleEscape);
+    }
+  }
+
+  /// Escape والشرائح مفتوحة = اقفلها.
+  bool _handleEscape(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.escape) return false;
+    if (!_attachChips) return false;
+    _setAttachChips(false);
+    return true;
+  }
 
   /// تلميح «اضغط مع الاستمرار عشان تسجل». كان SnackBar عايم فوق الكومبوزر
   /// وبياكل اللمس عن صف الشرائح. بقى بانر **جوه** الكومبوزر فوق الشرائح،
@@ -9310,7 +9341,7 @@ class _ChatScreenState extends State<ChatScreen>
     final Widget bar = _composerBar(focused: focused);
     final bool showHint = _voiceHint && !_sendingText;
     if (!_attachChips && !showHint) return bar;
-    return Column(
+    final Widget content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -9320,6 +9351,7 @@ class _ChatScreenState extends State<ChatScreen>
         bar,
       ],
     );
+    return content;
   }
 
   /// تلميح التسجيل — بانر جوه الكومبوزر مش SnackBar عايم.
@@ -9480,7 +9512,7 @@ class _ChatScreenState extends State<ChatScreen>
       );
     }
 
-    void close() => setState(() => _attachChips = false);
+    void close() => _setAttachChips(false);
 
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -9570,7 +9602,7 @@ class _ChatScreenState extends State<ChatScreen>
       onOpenStickers: _openStickerPicker,
       onOpenAttachments: () {
         unawaited(_dismissVoiceHint());
-        setState(() => _attachChips = !_attachChips);
+        _setAttachChips(!_attachChips);
       },
       onOpenCamera: () {
         unawaited(_dismissVoiceHint());
