@@ -802,7 +802,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsTile(
               icon: Icons.tune_rounded,
               title: 'عناصر تحكم',
-              subtitle: 'Enter والاهتزاز وجودة الصوت',
+              subtitle: 'زرار الإرسال والاهتزاز وجودة الصوت',
               onTap: () => _open(const ControlsSettingsScreen())),
           SettingsTile(
               icon: Icons.accessibility_new_rounded,
