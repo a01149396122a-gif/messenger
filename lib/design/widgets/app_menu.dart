@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show SemanticsRole;
+import 'dart:ui' show PointerDeviceKind, SemanticsRole;
 
 import 'package:flutter/material.dart';
 
@@ -118,8 +118,23 @@ class _AppMenuRoute<T> extends PopupRoute<T> {
                 namesRoute: true,
                 explicitChildNodes: true,
                 label: semanticLabel,
-                child: SingleChildScrollView(
-                  child: ListBody(children: items),
+                // القائمة بتتسحب بالماوس كمان مش باللمس بس: على الويب
+                // `SingleChildScrollView` بتتجاهل سحب الماوس افتراضيًا،
+                // فقائمة المحادثة (١٣ بند) كانت آخر بند فيها («انسخ رابط
+                // المحادثة») مقصوص ومفيش طريق توصله بالماوس — عجلة
+                // الماوس بس، ومحدش بيجرّبها على قائمة منسدلة.
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    dragDevices: <PointerDeviceKind>{
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.mouse,
+                      PointerDeviceKind.trackpad,
+                      PointerDeviceKind.stylus,
+                    },
+                  ),
+                  child: SingleChildScrollView(
+                    child: ListBody(children: items),
+                  ),
                 ),
               ),
             ),
