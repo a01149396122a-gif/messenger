@@ -7090,74 +7090,30 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    // التكات هي اللي بتتبني مع تحرّك السقفين، مش الشاشة كلها.
-    return ValueListenableBuilder<ReceiptCeilings>(
-      valueListenable: _ceilings,
-      builder: (BuildContext context, ReceiptCeilings ceilings, Widget? _) {
-        var state = deliveryStateOf(
-          localStatus: message.localStatus,
-          seq: message.seq,
-          deliveredCeiling: ceilings.delivered,
-          readCeiling: ceilings.read,
-        );
-        // «بتتبعت» دعوى محتاجة دليل: الفقاعة لازم تكون في الطابور فعلًا
-        // أو في إرسال مباشر شغال. فقاعة محلية ما اتأكدتش ولا في الطابور
-        // (طابور اتمسح، إرسال علّق وخلص، نسخة كاش) حالتها مجهولة،
-        // والساعة عليها كذبة — بنعرض الوقت من غير أيقونة.
-        if (state == DeliveryState.pending && !_pendingIsKnown(message)) {
-          state = DeliveryState.unknown;
-        }
-        final mark = _tickMark(message, state, c);
-        // التكات بتنبض مرة واحدة لما حالتها تتغير بس (صف ١١ و١٢):
-        // 0.8→1 في 120ms بـ popCurve، والقراءة بتاخد 200ms.
-        final read = state == DeliveryState.read;
-        return TweenAnimationBuilder<double>(
-          key: ValueKey<DeliveryState>(state),
-          tween: Tween<double>(begin: 0.8, end: 1),
-          duration: read ? context.motion.normal : context.motion.fast,
-          curve: context.motion.popCurve,
-          builder: (context, scale, child) =>
-              Transform.scale(scale: scale, child: child),
-          child: mark,
-        );
-      },
-    );
-  }
-
-  /// الفقاعة دي لسه بتتبعت فعلًا؟ (في الطابور أو في إرسال مباشر شغال)
-  bool _pendingIsKnown(ChatMessage message) {
-    final String? id = message.clientMsgId;
-    if (id == null) return false;
-    return _directSends.contains(id) || _queuedIds.contains(id);
-  }
-
-  Widget _tickMark(
-    ChatMessage message,
-    DeliveryState state,
-    AppChatColors c,
-  ) {
-    switch (state) {
-      // مش عارفين: مفيش أيقونة خالص. الوقت لوحده أصدق من ساعة كاذبة.
-      case DeliveryState.unknown:
-        return const SizedBox.shrink();
-      case DeliveryState.pending:
+    // مسترجَع من قبل ٢١٣: كل رسالة ليها علامة، مهما كانت حالتها.
+    // مفيش حالة «مفيش علامة» — هي اللي كانت بتخلّي الرسايل الطالعة تبان
+    // كأنها ما اتبعتتش خالص.
+    switch (message.localStatus) {
+      case MessageStatus.sending:
         return Icon(
           Icons.schedule_rounded,
           size: Sizes.tickIconState,
           color: c.outgoingTime,
         );
-      case DeliveryState.failed:
+      case MessageStatus.failed:
         return Icon(
           Icons.error_outline_rounded,
           size: Sizes.tickIconState,
           color: context.colors.danger,
         );
-      case DeliveryState.sent:
-        return TickMark(color: c.statusSent, count: 1);
-      case DeliveryState.delivered:
-        return TickMark(color: c.statusDelivered, count: 2);
-      case DeliveryState.read:
-        return TickMark(color: c.statusRead, count: 2);
+      case MessageStatus.sent:
+      case null:
+        // وصل السيرفر = ✓✓ بلون «وصل»، واتقرأ = ✓✓ أزرق.
+        final read = message.seq <= _ceilings.value.read;
+        return TickMark(
+          color: read ? c.statusRead : c.statusDelivered,
+          count: 2,
+        );
     }
   }
 
