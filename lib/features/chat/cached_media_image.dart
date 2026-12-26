@@ -47,6 +47,7 @@ class CachedMediaImage extends StatefulWidget {
     this.kind = MediaKind.images,
     this.alwaysLoad = false,
     this.semanticLabel,
+    this.onFirstFrame,
   });
 
   /// مسار الملف جوه باكت chat-media.
@@ -90,6 +91,14 @@ class CachedMediaImage extends StatefulWidget {
 
   /// اسم الصورة لقارئ الشاشة. null = صورة ديكور، مش بتتعلن.
   final String? semanticLabel;
+
+  /// بيتنادى مرة واحدة لما أول فريم يترسم فعلًا.
+  ///
+  /// الشات بيستخدمه عشان يشيل علامة الفشل اللي على التك: الصورة اللي
+  /// رجعت اترسمت بعد فشل (شبكة رجعت، أو «جرّب تاني» نجح) مالهاش أي
+  /// معنى إنها تفضل متعلّمة كفشل. بيتنادى جوه البناء، فالمستدعي مؤجّل
+  /// الشغل لآخر الفريم.
+  final VoidCallback? onFirstFrame;
 
   /// عدّادات تشخيص للاختبارات بس (زي MediaCache.debugDir).
   /// مش بتأثر على أي حاجة في الإنتاج.
@@ -399,6 +408,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
         _frameArrived = true;
         _stallTimer?.cancel();
         _stallTimer = null;
+        widget.onFirstFrame?.call();
       }
       if (frame == null) {
         return widget.placeholder ??

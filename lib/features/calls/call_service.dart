@@ -1124,8 +1124,11 @@ class CallService {
 
   /// رفض تلقائي لمكالمة جاية وأنا في مكالمة تانية.
   Future<void> _declineAsBusy(String callId) async {
-    // مكالمتنا نفسها مش انشغال، وممنوع نرفض وإحنا بنقبل.
-    if (callId == _call?.id || _accepting) return;
+    // مكالمتنا نفسها مش انشغال. الشرط على المكالمة الحالية مش على
+    // [_accepting]: العلم ده بيفضل true لآخر المكالمة (بيتصفّر في إنهاء
+    // المكالمة بس)، فكان بيمنع «مشغول» من أول ما نقبل مكالمة — المتصل
+    // التاني كان بيسمع رنين ٤٥ ثانية بدل «مشغول».
+    if (callId == _call?.id) return;
     try {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed) return;

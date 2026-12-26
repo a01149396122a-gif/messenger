@@ -23,6 +23,7 @@ class ChatImageBubble extends StatelessWidget {
   const ChatImageBubble({
     super.key,
     this.onError,
+    this.onLoaded,
     required this.path,
     required this.width,
     required this.height,
@@ -35,6 +36,10 @@ class ChatImageBubble extends StatelessWidget {
   /// بيتنادى لما الصورة تفشل في التحميل أو الفك.
   /// الشات بيستخدمه عشان يعلّم الرسالة كفشل بدل ما يعرض ✓ كاذبة.
   final void Function(String? reason)? onError;
+
+  /// بيتنادى لما أول فريم يترسم — بعد فشل اتصلّح أو صورة اتحمّلت.
+  /// الشات بيشيل بيه علامة الفشل من على التك.
+  final VoidCallback? onLoaded;
 
   /// مسار الملف في التخزين.
   final String path;
@@ -83,6 +88,7 @@ class ChatImageBubble extends StatelessWidget {
                 decodeWidth: ChatMediaMetrics.maxWidth,
                 fit: BoxFit.contain,
                 onTap: onTap,
+                onFirstFrame: onLoaded,
                 placeholder: const _MediaSkeleton(width: 200, height: 150),
                 errorWidget: const ChatMediaBroken(width: 120, height: 90),
                 errorBuilder: (BuildContext ctx, String? reason) {
@@ -121,6 +127,7 @@ class ChatImageBubble extends StatelessWidget {
             height: height,
             fit: fit,
             onTap: onTap,
+            onFirstFrame: onLoaded,
             placeholder: _MediaSkeleton(
               width: skeletonWidth,
               height: skeletonHeight,

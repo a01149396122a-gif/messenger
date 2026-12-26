@@ -20,28 +20,48 @@ class CallRinger {
   Timer? _haptics;
   bool _starting = false;
 
+  /// رقم الجيل: بيتزوّد مع كل [stop].
+  ///
+  /// تحميل النغمة بياخد وقت (قراءة الإعداد + تحميل الأصل + تجهيز اللاعب)،
+  /// ولو المكالمة خلصت في النص كان [start] بيكمّل ويشغّل الصوت بعد ما
+  /// الرنين اتقفل — النغمة تفضل شغالة بعد نهاية المكالمة. كل خطوة بعد
+  /// `await` بتتأكد إن الجيل ما اتغيّرش.
+  int _generation = 0;
+
   bool get isRinging => _player != null || _haptics != null;
 
   /// [outgoing] بيرن بنغمة أهدى (المستخدم شايف الشاشة أصلًا).
   Future<void> start({bool outgoing = false}) async {
     if (_starting || isRinging) return;
     _starting = true;
+    final int generation = _generation;
     // «صامت» في إعدادات نغمة الرنين: بنكمّل الاهتزاز بس من غير صوت.
     final ringtone = await CallSoundPrefs.instance.load();
     try {
-      if (ringtone == CallRingtone.silent) return;
-      final player = AudioPlayer();
-      await player.setAsset('assets/sounds/ring.wav');
-      await player.setLoopMode(LoopMode.one);
-      await player.setVolume(outgoing ? 0.55 : 1.0);
-      unawaited(player.play());
-      _player = player;
+      // المكالمة اتقفلت وإحنا بنقرا الإعداد: مفيش رنين يتسلّح.
+      if (generation != _generation) return;
+      // «صامت» بيقفل الصوت بس، مش الرنين كله: الاهتزاز تحت بيكمل.
+      if (ringtone != CallRingtone.silent) {
+        final player = AudioPlayer();
+        await player.setAsset('assets/sounds/ring.wav');
+        await player.setLoopMode(LoopMode.one);
+        await player.setVolume(outgoing ? 0.55 : 1.0);
+        // [stop] اتنادى والنغمة لسه بتتحمّل: اللاعب الجديد بيتقفل مكانه
+        // ومفيش صوت بيبدأ.
+        if (generation != _generation) {
+          unawaited(player.dispose());
+          return;
+        }
+        unawaited(player.play());
+        _player = player;
+      }
     } catch (error) {
       // الصوت مش حرج: الاهتزاز والشاشة بيكفوا
       debugPrint('ringtone failed: $error');
     } finally {
       _starting = false;
     }
+    if (generation != _generation) return;
     _haptics?.cancel();
     // الاهتزاز على الموبايل بس: الويب مش بيدعمه بشكل موثوق.
     if (kIsWeb) return;
@@ -58,6 +78,9 @@ class CallRinger {
       AppSettingsStore.instance.callVibrate.value;
 
   Future<void> stop() async {
+    // جيل جديد: أي [start] لسه بيتحمّل بيسيب الشغل بدل ما يشغّل نغمة
+    // لمكالمة خلصت.
+    _generation++;
     _haptics?.cancel();
     _haptics = null;
     final player = _player;

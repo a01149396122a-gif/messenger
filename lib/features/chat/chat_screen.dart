@@ -1023,7 +1023,12 @@ class _ChatScreenState extends State<ChatScreen>
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
       _online.value = online;
-      if (online) unawaited(_flushAfterReconnect());
+      if (!online) return;
+      unawaited(_flushAfterReconnect());
+      // رجع النت والشات لسه فاضي (اتفتح أوفلاين من غير كاش): بنسحب على
+      // طول بدل ما نستنى دورة الفحص (٣٠ ثانية) والرسايل موجودة على
+      // السيرفر والشاشة قاعدة على حالة خطأ.
+      if (_bySeq.isEmpty) unawaited(_catchUp());
     });
     _reconnectSub = UserRealtime.instance.reconnected.listen((uid) {
       if (!mounted || uid != widget.me.id) return;
@@ -1664,9 +1669,16 @@ class _ChatScreenState extends State<ChatScreen>
         // بـ«حصل خطأ غير متوقع» جنبه بيخلي المستخدم مش عارف يصدّق مين —
         // وده كان بيحصل مع كل رسالة بتدخل الطابور.
         if (isOfflineError(e) || !NetworkStatus.instance.isOnline) {
-          // مفيش نت: مفيش صفحة هتوصل، فالشاشة بتقول الحقيقة بدل ما تفضل
-          // على الهيكل. الشريط اللي فوق الكومبوزر بيقول «مفيش نت» أصلًا.
-          setState(() => _firstPageArrived = true);
+          // مفيش صفحة هتوصل، فالشاشة بتقول الحقيقة بدل ما تفضل على
+          // الهيكل. وفيه كاش معروض؟ الشريط فوق الكومبوزر بيقول «مفيش نت»
+          // ومش محتاجين شريط أحمر تاني فوقه. مفيش كاش؟ الجسم كان بيرسم
+          // «مفيش رسايل لسه — ابدأ الكلام» للأبد من غير أي طريق للتعافي،
+          // فبقى خطأ بزر «جرّب تاني». السحب الدوري هو اللي بيرجّع الشات
+          // لوحده أول ما النت يرجع.
+          setState(() {
+            _firstPageArrived = true;
+            if (_bySeq.isEmpty) _error = offlineMessage;
+          });
           return;
         }
         setState(() {
@@ -1719,9 +1731,16 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// نص حالة «مفيش نت» في جسم الشات. نفس نص `AuthService.arabicError`
+  /// لخطأ الشبكة، عشان الشريط فوق الكومبوزر والجسم يقولوا نفس الكلام.
+  static const String offlineMessage = 'مفيش نت — جرّب تاني لما الشبكة ترجع.';
+
   /// فحص رأس المحادثة: نداء واحد بيرجّع صف واحد لو فيه جديد، وبعده سحب.
+  ///
+  /// مفيش شرط على [_bySeq]: الشات اللي اتفتح أوفلاين من غير كاش بيبدأ
+  /// فاضي، والفحص ده هو اللي بيرجّعه أول ما النت يرجع (بـafterSeq = 0).
   Future<void> _pollHead() async {
-    if (!mounted || _bySeq.isEmpty) return;
+    if (!mounted) return;
     List<ChatMessage> probe;
     try {
       probe = await widget.repository.loadNewer(
@@ -1762,10 +1781,36 @@ class _ChatScreenState extends State<ChatScreen>
   /// بتسحب أي رسالة أحدث من آخر seq عندنا لحد ما السيرفر يبقى مالوش جديد
   /// (أو لحد السقف، وساعتها بنعيد الجدولة).
   Future<void> _catchUp() async {
-    if (_bySeq.isEmpty || _draining) return;
+    if (_draining) return;
     _draining = true;
     var capped = false;
     try {
+      // مخزن فاضي (شات اتفتح أوفلاين من غير كاش): السحب من seq = 0
+      // بيرجّع أقدم الرسايل مش أحدثها، فبنبدأ بآخر صفحة. بعد كده السحب
+      // العادي بيكمّل من آخر seq عندنا.
+      if (_bySeq.isEmpty) {
+        List<ChatMessage> recent;
+        try {
+          recent = await widget.repository.refreshRecent(
+            chatId: widget.chat.id,
+            count: _catchUpPageSize,
+          );
+        } catch (error, stack) {
+          recordOncePerSession(error, stack, stage: 'chat.catchUp.recent');
+          return; // نت أو صلاحيات — الدورة الجاية
+        }
+        if (!mounted || recent.isEmpty) return;
+        setState(() {
+          for (final m in recent) {
+            _bySeq[m.seq] = m;
+          }
+          _trimHeld();
+          _error = null;
+          _firstPageArrived = true;
+        });
+        unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
+        return;
+      }
       for (var page = 0; page < _catchUpMaxPages; page++) {
         final newest = _latestSeq;
         List<ChatMessage> rows;
@@ -3224,20 +3269,27 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _starSelection() async {
     final ids = List<String>.from(_selection);
+    final saved = <String>[];
     var failed = 0;
     for (final id in ids) {
       try {
         await widget.repository.starMessage(id);
+        saved.add(id);
       } catch (_) {
         failed++;
       }
     }
     if (!mounted) return;
     setState(() {
+      // المحفوظ بيتعلّم في نفس الـsetState: من غير السطر ده [_starred]
+      // ما كانش بيتغيّر خالص، فنجمة الرسالة ما كانتش بتظهر بعد «حفظ
+      // المحدد» — الرسالة تفضل شبه اللي ما اتحفظتش لحد ما الشات يتفتح
+      // تاني (وقتها [_loadStarred] هو اللي بيجيبها من السيرفر).
+      _starred.addAll(saved);
       _selection.clear();
       _selectMode = false;
     });
-    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ ${Ar.number(ids.length)}، و${Ar.number(failed)} فشلوا');
+    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ ${Ar.number(saved.length)}، و${Ar.number(failed)} فشلوا');
   }
 
   /// حذف جماعي عندي أنا بس — نداء واحد للسيرفر.
@@ -5465,6 +5517,13 @@ class _ChatScreenState extends State<ChatScreen>
   final Map<String, _ManualMediaState> _manualMedia =
       <String, _ManualMediaState>{};
 
+  /// رسايل اتشالت عنها علامة الفشل في الفريم ده (صورة رجعت اترسمت).
+  /// بيتجمّعوا في setState واحد بدل setState لكل صورة.
+  final Set<String> _mediaRecovered = <String>{};
+
+  /// فيه setState مجمّع متجدول للرسايل اللي فوق؟
+  bool _mediaRecoverScheduled = false;
+
   /// المسارات اللي اتفحصت مرة واحدة (عشان ما نسألش الكاش كل بناء).
   final Set<String> _mediaChecked = <String>{};
 
@@ -5741,6 +5800,7 @@ class _ChatScreenState extends State<ChatScreen>
           ? _toggleSelection(message)
           : unawaited(_showImage(path)),
       onError: (String? reason) => _markMediaFailed(message.id),
+      onLoaded: () => _clearMediaFailure(message.id),
     );
   }
 
@@ -5756,6 +5816,33 @@ class _ChatScreenState extends State<ChatScreen>
         _manualMedia[messageId] = const _ManualMediaState(
           failure: VideoFailureReason.unknown,
         );
+      });
+    });
+  }
+
+  /// الصورة رجعت تترسم (أول فريم): علامة الفشل اللي على التك بقت كذب.
+  ///
+  /// [_markMediaFailed] بتحط الفشل في [_manualMedia]، ومفيش أي حاجة كانت
+  /// بتشيله — فصورة اتحمّلت بعد ما الشبكة رجعت، أو بعد «جرّب تاني»، كانت
+  /// بتفضل متعلّمة بأيقونة خطأ حمرا للأبد. بيتنادى من `onFirstFrame` جوه
+  /// البناء، فالشغل كله مؤجّل لآخر الفريم ومتجمّع في setState واحد.
+  void _clearMediaFailure(String messageId) {
+    if (_manualMedia[messageId]?.failure == null) return;
+    _mediaRecovered.add(messageId);
+    if (_mediaRecoverScheduled) return;
+    _mediaRecoverScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _mediaRecoverScheduled = false;
+      final ids = <String>{..._mediaRecovered};
+      _mediaRecovered.clear();
+      if (!mounted) return;
+      // مفيش حاجة اتغيّرت فعلًا (حد تاني شالها): مفيش setState على الفاضي.
+      if (!ids.any((id) => _manualMedia[id]?.failure != null)) return;
+      setState(() {
+        for (final id in ids) {
+          // الحالة اتغيّرت في النص (تنزيل جاري، أو فشل جديد): مش بنلمسها.
+          if (_manualMedia[id]?.failure != null) _manualMedia.remove(id);
+        }
       });
     });
   }
@@ -7878,6 +7965,7 @@ class _ChatScreenState extends State<ChatScreen>
         overlay: overlay,
         onTap: () => unawaited(_showImage(path)),
         onError: (String? reason) => _markMediaFailed(message.id),
+        onLoaded: () => _clearMediaFailure(message.id),
       );
     }
 

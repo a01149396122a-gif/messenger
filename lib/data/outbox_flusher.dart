@@ -83,12 +83,24 @@ class OutboxFlusher {
   /// ٣٠ ثانية حقيقية.
   static Duration sendTimeout = const Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
 
-  /// مهلة رفع الملف.
+  /// مهلة رفع المصغّرة.
   ///
   /// الرفع مش بياخد مهلة افتراضية: سوكت نص ميت كان بيسيب الرفع معلّق بلا
-  /// نهاية، والحجز على العنصر يقعد لحد [maxItemAge]. سقف أكبر من سقف
-  /// الإرسال لأن رفع فيديو ١٥٠ ميجا على شبكة بطيئة شغل حقيقي، مش عطل.
+  /// نهاية، والحجز على العنصر يقعد لحد [maxItemAge].
   static Duration uploadTimeout = const Duration(minutes: 2); // design-lint: ok (مهلة شبكة)
+
+  /// أقصى مدة يقعدها رفع الملف من غير أي تقدّم قبل ما نعتبره عالق.
+  ///
+  /// قبل كده كان سقف كلي دقيقتين على الرفع: ملف ١٥٠ ميجا على 4Mbps
+  /// (٥ دقايق تقريبًا) كان بيتقطع دايمًا ويتحوّل «فشل» بعد ٣ محاولات،
+  /// رغم إن الرفع شغال تمام. القطع بقى على السكون مش على المدة: الرفع
+  /// اللي بيحرز تقدّم بيكمّل لحد ما يخلص، واللي بيقف بيتقطع.
+  ///
+  /// ٦٠ ثانية أطول من مهلة السكون اللي جوه طبقة التخزين (٤٥ ثانية)،
+  /// فالسوكت الميت بيتقطع من هناك الأول بالسبب الحقيقي، وده بيمسك أي
+  /// تعليق برّه ستريم البايتات.
+  static Duration uploadStallTimeout =
+      const Duration(seconds: 60); // design-lint: ok (مهلة شبكة)
 
   /// ترتيب المحاولة: النص والتعديل الأول، والميديا بعديهم.
   ///
@@ -107,6 +119,43 @@ class OutboxFlusher {
   static Duration backoffFor(int attempts) {
     final seconds = 10 * pow(2, min(attempts, 6)).toInt();
     return Duration(seconds: min(seconds, 600)); // design-lint: ok
+  }
+
+  /// بينفّذ [action] بمهلة «مفيش تقدّم» بدل سقف زمني كلي.
+  ///
+  /// [action] بياخد دالة بيبلّغ بيها عن تقدّم؛ كل نداء بيصفّر المؤقّت.
+  /// لو عدّت [stall] من غير أي نداء، الـfuture بيكمّل بخطأ مهلة — زي
+  /// `.timeout` بالظبط، الرفع نفسه مش بيتلغى، فالطابور بيعيد المحاولة
+  /// (والسيرفر عنده unique على client_msg_id فمفيش تكرار).
+  static Future<T> _withStallTimeout<T>(
+    Future<T> Function(void Function() onProgress) action,
+    Duration stall,
+  ) {
+    final done = Completer<T>();
+    Timer? watchdog;
+    void arm() {
+      watchdog?.cancel();
+      watchdog = Timer(stall, () {
+        if (done.isCompleted) return;
+        done.completeError(
+          TimeoutException('no upload progress for ${stall.inSeconds}s', stall),
+        );
+      });
+    }
+
+    arm();
+    unawaited(() async {
+      try {
+        final value = await action(arm);
+        if (!done.isCompleted) done.complete(value);
+      } catch (error, stack) {
+        if (!done.isCompleted) done.completeError(error, stack);
+      } finally {
+        watchdog?.cancel();
+        watchdog = null;
+      }
+    }());
+    return done.future;
   }
 
   /// بتحجز العنصر للمحاولة الحالية وبترجّع رمز الحجز، أو null لو فيه محاولة
@@ -353,20 +402,31 @@ class OutboxFlusher {
                 await _deleteLocal(thumbLocal);
                 continue;
               }
-              final uploaded = await MediaService.instance
-                  .upload(
-                    chatId: item.chatId,
-                    uid: uid,
-                    media: PickedMedia(
-                      file: file,
-                      name: name,
-                      mime: mime,
-                      size: (work['size'] as num?)?.toInt() ??
-                          await file.length(),
-                      isImage: item.type == 'image',
-                    ),
-                  )
-                  .timeout(uploadTimeout);
+              // مهلة «مفيش تقدّم» مش سقف كلي: ملف ١٥٠ ميجا على شبكة
+              // بطيئة شغل حقيقي، والسقف الكلي كان بيقطعه في النص.
+              final uploaded = await _withStallTimeout<String>(
+                (void Function() bump) async => MediaService.instance.upload(
+                  chatId: item.chatId,
+                  uid: uid,
+                  media: PickedMedia(
+                    file: file,
+                    name: name,
+                    mime: mime,
+                    size: (work['size'] as num?)?.toInt() ??
+                        await file.length(),
+                    isImage: item.type == 'image',
+                  ),
+                  onProgress: (double _) {
+                    // البايتات بتتحرك: القفل مش عالق، فتفريغ تاني ما
+                    // ياخدوش.
+                    _runningFor
+                      ..reset()
+                      ..start();
+                    bump();
+                  },
+                ),
+                uploadStallTimeout,
+              );
               if (!stillCurrent()) return;
               work['path'] = uploaded;
               await Outbox.instance.updateMetadata(item.clientMsgId, work);
