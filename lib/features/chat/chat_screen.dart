@@ -4909,12 +4909,19 @@ class _ChatScreenState extends State<ChatScreen>
     // سبب السيرفر لو الفشل كله كان رفض بداية محادثة (الطرف التاني حاظر):
     // «التحويل فشل» العامة مابتقولش للمستخدم يعمل إيه ولا ليه.
     String? blockedReason;
+    // كام واحد من الفشل كان سببه الحجب: لو كل الفشل حجب، سطر الفشل
+    // الجزئي بيقول السبب بدل ما يقول «فشلت في X» من غير ليه.
+    var blockedFailed = 0;
     for (final uid in selection.userIds) {
       try {
         targets.add(await widget.repository.createDirectChat(uid));
       } catch (e) {
         openFailed++;
-        blockedReason ??= _blockedChatReason(e);
+        final String? reason = _blockedChatReason(e);
+        if (reason != null) {
+          blockedReason ??= reason;
+          blockedFailed++;
+        }
       }
     }
     if (targets.isEmpty) {
@@ -4963,7 +4970,11 @@ class _ChatScreenState extends State<ChatScreen>
         sent++;
       } catch (e) {
         failed++;
-        blockedReason ??= _blockedChatReason(e);
+        final String? reason = _blockedChatReason(e);
+        if (reason != null) {
+          blockedReason ??= reason;
+          blockedFailed++;
+        }
       }
     }
     if (!mounted) return;
@@ -4987,7 +4998,13 @@ class _ChatScreenState extends State<ChatScreen>
         few: 'محادثات',
         many: 'محادثة',
       );
-      _toast('اتحوّلت لـ$sentLabel وفشلت في $failedLabel');
+      // جزء اتفرورد وجزء لأ: السطر بيقول الاتنين — كام واحد راح، والباقي
+      // مشي ليه. الحجب بيتقال بكلامنا («المحادثة محظورة») مش بنص السيرفر
+      // الخام، والشرط إن **كل** الفشل كان حجب: لو فيه فشل تاني معاه،
+      // السبب مش واحد فالسطر العام أصدق.
+      _toast(blockedFailed == failed
+          ? 'اتحوّلت لـ$sentLabel والباقي مش راح لأن المحادثة محظورة'
+          : 'اتحوّلت لـ$sentLabel وفشلت في $failedLabel');
     }
   }
 
