@@ -4785,6 +4785,13 @@ class _ChatScreenState extends State<ChatScreen>
   /// وبتقفل بعد أي اختيار، مش بوتوم شيت.
   bool _attachChips = false;
 
+  /// المايك مقفول من المتصفح/النظام: بانر فيه الشرح و«فهمت».
+  ///
+  /// على الويب التوست كان بيقول «محتاج إذن الميكروفون» وبس، ومفيش أي
+  /// إعدادات تطبيق يفتحها المتصفح — الطريق الوحيد إن المستخدم يفتح قفل
+  /// العنوان ويسمح بالميك بنفسه. البانر بيقول ده بالظبط.
+  bool _micBlocked = false;
+
   /// فتح/قفل شرائح المرفقات، ومعاه مستمع Escape.
   ///
   /// Escape مش بيوصل للكومبوزر لما الفوكس يطلع منه (ودوسة زرار «مرفقات»
@@ -8433,6 +8440,12 @@ class _ChatScreenState extends State<ChatScreen>
       if (permission == PermissionOutcome.denied ||
           permission == PermissionOutcome.blocked) {
         final blocked = permission == PermissionOutcome.blocked;
+        // على الويب مفيش «إعدادات تطبيق» تفتح إذن الميك — الإذن في
+        // المتصفح نفسه، فبانر فيه الشرح و«فهمت» بدل توست مالوش طريق.
+        if (kIsWeb) {
+          setState(() => _micBlocked = true);
+          return;
+        }
         _toast(
           'محتاج إذن الميكروفون عشان تسجل',
           actionLabel: blocked ? 'الإعدادات' : null,
@@ -9340,13 +9353,14 @@ class _ChatScreenState extends State<ChatScreen>
   Widget _composer({required bool focused}) {
     final Widget bar = _composerBar(focused: focused);
     final bool showHint = _voiceHint && !_sendingText;
-    if (!_attachChips && !showHint) return bar;
+    if (!_attachChips && !showHint && !_micBlocked) return bar;
     final Widget content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         // الترتيب من فوق: تلميح ← شرائح ← مربع الكتابة. مفيش تراكب.
         if (showHint) _voiceHintBanner(),
+        if (_micBlocked) _micBlockedBanner(),
         if (_attachChips) _attachChipsRow(),
         bar,
       ],
@@ -9459,6 +9473,64 @@ class _ChatScreenState extends State<ChatScreen>
             // بيعمل نفس الحاجة من غير أي حركة على الستايل.
             InkWell(
               onTap: () => unawaited(_dismissVoiceHint()),
+              borderRadius: BorderRadius.circular(Radii.r8),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u8,
+                  vertical: Space.u4,
+                ),
+                child: Text(
+                  'فهمت',
+                  style: context.typography.meta.copyWith(
+                    color: context.colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// بانر «المايك مقفول»: الشرح + «فهمت».
+  Widget _micBlockedBanner() {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u6,
+        Space.u16,
+        Space.u2,
+      ),
+      child: Container(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u12,
+          vertical: Space.u8,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.card,
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.mic_off_outlined,
+                size: Sizes.iconSm, color: context.colors.textSecondary),
+            const SizedBox(width: Space.u8),
+            Expanded(
+              child: Text(
+                kIsWeb
+                    ? 'الميكروفون مقفول. افتح قفل العنوان في المتصفح واسمح '
+                        'بالميك، وبعدين جرّب تاني.'
+                    : 'الميكروفون مقفول من إعدادات التطبيق. افتح الإعدادات '
+                        'واسمح بالميك، وبعدين جرّب تاني.',
+                style: context.typography.meta,
+              ),
+            ),
+            // InkWell بنص صريح بدل TextButton: نفس سبب تلميح التسجيل
+            // (الـlerp بين ستايلات inherit مختلفة بيرمي assertion).
+            InkWell(
+              onTap: () => setState(() => _micBlocked = false),
               borderRadius: BorderRadius.circular(Radii.r8),
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
