@@ -13,6 +13,8 @@ import 'call_ringer.dart';
 import 'call_repository.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/user_realtime.dart';
+import '../../data/page_visibility_io.dart'
+    if (dart.library.js_interop) '../../data/page_visibility_web.dart';
 
 /// مراحل شاشة المكالمة.
 enum CallPhase { idle, outgoing, incoming, connecting, active, ended }
@@ -620,7 +622,10 @@ class CallService {
 
   void _scheduleIncomingPoll({bool immediate = false}) {
     _incomingTimer?.cancel();
-    if (!_foreground) return;
+    // `pageHidden` بيسأل المتصفح نفسه على الويب: `AppLifecycleState` لوحده
+    // مكانش بيمنع السؤال والتاب في الخلفية (اتقاس ١٥ طلب على
+    // `call_sessions` في ٦٢ ثانية).
+    if (!_foreground || pageHidden) return;
     // القراءة البطيئة (٣٠ ثانية) متقفولة افتراضيًا لحد ما اختبار
     // «المكالمة بترن بعد قطع الشبكة» يعدّي على المحاكي. تفويت مكالمة
     // واردة أسوأ عطل في التطبيق، فالتغيير ده ما ينزلش قبل إثبات.
@@ -654,6 +659,7 @@ class CallService {
       _pollTimer = null;
       return;
     }
+    if (pageHidden) return;
     if (_incomingSub != null) _startIncomingWatch();
     // رجع للمقدمة ومكالمة لسه مفتوحة: الدورة ترجع، ومعاها قراءة واحدة
     // فورًا عشان الحالة اللي اتغيرت وهو بره تبان في نفس اللحظة بدل ما
@@ -682,6 +688,8 @@ class CallService {
   /// مكالمة جاية من الجدول: نفس مسار البث بالظبط، بس من غير ما نعتمد عليه.
   Future<void> _pollIncoming() async {
     if (_pollingIncoming) return;
+    // نفس الحماية عند التنفيذ: ممكن التاب يتخفي والمؤقت كان اتسلّح قبله.
+    if (pageHidden) return;
     if (_state.isBusy) return;
     final me = _myUid;
     if (me == null) return;

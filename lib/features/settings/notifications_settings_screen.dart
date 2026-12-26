@@ -239,6 +239,9 @@ class _NotificationsSettingsScreenState
       // اللي بيحط سطح صريح، وده الوحيد اللي بينادي `showModalBottomSheet`
       // على طول.
       backgroundColor: context.colors.surface,
+      // وضوح الخلفية مش مضمون من الثيم لوحده: الثيم بيحط
+      // `modalBackgroundColor`، ولو أي طبقة تلوين/شفافية عدّت من الثيم
+      // الشيت بيبان شفاف. سطح صريح هنا بيقفل الباب ده.
       // وعلى الشاشات العريضة الشيت كان بيفرد على العرض كله؛ بنحصوره
       // في عمود مقروء زي باقي الشيتات.
       constraints: const BoxConstraints(maxWidth: 560),
