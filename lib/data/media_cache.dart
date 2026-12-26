@@ -369,7 +369,10 @@ class MediaCache {
 
     // نفس مفتاح [get] بالظبط: الباكت جزء من المفتاح (وإلا تنزيلين لنفس
     // المسار من باكتين يتجمّعوا في future واحد)، والحساب من مكان واحد.
-    final key = _keyFor(path, bucketId);
+    // المفتاح بالباكت الفعّال: قبل كده كان بيتحسب من `bucketId` الخام
+    // (غالبًا null) بينما الكتابة بتحصل بمفتاح فيه الباكت — فنفس الملف
+    // كان بيتنزّل مرتين في نفس اللحظة.
+    final key = _keyFor(path, effective);
     final existing = _inFlight[key];
     if (existing != null) return existing;
     _failures.remove(path);

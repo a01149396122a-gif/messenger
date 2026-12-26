@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:video_player/video_player.dart';
 
+import '../../config/features.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../domain/models/message.dart';
@@ -220,6 +221,16 @@ class _MediaViewerState extends State<MediaViewer>
         () => (widget.resolveFile ?? _cachedFile)(path),
       );
 
+  /// ملف العنصر للحفظ/المشاركة. الفيديو بيتجاب بالبث (ملف على القرص) مش
+  /// كبايتات في الرام، ولو البث ما نفعش بنرجع للطريق القديم.
+  Future<File?> _fileForSave(MediaViewerItem item) async {
+    if ((item.message?.isVideo ?? false) && kStreamViewerVideo) {
+      final streamed = await MediaCache.instance.getStreamed(item.path);
+      if (streamed != null) return streamed;
+    }
+    return _fileFor(item.path);
+  }
+
   /// دوران الصورة الحالية: ربع لفة لكل ضغطة على «تدوير» (٠..٣).
   final Map<int, int> _turns = <int, int>{};
 
@@ -324,6 +335,18 @@ class _MediaViewerState extends State<MediaViewer>
     super.didUpdateWidget(oldWidget);
     final n = widget.items.length;
     if (n > 0 && _index > n - 1) _index = n - 1;
+    // اللستة اتغيّرت: اللينكات والتدوير والتكبير والنجمة كلها مربوطة
+    // بالاندكس، فبقت بتشاور على عناصر تانية. القص لوحده كان بيسيب الحالة
+    // دي على العنصر الغلط.
+    if (n != oldWidget.items.length) {
+      _urls.clear();
+      _turns.clear();
+      _starred.clear();
+      for (final controller in _zoom.values) {
+        controller.dispose();
+      }
+      _zoom.clear();
+    }
   }
 
   /// تقدّم السحب من 0 لـ1 عند العتبة: عليه بيتحسب التصغير والشفافية.
@@ -411,11 +434,17 @@ class _MediaViewerState extends State<MediaViewer>
     for (var i = w.from; i <= w.to; i++) {
       if (_urls.containsKey(i)) continue;
       final path = widget.items[i].path;
+      // الاندكس اللي طلبناه هو اللي بنقارن بيه بعد الرد: `_safeIndex` وقت
+      // الرد بيبقى ممكن يكون اتغيّر بالسحب، فالعنصر اللي المستخدم واقف
+      // عليه ما كانش بيتجهّز.
+      final int requested = i;
       unawaited(widget.resolveUrl!(path).then((url) {
-        _queueResolvedUrl(i, url, thumb: false);
+        _queueResolvedUrl(requested, url, thumb: false);
         // العنصر اللي المستخدم واقف عليه: بنجهّز بايتاته للمشاركة، عشان
         // الضغط على «مشاركة» يبقى جوه نافذة اللمسة.
-        if (i == _safeIndex) unawaited(media_io.prefetchShareBytes(url));
+        if (requested == _safeIndex) {
+          unawaited(media_io.prefetchShareBytes(url));
+        }
       }));
     }
   }
@@ -486,14 +515,17 @@ class _MediaViewerState extends State<MediaViewer>
   /// بيدّي سبينر وبعده سكوت تام — المستخدم ما بيعرفش إذا الملف اتحفظ ولا
   /// لأ، فيدوس تاني ويعمل نسخ مكررة.
   Future<bool> _save() async {
+    // الاندكس قبل أي await: المستخدم ممكن يسحب لعنصر تاني وهو بيتحمّل،
+    // ولينك العنصر ده كان بيتكتب مكان القديم (والصورة الغلط بتتحفظ).
+    final int index = _safeIndex;
     final item = _current;
     final fileName = _fileNameFor(item.path);
     if (kIsWeb) {
-      var url = _urls[_safeIndex];
+      var url = _urls[index];
       if ((url == null || url.isEmpty) && widget.resolveUrl != null) {
         // ممكن اللينك الموقّع ما يكونش اتحلّ لسه — بنجيبه قبل الحفظ.
         url = await widget.resolveUrl!(item.path);
-        if (mounted && url != null) setState(() => _urls[_safeIndex] = url);
+        if (mounted && url != null) setState(() => _urls[index] = url);
       }
       final ok = await media_io.saveMediaToDevice(
         url: url,
@@ -508,7 +540,7 @@ class _MediaViewerState extends State<MediaViewer>
       _toast('بدأ تنزيل $fileName');
       return true;
     }
-    final file = await _fileFor(item.path);
+    final file = await _fileForSave(item);
     if (!mounted) return false;
     if (file == null) {
       _toast('مش قادر أجهّز الصورة — اتأكد إنها اتحمّلت وجرّب تاني');
@@ -539,10 +571,13 @@ class _MediaViewerState extends State<MediaViewer>
   );
 
   Future<void> _share() async {
+    // نفس السبب: اللينك بتاع العنصر اللي اتداس عليه، مش بتاع اللي بقى
+    // تحت الإصبع بعد السحب.
+    final int index = _safeIndex;
     final item = _current;
     final fileName = _fileNameFor(item.path);
     if (kIsWeb) {
-      final url = _urls[_safeIndex];
+      final url = _urls[index];
       final outcome = await _shareService.shareFile(url: url, fileName: fileName);
       if (!mounted) return;
       if (outcome == ShareOutcome.shared || outcome == ShareOutcome.cancelled) {
@@ -563,7 +598,7 @@ class _MediaViewerState extends State<MediaViewer>
       );
       return;
     }
-    final file = await _fileFor(item.path);
+    final file = await _fileForSave(item);
     if (!mounted) return;
     if (file == null) {
       _toast('مش قادر أجهّز الصورة — اتأكد إنها اتحمّلت وجرّب تاني');
@@ -2041,7 +2076,8 @@ class ViewerVideoPane extends StatefulWidget {
   State<ViewerVideoPane> createState() => _ViewerVideoPaneState();
 }
 
-class _ViewerVideoPaneState extends State<ViewerVideoPane> {
+class _ViewerVideoPaneState extends State<ViewerVideoPane>
+    with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   bool _failed = false;
   bool _muted = false;
@@ -2057,7 +2093,18 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_init());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // التطبيق راح للخلفية أو الشاشة اتقفلت: الفيديو بيقف. قبل كده الصوت
+    // كان بيكمل والجهاز مقفول (شات سكرين بيوقف تشغيله هو بس، مش العارض).
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _controller?.pause();
+    }
   }
 
   Future<void> _init() async {
@@ -2086,10 +2133,11 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
         }
         controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
-        // الموبايل: نفس كاش الميديا بتاع الفقاعة، وبنتابع التقدّم — فيديو
-        // ١٠٠ ميجا كان بيقعد دقيقة على سبينر ساكت من غير نسبة.
-        File? file = await widget.resolve(widget.path);
-        if (file == null || !await file.exists()) {
+        // الموبايل: البث الأول مش `resolve`. `resolve` بيجيب الملف كله في
+        // الرام (`MediaCache.get`)، وفيديو ١٥٠ ميجا معناه ~٣٠٠ ميجا في
+        // الذروة لأن اللوحة والفقاعة الاتنين بيحتفظوا بالبايتات.
+        File? file;
+        if (kStreamViewerVideo) {
           file = await MediaCache.instance.getStreamed(
             widget.path,
             onProgress: (double value) {
@@ -2098,6 +2146,9 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
             },
           );
         }
+        // البث ما نفعش (صيغة مش مدعومة أو مسار مش موجود): بنرجع للطريق
+        // القديم بدل ما نفشل.
+        file ??= await widget.resolve(widget.path);
         if (file == null || !await file.exists()) {
           if (mounted) {
             setState(() {
@@ -2147,6 +2198,7 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // الوقوف قبل الفك: مفيش صوت بيكمل بعد ما الشاشة تتقفل.
     final VideoPlayerController? controller = _controller;
     _controller = null;

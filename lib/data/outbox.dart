@@ -411,7 +411,66 @@ class Outbox {
     _store = null;
     _loaded = false;
     _items = <OutboxItem>[];
-    if (uid != null) await load();
+    if (uid != null) {
+      await load();
+      // ملفات `outbox_media/<uid>` اللي مش في الطابور: الرسالة اتبعتت أو
+      // اتشالت والتطبيق قفل قبل ما الملف يتمسح. التنضيف بعد التحميل
+      // بالظبط — قبله مفيش طريقة نعرف إيه اللي لسه مستني.
+      unawaited(sweepOrphanMedia());
+    }
+  }
+
+  /// مجلد ملفات الطابور للمستخدم الحالي.
+  Future<Directory?> _mediaDir() async {
+    final uid = _uid;
+    if (uid == null || uid.isEmpty) return null;
+    try {
+      final base = await getApplicationSupportDirectory();
+      return Directory('${base.path}/outbox_media/$uid');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// المسارات المحلية اللي الطابور لسه محتاجها.
+  Set<String> _liveLocalPaths() {
+    final live = <String>{};
+    for (final item in _items) {
+      for (final key in const <String>['local', 'thumb_local']) {
+        final value = item.metadata?[key];
+        if (value is String && value.isNotEmpty) live.add(value);
+      }
+    }
+    return live;
+  }
+
+  /// بيمسح ملفات الطابور اللي مش في الطابور نفسه.
+  ///
+  /// القاعدة الأمان أولًا: لو الطابور ما اتحمّلش (قراءة فشلت)، مفيش أي
+  /// مسح. ولو ملف لسه مذكور في عنصر موجود، ما يتلمسش — حتى لو الطابور
+  /// بيتحمّل دلوقتي.
+  Future<int> sweepOrphanMedia() async {
+    if (!_loaded) return 0;
+    final dir = await _mediaDir();
+    if (dir == null) return 0;
+    final live = _liveLocalPaths();
+    var removed = 0;
+    try {
+      if (!await dir.exists()) return 0;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        if (live.contains(entity.path)) continue;
+        try {
+          await entity.delete();
+          removed++;
+        } catch (_) {
+          // مقفول أو مستخدم: المرة الجاية
+        }
+      }
+    } catch (_) {
+      // مفيش مجلد أو مش مقروء: مفيش حاجة تتعمل
+    }
+    return removed;
   }
 
   /// للاختبارات بس: مكان تخزين بديل (في الذاكرة أو Prefs) من غير
@@ -580,8 +639,29 @@ class Outbox {
   Future<void> remove(String clientMsgId) => _serialize(() async {
         await load();
         final before = _items.length;
+        final removed = _items
+            .where((e) => e.clientMsgId == clientMsgId)
+            .toList(growable: false);
         _items.removeWhere((e) => e.clientMsgId == clientMsgId);
         if (_items.length == before) return;
+        // الملف المحلي بيتشال بعد الحذف، وبس لو مفيش عنصر تاني في الطابور
+        // بيشاور على نفس المسار (نفس الصورة في رسالتين). قبل كده كان
+        // بيفضل على الجهاز للأبد بعد ما المستخدم يشيل الرسالة.
+        final live = _liveLocalPaths();
+        for (final item in removed) {
+          for (final key in const <String>['local', 'thumb_local']) {
+            final value = item.metadata?[key];
+            if (value is! String || value.isEmpty || live.contains(value)) {
+              continue;
+            }
+            try {
+              final file = File(value);
+              if (await file.exists()) await file.delete();
+            } catch (_) {
+              // مقفول أو اتمسح خلاص
+            }
+          }
+        }
         if (await _flushToDisk()) return;
         // الكتابة فشلت: العنصر لسه على القرص. من غير المحاولة التانية دي،
         // أول إعادة تشغيل بترجّعه للطابور — ورسالة اتبعت خلاص تتحاول تاني،
@@ -784,7 +864,18 @@ class Outbox {
     // الجلسة بتتغيّر: أي كتابة لسه في السكة بقت لصاحب قديم ومش مطلوب منها
     // ترجّع الملف اللي إحنا بنمسحه دلوقتي.
     final epoch = ++_userEpoch;
+    final stale = _liveLocalPaths();
     _items = <OutboxItem>[];
+    // الخروج من الحساب بيسيب ملفات وسائط على الجهاز: بتتشال مع الطابور،
+    // وإلا حساب خرج يفضل مساب وراه صوره في مجلد التطبيق.
+    for (final path in stale) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // مقفول: التنضيف بيحصل في الفتحة الجاية
+      }
+    }
     final known = _store;
     try {
       final store = known ?? await _resolveStore();

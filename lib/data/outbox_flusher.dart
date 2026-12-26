@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'media_service.dart';
+import 'media_storage.dart';
 import 'offline_error.dart';
 import 'outbox.dart';
 import 'send_rate_limit.dart';
@@ -255,6 +256,20 @@ class OutboxFlusher {
   }
 
   /// بيمسح نسخة محلية من الجهاز — لو موجودة.
+  /// بيمسح الملف اللي اترفع على التخزين (B2) — للرسالة اللي اتشالت من
+  /// الطابور بعد ما رفعها، أو اللي التطبيق قفل وهو بيرفعها.
+  ///
+  /// قبل كده الملف كان بيفضل على التخزين للأبد: مفيش صف في الداتابيز
+  /// بيشاور عليه، ومفيش حد بيمسحه.
+  static Future<void> _deleteUploaded(String? path) async {
+    if (path == null || path.isEmpty) return;
+    try {
+      await activeMediaStorage.delete(path);
+    } catch (_) {
+      // الشبكة أو الصلاحيات: أحسن من إننا نفشّل الطابور كله.
+    }
+  }
+
   static Future<void> _deleteLocal(String? path) async {
     if (path == null || path.isEmpty) return;
     try {
@@ -427,7 +442,12 @@ class OutboxFlusher {
                 ),
                 uploadStallTimeout,
               );
-              if (!stillCurrent()) return;
+              if (!stillCurrent()) {
+                // التطبيق قفل أو الطابور اتمسح والرفع خلص: الملف على
+                // التخزين ومحدش هيعرف عنه حاجة.
+                await _deleteUploaded(uploaded);
+                return;
+              }
               work['path'] = uploaded;
               await Outbox.instance.updateMetadata(item.clientMsgId, work);
             }
@@ -452,7 +472,12 @@ class OutboxFlusher {
 
           if (!stillCurrent()) return;
           // المستخدم ممكن يكون شال الرسالة من الطابور وهو الرفع شغال.
-          if (!await Outbox.instance.contains(item.clientMsgId)) return;
+          if (!await Outbox.instance.contains(item.clientMsgId)) {
+            // الرسالة اتشالت والملف اترفع خلاص: بيتشال من التخزين هنا،
+            // وإلا يفضل يتيم.
+            await _deleteUploaded(metadata?['path'] as String?);
+            return;
+          }
           await repository.sendMessage(
             chatId: item.chatId,
             senderId: uid,

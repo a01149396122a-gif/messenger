@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 import 'dart:js_interop_unsafe';
 
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
+
+import '../../data/media_cache.dart';
 
 /// الويب: تنزيل الصورة.
 ///
@@ -51,7 +54,13 @@ Future<bool> saveMediaToDevice({
     web.document.body?.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    web.URL.revokeObjectURL(objectUrl);
+    // مش فورًا: المتصفح بيمسك التنزيل بعد الـclick بمهلة، والإلغاء الفوري
+    // كان بيلغيه في فايرفوكس وسفاري (التنزيل يبدأ ويفشل). دقيقة كفاية
+    // والـURL بيتشال لوحده بعدها.
+    unawaited(Future<void>.delayed(
+      const Duration(seconds: 60), // design-lint: ok (مؤقت تنظيف، مش حركة)
+      () => web.URL.revokeObjectURL(objectUrl),
+    ));
     return true;
   } catch (_) {
     return false;
@@ -67,16 +76,38 @@ Future<bool> saveMediaToDevice({
 /// يرفض، والمستخدم ياخد «المشاركة مش متاحة» وهو بيدعمها. فبنجهّزها وقت
 /// ما العارض بيفتح، والمشاركة بتبقى فورية.
 final Map<String, Uint8List> _shareBytes = <String, Uint8List>{};
-const int _maxSharePrefetch = 3;
+int _shareBytesTotal = 0;
+
+/// سقف بالبايتات مش بعدد الملفات: ٣ فيديوهات = مئات الميجا في الرام،
+/// و٣ صور = أقل من ميجا. الحد ده بيمسك الحالتين.
+const int _maxShareBytesTotal = 24 * 1024 * 1024;
+bool _shareCacheRegistered = false;
+
+/// الكاش ده كان مش مسجّل مع [MediaCache]، فما كانش بيتفضّى عند الخروج من
+/// الحساب — بايتات حساب قديم تفضل في الرام لحساب تاني.
+void _ensureShareCacheRegistered() {
+  if (_shareCacheRegistered) return;
+  _shareCacheRegistered = true;
+  MediaCache.registerMemoryCache(() {
+    _shareBytes.clear();
+    _shareBytesTotal = 0;
+  });
+}
 
 Future<void> prefetchShareBytes(String? url) async {
   if (url == null || url.isEmpty) return;
+  _ensureShareCacheRegistered();
   if (_shareBytes.containsKey(url)) return;
   final bytes = await _fetchBytes(url);
   if (bytes == null) return;
-  if (_shareBytes.length >= _maxSharePrefetch) {
-    _shareBytes.remove(_shareBytes.keys.first);
+  // الأقدم الأول لحد ما السقف يسمح.
+  while (_shareBytes.isNotEmpty &&
+      _shareBytesTotal + bytes.length > _maxShareBytesTotal) {
+    final oldest = _shareBytes.keys.first;
+    _shareBytesTotal -= _shareBytes.remove(oldest)?.length ?? 0;
   }
+  if (bytes.length > _maxShareBytesTotal) return;
+  _shareBytesTotal += bytes.length;
   _shareBytes[url] = bytes;
 }
 

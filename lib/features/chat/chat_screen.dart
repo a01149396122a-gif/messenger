@@ -6689,7 +6689,10 @@ class _ChatScreenState extends State<ChatScreen>
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
       return;
     }
-    if (_sendingMedia) return;
+    if (_sendingMedia) {
+      _toast('في حاجة بتتبعت دلوقتي — استنى تخلص');
+      return;
+    }
     if (!kIsWeb) {
       // نفس مسار الفيديو: شرح وطلب الإذن قبل فتح الكاميرا، مرة واحدة.
       final outcome = await askForPermission(context, AppPermission.camera,
@@ -7240,7 +7243,12 @@ class _ChatScreenState extends State<ChatScreen>
     String? caption,
     String? clientMsgId,
   }) async {
-    if (_sendingMedia) return;
+    if (_sendingMedia) {
+      // قبل كده كان بيرجع بسكوت: المستخدم يدوس تاني ويفتكر إن الزرار
+      // ميت وهو مستني رفع شغّال.
+      _toast('في حاجة بتتبعت دلوقتي — استنى تخلص');
+      return;
+    }
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
     // الـid بيتعمل مرة واحدة قبل `_beginUpload` ويتقفل عليه في إعادة
@@ -7736,7 +7744,12 @@ class _ChatScreenState extends State<ChatScreen>
     String? caption,
     String? clientMsgId,
   }) async {
-    if (_sendingMedia) return;
+    if (_sendingMedia) {
+      // قبل كده كان بيرجع بسكوت: المستخدم يدوس تاني ويفتكر إن الزرار
+      // ميت وهو مستني رفع شغّال.
+      _toast('في حاجة بتتبعت دلوقتي — استنى تخلص');
+      return;
+    }
     // سقف الحجم قبل الرفع: قبل كده المستخدم كان بيستنى الرفع كله وبعدين
     // يشوف «فشل» من غير سبب مفهوم.
     final int limit =

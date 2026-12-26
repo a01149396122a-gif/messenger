@@ -81,6 +81,18 @@ class _CameraDialogState extends State<_CameraDialog> {
 
   @override
   void dispose() {
+    // التسجيل الشغّال لازم يقف قبل ما الودجت تتشال: `_stopTracks` لوحدها
+    // بتقفل الكاميرا وبس، والـrecorder كان بيفضل شغّال والملف يضيع.
+    final recorder = _recorder;
+    _recorder = null;
+    _recording = false;
+    if (recorder != null) {
+      try {
+        recorder.stop();
+      } catch (_) {
+        // الـrecorder ممكن يكون خلص خلاص.
+      }
+    }
     _stopTracks();
     super.dispose();
   }
@@ -562,6 +574,15 @@ class _CameraDialogState extends State<_CameraDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // الدوس بره الحوار أثناء التسجيل كان بيقفله وياخد التسجيل كله معاه
+    // من غير أي تأكيد. طول ما بنسجّل، الحاجز مش بيقفل الحوار.
+    return PopScope(
+      canPop: !_recording,
+      child: _buildBody(context, colors),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, AppColors colors) {
     return Material(
       color: colors.mediaCanvas,
       child: Stack(
