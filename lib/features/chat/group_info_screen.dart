@@ -10,6 +10,7 @@ import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
+import '../../data/saved_chat.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
@@ -652,12 +653,19 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// المحادثة (نفس مسار «مغادرة» — pop بـtrue).
   Future<void> _deleteGroup() async {
     if (_busy) return;
+    // المحفوظات مش «مجموعة»: هي رسايل حفظها المستخدم لنفسه، والحذف هنا
+    // معناه إنها تتشال خالص. الحوار لازم يقول ده بدل «تحذف المجموعة؟»
+    // اللي بتوحي إن حد تاني في الصورة. الحذف نفسه متاح زي ما هو.
+    final bool saved = SavedChat.isSaved(_chat, widget.me.id);
     final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تحذف المجموعة؟'),
-        content: const Text('المجموعة هتتشال من عند كل الأعضاء والرسايل '
-            'مش هتفتح تاني. مفيش رجوع في الخطوة دي.'),
+        title: Text(saved ? 'تحذف الرسايل المحفوظة؟' : 'تحذف المجموعة؟'),
+        content: Text(saved
+            ? 'كل الرسايل اللي حفظتها لنفسك هتتشال ومش هترجع تاني. '
+                'مفيش رجوع في الخطوة دي.'
+            : 'المجموعة هتتشال من عند كل الأعضاء والرسايل '
+                'مش هتفتح تاني. مفيش رجوع في الخطوة دي.'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

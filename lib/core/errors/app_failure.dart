@@ -141,9 +141,13 @@ class AppFailure {
 /// أو 42883) ليه رسالة مختلفة عن فشل عابر — قبل كده الاتنين كانوا
 /// «حصل خطأ غير متوقع» والمستخدم يدوس تاني للأبد.
 String deletionFailureMessage(Object error, {required String what}) {
-  // السيرفر رد إن الرسالة مش موجودة أو النافذة قفلت: الرسالة نفسها بتقول
-  // السبب، مش «حصل خطأ غير متوقع».
-  if (error is MessageGoneException) return error.message;
+  // السيرفر رد إن الرسالة مش موجودة أو النافذة قفلت (RPC بيرجّع false، أو
+  // نسخة أقدم بترمي StateError): بنقول السبب بنص النافذة، مش «حصل خطأ غير
+  // متوقع». ده المسار اللي بيحصل لما النافذة تقفل بين رسم القائمة والضغطة.
+  if (isMessageGone(error)) {
+    if (what.contains('عندي')) return 'الرسالة دي اتشالت خلاص.';
+    return deleteWindowClosedText;
+  }
   if (error is PostgrestException) {
     final String code = error.code ?? '';
     if (code == 'PGRST202' || code == '42883') {

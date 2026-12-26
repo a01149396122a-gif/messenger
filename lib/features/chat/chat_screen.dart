@@ -1839,6 +1839,17 @@ class _ChatScreenState extends State<ChatScreen>
           });
           return;
         }
+        // الخطأ الحقيقي بيتسجل بالـid: «حصل خطأ غير متوقع» على الشاشة
+        // مش بتقول أي حاجة، والمرة الوحيدة اللي نقدر نعرف السبب فيها هي
+        // السجل. من غير السطر ده كان أي تحقيق بيبدأ من الصفر.
+        if (e is! PostgrestException) {
+          CrashReporting.record(e, StackTrace.current,
+              reason: 'chat.messages(${widget.chat.id})');
+        } else {
+          CrashReporting.record(e, StackTrace.current,
+              reason:
+                  'chat.messages(${widget.chat.id}) code=${e.code} ${e.message}');
+        }
         setState(() {
           _error = AuthService.arabicError(e);
           _firstPageArrived = true;
@@ -4717,6 +4728,15 @@ class _ChatScreenState extends State<ChatScreen>
       // مش حالة شبكة، فمفيش طابور ومفيش «هيتبعت لما النت يرجع».
       if (mounted) _toast(e.message);
       return;
+    } on StateError catch (e) {
+      // نفس المعنى لما يجي من نسخة أقدم من الريبو بترمي StateError بدل
+      // النوع الجديد — قبل كده كان بيتعامل كأنه انقطاع نت ويتحفظ في
+      // الطابور ويوعد بإرسال مستحيل.
+      if (isMessageGone(e)) {
+        if (mounted) _toast(editWindowClosedText);
+        return;
+      }
+      rethrow;
     } on PostgrestException catch (e) {
       // أخطاء الداتابيز بتتقال زي ما هي — أشهرها إن الرسالة اتحذفت
       // وانت مش واصل، والتعديل ساعتها مستحيل ينجح.

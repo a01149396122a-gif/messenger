@@ -1297,6 +1297,27 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       await SavedChat.remember(widget.me.id, existing.id);
       return;
     }
+    // الـid المحفوظ مش في القايمة اللي معانا: يا إما مش في الصفحة دي، يا
+    // إما المحادثة اتمسحت فعلًا. بنسأل عن الـid بالظبط قبل أي إنشاء —
+    // إنشاء واحد جديد والمحادثة القديمة (المعاد تسميتها) لسه موجودة
+    // بيسيبها منسية للأبد، والمستخدم يشوف نسخة فاضية.
+    final storedId = await SavedChat.loadId(widget.me.id);
+    if (storedId != null) {
+      ChatSummary? alive;
+      try {
+        alive = await widget.repository.loadChat(storedId);
+      } catch (_) {
+        // فشل قراءة (نت/صلاحيات) مش دليل على إنها اتمسحت: ما نعملش نسخة
+        // تانية على شك، الفتحة الجاية تحاول تاني.
+        return;
+      }
+      if (!mounted) return;
+      if (alive != null) {
+        _savedChatEnsured = true;
+        return;
+      }
+      // مش موجودة فعلًا: الـid بقى قديم، والإنشاء تحت بيسجّل واحد جديد.
+    }
     _savedChatEnsured = true;
     try {
       final chatId = await widget.repository.createGroupChat(
@@ -1411,7 +1432,32 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _open(ChatSummary chat) => _pushChat(chat);
+  Future<void> _open(ChatSummary chat) async {
+    // المحفوظات بالذات: الصف اللي في اللستة ممكن يكون نسخة قديمة (الاسم
+    // اتغيّر، أو الـid المخزّن بيشاور على محادثة مش في الصفحة دي).
+    // بنفتحها بنسخة طازة من السيرفر، ولو مش موجودة بنقولها صريح بدل ما
+    // ندخل شات كل قراءة جواه بتفشل.
+    if (SavedChat.isSaved(chat, widget.me.id)) {
+      final storedId = await SavedChat.loadId(widget.me.id);
+      final targetId = (storedId != null && storedId.isNotEmpty)
+          ? storedId
+          : chat.id;
+      try {
+        final fresh = await widget.repository.loadChat(targetId);
+        if (!mounted) return;
+        if (fresh == null) {
+          _toast('مش لاقي الرسايل المحفوظة — بنحدّث القايمة.');
+          unawaited(_load(silent: true));
+          return;
+        }
+        return _pushChat(fresh);
+      } catch (_) {
+        // فشل قراءة: نفتح باللي معانا بدل ما نمنع الفتح.
+        if (!mounted) return;
+      }
+    }
+    return _pushChat(chat);
+  }
 
   Future<void> _pushChat(ChatSummary chat) {
     return Navigator.of(context).push(

@@ -19,16 +19,36 @@ class MessageGoneException implements Exception {
   String toString() => 'MessageGoneException: $message';
 }
 
+/// نص «وقت التعديل خلص» للمستخدم.
+const String editWindowClosedText =
+    'وقت التعديل خلص — الرسالة مبقاش ينفع تتعدّل.';
+
+/// نص «وقت الحذف للجميع خلص» للمستخدم.
+const String deleteWindowClosedText =
+    'وقت الحذف للجميع خلص — ينفع تحذفها عندك بس.';
+
+/// الفعل اترفض لأن الرسالة مش موجودة/مش بتاعتك/النافذة قفلت — سواء جاله
+/// من `MessageGoneException` (مسار الـRPC بيرجّع false) أو من `StateError`
+/// اللي بترميه نسخة أقدم من الريبو. الاتنين نفس المعنى للمستخدم، وممنوع
+/// يتقال عليه «حصل خطأ غير متوقع».
+bool isMessageGone(Object error) {
+  if (error is MessageGoneException) return true;
+  if (error is StateError) {
+    final String text = error.toString().toLowerCase();
+    return text.contains('تحذف الرسالة') ||
+        text.contains('تعدّل الرسالة') ||
+        text.contains('edit window') ||
+        text.contains('delete window');
+  }
+  return false;
+}
+
 /// ترجمة نص خطأ السيرفر، أو `null` لو مش من الحالات المعروفة.
 String? serverMessageArabic(String? raw) {
   if (raw == null) return null;
   final String text = raw.toLowerCase();
-  if (text.contains('edit window closed')) {
-    return 'وقت التعديل خلص — الرسالة مبقاش ينفع تتعدّل.';
-  }
-  if (text.contains('delete window closed')) {
-    return 'وقت الحذف للجميع خلص — ينفع تحذفها عندك بس.';
-  }
+  if (text.contains('edit window closed')) return editWindowClosedText;
+  if (text.contains('delete window closed')) return deleteWindowClosedText;
   if (text.contains('only text messages can be edited')) {
     return 'الرسايل النصية بس هي اللي بتتعدّل.';
   }
