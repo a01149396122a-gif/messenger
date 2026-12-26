@@ -8153,7 +8153,16 @@ class _ChatScreenState extends State<ChatScreen>
   double _sideInset(BuildContext context) {
     const maxColumn = Layout.maxWidthChat;
     final width = MediaQuery.sizeOf(context).width;
-    return width <= maxColumn ? 0 : (width - maxColumn) / 2;
+    // أوسع من العمود: العمود بيتوسّط والباقي فراغ.
+    if (width > maxColumn) return (width - maxColumn) / 2;
+    // أضيق من العمود بس لسه تابلت/ديسكتوب (٦٠٠+): من غير حشو كان
+    // الفقاعات بتلزق في حرف الشاشة على ٨٢٠×١١٨٠ — العمود بياخد العرض
+    // كله والفقاعة عندها ١٢dp بس. حشو صغير بيفصلها عن الحرف.
+    //
+    // على الموبايل (أقل من ٦٠٠) مفيش تغيير خالص: المقاسات هناك متظبطة
+    // على ٣٦٠/٣٢٠ بالظبط، وأي حشو زيادة بيضيّق الفقاعة بلا داعي.
+    if (width >= Layout.webBreakpointMedium) return Space.u16;
+    return 0;
   }
 
 
