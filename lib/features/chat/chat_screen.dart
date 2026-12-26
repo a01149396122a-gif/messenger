@@ -7971,7 +7971,11 @@ class _ChatScreenState extends State<ChatScreen>
     // dispose كان بيتراكم مع كل رسالة بتترسم، والرام بتكبر مع السكرول.
     tp.dispose();
     double width = clockWidth + 2; // عرض الأرقام في Cairo أوسع شوية من الحساب
-    if (message.editedAt != null) {
+    // الرسالة المحذوفة للجميع مالهاش «تم تعديل»: السيرفر بيسجّل
+    // deleted_at بس، وedited_at بيفضل null، فالشارة كانت بتطلع على
+    // شاهد القبر وتلبّس على المستخدم إن حد عدّل رسالة محذوفة.
+    final bool showEdited = message.editedAt != null && !message.isDeleted;
+    if (showEdited) {
       // «تم تعديل» بيتقاس زي الوقت بدل رقم ثابت: النص بيتغيّر مع تكبير
       // الخط وفي خط تاني، و44 كانت بتسيب فراغ أو تقصّه.
       final TextPainter edited = TextPainter(
@@ -7999,7 +8003,7 @@ class _ChatScreenState extends State<ChatScreen>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (message.editedAt != null)
+        if (message.editedAt != null && !message.isDeleted)
           Padding(
             padding: const EdgeInsetsDirectional.only(end: Space.u6),
             child: Text(
