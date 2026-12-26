@@ -463,7 +463,7 @@ void main() {
 
       expect(find.byType(ChatScreen), findsOneWidget,
           reason: 'واتساب بيسيب المحادثة مفتوحة بعد الحظر');
-      expect(find.text('انت حظرت سارة'), findsOneWidget);
+      expect(find.textContaining('انت حظرت سارة'), findsOneWidget);
       expect(find.textContaining('مش هتقدر تبعت رسالة'), findsOneWidget,
           reason: 'مربع الكتابة مقفول وبيقول السبب');
     });

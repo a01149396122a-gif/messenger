@@ -98,6 +98,44 @@ void main() {
     expect(find.textContaining('·'), findsOneWidget);
   });
 
+  testWidgets('صف «محدش رد» بتاعي أنا بيظهر في الفائتة', (WidgetTester tester) async {
+    // الفائتة مش بس اللي جاتلي: صف status=missed من أي ناحية بيظهر هنا.
+    // قبل كده كان بيتخفي على جهاز المتصل، والفلتر يبان فاضي والسجل فيه
+    // مكالمة فائتة.
+    await _pump(tester, <CallSession>[
+      CallSession(
+        id: 'x',
+        chatId: 'chat-x',
+        callerId: 'me',
+        calleeId: 'sara',
+        status: CallStatus.missed,
+        startedAt: DateTime(2026, 12, 24, 2, 0),
+        endReason: 'no_answer',
+      ),
+    ]);
+    await tester.tap(find.text('الفائتة'));
+    await tester.pumpAndSettle();
+    expect(find.text('مفيش مكالمات فائتة'), findsNothing);
+    expect(find.textContaining('بدون رد'), findsWidgets);
+  });
+
+  testWidgets('المكالمة اللي أنا لغيتها مش «فائتة»', (WidgetTester tester) async {
+    await _pump(tester, <CallSession>[
+      CallSession(
+        id: 'y',
+        chatId: 'chat-y',
+        callerId: 'me',
+        calleeId: 'sara',
+        status: CallStatus.missed,
+        startedAt: DateTime(2026, 12, 24, 2, 0),
+        endReason: 'canceled',
+      ),
+    ]);
+    await tester.tap(find.text('الفائتة'));
+    await tester.pumpAndSettle();
+    expect(find.text('مفيش مكالمات فائتة'), findsOneWidget);
+  });
+
   testWidgets('السجل الفاضي ليه إجراء', (WidgetTester tester) async {
     await _pump(tester, const <CallSession>[]);
     expect(find.text('مفيش مكالمات لسه'), findsOneWidget);

@@ -33,16 +33,31 @@ const List<String> _wifiPrefixes = <String>[
 
 CallNetworkKind networkKindFromNames(Iterable<String> names) {
   var sawWifi = false;
+  var sawCellular = false;
   for (final raw in names) {
     final name = raw.toLowerCase();
-    for (final prefix in _cellularPrefixes) {
-      if (name.startsWith(prefix)) return CallNetworkKind.cellular;
+    // أندرويد بيسيب `rmnet_data0` شغالة والواي فاي متوصل، فالقاعدة القديمة
+    // (أول `rmnet` = بيانات) كانت بتحوّل معظم الأجهزة لبيانات موبايل،
+    // وبالتالي relay إجباري وكل المكالمات عدّت على TURN. الواي فاي بيغلب.
+    if (!sawWifi) {
+      for (final prefix in _wifiPrefixes) {
+        if (name.startsWith(prefix)) {
+          sawWifi = true;
+          break;
+        }
+      }
     }
-    for (final prefix in _wifiPrefixes) {
-      if (name.startsWith(prefix)) sawWifi = true;
+    if (!sawCellular) {
+      for (final prefix in _cellularPrefixes) {
+        if (name.startsWith(prefix)) {
+          sawCellular = true;
+          break;
+        }
+      }
     }
   }
-  return sawWifi ? CallNetworkKind.wifi : CallNetworkKind.unknown;
+  if (sawWifi) return CallNetworkKind.wifi;
+  return sawCellular ? CallNetworkKind.cellular : CallNetworkKind.unknown;
 }
 
 /// بيقرا واجهات الشبكة الحالية. أي فشل = unknown (السلوك الافتراضي).
@@ -74,10 +89,17 @@ class CallIcePolicy {
 
   /// على بيانات الموبايل بنبدأ relay مباشرة: مفيش فايدة من انتظار اتصال
   /// مباشر معروف إنه هيفشل، والانتظار بيطوّل الرنين.
-  factory CallIcePolicy.forNetwork(CallNetworkKind kind) {
+  ///
+  /// [hasTurnServers]: relay إجباري **بس** لو فيه سيرفر وسيط فعلًا. لما
+  /// الكوتة تخلص و`ice-servers` يرجّع STUN بس، الاتصال الوسيط بيتبني بقائمة
+  /// سيرفرات فاضية وكل مكالمة بتفشل بعد ~١٣ ثانية — أسوأ من محاولة مباشرة.
+  factory CallIcePolicy.forNetwork(
+    CallNetworkKind kind, {
+    required bool hasTurnServers,
+  }) {
     return CallIcePolicy(
       kind: kind,
-      relayOnly: kind == CallNetworkKind.cellular,
+      relayOnly: kind == CallNetworkKind.cellular && hasTurnServers,
     );
   }
 

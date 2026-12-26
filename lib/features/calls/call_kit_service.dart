@@ -178,6 +178,28 @@ class CallKitService {
     }
   }
 
+  /// بيقفل شاشات/إشعارات المكالمات اللي مالهاش لازمة خلاص.
+  ///
+  /// [keep] بترجّع true لو الشاشة لسه لها معنى. أي شاشة تانية بتتقفل بـ
+  /// [endCall]. من غير ده، مكالمة رنّت والتطبيق مقفول وسِيب فضلت شاشتها
+  /// (وزرار قبول/رفض) معلّقة على الجهاز بعد ما المكالمة خلصت من الطرف التاني.
+  Future<void> reconcile(Future<bool> Function(String callId) keep) async {
+    if (kIsWeb) return;
+    try {
+      final active = await FlutterCallkitIncoming.activeCalls();
+      for (final call in active) {
+        final id = callIdOf(extra: call.extra, fallback: call.id);
+        if (id.isEmpty) continue;
+        if (await keep(id)) continue;
+        await endCall(id);
+      }
+    } catch (error) {
+      // من غير البلجن (اختبارات/منصة مش مدعومة) أو لو الواجهة مش متاحة:
+      // مش عطل في المكالمة نفسها، والتطبيق بيكمل.
+      debugPrint('[CALLKIT_ERR] reconcile: $error');
+    }
+  }
+
   void _onEvent(CallEvent? event) {
     if (event == null) return;
     switch (event) {

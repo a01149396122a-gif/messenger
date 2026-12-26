@@ -29,6 +29,7 @@ import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
+import '../calls/call_service.dart';
 import '../settings/settings_widgets.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
@@ -3790,7 +3791,9 @@ class _ChatScreenState extends State<ChatScreen>
             SizedBox(width: context.spacing.sm),
             Expanded(
               child: Text(
-                'انت حظرت $name',
+                // المكالمات كمان، مش الرسايل بس: زرار المكالمة بيختفي من
+                // الهيدر في المحادثة دي، والسطر ده هو اللي بيقول ليه.
+                'انت حظرت $name — مفيش مكالمات لحد ما تلغي الحظر',
                 style: context.typography.meta
                     .copyWith(color: c.secondaryText),
               ),
@@ -10425,6 +10428,11 @@ class _ChatScreenState extends State<ChatScreen>
   void _startVoiceCall() {
     final uid = _otherUid;
     if (uid == null) return;
+    // حارس تاني ورا إخفاء الزرار: بدل شاشة مكالمة بتفشل فورًا، بنقول السبب.
+    if (_otherBlocked) {
+      _toast(CallService.blockedCallText);
+      return;
+    }
     unawaited(VoiceCall.launch(
       context,
       chatId: widget.chat.id,
@@ -10574,7 +10582,9 @@ class _ChatScreenState extends State<ChatScreen>
         // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
         // عشان الوظايف تفضل موجودة مش مخفية. البحث مش منهم: له بند فوق
         // أصلًا، وبند تاني بنفس الوظيفة = عنصر زيادة في القائمة.
-        if (_compactHeader(context) && !widget.chat.isGroup)
+        // نفس شرط الهيدر: مفيش مكالمة في محادثة محظورة، حتى في القائمة
+        // اللي بتعوّض الأيقونة على العرض الضيق.
+        if (_compactHeader(context) && !widget.chat.isGroup && !_otherBlocked)
           const PopupMenuItem<String>(
             value: 'call',
             child: Text('مكالمة صوتية'),
@@ -10677,7 +10687,11 @@ class _ChatScreenState extends State<ChatScreen>
     return <AppHeaderAction>[
       // زرار المكالمة بيظهر على كل المقاسات: كان بيتشال تحت 380dp،
       // فمابانش خالص على 360dp (جهاز المستخدم) — وده اللي سأل عليه.
-      if (!widget.chat.isGroup)
+      //
+      // مش في محادثة محظورة: السيرفر بيرفض المكالمة بين المحظورين، فزرار
+      // بيوعد بحاجة هتترفض أسوأ من زرار مش موجود. السبب مكتوب في شريط
+      // الحظر فوق الرسايل.
+      if (!widget.chat.isGroup && !_otherBlocked)
         AppHeaderAction(
           icon: Icons.call,
           tooltip: 'مكالمة صوتية',

@@ -225,6 +225,125 @@ void main() {
     });
   });
 
+  group('مهلة الرنين عند المستقبل', () {
+    final started = DateTime(2026, 12, 26, 12, 0, 0);
+    CallSession session({DateTime? expiresAt}) => CallSession(
+          id: 'c1',
+          chatId: 'chat-1',
+          callerId: 'a',
+          calleeId: 'b',
+          status: CallStatus.ringing,
+          startedAt: started,
+          expiresAt: expiresAt,
+        );
+
+    test('المهلة من الصف: expires_at لو موجود', () {
+      // عرض اتأخر (بوش اتأخر أو قراءة بعد انقطاع) لازم يرن الوقت الباقي بس،
+      // مش ٤٥ ثانية جديدة من لحظة وصوله.
+      final deadline = ringDeadlineFor(
+        session(expiresAt: started.add(const Duration(seconds: 20))),
+      );
+      expect(deadline, started.add(const Duration(seconds: 20)));
+    });
+
+    test('مفيش expires_at: started_at + المهلة المحلية', () {
+      expect(ringDeadlineFor(session()), started.add(CallService.ringTimeout));
+    });
+
+    test('الوقت خلص لما اللحظة تساوي المهلة أو تعديها', () {
+      final deadline = started.add(CallService.ringTimeout);
+      expect(ringExpired(deadline, deadline), isTrue);
+      expect(
+        ringExpired(deadline, deadline.subtract(const Duration(seconds: 1))),
+        isFalse,
+      );
+    });
+  });
+
+  group('نهاية المكالمة من ناحية المستقبل', () {
+    String status({
+      required String local,
+      required bool answered,
+      required bool callee,
+      CallPhase phase = CallPhase.incoming,
+    }) =>
+        endStatusForSide(
+          status: local,
+          answered: answered,
+          iAmCallee: callee,
+          phase: phase,
+        );
+
+    test('مستقبل ما ردّش: «انتهت» بتتكتب «فائتة»', () {
+      // الصف اللي بيتقفل من مسار تاني (كنس السيرفر/شاشة النظام) كان بيوصل
+      // للسجل «مكالمة واردة» بمدة، والمستخدم ما ردّش عليها أصلًا.
+      expect(
+        status(local: 'ended', answered: false, callee: true),
+        'missed',
+      );
+    });
+
+    test('مستقبل رد فعلًا: «انتهت» زي ما هي', () {
+      expect(status(local: 'ended', answered: true, callee: true), 'ended');
+    });
+
+    test('المتصل: مفيش تصحيح (إلغاء المتصل مش فائتة عنده)', () {
+      expect(status(local: 'ended', answered: false, callee: false), 'ended');
+    });
+
+    test('حالات تانية مابتتغيرش', () {
+      expect(status(local: 'declined', answered: false, callee: true),
+          'declined');
+      expect(status(local: 'failed', answered: false, callee: true), 'failed');
+      expect(
+        status(
+          local: 'ended',
+          answered: false,
+          callee: true,
+          phase: CallPhase.connecting,
+        ),
+        'ended',
+      );
+    });
+  });
+
+  group('مدة المكالمة اللي بتتسجل', () {
+    final answered = DateTime(2026, 12, 26, 12, 0, 0);
+
+    test('من answered_at لآخر لحظة، مش من عدّاد الواجهة', () {
+      // العدّاد بيبدأ مع اتصال الميديا، فكان بيسجل مدة أقصر من الحقيقية
+      // (٤ ثواني) بينما الفرق بين answered_at و ended_at ٦ ثواني.
+      final duration = callDurationFor(
+        answeredAt: answered,
+        endedAt: answered.add(const Duration(seconds: 6)),
+        ticked: const Duration(seconds: 4),
+      );
+      expect(duration, const Duration(seconds: 6));
+    });
+
+    test('مفيش answered_at: بنرجع لعدّاد الواجهة', () {
+      expect(
+        callDurationFor(
+          answeredAt: null,
+          endedAt: answered,
+          ticked: const Duration(seconds: 4),
+        ),
+        const Duration(seconds: 4),
+      );
+    });
+
+    test('ساعة الجهاز رجعت لورا: مدة سالبة بتتحول لصفر', () {
+      expect(
+        callDurationFor(
+          answeredAt: answered,
+          endedAt: answered.subtract(const Duration(seconds: 2)),
+          ticked: Duration.zero,
+        ),
+        Duration.zero,
+      );
+    });
+  });
+
   group('الكتم بعد إعادة محاولة المايك', () {
     test('مكتوم: التراك الجديد بيبدأ مقفول', () {
       // «جرّب المايك تاني» بيجيب تراك جديد. الكتم كان بيضيع معاه، فالمايك

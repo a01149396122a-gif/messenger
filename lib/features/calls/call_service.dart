@@ -142,6 +142,54 @@ class CallUiState {
 bool ringTimedOutAsMissed(CallPhase phase, {required bool answered}) =>
     phase == CallPhase.incoming && !answered;
 
+/// آخر لحظة مسموح فيها بالرنين — من الصف نفسه مش من لحظة عرض الشاشة.
+///
+/// `expires_at` هو المصدر (started_at + ٤٥ ثانية على السيرفر)، والمهلة
+/// المحلية احتياطي لو الصف قديم أو العمود ناقص. الفرق مش شكلي: عرض وصل
+/// متأخر (بوش اتأخر، أو قراءة بعد انقطاع) لازم يرن الوقت الباقي بس، مش ٤٥
+/// ثانية جديدة من لحظة وصوله.
+DateTime ringDeadlineFor(
+  CallSession call, {
+  Duration fallback = CallService.ringTimeout,
+}) =>
+    call.expiresAt ?? call.startedAt.add(fallback);
+
+/// خلص وقت الرنين؟
+bool ringExpired(DateTime deadline, DateTime now) => !now.isBefore(deadline);
+
+/// مدة المكالمة اللي بتتسجل في السجل وتتعرض بعد النهاية.
+///
+/// الأصل هو `answered_at` من الصف: من لحظة القبول لآخر لحظة — نفس الفترة
+/// اللي بيحسبها السيرفر. عدّاد الواجهة ([ticked]) بيبدأ مع اتصال الميديا
+/// (متأخر عن القبول بثانية أو اتنين) وبيتجمّد لما التطبيق يروح للخلفية،
+/// فكان بيسجل مدة أقصر من الحقيقية. بنستخدمه بس لما الصف مالوش `answered_at`.
+Duration callDurationFor({
+  required DateTime? answeredAt,
+  required DateTime endedAt,
+  required Duration ticked,
+}) {
+  final start = answeredAt;
+  if (start == null) return ticked;
+  final measured = endedAt.difference(start);
+  return measured.isNegative ? Duration.zero : measured;
+}
+
+/// تصحيح نهاية المكالمة قبل ما تتكتب: مستقبل ما ردّش عليها مالهاش «انتهت».
+///
+/// الصف اللي بيتقفل من مسار تاني (كنس السيرفر، شاشة النظام، إعادة محاولة)
+/// كان بيوصل لسجل المستقبل كـ«مكالمة واردة» بمدة، وهو ما ردّش عليها أصلًا،
+/// ومش بيدخل فلتر «الفائتة». [answered] من الصف (`answered_at`) مش من
+/// الحالة المحلية.
+String endStatusForSide({
+  required String status,
+  required bool answered,
+  required bool iAmCallee,
+  required CallPhase phase,
+}) {
+  if (!iAmCallee || answered) return status;
+  return status == 'ended' && phase == CallPhase.incoming ? 'missed' : status;
+}
+
 /// الحالة اللي بتتكتب في الجدول لما المكالمة تنتهي.
 ///
 /// «مرفوضة» للحالة الوحيدة الصح: رفض قبل القبول. أي إنهاء بعد ما الصف بقى
@@ -541,6 +589,14 @@ class CallService {
   /// الاتصال مابيشتغلش في الحالة دي، وإلا كان بيقفل المكالمة قبل ما يختار.
   bool _awaitingMediaChoice = false;
 
+  /// سقف انتظار قرار المايك. لو المستخدم مااختارش، بنكمّل «سماع بس» بدل ما
+  /// المكالمة تفضل مفتوحة من غير مؤقت اتصال ولا مؤقت إنهاء.
+  Timer? _mediaChoiceTimer;
+
+  /// قراءات متتالية رجعت «الصف مش موجود». مكالمة صفها اختفى من السيرفر
+  /// مالهاش نهاية تانية، فبعد ٣ قراءات بنقفلها محليًا.
+  int _missingPolls = 0;
+
   Timer? _ringTimer;
   Timer? _connectTimer;
   Timer? _durationTimer;
@@ -570,6 +626,8 @@ class CallService {
     // خالص، والمكالمة الواردة مكانتش توصل للمستقبل أبدًا.
     _incomingSub = UserRealtime.instance.calls.listen(_onUserCallEvent);
     _startIncomingWatch();
+    // التطبيق كان مقفول ومكالمة رنّت وخلصت: شاشة النظام بتبقى فاضلة معلّقة.
+    unawaited(reconcileCallkitScreens());
     // قرار من شاشة النظام وصل قبل الجلسة: بننفّذه دلوقتي.
     final accept = _pendingCallKitAccept;
     final decline = _pendingCallKitDecline;
@@ -675,9 +733,23 @@ class CallService {
     if (current != null &&
         _state.phase != CallPhase.ended &&
         _state.phase != CallPhase.idle) {
-      _startStatusPolling(statusPollInterval(_state.phase));
-      unawaited(_pollCall());
+      if (_state.phase == CallPhase.incoming &&
+          ringExpired(ringDeadlineFor(current), DateTime.now())) {
+        // رجع والتطبيق كان بره والرنين خلص: الشاشة تقفل «فائتة» فورًا بدل
+        // ما تستنى أول قراءة من الجدول.
+        unawaited(_finish(
+          status: 'missed',
+          note: 'مكالمة فائتة',
+          reason: 'no_answer',
+        ));
+      } else {
+        _startStatusPolling(statusPollInterval(_state.phase));
+        unawaited(_pollCall());
+      }
     }
+    // شاشات مكالمات النظام اللي فاضلة من مكالمات خلصت (التطبيق كان مقفول
+    // وقت الرنين): بتتقفل هنا.
+    unawaited(reconcileCallkitScreens());
   }
 
   /// قراءة جدول الرنين شغالة دلوقتي؟ على شبكة بطيئة الاستعلام بياخد
@@ -697,7 +769,6 @@ class CallService {
     if (_pollingIncoming) return;
     // نفس الحماية عند التنفيذ: ممكن التاب يتخفي والمؤقت كان اتسلّح قبله.
     if (pageHidden) return;
-    if (_state.isBusy) return;
     final me = _myUid;
     if (me == null) return;
     _pollingIncoming = true;
@@ -708,7 +779,14 @@ class CallService {
       final age = DateTime.now().difference(call.startedAt).inSeconds;
       if (call.isExpired || age > 60) {
         // صف رنين قديم: بنقفله بدل ما يفضل معلّق ويبقى «مشغول» للأبد.
+        // الفحص ده قبل «مشغول» عن قصد: صف فات وقته «محدش رد»، مش «مشغول».
         await _repo.closeStaleCalls();
+        return;
+      }
+      // في مكالمة شغالة: بنرفض الجديدة ونقول للمتصل «مشغول» بدل ما نسكت
+      // وهو يفضل يرن ٤٥ ثانية. الفحص بعد قراءة الصف لأن الرفض محتاج رقمه.
+      if (_state.isBusy) {
+        await _declineAsBusy(call.id);
         return;
       }
       _lastRungId = call.id;
@@ -737,6 +815,31 @@ class CallService {
       debugPrint('[call] $error');
     }
     }
+  }
+
+  /// شاشات/إشعارات مكالمات النظام اللي مالهاش مكالمة لسه بترن: بتتقفل.
+  ///
+  /// النظام بيرسم شاشة المكالمة الواردة لوحده (CallKit) والتطبيق ممكن يكون
+  /// مقفول وقت الرنين، فمحدش بيقفلها لما المكالمة تخلص من الطرف التاني —
+  /// المستخدم بيفضل شايف أزرار قبول/رفض لمكالمة انتهت. بنقفل أي شاشة صفّها
+  /// مش «ringing» أو خلص وقت رنينها، مع بداية الجلسة ومع كل رجوع للمقدمة.
+  Future<void> reconcileCallkitScreens() async {
+    if (kIsWeb) return;
+    await CallKitService.instance.reconcile((String callId) async {
+      if (callId.isEmpty) return true;
+      // المكالمة اللي إحنا فيها فعلًا ولسه بترن: شاشتها تفضل.
+      if (callId == _call?.id && _state.phase == CallPhase.incoming) return true;
+      try {
+        final row = await _repo.loadCall(callId);
+        if (row == null) return false;
+        if (row.status != CallStatus.ringing) return false;
+        return !ringExpired(ringDeadlineFor(row), DateTime.now());
+      } catch (error) {
+        debugPrint('[call] $error');
+        // مقدرناش نتأكد: مانقفلش شاشة مكالمة ممكن تكون شغالة فعلًا.
+        return true;
+      }
+    });
   }
 
   // ---------------------------------------------------------------
@@ -860,7 +963,7 @@ class CallService {
         // زي ما هو، وبنحط سبب المايك في تحذير منفصل مع خيار «استمر بدون
         // مايك» (سماع بس).
         _mediaFailed = true;
-        _awaitingMediaChoice = true;
+        _setAwaitingMediaChoice(true);
         _setState(_state.copyWith(
           note: _ringNote,
           micError: startErrorMessage(error),
@@ -869,12 +972,18 @@ class CallService {
         ));
         return;
       }
+      // الحظر مش عطل: السيرفر رفض المكالمة بنص واضح (errcode 42501). بنعرض
+      // النص زي ما هو، وبنسيب «جرّب تاني» و«ابعت رسالة صوتية» بره — الاتنين
+      // هيترفضوا بنفس السبب.
+      final blocked = isBlockedCallError(error);
+      if (blocked) _notify(blockedCallText);
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
-        reason: 'start_failed',
+        reason: blocked ? 'blocked' : 'start_failed',
         // سبب الفشل غالبًا المايك: نعرض له الإعدادات وبديل الرسالة الصوتية.
-        canFallback: true,
+        canFallback: !blocked,
+        allowRetry: !blocked,
       );
     }
   }
@@ -927,7 +1036,7 @@ class CallService {
       await _attachMicIfMissing();
       await _preparePeer();
       _mediaFailed = false;
-      _awaitingMediaChoice = false;
+      _setAwaitingMediaChoice(false);
       final answered = _state.phase == CallPhase.connecting;
       // المايك رجع: التحذير وزرار المحاولة بيتشالوا.
       _setState(_state.copyWith(
@@ -983,7 +1092,7 @@ class CallService {
     ));
     try {
       await _preparePeer(allowNoMic: true, answering: !iAmCaller);
-      _awaitingMediaChoice = false;
+      _setAwaitingMediaChoice(false);
       if (iAmCaller) {
         final offer = await _pc!.createOffer();
         final tuned =
@@ -1023,12 +1132,32 @@ class CallService {
     }
   }
 
+  /// نص السيرفر لما المكالمة تترفض بسبب الحظر (errcode 42501).
+  ///
+  /// بنعرضه للمستخدم زي ما هو بدل «مش قادر أبدأ المكالمة» المبهمة، وممنوع
+  /// يتقري كعطل شبكة: مفيش «جرّب تاني» ومفيش «ابعت رسالة صوتية» — الرسايل
+  /// نفسها مرفوضة في الاتجاهين.
+  static const String blockedCallText = 'مش مسموح تعمل مكالمة مع المستخدم ده';
+
+  /// رفض السيرفر للمكالمة بسبب الحظر. بنطابق النص العربي نفسه (مش الكود
+  /// لوحده): 42501 بيطلع كمان من RLS وملوش نفس المعنى.
+  static bool isBlockedCallError(Object error) {
+    if (error is PostgrestException) {
+      if (error.code == '42501' && error.message.contains(blockedCallText)) {
+        return true;
+      }
+    }
+    return error.toString().contains(blockedCallText);
+  }
+
   /// رسالة مفهومة للمستخدم بدل "مش قادر أبدأ" المبهة.
   ///
   /// الفحص الذري طلع إن المكالمة كانت بتفشل فورًا على الويب، والسبب مش
   /// بيبان للمستخدم. الرسالة دي بتقول السبب الحقيقي من غير ما تكشف تفاصيل
   /// تقنية زيادة.
   static String startErrorMessage(Object error) {
+    // الأول: نص السيرفر واضح ومفهوم، وأي تحويل تاني هيبقى أسوأ منه.
+    if (isBlockedCallError(error)) return blockedCallText;
     final text = error.toString().toLowerCase();
     if (text.contains('mic_timeout') || text.contains('timeout')) {
       return 'الميكروفون مش بيرد — اسمح له أو اقفل أي برنامج تاني بيستخدمه';
@@ -1055,6 +1184,9 @@ class CallService {
   /// شبكة وقعت، أو المستخدم لغى. دي بتظهر للمستخدم كرسالة واضحة، ومش
   /// بتتبعت لـ Crashlytics عشان التقارير تفضل كلها أعطال حقيقية.
   static bool _expectedCallError(Object error) {
+    // رفض بسبب الحظر قرار من السيرفر مش عطل: ممنوع يتسجل في Crashlytics
+    // كخطأ غير متوقع.
+    if (isBlockedCallError(error)) return true;
     final text = error.toString().toLowerCase();
     const known = <String>[
       'mic_timeout',
@@ -1172,20 +1304,39 @@ class CallService {
     if (peerName.trim().isEmpty) {
       unawaited(_fillPeerName(peerId));
     }
+    // مهلة الرنين قبل أي await: قبل كده كانت بتتسلّح بعد [_listenChat]، ولو
+    // الاشتراك فشل (شبكة/قناة) مفيش مؤقت خالص — والمستقبل يفضل على شاشة
+    // «مكالمة واردة» لمكالمة انتهت.
+    _armRingTimer(call);
     _startStatusPolling(const Duration(seconds: 1));  // design-lint: ok (مهلة شبكة، مش حركة)
-    await _listenChat(call.chatId);
+    try {
+      await _listenChat(call.chatId);
+    } catch (error) {
+      debugPrint('[call] $error');
+      // القناة وسيلة تسريع مش شرط: الجدول (القراءة) بيمشي المكالمة من غيرها.
+    }
     // ACK الرنين: جهازنا بدأ يرن فعلًا دلوقتي، بنقول للمتصل. من غير الإشارة
     // دي المتصل مايقولش «بيرن…» وهو مش عارف إذا حد رن ولا لأ.
     unawaited(_sendRingAck(call));
-    _ringTimer = Timer(ringTimeout, () {
-      if (ringTimedOutAsMissed(_state.phase,
+  }
+
+  /// مؤقت الرنين عند المستقبل، مربوط بـ[ringDeadlineFor] (الصف) مش بلحظة
+  /// العرض. لما يضرب بنقفل المكالمة «فائتة» محليًا وعلى السيرفر.
+  void _armRingTimer(CallSession call) {
+    _ringTimer?.cancel();
+    _ringTimer = null;
+    var remaining = ringDeadlineFor(call).difference(DateTime.now());
+    if (remaining.isNegative) remaining = Duration.zero;
+    _ringTimer = Timer(remaining, () {
+      if (!ringTimedOutAsMissed(_state.phase,
           answered: _call?.answeredAt != null)) {
-        unawaited(_finish(
-          status: 'missed',
-          note: 'مكالمة فائتة',
-          reason: 'no_answer',
-        ));
+        return;
       }
+      unawaited(_finish(
+        status: 'missed',
+        note: 'مكالمة فائتة',
+        reason: 'no_answer',
+      ));
     });
   }
 
@@ -1241,10 +1392,17 @@ class CallService {
     Duration interval = const Duration(milliseconds: 1500), // design-lint: ok (توقيت شبكة/إشارات، مش حركة واجهة)
   ]) {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(
-      interval,
-      (_) => unawaited(_pollCall()),
-    );
+    _pollTimer = null;
+    // نفس فحص [_pollIncoming]: التطبيق في الخلفية مفيش حد شايف شاشته،
+    // والإشعار بيمسك المكالمة هناك. من غير الفحص ده قبول من شاشة القفل كان
+    // بيسيب قراءة لجدول المكالمات كل ٥ ثواني طول المكالمة.
+    //
+    // الفحص عند التنفيذ مش عند التسليح: لو إشارة الرجوع للمقدمة ماوصلتش
+    // (الويب)، الدورة بترجع لوحدها بدل ما المكالمة تتجمّد على «بيتوصل…».
+    _pollTimer = Timer.periodic(interval, (_) {
+      if (!_foreground || pageHidden) return;
+      unawaited(_pollCall());
+    });
   }
 
   Future<void> _pollCall() async {
@@ -1256,7 +1414,34 @@ class CallService {
     _pollCallInFlight = true;
     try {
       final fresh = await _repo.loadCall(call.id);
-      if (fresh == null) return;
+      if (fresh == null) {
+        // الصف مش موجود (اتمسح أو بقى مش مرئي): الشاشة والمايك كانوا
+        // بيفضلوا مفتوحين للأبد. قراءة واحدة ممكن تكون شبكة، تلاتة ورا
+        // بعض معناها إن المكالمة مالهاش صف خلاص.
+        _missingPolls++;
+        if (_missingPolls >= 3) {
+          _missingPolls = 0;
+          await _finish(
+            status: 'ended',
+            note: 'انتهت المكالمة',
+            reason: 'gone',
+          );
+        }
+        return;
+      }
+      _missingPolls = 0;
+      // مهلة الرنين مصدرها الصف: المؤقت المحلي ممكن يضيع (التطبيق اتجمّد،
+      // أو الحالة اتغيّرت ولغته)، والصف بيفضل شايف الحقيقة.
+      if (_state.phase == CallPhase.incoming &&
+          fresh.status == CallStatus.ringing &&
+          ringExpired(ringDeadlineFor(fresh), DateTime.now())) {
+        await _finish(
+          status: 'missed',
+          note: 'مكالمة فائتة',
+          reason: 'no_answer',
+        );
+        return;
+      }
       // في أي مرحلة لسه مفتوحة — الجارية كمان: عشان إعادة التفاوض بعد
       // iceRestart والمرشحين اللي بيوصلوا متأخر. من غيرها كان الـoffer
       // الجديد بيتقرا من الجدول ما حدش بياخده والاتصال ما بيرجعش.
@@ -1369,7 +1554,12 @@ class CallService {
   /// [peerName] اسم المتصل لو معانا من الإشعار (الحمولة فيها `caller_name`)،
   /// بدل ما نستنى استعلام البروفايل والاسم يطلع فاضي في الأول.
   Future<void> showIncomingById(String callId, {String peerName = ''}) async {
-    if (callId.isEmpty || _state.isBusy) return;
+    if (callId.isEmpty) return;
+    if (_state.isBusy) {
+      // في مكالمة شغالة: «مشغول» بدل السكوت، والمتصل مايفضلش يرن ٤٥ ثانية.
+      unawaited(_declineAsBusy(callId));
+      return;
+    }
     final me = _myUid;
     if (me == null) return;
     try {
@@ -1958,7 +2148,10 @@ class CallService {
     }
     // نوع الشبكة: على بيانات الموبايل بنجبر السيرفر الوسيط من أول لحظة،
     // لأن الاتصال المباشر ورا CGNAT بيفشل والانتظار بيطوّل الرنين.
-    _policy = CallIcePolicy.forNetwork(await detectCallNetwork());
+    _policy = CallIcePolicy.forNetwork(
+      await detectCallNetwork(),
+      hasTurnServers: _turnServers.isNotEmpty,
+    );
     await _abortSetupIfAbandoned(setupCallId, stream: micStream);
     _diag = _diag.copyWith(
       networkKind: _policy.kind,
@@ -2127,6 +2320,40 @@ class CallService {
         canFallback: true,
       );
     }
+  }
+
+  /// بتضبط انتظار قرار المايك ومعاها مؤقته: ٣٠ ثانية ومافيش اختيار =
+  /// «سماع بس»، بدل مكالمة مفتوحة بلا نهاية محتملة.
+  void _setAwaitingMediaChoice(bool value) {
+    _awaitingMediaChoice = value;
+    _mediaChoiceTimer?.cancel();
+    _mediaChoiceTimer = null;
+    if (!value) return;
+    _mediaChoiceTimer = Timer(
+      const Duration(seconds: 30), // design-lint: ok (مهلة شبكة، مش حركة)
+      () => unawaited(_resolveMediaChoiceByTimeout()),
+    );
+  }
+
+  /// انتهت مهلة قرار المايك: بنكمّل «سماع بس»؛ ولو ده فشل كمان، بنقفل
+  /// المكالمة برسالة واضحة بدل ما تفضل معلّقة من غير أي مؤقت.
+  Future<void> _resolveMediaChoiceByTimeout() async {
+    if (!_awaitingMediaChoice) return;
+    final phase = _state.phase;
+    if (phase != CallPhase.outgoing && phase != CallPhase.connecting) return;
+    _setAwaitingMediaChoice(false);
+    _notify('مفيش اختيار في المايك — المكالمة هتكون سماع بس');
+    final warning = _state.micError;
+    await continueWithoutMic(keepWarning: warning.isEmpty ? null : warning);
+    if (!_mediaFailed) return;
+    final after = _state.phase;
+    if (after == CallPhase.ended || after == CallPhase.idle) return;
+    await _finish(
+      status: 'failed',
+      note: 'المكالمة فشلت — المايك مش شغال',
+      reason: 'mic_failed',
+      canFallback: true,
+    );
   }
 
   void _startConnectTimer() {
@@ -2342,13 +2569,16 @@ class CallService {
     } catch (error) {
       debugPrint('[call] $error');
       // الشبكة وقعت: المرشحين بيرجعوا للدور ويتكتبوا في المحاولة الجاية.
-      // قبل كده كانوا بيتحطوا في صف فاضي ويضيعوا، والاتصال ممكن ما يتمش.
+      // اللي بيرجع هو اللي اتبعت بس + اللي اتضاف والطلب في الطريق. قبل كده
+      // كان `..clear()..addAll(...)` بيقرا الليستة **بعد** المسح، فالمرشحين
+      // اللي وصلوا وسط الطلب كانوا بيضيعوا.
+      final retry = mergeUnsentCandidates(
+        pending: _localCandidates,
+        unsent: batch,
+      );
       _localCandidates
         ..clear()
-        ..addAll(mergeUnsentCandidates(
-          pending: _localCandidates,
-          unsent: batch,
-        ));
+        ..addAll(retry);
       _scheduleIceFlushRetry();
     }
   }
@@ -2497,6 +2727,12 @@ class CallService {
     if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) return;
     switch (status) {
       case CallStatus.accepted:
+        // جهاز تاني على نفس الحساب رد: المكالمة بقت شغالة هناك. بنقفل
+        // الرنين هنا محليًا بس، من غير أي كتابة على السيرفر.
+        if (_state.phase == CallPhase.incoming) {
+          await _dismissRingingElsewhere();
+          break;
+        }
         // المتصل: الطرف التاني رد، بنستنى الـ answer والاتصال
         if (_state.phase == CallPhase.outgoing) {
           _ringTimer?.cancel();
@@ -2541,6 +2777,24 @@ class CallService {
         break;
       case CallStatus.ringing:
         break;
+    }
+  }
+
+  /// جهاز تاني على نفس الحساب رد على المكالمة: الرنين هنا بيقف محليًا.
+  ///
+  /// مفيش أي كتابة على السيرفر: الصف `accepted` والجهاز اللي رد هو اللي
+  /// بيديره، وأي كتابة من هنا (`_finish`) كانت هتكتب `ended` على مكالمة
+  /// شغالة وتقفلها للطرفين.
+  Future<void> _dismissRingingElsewhere() async {
+    final call = _call;
+    final channel = _chatChannel;
+    _chatChannel = null;
+    _reset();
+    _emit(const CallUiState(phase: CallPhase.idle));
+    await _releasePeer();
+    await _closeChatChannel(channel);
+    if (call != null) {
+      await CallKitService.instance.endCall(call.id);
     }
   }
 
@@ -2708,6 +2962,9 @@ class CallService {
     String? reason,
     bool canFallback = false,
     bool optimistic = false,
+    // الحالات اللي مش عطل (زي الحظر) مالهاش «جرّب تاني»: الزرار بيوعد
+    // بمحاولة معروفة إنها هترفض بنفس الرسالة.
+    bool allowRetry = true,
   }) async {
     // نفس المكالمة بتتقفل خلاص: مفيش حاجة تتعمل تاني. مكالمة تانية ليها
     // مفتاحها هي، فمابتتأثرش بإنهاء لسه بيكتب في الخلفية.
@@ -2720,7 +2977,12 @@ class CallService {
     // إنهاء مكالمة متصلة بيتكتب declined، والسجل يقول إن حد رفض وهو رد.
     final wasConnected =
         _state.phase == CallPhase.active || call?.answeredAt != null;
-    final duration = _state.duration;
+    // المدة من الصف (answered_at → آخر لحظة) مش من عدّاد الواجهة.
+    final duration = callDurationFor(
+      answeredAt: call?.answeredAt,
+      endedAt: DateTime.now(),
+      ticked: _state.duration,
+    );
     final peerId = _state.peerId;
     final peerName = _state.peerName;
     // مكالمة وصلت فعلًا وخلصت: «انتهت المكالمة» والمدة، مش «مرفوضة».
@@ -2729,7 +2991,13 @@ class CallService {
     // رفض على مكالمة اتقبلت = تناقض. لو الصف على السيرفر عليه answered_at،
     // أي مسار بيحاول يكتب declined بيتحول لإنهاء عادي. ده بيمنع أي حدث
     // متأخر أو مؤقت إنه يقفل مكالمة شغالة ويكتب «مرفوضة».
-    if (!optimistic && status == 'declined' && call != null && !call.isClosed) {
+    // «مفيش رد» و«مرفوضة» مش قرار نهائي من عندنا: الصف هو الحقيقة. لو
+    // الطرف التاني رد في اللحظة الأخيرة (قبول وصل متأخر عندنا)، المكالمة
+    // «انتهت» مش «فائتة» — والطرفين لازم يقولوا نفس الكلام.
+    if (!optimistic &&
+        call != null &&
+        !call.isClosed &&
+        (status == 'declined' || reason == 'no_answer')) {
       try {
         final fresh = await _repo.loadCall(call.id);
         if (fresh != null && fresh.answeredAt != null) {
@@ -2746,7 +3014,12 @@ class CallService {
       status = 'ended';
       note = 'انتهت المكالمة';
       reason ??= 'hangup';
-    } else if (_mediaFailed && status != 'failed' && reason != 'canceled') {
+    } else if (_mediaFailed &&
+        status != 'failed' &&
+        reason != 'canceled' &&
+        // مكالمة محدش رد عليها فائتة مهما كان مايك المتصل: قبل كده الحالة
+        // كانت بتتحول failed/mic_failed والشاشة بتقول «مفيش رد».
+        reason != 'no_answer') {
       // المايك هو اللي فشل: مفيش حد رفض ومفيش حد فاته حاجة. الطرف التاني
       // لازم يشوف «فشلت المكالمة»، مش «مرفوضة».
       //
@@ -2755,8 +3028,21 @@ class CallService {
       status = 'failed';
       reason = 'mic_failed';
     }
+    // المستقبل اللي ما ردّش: مفيش «انتهت» في سجله (شوف [endStatusForSide]).
+    final sideStatus = endStatusForSide(
+      status: status,
+      answered: call?.answeredAt != null,
+      iAmCallee: call != null && call.calleeId == _myUid,
+      phase: _state.phase,
+    );
+    if (sideStatus != status) {
+      status = sideStatus;
+      note = 'مكالمة فائتة';
+      reason = 'no_answer';
+    }
     // الإلغاء مش فشل: مفيش زرار «جرّب تاني»، والشاشة بتقفل لوحدها.
-    final retryable = !wasConnected &&
+    final retryable = allowRetry &&
+        !wasConnected &&
         reason != 'canceled' &&
         (canFallback ||
             status == 'declined' ||
@@ -2775,6 +3061,8 @@ class CallService {
     _durationTimer?.cancel();
     _usageTimer?.cancel();
     _usageTimer = null;
+    _mediaChoiceTimer?.cancel();
+    _mediaChoiceTimer = null;
 
     // الشاشة الأول، والشبكة بعدها: لو الكتابة علّقت (شبكة واقعة) الشاشة
     // كانت تفضل على «بيرن…» وزرار الإلغاء مايعملش حاجة.
@@ -2856,19 +3144,27 @@ class CallService {
 
     try {
       if (call != null && !call.isClosed) {
-        try {
-          // bye لكل نهاية يعرفها الطرف التاني فورًا. ماعدا الرفض: ده
-          // بيتقال بالحالة عشان المتصل يشوف «مرفوضة» مش «انتهت».
-          if (wasConnected || status != 'declined') {
+        // bye لكل نهاية يعرفها الطرف التاني فورًا. ماعدا الرفض: ده
+        // بيتقال بالحالة عشان المتصل يشوف «مرفوضة» مش «انتهت».
+        //
+        // الإشارة والحالة في try منفصلين: قبل كده فشل `bye` كان بيعدّي
+        // على كتابة الحالة، والصف يفضل مفتوح على السيرفر والشاشة مقفولة.
+        if (wasConnected || status != 'declined') {
+          try {
             await _repo
                 .sendSignal(callId: call.id, kind: 'bye')
                 .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
+          } catch (error) {
+            debugPrint('[call] $error');
+            // الحالة تحت هي اللي بتقفل الصف فعلًا؛ bye مجرد تسريع.
           }
+        }
+        try {
           await _repo
               .updateStatus(callId: call.id, status: status, reason: reason)
               .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
         } catch (error) {
-      debugPrint('[call] $error');
+          debugPrint('[call] $error');
           // لو النت وقع: الحالة هتتقفل في المحاولة الجاية من الطرف التاني.
           // والشاشة اتقفلت خلاص (إلغاء متفائل)، فلازم رسالة بس.
           if (optimistic) {
@@ -2919,7 +3215,7 @@ class CallService {
       // جديدة، فرفض متأخر يعدّي على قبول لسه بيتم.
       if ((call?.id ?? '') == _endKey) {
         _accepting = false;
-        _awaitingMediaChoice = false;
+        _setAwaitingMediaChoice(false);
       }
     }
   }
@@ -3006,6 +3302,9 @@ class CallService {
     _usageTimer = null;
     _lastRelayBytes = 0;
     _mediaFailed = false;
+    _accepting = false;
+    _setAwaitingMediaChoice(false);
+    _missingPolls = 0;
     _usingTurn = false;
     _localCandidates.clear();
     _relayInPlay = false;

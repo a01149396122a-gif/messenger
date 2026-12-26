@@ -124,15 +124,20 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       case CallHistoryFilter.all:
         return calls;
       case CallHistoryFilter.missed:
-        // الفائتة = مكالمة جاتلي أنا وما اتردّش عليها. المكالمة اللي أنا
-        // بدأتها ولغيتها (أو ما اتردّش عليها) مش «فائتة» عندي — ولو دخلت
-        // هنا، كل صف صادر بيبان في الفلترين والقايمة ما بتتغيّرش خالص.
+        // كل صف حالته `missed` بيظهر هنا، من أي ناحية. قبل كده كان فيه
+        // شرط `callerId != me` كمان، فصف «محدش رد» على جهاز المتصل كان
+        // بيتخفي من الفلتر والسجل يبان فاضي وهو فيه مكالمة فائتة.
+        // الاستثناء الوحيد: اللي أنا لغيتها بنفسي (end_reason=canceled) —
+        // دي مش مكالمة فائتة، وبتتقرا في السجل «ألغيتها».
+        // المرفوضة/الفاشلة بتفضل للمستقبل بس: عند المتصل دي «اترفضت»،
+        // مش مكالمة فاتته.
         return calls
             .where((call) =>
-                call.callerId != _mine &&
-                (call.status == CallStatus.missed ||
-                    call.status == CallStatus.declined ||
-                    call.status == CallStatus.failed))
+                (call.status == CallStatus.missed &&
+                    call.endReason != 'canceled') ||
+                (call.callerId != _mine &&
+                    (call.status == CallStatus.declined ||
+                        call.status == CallStatus.failed)))
             .toList();
       case CallHistoryFilter.outgoing:
         return calls.where((call) => call.callerId == _mine).toList();

@@ -20,10 +20,17 @@ void main() {
       expect(networkKindFromNames(<String>['ap0']), CallNetworkKind.wifi);
     });
 
-    test('بيانات موبايل بتغلب الواي فاي لو الاتنين موجودين', () {
+    test('الواي فاي بيغلب بيانات الموبايل لو الاتنين موجودين', () {
+      // أندرويد بيسيب `rmnet_data0` شغالة والواي فاي متوصل. القاعدة القديمة
+      // (أول rmnet = بيانات) كانت بتحوّل معظم الأجهزة لبيانات موبايل،
+      // فالمكالمة تتبني relay إجباري وكل الترافيك يعدّي على TURN.
       expect(
         networkKindFromNames(<String>['wlan0', 'rmnet_data1']),
-        CallNetworkKind.cellular,
+        CallNetworkKind.wifi,
+      );
+      expect(
+        networkKindFromNames(<String>['rmnet_data1', 'wlan0']),
+        CallNetworkKind.wifi,
       );
     });
 
@@ -33,14 +40,39 @@ void main() {
   });
 
   group('إعدادات ICE', () {
-    test('على بيانات الموبايل: relay إجباري', () {
-      final policy = CallIcePolicy.forNetwork(CallNetworkKind.cellular);
+    test('بيانات موبايل + سيرفر وسيط: relay إجباري', () {
+      final policy = CallIcePolicy.forNetwork(
+        CallNetworkKind.cellular,
+        hasTurnServers: true,
+      );
       expect(policy.relayOnly, isTrue);
     });
 
+    test('بيانات موبايل من غير سيرفر وسيط: بنجرب المباشر', () {
+      // الكوتة خلصت و`ice-servers` رجّع STUN بس. relay إجباري بقائمة سيرفرات
+      // فاضية = كل مكالمة بتفشل بعد ~١٣ ثانية، والمباشر كان ممكن ينجح.
+      final policy = CallIcePolicy.forNetwork(
+        CallNetworkKind.cellular,
+        hasTurnServers: false,
+      );
+      expect(policy.relayOnly, isFalse);
+    });
+
     test('على الواي فاي والشبكة المجهولة: بنجرب المباشر الأول', () {
-      expect(CallIcePolicy.forNetwork(CallNetworkKind.wifi).relayOnly, isFalse);
-      expect(CallIcePolicy.forNetwork(CallNetworkKind.unknown).relayOnly, isFalse);
+      expect(
+        CallIcePolicy.forNetwork(
+          CallNetworkKind.wifi,
+          hasTurnServers: true,
+        ).relayOnly,
+        isFalse,
+      );
+      expect(
+        CallIcePolicy.forNetwork(
+          CallNetworkKind.unknown,
+          hasTurnServers: true,
+        ).relayOnly,
+        isFalse,
+      );
     });
   });
 
