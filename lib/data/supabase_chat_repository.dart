@@ -2067,10 +2067,23 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<int> deleteMyMessages(List<String> messageIds) async {
     if (messageIds.isEmpty) return 0;
-    final result = await _db.rpc('delete_my_messages', params: {
-      'p_message_ids': messageIds,
-    });
-    return (result as num?)?.toInt() ?? 0;
+    // اسم الباراميتر على السيرفر `p_ids`. الكود كان بيبعت `p_message_ids`،
+    // وPostgREST بيرد 404 (PGRST202) فالحذف عندي كان بيفشل دايمًا: الرسالة
+    // تختفي من الشاشة وترجع تاني أول ما المستخدم يخرج ويدخل.
+    // بنجرّب الاسم الصح الأول، وبنرجع للاسم القديم لو الدالة على السيرفر
+    // لسه بالشكل القديم.
+    try {
+      final result = await _db.rpc('delete_my_messages', params: {
+        'p_ids': messageIds,
+      });
+      return (result as num?)?.toInt() ?? 0;
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      final result = await _db.rpc('delete_my_messages', params: {
+        'p_message_ids': messageIds,
+      });
+      return (result as num?)?.toInt() ?? 0;
+    }
   }
 
   @override
