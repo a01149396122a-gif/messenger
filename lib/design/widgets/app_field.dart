@@ -181,30 +181,40 @@ class _AppFieldState extends State<AppField> {
       ),
     );
 
-    return Semantics(
-      textField: true,
-      label: widget.semanticLabel ?? widget.hintText,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          field,
-          if (hasError)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: Space.u16,
-                top: Space.u4,
-              ),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  widget.errorText!,
-                  style: typography.caption.copyWith(color: tokens.danger),
-                ),
+    final Widget content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        field,
+        if (hasError)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: Space.u16,
+              top: Space.u4,
+            ),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                widget.errorText!,
+                style: typography.caption.copyWith(color: tokens.danger),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
+
+    // مفيش `textField: true` هنا: الـ`TextField` جوّه بيعرّف نفسه كحقل نص،
+    // والـSemantics اللي فوق كانت بتضيف **عقدة تانية** بنفس الليبل (قارئ
+    // الشاشة كان بيقول «حقل نص، دوّر على محادثة أو رسالة» مرتين، وواحدة
+    // منهم بتتقري معطّلة لأن العقدة الخارجية مالهاش إجراءات تحرير).
+    //
+    // وكمان: لما الليبل هو نفسه الـhint، مفيش داعي لأي غلاف — الـTextField
+    // بيعلن الـhint بنفسه، والغلاف كان بيخلي الليبل يتكرر مرتين في نفس
+    // العقدة («…\n…»). الغلاف بيفضل بس لما يكون فيه ليبل مختلف فعلًا
+    // (زي «الرقم السري» على حقل نقط).
+    final String? explicitLabel = widget.semanticLabel;
+    return (explicitLabel == null || explicitLabel == widget.hintText)
+        ? content
+        : Semantics(label: explicitLabel, child: content);
   }
 }

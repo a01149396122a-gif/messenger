@@ -6,6 +6,7 @@ import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
+import 'cached_media_image.dart';
 import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
 import '../../data/crash_reporting.dart';
@@ -1332,29 +1333,34 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ),
         itemBuilder: (context, index) {
           final item = _mediaItems[index];
-          final url = item.thumbnailPath ?? item.attachmentPath;
+          // نفس مسار المصغّرات اللي شغال في «جميع الوسائط» والشات:
+          // `Image.network` على مسار التخزين كان بيفشل دايمًا (المسار مش URL،
+          // والباكِت خاص) فالبلاطة كانت بتطلع أيقونة صورة مكسورة.
+          final String? thumbPath =
+              item.thumbnailPath ?? item.attachmentPath;
+          final bool realThumb = thumbPath != item.attachmentPath;
           return InkWell(
             onTap: _openMedia,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(Radii.r4),
-              child: ColoredBox(
-                color: context.colors.card,
-                child: url == null
-                    ? Icon(
+              child: thumbPath == null
+                  ? ColoredBox(
+                      color: context.colors.card,
+                      child: Icon(
                         Icons.image_outlined,
                         size: Sizes.iconMd,
                         color: context.colors.textSecondary,
-                      )
-                    : Image.network(
-                        url,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Icon(
-                          Icons.image_outlined,
-                          size: Sizes.iconMd,
-                          color: context.colors.textSecondary,
-                        ),
                       ),
-              ),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, tile) => CachedMediaImage(
+                        path: thumbPath,
+                        width: tile.maxWidth,
+                        height: tile.maxHeight,
+                        fit: BoxFit.cover,
+                        alwaysLoad: realThumb,
+                      ),
+                    ),
             ),
           );
         },
@@ -2048,7 +2054,14 @@ class _CircleAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    // الدواير دي أيقونة + ليبل تحتها؛ من غير العقدة دي قارئ الشاشة كان
+    // بيلاقي زر من غير اسم (الأيقونة مش بتعلن حاجة).
+    return Semantics(
+      button: true,
+      label: label,
+      enabled: onTap != null,
+      excludeSemantics: true,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Material(
@@ -2078,6 +2091,7 @@ class _CircleAction extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

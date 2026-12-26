@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
+import 'package:messenger/features/chat/cached_media_image.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -174,7 +175,10 @@ void main() {
 
     await openTab(tester, 'الوسائط');
     expect(find.byType(GridView), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(5));
+    // المصغّرة بتمر على نفس مسار `CachedMediaImage` اللي شغال في «جميع
+    // الوسائط» والشات. `Image.network` على مسار التخزين كان بيفشل دايمًا
+    // (المسار مش URL والباكِت خاص) فالبلاطة كانت أيقونة صورة مكسورة.
+    expect(find.byType(CachedMediaImage), findsNWidgets(5));
     expect(find.text('٥ عنصر'), findsOneWidget);
   });
 

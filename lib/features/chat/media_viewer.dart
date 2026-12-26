@@ -12,6 +12,7 @@ import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
+import 'media_file_name.dart';
 import '../../theme/tokens.dart';
 import 'media_io_stub.dart'
     if (dart.library.js_interop) 'media_io_web.dart'
@@ -616,12 +617,13 @@ class _MediaViewerState extends State<MediaViewer>
     _toast('مش قادر أشارك الصورة');
   }
 
-  /// اسم الملف اللي بيتعرض في شيت المشاركة وفي المعرض.
-  String _fileNameFor(String path) {
-    final raw = path.split('/').last;
-    if (raw.contains('.')) return raw;
-    return '$raw.jpg';
-  }
+  /// اسم الملف اللي بيتعرض في شيت المشاركة وفي التنزيل (شوف
+  /// [mediaFileNameFor]).
+  String _fileNameFor(String path) => mediaFileNameFor(
+        path: path,
+        attachmentName: _currentMessage?.attachmentName,
+        caption: _currentMessage?.content,
+      );
 
   void _toast(String text) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -918,10 +920,17 @@ class _MediaViewerState extends State<MediaViewer>
       ),
       child: Row(
         children: <Widget>[
-          IconButton(
-            tooltip: 'رجوع',
-            icon: Icon(Icons.arrow_back, color: c.onMedia),
-            onPressed: () => Navigator.of(context).maybePop(),
+          // اسم واحد للزر: الـTooltip لوحده كان بيضيف عقدة تانية، فقارئ
+          // الشاشة كان بيقول «رجوع رجوع».
+          Semantics(
+            button: true,
+            label: 'رجوع',
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: 'رجوع',
+              icon: Icon(Icons.arrow_back, color: c.onMedia),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
           ),
           // عنوان سطرين زي الفيديو: اسم المرسل فوق (والعدّاد جنبه)،
           // وتحته اسم المحادثة على سطر كامل. العدّاد كان على سطر الاسم
@@ -1712,10 +1721,15 @@ class _MediaViewerState extends State<MediaViewer>
         backgroundColor: c.mediaCanvas,
         foregroundColor: c.onMedia,
         elevation: 0,
-        leading: IconButton(
-          tooltip: 'رجوع',
-          icon: Icon(Icons.arrow_back, color: c.onMedia),
-          onPressed: () => Navigator.of(context).maybePop(),
+        leading: Semantics(
+          button: true,
+          label: 'رجوع',
+          excludeSemantics: true,
+          child: IconButton(
+            tooltip: 'رجوع',
+            icon: Icon(Icons.arrow_back, color: c.onMedia),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
         ),
       ),
       body: Center(
