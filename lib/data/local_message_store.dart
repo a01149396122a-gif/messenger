@@ -34,6 +34,15 @@ class LocalMessageStore {
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
   String _hiddenKey(String chatId) => 'hidden_v1_${_scope}_$chatId';
 
+  /// بصمة صغيرة عن آخر لقطة محفوظة: مع أي revision اتكتبت، وأعلى seq فيها،
+  /// وعدد رسايلها.
+  ///
+  /// مفتاح لوحده (مش جوه اللقطة) عن قصد: أي بيلد قديم ما بيعرفوش فبيتجاهله
+  /// زي ما هو، والرجوع لنسخة قديمة بيمسحه بالمسح العادي. اللي بيقراه
+  /// بيقدر يعرف `afterSeq`/`afterRevision` بتوع المزامنة من قراءة صغيرة
+  /// بدل ما يستنى فك اللقطة كلها.
+  String _hintKey(String chatId) => 'hint_v1_${_scope}_$chatId';
+
   /// أقصى عدد معرّفات مخفية بنحفظها لكل محادثة.
   ///
   /// الطقم بيكبر مع كل «حذف عندي»، ومفيش داعي نحتفظ بكل تاريخ المحادثة:
@@ -144,6 +153,35 @@ class LocalMessageStore {
     }
   }
 
+  /// بصمة آخر لقطة: `revision` اللي اتكتبت معاها، وأعلى seq فيها، وعدد
+  /// رسايلها. `null` يعني مفيش بصمة (كاش قديم أو محادثة متمسوحة).
+  ///
+  /// البصمة مش بديل عن اللقطة: اللي بيقراها لازم يتحقق من `revision` ومن
+  /// إن اللقطة نفسها فيها رسايل ظاهرة، ولو حصل خلاف يرجع يقرا اللقطة
+  /// ويتصرف زي الكود القديم.
+  Future<({int revision, int maxSeq, int count})?> loadHint(
+    String chatId,
+  ) async {
+    final key = _hintKey(chatId);
+    final scope = _scope;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return null;
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final r = decoded['r'];
+      final m = decoded['m'];
+      final n = decoded['n'];
+      if (r is! int || m is! int || n is! int) return null;
+      if (r <= 0 || m <= 0 || n <= 0) return null;
+      return (revision: r, maxSeq: m, count: n);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// معرّفات الرسايل المخفية عن صاحب الحساب في المحادثة دي.
   Future<Set<String>> loadHidden(String chatId) async {
     final key = _hiddenKey(chatId);
@@ -200,7 +238,11 @@ class LocalMessageStore {
   /// الفشل مش استثناء: الكاش مش حرج، بس اللي بيعتمد عليه (حفظ الـrevision)
   /// لازم يعرف إن الرسايل ما اتخزّنتش — من غير كده الـrevision بيتكتب
   /// والمزامنة بتتخطّى رسايل مش موجودة على القرص.
-  Future<bool> save(String chatId, List<ChatMessage> messages) {
+  Future<bool> save(
+    String chatId,
+    List<ChatMessage> messages, {
+    int revision = 0,
+  }) {
     final key = _key(chatId);
     final scope = _scope;
     final purge = _purgeGeneration[chatId] ?? 0;
@@ -231,6 +273,7 @@ class LocalMessageStore {
           purge: purge,
           epoch: epoch,
           messages: messages,
+          revision: revision,
         );
     final queued = previous.then((_) => write(), onError: (Object _) => write());
     _writeQueue[key] = queued;
@@ -246,6 +289,7 @@ class LocalMessageStore {
     required int purge,
     required int epoch,
     required List<ChatMessage> messages,
+    required int revision,
   }) async {
     try {
       // لقطة أحدث اتكتبت خلاص: دورها فات.
@@ -265,7 +309,33 @@ class LocalMessageStore {
       if (_globalPurge != epoch) return false;
       final ok = await prefs.setString(key, raw);
       if (ok) _writtenGeneration[key] = generation;
-      return ok;
+      if (!ok) return false;
+      // البصمة بتتكتب مع اللقطة، بنفس الـrevision اللي الحفظ ده بيحمله:
+      // القراءة بعدين بتتأكد إن الاتنين لسه متطابقين قبل ما تعتمد عليها.
+      // البصمة تحسين مش بيانات: فشلها ما يفشّلش الحفظ (لو فشّل، الـrevision
+      // بيتكتب والفتحة الجاية بتمشي على مسار الكود القديم).
+      try {
+        final hintKey = _hintKey(chatId);
+        if (revision <= 0) {
+          await prefs.remove(hintKey);
+        } else {
+          var maxSeq = 0;
+          for (final m in trimmed) {
+            if (m.seq > maxSeq) maxSeq = m.seq;
+          }
+          await prefs.setString(
+            hintKey,
+            jsonEncode(<String, int>{
+              'r': revision,
+              'm': maxSeq,
+              'n': trimmed.length,
+            }),
+          );
+        }
+      } catch (_) {
+        // الكاش شغال من غير بصمة.
+      }
+      return true;
     } catch (_) {
       return false;
     }
@@ -330,14 +400,15 @@ class LocalMessageStore {
     final key = _key(chatId);
     final revKey = _revKey(chatId);
     final hiddenKey = _hiddenKey(chatId);
+    final hintKey = _hintKey(chatId);
     final scope = _scope;
     // المسح بياخد رقم جديد: أي حفظ بدأ قبله وما كتبش لسه بيتلغي، وإلا
     // رسايل محادثة خرجت منها (أو حساب اتسجّل خروجه) بترجع للقرص بعد المسح.
     _purgeGeneration[chatId] = (_purgeGeneration[chatId] ?? 0) + 1;
     final previous = _writeQueue[key] ?? Future<bool>.value(false);
     final queued = previous.then(
-      (_) => _removeKeys(key, revKey, hiddenKey, scope),
-      onError: (Object _) => _removeKeys(key, revKey, hiddenKey, scope),
+      (_) => _removeKeys(key, revKey, hiddenKey, hintKey, scope),
+      onError: (Object _) => _removeKeys(key, revKey, hiddenKey, hintKey, scope),
     );
     _writeQueue[key] = queued;
     try {
@@ -352,6 +423,7 @@ class LocalMessageStore {
     String key,
     String revKey,
     String hiddenKey,
+    String hintKey,
     String scope,
   ) async {
     try {
@@ -360,6 +432,7 @@ class LocalMessageStore {
       await prefs.remove(key);
       await prefs.remove(revKey);
       await prefs.remove(hiddenKey);
+      await prefs.remove(hintKey);
       return true;
     } catch (_) {
       return false;
@@ -374,7 +447,10 @@ class LocalMessageStore {
       final prefs = await debugPrefs();
       final keys = prefs
           .getKeys()
-          .where((k) => k.startsWith('msgs_v2_') || k.startsWith('rev_v1_'))
+          .where((k) =>
+              k.startsWith('msgs_v2_') ||
+              k.startsWith('rev_v1_') ||
+              k.startsWith('hint_v1_'))
           .toList();
       for (final key in keys) {
         await prefs.remove(key);

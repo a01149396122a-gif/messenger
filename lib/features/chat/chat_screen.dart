@@ -1187,7 +1187,10 @@ class _ChatScreenState extends State<ChatScreen>
     // من الكاش قبل ما نعرف السيرفر قبلها ولا لأ.
     final snapshot = _cacheMessages();
     final wrote = await _cacheSaveGuard.save(
-      saveMessages: () => _store.save(widget.chat.id, snapshot),
+      // البصمة بتتكتب مع اللقطة بنفس الـrevision: الفتحة الجاية بتعتمد
+      // عليها في تحديد استعلام المزامنة قبل الفك.
+      saveMessages: () =>
+          _store.save(widget.chat.id, snapshot, revision: revision),
       revision: revision,
       saveRevision: (rev) => _store.saveRevision(widget.chat.id, rev),
     );
@@ -1544,6 +1547,7 @@ class _ChatScreenState extends State<ChatScreen>
     // كلهم.
     final revisionFuture = _store.loadRevision(widget.chat.id);
     final hiddenFuture = _store.loadHidden(widget.chat.id);
+    final hintFuture = _store.loadHint(widget.chat.id);
     // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
     // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
     final cachedFuture = _store.load(
@@ -1551,6 +1555,9 @@ class _ChatScreenState extends State<ChatScreen>
       keep: _starred,
       dropExpired: _starredLoaded,
     );
+    // الاستعلام ده طلع من البصمة قبل الفك؟ (بيتحسب هنا لأن
+    // `_cachedRevision` بيتصفّر تحت لو الكاش طلع فاضي.)
+    var hintUsed = false;
     _cachedRevision = await revisionFuture;
     // المخفي لازم يبقى في الذاكرة قبل أي رسالة تدخل: الكاش بيفلتر بنفسه،
     // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
@@ -1559,6 +1566,21 @@ class _ChatScreenState extends State<ChatScreen>
     _hidden
       ..clear()
       ..addAll(hidden);
+    // البصمة: لو لسه متطابقة مع الـrevision المقروء، يعني فيه لقطة فيها
+    // رسايل ظاهرة اتحفظت معاه. ساعتها نعرف afterSeq/afterRevision قبل
+    // الفك، فالاستعلام بيطلع بالقيم اللي الكود القديم كان هيطلعها بالظبط
+    // — بس من غير ما يستنى فك اللقطة كلها.
+    //
+    // البصمة بتقرر أي استعلام يطلع وبس: مفيش حاجة على الشاشة بتتقري منها.
+    final hint = await hintFuture;
+    final hintUsable = hint != null &&
+        hint.revision == _cachedRevision &&
+        hint.count > 0 &&
+        hint.maxSeq > 0;
+    if (hintUsable) {
+      hintUsed = true;
+      _listen(afterSeq: hint.maxSeq, afterRevision: hint.revision);
+    }
     final cached = await cachedFuture;
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
@@ -1605,7 +1627,24 @@ class _ChatScreenState extends State<ChatScreen>
 
     // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
     // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
-    _listen();
+    if (_sub == null) {
+      _listen();
+    } else if (hintUsed && cached.isEmpty) {
+      // البصمة كانت قديمة: الفك طلع مفيش رسالة ظاهرة (كله مخفي أو وقته
+      // عدّى). البصمة قالت إن فيه رسايل، فبنقفل الاشتراك ونعيده من الصفر:
+      // نفس نتيجة الكود القديم بالظبط، بس بطلب زيادة واحد.
+      //
+      // الشرط على `cached` (نتيجة الفك) مش على `_bySeq`: الاستعلام
+      // اللي طلع بدري ممكن يكون وصّل صفحة من السيرفر قبل الفك، وده مش
+      // دليل إن الكاش كان فيه رسايل.
+      _sub?.cancel();
+      _sub = null;
+      // (0، 0) صريحة: الاستعلام اللي طلع بدري ممكن يكون ملّى `_bySeq` من
+      // صفحة السيرفر، ولو حسبنا afterSeq من `_bySeq` هنا هنروح لفرع
+      // «التعديلات» بـrevision صفر — يعني سحب المحادثة كلها بدل صفحة
+      // واحدة. الكود القديم كان بيبدأ 0/0 في الحالة دي.
+      _listen(afterSeq: 0, afterRevision: 0);
+    }
     _messagesRequested = true;
     _maybeStartDeferred();
     // إصلاح الميديا الناقصة بعد ما الاستعلام طلع: كل نداء هنا
@@ -1667,21 +1706,22 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  void _listen() {
+  void _listen({int? afterSeq, int? afterRevision}) {
     if (_sub != null) return;
     // التحديثات الحية للمحادثة دي بس (broadcast)، وبنبدأ من آخر seq عندنا
     // في الكاش بدل "آخر 30" — عشان ما تبقاش فجوة بين الكاش والداتابيز
-    final cachedMax =
+    final cachedMax = afterSeq ??
         // SplayTreeMap.lastKey = O(log N). الـreduce كان بيلف على كل
         // الرسايل (١٠٠٠ رسالة = ٩٩٩ مقارنة) وبيتنادى مع كل رسالة واردة.
-        _bySeq.isEmpty ? 0 : _bySeq.lastKey()!;
+        (_bySeq.isEmpty ? 0 : _bySeq.lastKey()!);
     _sub = widget.repository
         .watchMessages(
       widget.chat.id,
       afterSeq: cachedMax,
       // نفس السبب: مخزن فاضي = نبدأ من الصفر، مش من revision قديم.
       // _bySeq هو اللي اتعبّى من الكاش فوق، ففاضي هنا = الكاش فاضي.
-      afterRevision: _bySeq.isEmpty ? 0 : _cachedRevision,
+      afterRevision:
+          afterRevision ?? (_bySeq.isEmpty ? 0 : _cachedRevision),
     )
         .listen(
       (incoming) {
