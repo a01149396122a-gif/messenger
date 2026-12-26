@@ -104,6 +104,8 @@ import 'voice/voice_record_controller.dart';
 import 'voice/voice_temp_file_store_io.dart';
 import 'voice/voice_temp_file_store_web_stub.dart'
     if (dart.library.js_interop) 'voice/voice_temp_file_store_web.dart';
+import 'voice/voice_web_recorder_adapter_stub.dart'
+    if (dart.library.js_interop) 'voice/voice_web_recorder_adapter.dart';
 import 'voice/voice_web_mime.dart';
 import 'chat_info_screen.dart';
 import 'chat_voice_bubble.dart';
@@ -686,6 +688,9 @@ class _ChatScreenState extends State<ChatScreen>
   VoiceRecordController? _voice;
   LazyRecordPackageAdapter? _voiceAdapter;
 
+  /// مسجل الويب (MediaRecorder مباشرة). null على الموبايل.
+  WebAudioRecorderAdapter? _voiceWebRecorder;
+
   /// مخزن تسجيل الويب (بايتس في الذاكرة). null على الموبايل، واللي بيقرا
   /// التسجيل بعد كده بيعرف من هنا إنه على الويب.
   WebVoiceTempFileStore? _voiceWebStore;
@@ -1219,6 +1224,9 @@ class _ChatScreenState extends State<ChatScreen>
     final LazyRecordPackageAdapter? adapter = _voiceAdapter;
     _voiceAdapter = null;
     if (adapter != null) unawaited(adapter.dispose());
+    final WebAudioRecorderAdapter? webRecorder = _voiceWebRecorder;
+    _voiceWebRecorder = null;
+    if (webRecorder != null) unawaited(webRecorder.dispose());
     PerfLog.channels('chat_closed');
     // رسالة الحالة (زي «الصوت مش بيشتغل») بتفضل متعلقة فوق الشاشات التانية
     // لو المستخدم خرج من المحادثة قبل ما الست ثواني تخلص. بنشيلها مع الخروج.
@@ -8547,8 +8555,15 @@ class _ChatScreenState extends State<ChatScreen>
   /// بتجهّز ماكينة التسجيل مرة واحدة للشاشة.
   void _initVoiceRecorder() {
     if (!FeatureFlags.voiceLockAndPause) return;
-    final LazyRecordPackageAdapter adapter = LazyRecordPackageAdapter();
+    // على الويب مسجلنا: نوع التسجيل بيتأكد ببناء `MediaRecorder` نفسه،
+    // لأن `isTypeSupported` بيرجّع true لنوع الباني بيرفضه، والتسجيل كان
+    // بيفشل برسالة «المتصفح مش مدعوم» وهو سليم.
+    final WebAudioRecorderAdapter? webRecorder =
+        kIsWeb ? WebAudioRecorderAdapter() : null;
+    final LazyRecordPackageAdapter? adapter =
+        webRecorder == null ? LazyRecordPackageAdapter() : null;
     _voiceAdapter = adapter;
+    _voiceWebRecorder = webRecorder;
     // على الويب مفيش ملفات: `record` بيسجل في الذاكرة وبيرجّع لينك `blob:`
     // بعد `stop()`، و`getTemporaryDirectory()` بيرمي هناك. فبنختار مخزن
     // الذاكرة ومسار وهمي على الويب بس — الموبايل زي ما هو بالظبط.
@@ -8556,7 +8571,7 @@ class _ChatScreenState extends State<ChatScreen>
         kIsWeb ? WebVoiceTempFileStore() : null;
     _voiceWebStore = webStore;
     _voice = VoiceRecordController(
-      recorder: adapter,
+      recorder: webRecorder ?? adapter!,
       fileStore: webStore ?? const IoVoiceTempFileStore(),
       buildFilePath: (String localId) async {
         // المسار اللي بيتكتب هنا مش مستخدم على الويب (مفيش ملف يتكتب
