@@ -140,6 +140,11 @@ class ChatScreen extends StatefulWidget {
   @visibleForTesting
   static int debugBuildCount = 0;
 
+  /// عدّاد حسابات القايمة المعروضة (الألبوم + خريطة الصفوف) — للاختبارات
+  /// بس: بيورّي كام مرة الحساب التقيل ده اتنفّذ.
+  @visibleForTesting
+  static int debugDisplayBuilds = 0;
+
   const ChatScreen({
     super.key,
     required this.repository,
@@ -319,6 +324,9 @@ class _ChatScreenState extends State<ChatScreen>
     for (var i = 0; i < _outgoing.length; i++) {
       if (_outgoing[i].clientMsgId == clientMsgId) {
         _outgoing[i] = _outgoing[i].copyWith(localStatus: status);
+        // القايمة المعروضة شايلة النسخة القديمة بالـid: لازم تتجدّد عشان
+        // الفقاعة تشوف الحالة الجديدة (فشلت مثلًا).
+        _displayEpoch++;
         return;
       }
     }
@@ -1356,6 +1364,10 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_voiceStateSub?.cancel());
     _voiceTick?.cancel();
     _voicePosition.dispose();
+    for (final ValueNotifier<double> notifier in _downloadProgress.values) {
+      notifier.dispose();
+    }
+    _downloadProgress.clear();
     _uploadProgress.dispose();
     _videoJobProgress.dispose();
     // قفل الشات = مشغل الفيديو يقف ويتشال من الذاكرة.
@@ -2980,6 +2992,9 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted) return;
       _setStateBatched(() {
         _starred = starred.map((m) => m.id).toSet();
+        // الاستبدال الكامل ممكن يخلّي العدد زي ما هو، والمحفوظ بيأثر في
+        // [_visible] (المحفوظ ما بيتشالش لما وقته يخلص).
+        _displayEpoch++;
         _starredLoaded = true;
         // المحفوظ اللي كان وقته عدّى وانتظر النجمة: بيرجع مكانه.
         for (final m in _pendingStarCheck) {
@@ -4188,6 +4203,9 @@ class _ChatScreenState extends State<ChatScreen>
   void _put(ChatMessage message) {
     if (_hidden.contains(message.id)) return;
     _bySeq[message.seq] = message;
+    // نسخة جديدة لنفس الـseq (تعديل، إصلاح ميديا، تأكيد رسالة): الطول
+    // ما اتغيّرش، فالمفتاح الرخيص مش هيلقطها.
+    _displayEpoch++;
   }
 
   /// نفس [_put]، بس بيسيب النسخة الأحدث لو اللي في القايمة أحدث من دي.
@@ -4201,6 +4219,7 @@ class _ChatScreenState extends State<ChatScreen>
     final ChatMessage? current = _bySeq[message.seq];
     if (current != null && current.revision > message.revision) return;
     _bySeq[message.seq] = message;
+    _displayEpoch++;
   }
 
   List<ChatMessage> _visible() {
@@ -5868,6 +5887,15 @@ class _ChatScreenState extends State<ChatScreen>
   final Map<String, _ManualMediaState> _manualMedia =
       <String, _ManualMediaState>{};
 
+  /// نسبة تنزيل الميديا اليدوي لكل رسالة.
+  ///
+  /// Notifier مش حقل في [_manualMedia]: مصدر النسبة بيبلّغ مع كل chunk،
+  /// وكل إبلاغ كان بيعمل setState على الشات كله — يعني القايمة كلها
+  /// بتتبني آلاف المرات لفيديو واحد. كده الصندوق الصغير هو اللي بيتبني
+  /// (نفس علاج [_uploadProgress] في الرفع).
+  final Map<String, ValueNotifier<double>> _downloadProgress =
+      <String, ValueNotifier<double>>{};
+
   /// معرّفات الرسايل المخفية عن صاحب الحساب («حذف عندي») في المحادثة دي.
   ///
   /// بتتحمّل من الكاش أول ما الشات يفتح، وبتزيد مع كل إخفاء بينجح. كل
@@ -5942,18 +5970,21 @@ class _ChatScreenState extends State<ChatScreen>
     // محاولة واحدة في الوقت الواحد: دوسة تانية أثناء التنزيل كانت بتبدأ
     // تنزيل تاني فوق الأول.
     if (_manualMedia[message.id]?.progress != null) return;
+    _downloadProgress[message.id] = ValueNotifier<double>(0);
     setState(() => _manualMedia[message.id] = const _ManualMediaState(progress: 0));
     try {
       final File? file = await MediaCache.instance.getStreamed(
         path,
         onProgress: (double value) {
-          if (!mounted) return;
-          setState(() =>
-              _manualMedia[message.id] = _ManualMediaState(progress: value));
+          // النسبة على الـNotifier بس: مفيش setState هنا، فالقايمة ما
+          // بتتبنيش تاني مع كل chunk. الخريطة بتتشال قبل الإحراق، فأي
+          // chunk بيوصل بعد النهاية بيلاقي null ومش بيكتب على محرَّر.
+          _downloadProgress[message.id]?.value = value.clamp(0.0, 1.0);
         },
       );
       if (!mounted) return;
       setState(() {
+        _dropDownloadProgress(message.id);
         if (file == null) {
           _manualMedia[message.id] = const _ManualMediaState(
             failure: VideoFailureReason.offline,
@@ -5965,16 +5996,67 @@ class _ChatScreenState extends State<ChatScreen>
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _manualMedia[message.id] =
-          _ManualMediaState(failure: videoFailureReason(error)));
+      setState(() {
+        _dropDownloadProgress(message.id);
+        _manualMedia[message.id] =
+            _ManualMediaState(failure: videoFailureReason(error));
+      });
     }
   }
+
+  /// بيشيل نوتيفاير التقدّم من الخريطة **قبل** ما يتحرر.
+  void _dropDownloadProgress(String messageId) {
+    _downloadProgress.remove(messageId)?.dispose();
+  }
+
+  /// للاختبارات: نفس بداية [_downloadManual] من غير شبكة، عشان نقدر نقيس
+  /// عدد إعادات البناء مع كل نسبة.
+  @visibleForTesting
+  void debugStartManualDownload(String messageId) {
+    _downloadProgress[messageId] = ValueNotifier<double>(0);
+    setState(() =>
+        _manualMedia[messageId] = const _ManualMediaState(progress: 0));
+  }
+
+  /// للاختبارات: نفس جسم `onProgress` بتاع التنزيل بالحرف.
+  @visibleForTesting
+  void debugPumpDownloadProgress(String messageId, double value) {
+    _downloadProgress[messageId]?.value = value.clamp(0.0, 1.0);
+  }
+
+  /// للاختبارات: نفس مسار إيصال قراءة/تسليم بالظرف
+  /// ([_applyCeilings] ← setState ← build).
+  @visibleForTesting
+  void debugApplyReceipt(int seq) => _applyCeilings(delivered: seq, read: seq);
 
   /// المربع اللي بيقوله «لسه ما نزّلناهوش» أو «بيتنزّل» أو «فشل».
   ///
   /// الرسم كله في [ManualMediaBox]؛ هنا بس التصنيف والحجم اللي بنعرفهم من
   /// الرسالة نفسها.
   Widget _manualMediaBox(
+    ChatMessage message,
+    _ManualMediaState state, {
+    required double width,
+    double? height,
+  }) {
+    final ValueNotifier<double>? progress = _downloadProgress[message.id];
+    if (progress == null) {
+      return _manualMediaBoxWith(message, state, width: width, height: height);
+    }
+    // النسبة بتتغيّر من غير setState، فالصندوق هو اللي بيتبني معاها.
+    return ValueListenableBuilder<double>(
+      valueListenable: progress,
+      builder: (BuildContext _, double value, Widget? __) =>
+          _manualMediaBoxWith(
+        message,
+        _ManualMediaState(progress: value, failure: state.failure),
+        width: width,
+        height: height,
+      ),
+    );
+  }
+
+  Widget _manualMediaBoxWith(
     ChatMessage message,
     _ManualMediaState state, {
     required double width,
@@ -10801,27 +10883,67 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    ChatScreen.debugBuildCount++;
-    // أول ما الشات يبني (أو يعيد البناء) بنشوف الفيديو الباين ونشغّله صامت.
-    _scheduleAutoplay();
-    // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
-    if (_replyingTo != null) _lastReplyTarget = _replyingTo;
-    final messages = _visible();
+  /// القايمة المعروضة اللي اتولدت آخر مرة، والمفتاح اللي اتولدت بيه.
+  _ChatDisplay? _display;
+  _DisplayKey? _displayKey;
+
+  /// بيتزوّد مع كل تغيير على الرسايل **مش بيغيّر** الطول ولا الأطراف:
+  /// تعديل نص، إرجاع رسالة بعد فشل حذف، تحديث حالة فقاعة محلية، أو تبديل
+  /// مجموعة المحفوظين كلها. المفتاح الرخيص لوحده (الطول + أول/آخر seq)
+  /// ما بيلقطش الحالات دي.
+  int _displayEpoch = 0;
+
+  /// مفتاح رخيص لكل حاجة بتأثر في [_computeDisplay]:
+  ///
+  /// - ثانية واحدة من الساعة: الرسايل اللي وقتها بيخلص بتتشال من [_visible]
+  ///   بالوقت، والمفتاح الثابت كان هيخليها معروضة لحد التقليم (١٥ ثانية).
+  /// - عدد الرسايل وأول/آخر seq: إضافة، حذف، تقليم، مسح.
+  /// - المخفي/المحفوظ: بيغيّروا [_visible] من غير ما يغيّروا `_bySeq`.
+  /// - التفاعلات: الألبوم بيفصل لما صورة عليها تفاعل.
+  /// - الرسايل المؤقتة: بتتضاف فوق الكل.
+  /// - [_displayEpoch]: الباقي (تعديل، إرجاع، حالة فقاعة).
+  _DisplayKey _displayKeyNow() => (
+        second: WallClock.now().millisecondsSinceEpoch ~/ 1000,
+        count: _bySeq.length,
+        first: _bySeq.isEmpty ? 0 : _bySeq.firstKey()!,
+        last: _bySeq.isEmpty ? 0 : _bySeq.lastKey()!,
+        hidden: _hidden.length,
+        starred: _starred.length,
+        reactions: _reactions.length,
+        outgoing: _outgoing.length,
+        epoch: _displayEpoch,
+      );
+
+  _ChatDisplay _displayNow() {
+    final _DisplayKey key = _displayKeyNow();
+    final _ChatDisplay? cached = _display;
+    if (cached != null && _displayKey == key) return cached;
+    final _ChatDisplay fresh = _computeDisplay();
+    _display = fresh;
+    _displayKey = key;
+    return fresh;
+  }
+
+  /// الحساب نفسه (نفس اللي كان في [build] بالحرف).
+  _ChatDisplay _computeDisplay() {
+    ChatScreen.debugDisplayBuilds++;
+    final List<ChatMessage> messages = _visible();
     // الرسايل المؤقتة فوق الكل ومثبتة مكانها: ترتيبها بوقتها المحلي،
     // مش بالـ seq المزيف. من غير كده رسالة مستنية كانت بتقفز فوق رسالة
     // وصلت في نفس اللحظة، والمستخدم يشوف ترتيب مش حقيقي.
     // المستنية لسه ما اتأكدتش من السيرفر: لو اتخفت (حذف عندي) بتتشال من
     // العرض هنا كمان، وإلا كانت ترجع تبان لحظة التأكيد.
-    final pending = _outgoing
+    final List<ChatMessage> pending = _outgoing
         .where((m) => !_hidden.contains(m.id))
         .toList(growable: false)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final reversed = <ChatMessage>[...pending, ...messages.reversed];
+    final List<ChatMessage> reversed = <ChatMessage>[
+      ...pending,
+      ...messages.reversed,
+    ];
     // ألبومات: الصور المتتالية المتوافقة بتتقسم لمجموعات من صورتين بترتيب
     // زمني، وكل صورة بتنتمي لمجموعة واحدة بالظبط. الحساب هنا مرة واحدة لكل
-    // بناء — لو اتحسب جوه itemBuilder كان صف ممكن يبقى «تاني صورة» و«قائد
+    // تغيير — لو اتحسب جوه itemBuilder كان صف ممكن يبقى «تاني صورة» و«قائد
     // مجموعة» في نفس الوقت، والصور تختفي.
     final Set<String> albumLeaders = <String>{};
     final Map<String, String> albumPartnerOf = <String, String>{};
@@ -10837,9 +10959,30 @@ class _ChatScreenState extends State<ChatScreen>
     }
     // مفتاح الصف ← ترتيبه في القايمة. findChildIndexCallback بيدور
     // على الصف بمفتاحه في O(1) بدل ما يلف على القايمة كلها.
-    final indexByKey = <String, int>{
+    final Map<String, int> indexByKey = <String, int>{
       for (int i = 0; i < reversed.length; i++) 'row-${reversed[i].id}': i,
     };
+    return _ChatDisplay(
+      rows: reversed,
+      albumLeaders: albumLeaders,
+      albumPartnerOf: albumPartnerOf,
+      indexByKey: indexByKey,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ChatScreen.debugBuildCount++;
+    // أول ما الشات يبني (أو يعيد البناء) بنشوف الفيديو الباين ونشغّله صامت.
+    _scheduleAutoplay();
+    // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
+    if (_replyingTo != null) _lastReplyTarget = _replyingTo;
+    // القايمة المعروضة + مجموعات الألبوم + خريطة الصفوف: كانت بتتحسب في
+    // كل بناء (نسخة من [_visible]، وقلبها، ولفة ألبومات، وخريطة بمفتاح
+    // نصي لكل صف). بقت محسوبة مرة وبتتجدّد بس لما حاجة بتأثر فيها تتغيّر
+    // — شوف [_displayNow].
+    final _ChatDisplay display = _displayNow();
+    final List<ChatMessage> reversed = display.rows;
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return Theme(
@@ -11050,7 +11193,7 @@ class _ChatScreenState extends State<ChatScreen>
                         itemCount: reversed.length,
                         findChildIndexCallback: (key) {
                           if (key is! ValueKey<String>) return null;
-                          return indexByKey[key.value];
+                          return display.indexByKey[key.value];
                         },
                         itemBuilder: (_, index) {
                           final message = reversed[index];
@@ -11078,8 +11221,9 @@ class _ChatScreenState extends State<ChatScreen>
                           // ألبوم: الصورة الأقدم بترسم الاتنين، والأحدث
                           // صفها بيبقى فاضي — فالصورتين بياخدوا صف واحد.
                           final bool albumSecond =
-                              albumPartnerOf.containsKey(message.id);
-                          final bool albumFirst = albumLeaders.contains(message.id);
+                              display.albumPartnerOf.containsKey(message.id);
+                          final bool albumFirst =
+                              display.albumLeaders.contains(message.id);
                           final firstUnread = _firstUnreadSeq;
                           final showUnreadDivider = firstUnread != null &&
                               message.seq < firstUnread &&
@@ -11265,6 +11409,36 @@ class _MessageImage extends ImageProvider<_MessageImage> {
 
   @override
   int get hashCode => messageId.hashCode;
+}
+
+/// مفتاح حساب القايمة المعروضة: كل حاجة بتأثر في [_ChatDisplay] وممكن
+/// تتغيّر من غير ما تتغيّر مفاتيح الرسايل نفسها.
+typedef _DisplayKey = ({
+  int second,
+  int count,
+  int first,
+  int last,
+  int hidden,
+  int starred,
+  int reactions,
+  int outgoing,
+  int epoch,
+});
+
+/// القايمة المعروضة جاهزة للرسم: الصفوف بترتيب العرض، ومجموعات الألبوم،
+/// وخريطة مفتاح الصف ← ترتيبه.
+class _ChatDisplay {
+  const _ChatDisplay({
+    required this.rows,
+    required this.albumLeaders,
+    required this.albumPartnerOf,
+    required this.indexByKey,
+  });
+
+  final List<ChatMessage> rows;
+  final Set<String> albumLeaders;
+  final Map<String, String> albumPartnerOf;
+  final Map<String, int> indexByKey;
 }
 
 /// عدّ + اسم بصيغة عربية صح: ١ «يوم واحد»، ٢ «يومين»، ٣–١٠ «٤ أيام»،
