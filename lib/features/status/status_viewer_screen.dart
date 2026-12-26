@@ -366,23 +366,6 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _startCurrent();
   }
 
-  void _previousPerson() {
-    if (!mounted || _groupIndex == 0) return;
-    // آخر حالة شغالة عند اللي قبله (مش أول حالة: الرجوع بيكمّل من الآخر).
-    final live = _lastLiveFrom(
-      _groupIndex - 1,
-      _groups[_groupIndex - 1].items.length - 1,
-    );
-    if (live == null) {
-      _startCurrent();
-      return;
-    }
-    setState(() {
-      _groupIndex = live.group;
-      _itemIndex = live.item;
-    });
-    _startCurrent();
-  }
 
   /// «إضافة حالة جديدة»: بنبلّغ الشاشة الأم الأول (هي اللي بتفتح شاشة
   /// النشر وبتحدّث بعدها)، وبعدين نقفل العارض.
@@ -760,12 +743,15 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
             setState(() => _dragY = 0);
           }
         },
+        // سحب أفقي = «التالي»/«السابق» بنفس ترتيب اللمس على الأطراف.
+        // قبل كده كان بينط للشخص اللي بعده على طول، فلو عندك أكتر من حالة
+        // السحب كان بيضيّع الباقي (والعارض بيتقفل لو مفيش شخص تاني).
         onHorizontalDragEnd: (details) {
           final velocity = details.primaryVelocity ?? 0;
           if (velocity < -250) {
-            _nextPerson();
+            _next();
           } else if (velocity > 250) {
-            _previousPerson();
+            _previous();
           }
         },
         child: Transform.translate(
@@ -832,7 +818,14 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                           ),
                         )
                       else
-                        Column(
+                        // الشريط السفلي (تفاعل + رد) بيمتص اللمسة: العارض
+                        // بيفسّر أي لمسة في يمين/شمال الشاشة كتنقّل، فدوسة
+                        // التفاعل كانت بتتقرأ كـ«التالي» كمان والشاشة
+                        // بتقفل/تتنقل بعد ما التفاعل يتسجل.
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {},
+                          child: Column(
                           children: <Widget>[
                             StatusReactionBar(
                               repository: widget.repository,
@@ -855,6 +848,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                               ),
                             ),
                           ],
+                          ),
                         ),
                     ],
                   ),

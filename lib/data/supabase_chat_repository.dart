@@ -948,6 +948,28 @@ class SupabaseChatRepository implements ChatRepository {
     return (result as num?)?.toInt() ?? seq;
   }
 
+  /// «علّم المحادثة كلها مقروءة» — السقف بيتقرا من السيرفر نفسه.
+  ///
+  /// بيرجّع `-1` لو الدالة لسه ما اترحّلتش (قاعدة قديمة): اللي بينادي بياخد
+  /// ساعتها مسار `markRead` بالرقم المحسوب، فالبيلد شغال على الحالتين.
+  @override
+  Future<int> markChatRead(String chatId) async {
+    try {
+      final result =
+          await _db.rpc('mark_chat_read', params: {'p_chat': chatId});
+      return (result as num?)?.toInt() ?? 0;
+    } catch (e) {
+      if (_isMissingMarkChatRead(e)) return -1;
+      rethrow;
+    }
+  }
+
+  bool _isMissingMarkChatRead(Object error) {
+    if (error is! PostgrestException) return false;
+    if (error.code == 'PGRST202' || error.code == '42883') return true;
+    return error.message.contains('mark_chat_read');
+  }
+
   @override
   Future<int> fetchReadCeiling(String chatId) async =>
       (await fetchCeilings(chatId)).read;

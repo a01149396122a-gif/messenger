@@ -100,6 +100,16 @@ class _StatusReactionBarState extends State<StatusReactionBar> {
           _reactions = previous.withMine(mine, widget.myId);
         }
       });
+      // تأكيد واضح إن التفاعل اتسجل: الشريط لوحده كان بيلوّن الإمبوجي
+      // المختار بس، والمستخدم ماكانش يفرّق بين «اتسجل» و«الدوسة ضاعت».
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2), // design-lint: ok (تأكيد قصير)
+          content: Text(
+            mine == null ? 'تم إلغاء التفاعل' : 'تم إرسال التفاعل $mine',
+          ),
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {

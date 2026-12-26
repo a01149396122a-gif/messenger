@@ -257,6 +257,22 @@ class StatusTrayState extends State<StatusTray> {
     );
   }
 
+  /// «حالتي»: بنقرا الشريط من السيرفر قبل ما نفتح العارض.
+  ///
+  /// الشريط بيقرا مرة واحدة عند البناء، فلو حالات جديدة اتنشرت من بره
+  /// (صفحة التحديثات، جهاز تاني، أو نشر قبل شوية) العارض كان بيفتح على
+  /// النسخة القديمة — حالتين بس بدل كل الحالات، ومفيش تنقّل لآخرها.
+  Future<void> _openMine() async {
+    await _load(silent: true);
+    if (!mounted) return;
+    final group = _arranged().mine;
+    if (group == null) {
+      await _openComposer();
+      return;
+    }
+    await _openViewer(<StatusGroup>[group], 0);
+  }
+
   Future<void> _openComposer() async {
     final published = await Navigator.of(context).push<StatusItem>(
       appVerticalPageRoute<StatusItem>(
@@ -510,13 +526,7 @@ class StatusTrayState extends State<StatusTray> {
           avatarImage: widget.avatarImages?[widget.me.id],
           mine: mine,
           height: tileHeight,
-          onOpen: () {
-            if (mine == null) {
-              unawaited(_openComposer());
-            } else {
-              unawaited(_openViewer(<StatusGroup>[mine], 0));
-            }
-          },
+          onOpen: () => unawaited(_openMine()),
           onAdd: () => unawaited(_openComposer()),
         );
       }

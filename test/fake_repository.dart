@@ -425,6 +425,18 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// نتيجة `mark_chat_read` (patch_155): `-1` = الدالة مش موجودة على
+  /// القاعدة، فالكود بيرجع لـ[markRead] — نفس السلوك قبل الترحيل.
+  int markChatReadResult = -1;
+  final List<String> markChatReadCalls = <String>[];
+
+  @override
+  Future<int> markChatRead(String chatId) async {
+    markChatReadCalls.add(chatId);
+    return markChatReadResult;
+  }
+
+  @override
   Future<int> markRead({required String chatId, required int seq}) async {
     calls.add('markRead:$seq');
     final error = markReadError;

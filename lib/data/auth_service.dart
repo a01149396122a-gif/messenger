@@ -544,10 +544,10 @@ class AuthService {
       }
       if (error.message.contains('groups only')) return 'العملية دي للمجموعات بس.';
       if (error.message.contains('admins only')) {
-        return 'الأدمن بس اللي يقدر يعمل ده.';
+        return 'المشرفين بس اللي يقدروا يعملوا ده.';
       }
       if (error.message.contains('لازم تسلّم')) return 'لازم تسلّم الملكية لحد تاني الأول.';
-      if (error.message.contains('الأدمن')) return 'الأدمن مش مسموح له بالعملية دي.';
+      if (error.message.contains('الأدمن')) return 'المشرف مش مسموح له بالعملية دي.';
       // رسالة عربية جاهزة من الدالة نفسها (زي رفض اسم المستخدم):
       // نعرضها زي ما هي بدل ما نغلّفها بـ«خطأ في الداتابيز».
       if (RegExp(r'[\u0600-\u06FF]').hasMatch(error.message)) {

@@ -385,6 +385,12 @@ abstract class ChatRepository {
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.
   Future<int> markRead({required String chatId, required int seq});
 
+  /// بيعلّم المحادثة كلها مقروءة من غير ما العميل يبعت رقم (patch_155).
+  ///
+  /// بيرجّع آخر رقم اتسجل، أو `-1` لو الدالة مش موجودة على القاعدة (نسخة
+  /// أقدم من الترحيل) — ساعتها اللي بينادي بيرجع لـ[markRead].
+  Future<int> markChatRead(String chatId);
+
   /// أعلى رقم قرأه الطرف التاني (أو أقل رقم في الجروب).
   /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
   Future<int> fetchReadCeiling(String chatId);

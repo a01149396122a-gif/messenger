@@ -543,6 +543,37 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (mounted) _load(silent: true);
   }
 
+  /// الرقم اللي لازم نبعتّه لـ`mark_read` عشان المحادثة تتعلّم مقروءة كلها.
+  ///
+  /// `chat.seq` لوحده مش كفاية: القايمة ممكن تكون اتحمّلت قبل وصول آخر
+  /// رسالة، فالسيرفر بيحدّ الرقم بسقف المحادثة ويسيب الرسالة الجديدة
+  /// «غير مقروءة» — والزرار يقول «اتعلّمت» والشارة باقية. آخر رسالة غير
+  /// مقروءة معروفة من (آخر قراءة + عدد غير المقروء)، فبناخد الأكبر.
+  int _readTargetOf(ChatSummary chat) {
+    final int fromUnread =
+        chat.myLastReadSeq + (chat.unreadCount > 0 ? chat.unreadCount : 0);
+    return chat.seq > fromUnread ? chat.seq : fromUnread;
+  }
+
+  /// بيسجّل القراءة فعليًا ويرجّع الرقم اللي السيرفر سجّله (٠ = مفيش حاجة
+  /// اتسجلت). لو الرقم اللي معانا قديم، بنجيب المحادثة من السيرفر ونحاول
+  /// تاني بالرقم الحقيقي بدل ما نقول للمستخدم إنها اتعلّمت وهي ما اتعلّمتش.
+  Future<int> _applyRead(ChatSummary chat) async {
+    // ١) الطريق الصح: السيرفر بيحدّ لسقف المحادثة بنفسه (patch_155)، فمفيش
+    // رقم قديم يتبعت. بيرجّع -1 لو الدالة لسه ما اترحّلتش.
+    final int viaRpc = await widget.repository.markChatRead(chat.id);
+    if (viaRpc >= 0) return viaRpc;
+    // ٢) قاعدة أقدم من الترحيل: الطريقة القديمة بالرقم المحسوب.
+    var target = _readTargetOf(chat);
+    if (target <= 0) return 0;
+    var applied = await widget.repository.markRead(chatId: chat.id, seq: target);
+    if (applied > 0) return applied;
+    final fresh = await widget.repository.loadChat(chat.id);
+    if (fresh == null || fresh.seq <= target) return applied;
+    applied = await widget.repository.markRead(chatId: chat.id, seq: fresh.seq);
+    return applied;
+  }
+
   /// «قراءة الكل»: بيمشي على المحادثات اللي فيها غير مقروء ويعلّمها مقروءة.
   Future<void> _markAllRead() async {
     final list = _chats;
@@ -551,8 +582,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     for (final chat in list) {
       if (_unreadOf(chat) <= 0) continue;
       try {
-        await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
-        done++;
+        final applied = await _applyRead(chat);
+        // ٠ = السيرفر ما سجّلش حاجة: ما نعدّهاش نجاح، وإلا الزرار بيكدب.
+        if (applied > 0) done++;
       } catch (_) {
         // محادثة فشلت ما توقفش الباقي.
       }
@@ -562,12 +594,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // رسالة عامة. في أي فلتر تاني (المفضلة/المجموعات/الكل) البانر كان
     // بيقعد فوق الصفوف ويقول للمستخدم حاجة مالهاش معنى وهو شايف قايمة
     // مليانة. لو مفيش حاجة اتعلّمت، وفي فلتر مش بتاع «غير مقروءة»: سكوت.
-    if (done > 0) {
+    await _load(silent: true);
+    if (!mounted) return;
+    // بنقرا النتيجة من القايمة بعد التحديث، مش من عدد النداءات: لو فيه
+    // محادثة لسه عليها شارة يبقى العملية ما تمّتش، ومش صح نقول «اتعلّمت».
+    final stillUnread = (_chats ?? const <ChatSummary>[])
+        .where((c) => _unreadOf(c) > 0)
+        .length;
+    if (done > 0 && stillUnread == 0) {
       _toast('اتعلّمت مقروءة');
+    } else if (done > 0) {
+      _toast('مش قادر أعلّم كل حاجة مقروءة — جرّب تاني');
     } else if (_listFilter == ChatListFilter.unread) {
       _toast('مفيش حاجة غير مقروءة');
     }
-    await _load(silent: true);
   }
 
   Future<void> _showChatActions(ChatSummary chat) async {
@@ -717,14 +757,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// «تحديد كمقروء» من القايمة: بنعلّم آخر رقم كمقروء وبنشيل الشارة
   /// في مكانها، من غير إعادة تحميل القايمة كلها.
   Future<void> _markChatRead(ChatSummary chat) async {
-    if (chat.seq <= 0) return;
+    final target = _readTargetOf(chat);
+    if (target <= 0) return;
     try {
-      await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+      final applied = await _applyRead(chat);
       if (!mounted) return;
+      if (applied <= 0) {
+        // السيرفر ما سجّلش حاجة: ما بنشيلش الشارة محليًا كأنها نجحت.
+        _toast('مش قادر أعلّمها مقروءة — جرّب تاني');
+        return;
+      }
       _replaceChat(
         chat.id,
-        (c) => c.copyWith(unreadCount: 0, myLastReadSeq: chat.seq),
+        (c) => c.copyWith(unreadCount: 0, myLastReadSeq: applied),
       );
+      _toast('اتعلّمت مقروءة');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -1284,6 +1331,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// الفتحة اللي بعدها. المحاولة مرة واحدة في كل فتحة — لو النت وقع
   /// مش هنكرر الطلب مع كل تحديث للقايمة.
   bool _savedChatEnsured = false;
+
+  /// «المحفوظات» من قائمة ⋮: بنفتح محادثة «الرسائل المحفوظة» نفسها.
+  Future<void> _openSavedChat() async {
+    final chats = _chats;
+    final existing =
+        chats == null ? null : SavedChat.find(chats, widget.me.id);
+    if (existing != null) {
+      await _open(existing);
+      return;
+    }
+    // مش في القايمة (أول فتحة، أو المحادثة لسه ما اتحمّلتش): بنتأكد إنها
+    // موجودة وبعدين بنفتحها من القايمة المحدّثة.
+    await _ensureSavedChat(chats ?? const <ChatSummary>[]);
+    if (!mounted) return;
+    final after = _chats;
+    final created = after == null ? null : SavedChat.find(after, widget.me.id);
+    if (created != null) await _open(created);
+  }
 
   Future<void> _ensureSavedChat(List<ChatSummary> chats) async {
     if (_savedChatEnsured) return;
@@ -1895,20 +1960,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       case 'مجموعة جديدة':
         await _startGroup();
       case 'مميزة بنجمة':
-        // «مميزة بنجمة» = المحادثات المفضّلة، والشريحة موجودة في القايمة
-        // أصلاً. قبل كده البند كان بيفتح «المحفوظات» — اللي هي رسايل
-        // حفظتها لنفسك، حاجة تانية خالص. توصيل زرار، مش شاشة جديدة.
-        setState(() {
-          _listFilter = ChatListFilter.favourites;
-          _showArchived = false;
-        });
-      case 'المحفوظات':
+        // «مميزة بنجمة» = الرسايل اللي عليها نجمة. كان بيحوّل القايمة
+        // لفلتر «المفضلة» (محادثات مفضّلة، حاجة تانية خالص) ويقفل المنيو،
+        // فالمستخدم يدوس ومشوفش أي رسالة مميزة.
         await Navigator.of(context).push(
           AppPageRoute<void>(
             builder: (_) =>
                 StarredScreen(repository: widget.repository, me: widget.me),
           ),
         );
+      case 'المحفوظات':
+        // «المحفوظات» = محادثة «الرسائل المحفوظة» نفسها (رسايل حفظتها
+        // لنفسك)، مش شاشة النجمة.
+        await _openSavedChat();
       case 'قراءة الكل':
         await _markAllRead();
       case 'المكالمات':
@@ -2890,6 +2954,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           _tab = i;
           _showArchived = false;
           if (_searching) _toggleSearch();
+          // الرجوع لتبويب «الدردشات» كان بيسيب آخر فلتر مستخدم: لو كان
+          // «المفضلة» وهي فاضية، المستخدم يلاقي «مفيش محادثات في المفضلة»
+          // بدل قائمته. الفلتر اللي مفيش تحته ولا محادثة بيرجع «الكل».
+          if (i == 0 && _listFilter != ChatListFilter.all) {
+            final chats = _chats;
+            if (chats != null && _filtered(chats).isEmpty) {
+              _listFilter = ChatListFilter.all;
+            }
+          }
         }),
         destinations: const <NavigationDestination>[
           NavigationDestination(
@@ -3532,11 +3605,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         : 0;
     final lockedRow = lockedTotal > 0 ? 1 : 0;
 
-    // المساحة السفلية للزر العائم بتتحط **حوالين** القايمة مش جواها:
-    // البادنج الداخلي بيحمي آخر صف بس لما تكون على أقصى سكرول، ولو
-    // القايمة أقصر من الشاشة آخر صف بيقع تحت الـFAB.
+    // مساحة الزر العائم بقت **جوه** القايمة مش حواليها.
+    //
+    // كانت بره، فالقايمة كانت بتخسر ٨٨px من ارتفاعها في كل الحالات: خمس
+    // محادثات كانت بتطلع صفين والتالت مقطوع والباقي مش بيتقفل عليه
+    // (لازم سكرول) رغم إن فيه ٨٨px فاضية تحت الصف الأخير. البادنج الداخلي
+    // بيدي نفس الحماية لآخر صف على أقصى سكرول من غير ما ياخد من مساحة
+    // العرض المرئية.
     return Padding(
-      padding: EdgeInsets.only(bottom: _tight ? Space.u16 : Space.u88),
+      padding: EdgeInsets.zero,
       // شريط الحالات عنصر جوه القايمة، فمساحته بتتحسب من ارتفاع القايمة
       // نفسه: بنسيب للقايمة [_minChatListExtent] على الأقل، والشريط بياخد
       // الباقي. على ٣٢٠×٥٦٨ الباقي ما يكفيش الشريط فبيختفي خالص والقايمة
@@ -3562,7 +3639,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         // في الوضع الضيّق الحشو السفلي اتقلّل (عشان القايمة تاخد مساحة)،
         // فبنعوّضه جوه القايمة: كده آخر صف بيفضل فوق الزر العائم عند أقصى
         // سكرول.
-        padding: EdgeInsets.only(bottom: _tight ? Space.u72 : 0),
+        padding: EdgeInsets.only(bottom: _tight ? Space.u72 : Space.u88),
         itemCount: count,
         itemBuilder: (_, index) {
           if (trayCount == 1 && index == 0) {

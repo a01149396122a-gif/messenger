@@ -9,6 +9,7 @@ import 'data/app_route_observer.dart';
 import 'data/auto_download_settings.dart';
 import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
+import 'data/boot_reload.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_list_cache.dart';
 import 'data/chat_repository.dart';
@@ -305,6 +306,21 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     return !(await invitePromptDismissed(userId));
   }
 
+  /// مخرج شاشة الإقلاع: إعادة تحميل نظيفة.
+  ///
+  /// على الويب أول حاجة بنمسح كاش الـservice worker ونعيد تحميل الصفحة،
+  /// لأن الكاش القديم هو اللي بيسيب الإقلاع معلّق — وقراءة بروفايل جديدة
+  /// على نفس الملفات القديمة مش بتفكّها. لو مفيش إعادة تحميل (الموبايل أو
+  /// المتصفح رفض)، بنقرا البروفايل من الأول زي الأول.
+  Future<void> _retryBoot() async {
+    if (await cleanBootReload()) return;
+    if (!mounted) return;
+    setState(() {
+      _profileFailed = false;
+      _loadProfile(force: true);
+    });
+  }
+
   void _loadProfile({bool force = false}) {
     final user = _user;
     // الطلب في الطريق أو وصل خلاص؟ مفيش داعي نطلبه تاني.
@@ -505,7 +521,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         // فحالتها (وسكرولها) ما بتتبنيش من الأول لما البيانات توصل.
         final me = profile ?? _fastProfile;
         if (me == null || me.id != user.id) {
-          return const _LoadingScreen();
+          return BootLoadingScreen(onRetry: _retryBoot);
         }
 
         return FutureBuilder<bool?>(
@@ -571,31 +587,66 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 /// شاشة سودا بلا أي هوية لحد ما البروفايل يرجع من السيرفر. الشكل هنا
 /// نسخة طبق الأصل من الغلاف اللي في web/index.html، فمفيش أي فرق بيبان
 /// في التسليم بين الاتنين.
-class _LoadingScreen extends StatefulWidget {
-  const _LoadingScreen();
+class BootLoadingScreen extends StatefulWidget {
+  const BootLoadingScreen({super.key, required this.onRetry});
+
+  /// إعادة تحميل نظيفة لمسار الإقلاع: بتبدأ قراءة البروفايل من الأول
+  /// (وعلى الويب بتمسح كاش الـSW وتعيد تحميل الصفحة).
+  ///
+  /// من غيرها الشاشة كانت بتفضل ثابتة على «بنجهّز التطبيق…» للأبد لو
+  /// الطلب علّق (شبكة واقفة أو كاش الـSW بيرجّع ملف قديم)، والمستخدم
+  /// بيتحبس من غير أي مخرج.
+  final Future<void> Function() onRetry;
+
+  /// بعد قد إيه بيظهر زرار «جرّب تاني». أطول من نص «وقت أطول من المعتاد»
+  /// (١٠ ثواني) عشان الزرار ما يظهرش في إقلاع بطيء عادي.
+  static const Duration retryAfter = Duration(seconds: 15); // design-lint: ok (مهلة)
 
   @override
-  State<_LoadingScreen> createState() => _LoadingScreenState();
+  State<BootLoadingScreen> createState() => _BootLoadingScreenState();
 }
 
-class _LoadingScreenState extends State<_LoadingScreen> {
+class _BootLoadingScreenState extends State<BootLoadingScreen> {
   Timer? _slowTimer;
+  Timer? _retryTimer;
   bool _slow = false;
+  bool _canRetry = false;
 
   @override
   void initState() {
     super.initState();
-    // مش حركة: ده نص بيظهر لو الانتظار طال، عشان المستخدم يعرف إن فيه
-    // حاجة بتحصل ببطء بدل ما يفضل قاعد على شاشة ساكتة.
+    _startTimers();
+  }
+
+  /// مش حركة: دي نصوص بتظهر لو الانتظار طال، عشان المستخدم يعرف إن فيه
+  /// حاجة بتحصل ببطء بدل ما يفضل قاعد على شاشة ساكتة — وبعدها مخرج.
+  void _startTimers() {
     _slowTimer = Timer(const Duration(seconds: 10), // design-lint: ok (مؤقت)
         () {
       if (mounted) setState(() => _slow = true);
     });
+    _retryTimer = Timer(BootLoadingScreen.retryAfter, () {
+      if (mounted) setState(() => _canRetry = true);
+    });
+  }
+
+  /// زرار المخرج: بيعيد المحاولة من الأول وبيرجّع الشاشة لحالتها الطبيعية،
+  /// فلو الإقلاع نجح التاني مفيش زرار ولا نص «وقت أطول».
+  Future<void> _retry() async {
+    _slowTimer?.cancel();
+    _retryTimer?.cancel();
+    setState(() {
+      _slow = false;
+      _canRetry = false;
+    });
+    _startTimers();
+    await widget.onRetry();
   }
 
   @override
   void dispose() {
     _slowTimer?.cancel();
+    _retryTimer?.cancel();
     super.dispose();
   }
 
@@ -628,6 +679,13 @@ class _LoadingScreenState extends State<_LoadingScreen> {
                 textAlign: TextAlign.center,
                 style: context.texts.bodySmall,
               ),
+              if (_canRetry) ...[
+                SizedBox(height: context.spacing.lg),
+                FilledButton(
+                  onPressed: () => unawaited(_retry()),
+                  child: const Text('جرّب تاني'),
+                ),
+              ],
             ],
           ),
         ),

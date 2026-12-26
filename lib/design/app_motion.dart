@@ -313,7 +313,28 @@ Future<T?> showAppSheet<T>({
       reverseCurve: motion.exitCurve,
     ),
     builder: (sheetContext) {
+      // الكيبورد: `isScrollControlled: true` معناها إن الشيت **مش** بيتزحزح
+      // لوحده لما الكيبورد يفتح — Flutter بيسيب المساحة دي على اللي فاتح
+      // الشيت. من غير السطر ده، الشيت بيفضل في مكانه والكيبورد بيغطيه،
+      // والحقل اللي عليه التركيز بس هو اللي بيفضل باين فوق الكيبورد من غير
+      // كونتينر (ده اللي بيحصل في «إضافة شخص»). المسافة دي بتتحسب هنا
+      // مرة واحدة لكل الشيتات بدل ما كل شيت يحسبها لوحده.
+      final double keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
       Widget content = builder(sheetContext);
+      if (keyboard > 0) {
+        content = Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          // والسقف بينقص بمقدار الكيبورد: من غيره الشيت اللي واصل ٩٠٪ من
+          // الشاشة بيطلع فوق الشاشة من فوق لما الكيبورد يفتح.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  MediaQuery.sizeOf(sheetContext).height * 0.9 - keyboard,
+            ),
+            child: content,
+          ),
+        );
+      }
       if (scrollBody) {
         // تمرير داخلي للشيتات اللي محتواها عمود طويل (قوايم خيارات، شيتات
         // إعدادات). من غيره آخر عنصر بيتقطع ومفيش طريقة توصله.

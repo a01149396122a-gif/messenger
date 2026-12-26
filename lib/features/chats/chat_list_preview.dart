@@ -92,6 +92,10 @@ String chatListSubtitle({
     if (chat.isGroup) return Ar.membersLabel(chat.members.length);
     return 'ابدأ الكلام';
   }
+  // رسالة نظام: النص نفسه بيقول اللي حصل، وواتساب ما بيحطّش «اسم:» قبله
+  // (ولا «أنت:»). قبل كده كان بيتحط اسم المرسل، واللي خرج بقى مش عضو في
+  // المجموعة فكان بيطلع «حساب محذوف: خرج من المجموعة».
+  if (chat.lastMessageType == 'system') return preview;
   final String senderName =
       chat.isGroup ? chat.nameOf(chat.lastSenderId ?? '') : '';
   // في المجموعة: المعاينة ممكن تيجي وفيها اسم المرسل من السيرفر، فبنشيله

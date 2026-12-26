@@ -45,7 +45,7 @@ String groupActionErrorText(Object error) {
     if (raw.isNotEmpty) {
       final lower = raw.toLowerCase();
       if (lower.contains('groups only')) return 'ده مش جروب.';
-      if (lower.contains('admins only')) return 'الأدمن بس اللي يقدر يعمل ده.';
+      if (lower.contains('admins only')) return 'المشرفين بس اللي يقدروا يعملوا ده.';
       if (lower.contains('cannot remove an owner')) {
         return 'مينفعش تشيل مالك المجموعة.';
       }
@@ -53,7 +53,7 @@ String groupActionErrorText(Object error) {
         return 'دور مالك المجموعة ما بيتغيّرش.';
       }
       if (lower.contains('only an owner can remove an admin')) {
-        return 'المالك بس اللي يشيل أدمن.';
+        return 'المالك بس اللي يشيل مشرف.';
       }
       if (lower.contains('only the owner can do that')) {
         return 'المالك بس اللي يقدر يعمل ده.';
@@ -710,7 +710,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text('تسلّم الملكية لـ ${_nameOf(member)}؟'),
-          content: const Text('هيبقى هو مالك المجموعة وانت تبقى أدمن. '
+          content: const Text('هيبقى هو مالك المجموعة وانت تبقى مشرف. '
               'ما ينفعش ترجع مالك تاني غير لو هو سلّمها لك.'),
           actions: <Widget>[
             TextButton(
@@ -1966,7 +1966,7 @@ class GroupMemberRow extends StatelessWidget {
                   if (canPromote && member.role != ChatRole.admin)
                     const PopupMenuItem<String>(
                       value: 'admin',
-                      child: Text('خليه أدمن'),
+                      child: Text('خليه مشرف'),
                     ),
                   if (member.role != ChatRole.member)
                     const PopupMenuItem<String>(
