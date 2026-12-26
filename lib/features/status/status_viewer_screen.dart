@@ -30,6 +30,7 @@ class StatusViewerScreen extends StatefulWidget {
     super.key,
     required this.groups,
     required this.initialGroup,
+    this.initialItem = 0,
     required this.repository,
     required this.meId,
     this.now,
@@ -42,6 +43,11 @@ class StatusViewerScreen extends StatefulWidget {
 
   final List<StatusGroup> groups;
   final int initialGroup;
+
+  /// أول حالة تتعرض جوه المجموعة. «حالتي» بتفتح على **الأحدث** مش الأقدم:
+  /// الترتيب جوه المجموعة من الأقدم للأحدث، والبدء من ٠ كان بيعرض نص حالة
+  /// قديمة (من يومين) بدل اللي المستخدم لسه ناشرها.
+  final int initialItem;
   final StatusRepository repository;
   final String meId;
   final DateTime Function()? now;
@@ -113,6 +119,10 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     // الحالة اللي عدّت مدتها المفروض مش تتفرج: القايمة اللي فتحنا بيها
     // العارض ممكن تكون قديمة (اتحمّلت قبل ما الحالة تنتهي)، أو الحالة
     // تنتهي والعارض مفتوح. لو كلهم منتهيين، العارض بيقفل.
+    if (_groups.isNotEmpty) {
+      _itemIndex = widget.initialItem
+          .clamp(0, _groups[_groupIndex].items.length - 1);
+    }
     final firstLive = _firstLiveFrom(_groupIndex, _itemIndex);
     if (firstLive == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _close());

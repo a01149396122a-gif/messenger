@@ -12,7 +12,6 @@ import '../domain/models/privacy_settings.dart';
 import '../domain/models/status.dart';
 import 'status_mute_service.dart';
 import 'status_repository.dart';
-import 'wall_clock.dart';
 
 /// هل الخطأ معناه «العمود مش موجود»؟ 42703 من Postgres، أو PGRST204 من
 /// schema cache بتاع PostgREST. بنستخدمها عشان نشر الحالة يفضل شغال لو
@@ -71,16 +70,59 @@ class SupabaseStatusRepository implements StatusRepository {
     return id;
   }
 
+  /// تشخيص مؤقت لمسار الحالات (شوف [_logStatusDiagnostic]).
+  void _logStatusDiagnostic(String message) {
+    try {
+      final uid = _db.auth.currentUser?.id;
+      unawaited(_db.from('client_error_logs').insert(<String, dynamic>{
+        'user_id': uid,
+        'app_build': const int.fromEnvironment('APP_BUILD', defaultValue: 0),
+        'screen_name': 'statuses_read',
+        'error_message': message.length > 3900
+            ? message.substring(0, 3900)
+            : message,
+      }).then((_) {}, onError: (Object _) {}));
+    } catch (_) {
+      // التشخيص ما بيكسرش القراءة.
+    }
+  }
+
   @override
   Future<StatusFeed> loadFeed() async {
-    // ساعة التطبيق مش ساعة الجهاز: قفزة في ساعة الجهاز كانت بتخفي
-    // حالات لسه وقتها أو بتخلّي حالات خلصت تفضل في الشريط.
-    final now = WallClock.now().toUtc();
-    final rows = await _db
-        .from('statuses')
-        .select()
-        .gt('expires_at', now.toIso8601String())
-        .order('created_at', ascending: true);
+    // مفيش فلتر `expires_at` في الاستعلام: سياسة الـRLS على `statuses`
+    // بتحدد الشغال بساعة السيرفر (`expires_at > now()`)، وصاحب الحالة
+    // بيشوف حالته مهما كان. الفلتر المحلي كان بيقارن بساعة الجهاز، فأي
+    // فرق ساعة (جهاز متقدّم أو منطقة زمنية غلط) كان بيرجّع 200 بلا صفوف
+    // والحالة المنشورة ما تظهرش. الفلترة الزمنية بتحصل في
+    // [buildStatusGroups] على العناصر اللي رجعت.
+    List<dynamic> rows;
+    try {
+      rows = await _db
+          .from('statuses')
+          .select()
+          .order('created_at', ascending: true);
+    } catch (e) {
+      // الفشل نفسه جزء من التشخيص: الكود والرسالة بالحرف (RLS، عمود ناقص،
+      // 401/403) — من غيرهم «عدد الصفوف» مش بيقول ليه.
+      final code = e is PostgrestException ? e.code : null;
+      final detail = e is PostgrestException ? e.details : null;
+      _logStatusDiagnostic('statuses ERROR code=$code message=$e details=$detail');
+      rethrow;
+    }
+
+    // تشخيص مؤقت: «نشرت حالة وظهر 201 بس مش بتظهر» — بنسجل عدد الصفوف
+    // اللي رجعت والصف الأول (لو موجود) في client_error_logs، عشان نعرف من
+    // جهاز حقيقي هل المشكلة في القراءة ولا في العرض. بيتشال بعد ما تقفل.
+    // بنسجل كل صف (أول ١٠) بـ id/user/expires: «الصف رجع ولا لأ» و«مين صاحبه»
+    // و«وقت انتهائه» هما اللي بيقولوا ليه حالة اتنشرت ومش ظاهرة لصاحبها.
+    final List<dynamic> rowsList = rows as List;
+    final String shape = rowsList
+        .take(10)
+        .map((dynamic r) => r is Map
+            ? '${r['id']}:${r['user_id']}:${r['expires_at']}'
+            : '?')
+        .join(' | ');
+    _logStatusDiagnostic('statuses rows=${rowsList.length} [$shape]');
 
     // `is Map` مش `is Map<String, dynamic>`: الرد ممكن يرجع Map بمعاملات
     // ديناميكية، والفحص الضيق كان بيرمي الصفوف دي بصمت (شريط فاضي من غير

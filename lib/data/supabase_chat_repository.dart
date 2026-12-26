@@ -742,9 +742,16 @@ class SupabaseChatRepository implements ChatRepository {
             ? await ordered.limit(limit)
             : await ordered.range(offset, offset + limit - 1);
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        _logReadDiagnostic('chat_list rows=${parsed.length} offset=$offset '
+            'first=${parsed.isEmpty ? '-' : parsed.first['id']}');
         _rememberChatPage(uid, offset + limit, parsed);
         _chatsRecent[key] = (at: DateTime.now(), rows: parsed);
         return parsed;
+      } catch (e) {
+        final code = e is PostgrestException ? e.code : null;
+        final details = e is PostgrestException ? e.details : null;
+        _logReadDiagnostic('chat_list ERROR code=$code message=$e details=$details');
+        rethrow;
       } finally {
         if (identical(_chatsInFlight[key], future)) _chatsInFlight.remove(key);
       }
@@ -945,7 +952,10 @@ class SupabaseChatRepository implements ChatRepository {
       'p_chat': chatId,
       'p_seq': seq,
     });
-    return (result as num?)?.toInt() ?? seq;
+    _logReadDiagnostic('mark_read chat=$chatId seq=$seq result=$result');
+    // null = الدالة ما حدّثتش صف (مش عضو، أو المحادثة اتشالت). قبل كده كنا
+    // بنرجّع `seq` كأنه اتسجل، فالزرار يقول «اتعلّمت» والشارة زي ما هي.
+    return (result as num?)?.toInt() ?? 0;
   }
 
   /// «علّم المحادثة كلها مقروءة» — السقف بيتقرا من السيرفر نفسه.
@@ -957,10 +967,35 @@ class SupabaseChatRepository implements ChatRepository {
     try {
       final result =
           await _db.rpc('mark_chat_read', params: {'p_chat': chatId});
-      return (result as num?)?.toInt() ?? 0;
+      final int value = (result as num?)?.toInt() ?? 0;
+      _logReadDiagnostic('mark_chat_read chat=$chatId result=$value raw=$result');
+      return value;
     } catch (e) {
-      if (_isMissingMarkChatRead(e)) return -1;
+      if (_isMissingMarkChatRead(e)) {
+        _logReadDiagnostic('mark_chat_read chat=$chatId MISSING $e');
+        return -1;
+      }
+      _logReadDiagnostic('mark_chat_read chat=$chatId ERROR $e');
       rethrow;
+    }
+  }
+
+  /// تشخيص مؤقت لمسار القراءة: بيروح لـ`client_error_logs` (اللي الإدارة
+  /// بتقراها) عشان نشوف النداء والرد بالحرف من جهاز حقيقي. بيتشال بعد ما
+  /// المشكلة تتقفل.
+  void _logReadDiagnostic(String message) {
+    try {
+      final uid = _db.auth.currentUser?.id;
+      unawaited(_db.from('client_error_logs').insert(<String, dynamic>{
+        'user_id': uid,
+        'app_build': const int.fromEnvironment('APP_BUILD', defaultValue: 0),
+        'screen_name': 'mark_read',
+        'error_message': message.length > 3900
+            ? message.substring(0, 3900)
+            : message,
+      }).then((_) {}, onError: (Object _) {}));
+    } catch (_) {
+      // التشخيص ما بيكسرش القراءة أبدًا.
     }
   }
 
@@ -1210,6 +1245,24 @@ class SupabaseChatRepository implements ChatRepository {
             if (!more) break;
           }
           if (more) rerun = true;
+
+          // شبكة أمان ضد الاعتماد الكامل على `revision`: لو ترتيب الـrevision
+          // في الداتابيز مش متزايد مع seq (backfill قديم، أو sequence اتعاد
+          // ضبطه، أو صف اتكتب بـrevision أقل من اللي قبله)، الشرط
+          // `revision > revCursor` بيسيب رسايل جديدة بره للأبد — والمحادثة
+          // تفضل ناقصة حتى بعد ريلود كامل. بنسأل كمان عن اللي seq بتاعه أكبر
+          // من أعلى seq عندنا (مؤشر (chat_id, seq)) وندمجه.
+          final seqRows = await _db
+              .from('messages')
+              .select(kMessageColumns)
+              .eq('chat_id', chatId)
+              .gt('seq', state.maxSeq)
+              .order('seq', ascending: true)
+              .limit(200);
+          if (controller.isClosed) return;
+          if (seqRows.isNotEmpty) {
+            state.applyChanges(seqRows.map(ChatMessage.fromMap).toList());
+          }
         }
         push();
       } catch (e, st) {
@@ -1414,7 +1467,8 @@ class SupabaseChatRepository implements ChatRepository {
               await catchUp();
             }());
           } else if (status == RealtimeSubscribeStatus.channelError ||
-              status == RealtimeSubscribeStatus.timedOut) {
+              status == RealtimeSubscribeStatus.timedOut ||
+              status == RealtimeSubscribeStatus.closed) {
             if (!controller.isClosed) {
               controller.addError(error ?? 'realtime: $status');
             }
@@ -1454,6 +1508,16 @@ class SupabaseChatRepository implements ChatRepository {
           await openChannel();
         };
         _channelRevive[chatId] = revive;
+        // القراءة الأولى **مش** شرط على نجاح الـrealtime.
+        //
+        // قبل كده `catchUp` كان بيتنادى جوه رد `subscribe` بس (لما الحالة
+        // تبقى subscribed). لو القناة ما وصلتش للحالة دي — سوكيت مقفول،
+        // صلاحية قناة خاصة مرفوضة، أو الحالة فضلت `closed` (ومكنش ليها
+        // معالجة) — مفيش قراءة خالص: الشات بيفضل على الكاش المحلي،
+        // والرسايل الجديدة ما بتنزلش أبدًا حتى بعد ريلود. ده اللي بيخلي
+        // رسايل موجودة في الداتابيز (وقايمة المحادثات شايفاها) تفضل
+        // مخفية على جهاز واحد بس.
+        unawaited(catchUp());
         unawaited(openChannel());
       },
       onCancel: () async {

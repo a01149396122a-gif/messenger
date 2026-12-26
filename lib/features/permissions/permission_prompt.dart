@@ -200,9 +200,32 @@ Future<bool> _showReadFailedDialog(
   return retry ?? false;
 }
 
+/// طلب واحد بس في الهوا لكل إذن.
+///
+/// نداءين متزامنين (شاشة المكالمة بتسأل في `initState` وفي أول تحديث حالة)
+/// كانوا بيعرضوا حوارين فوق بعض: المستخدم يدوس «تمام» في التاني، والأول
+/// يفضل ظاهر — فالزرار يبان مش شغال.
+final Map<AppPermission, Future<PermissionOutcome>> _asking =
+    <AppPermission, Future<PermissionOutcome>>{};
+
 /// بتشرح سبب الإذن الأول (مرة واحدة)، وبتطلبه في اللحظة اللي بقى محتاج
 /// فيها فعلًا، وبتوجّه للإعدادات لو بقى مقفول نهائيًا.
 Future<PermissionOutcome> askForPermission(
+  BuildContext context,
+  AppPermission permission, {
+  PermissionService? service,
+}) {
+  final running = _asking[permission];
+  if (running != null) return running;
+  final future = _askForPermission(context, permission, service: service);
+  _asking[permission] = future;
+  future.whenComplete(() {
+    if (identical(_asking[permission], future)) _asking.remove(permission);
+  });
+  return future;
+}
+
+Future<PermissionOutcome> _askForPermission(
   BuildContext context,
   AppPermission permission, {
   PermissionService? service,
@@ -219,7 +242,7 @@ Future<PermissionOutcome> askForPermission(
     // «حاول تاني»: إعادة المحاولة هنا بدل ما نرجّع unsupported ونسيب
     // المستخدم يقفل الحوار ويبدأ من الأول.
     if (retry && context.mounted) {
-      return askForPermission(context, permission, service: service);
+      return _askForPermission(context, permission, service: service);
     }
     return PermissionOutcome.unsupported;
   }

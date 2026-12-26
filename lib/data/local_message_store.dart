@@ -233,6 +233,51 @@ class LocalMessageStore {
     }
   }
 
+  /// النص الخام المحفوظ للمحادثة.
+  ///
+  /// ليه: شاشة المحادثة بتفكّ الكاش على أجزاء عشان أول فريم ما يستناش
+  /// فك ٢٠٠ رسالة كاملة. القياس على ٢٠٠ رسالة: الفك الكامل كان بيحجز
+  /// المين ثريد ٥٦٥–٦٥٥ مللي في مهمة واحدة. [load] بترجع الليستة كاملة
+  /// زي ما هي، فالمسار القديم ما اتغيّرش.
+  Future<String?> loadRaw(String chatId) async {
+    final key = _key(chatId);
+    final scope = _scope;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return null;
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return null;
+      return raw;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// بيفك نص الكاش لليستة عناصر خام (من غير تحويل لرسايل).
+  ///
+  /// `null` معناها «مفيش كاش أو النص بايظ» — والشاشة ساعتها بترجع للمسار
+  /// القديم بالظبط ([load])، فالفشل هنا مش سلوك جديد.
+  static List<Object?>? decodeItems(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return null;
+      return List<Object?>.from(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// بيحوّل عنصر خام واحد لرسالة. `null` لو العنصر مش بالشكل المتوقع —
+  /// عنصر بايظ واحد ما يفشّلش باقي الكاش.
+  static ChatMessage? decodeItem(Object? item) {
+    if (item is! Map) return null;
+    try {
+      return ChatMessage.fromMap(Map<String, dynamic>.from(item));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// بترجّع `true` لو الرسايل اتكتبت فعلًا.
   ///
   /// الفشل مش استثناء: الكاش مش حرج، بس اللي بيعتمد عليه (حفظ الـrevision)

@@ -272,6 +272,27 @@ List<CallSignalRow> pendingSignals({
 bool signalNeedsApply(CallSignalRow row, String? myUid) =>
     myUid == null || row.fromUser != myUid;
 
+/// صف المكالمة الحالية لسه شغال فعلًا؟ (ولا مكالمة عالقة خلصت من زمان)
+///
+/// مقفول أو رنينه خلص وقته = مفيش مكالمة، مهما كانت الحالة المحلية بتقول.
+bool callRowStillAlive(CallSession? row, {required DateTime now}) {
+  if (row == null) return false;
+  if (row.isClosed) return false;
+  if (row.status == CallStatus.ringing &&
+      ringExpired(ringDeadlineFor(row), now)) {
+    return false;
+  }
+  return true;
+}
+
+/// إشارة ليها معنى قبل ما يبقى فيه peer connection.
+///
+/// `ringing` (ACK الرنين) بتغيّر نص المتصل من «جاري الاتصال…» لـ«بيرن…»،
+/// و`bye` بتنهي المكالمة — الاتنين مالهمش علاقة بالميديا. أي إشارة تانية
+/// (offer/answer/ice) مالهاش معنى من غير اتصال، ولازم تتساب في الجدول.
+bool signalAppliesWithoutPeer(CallSignalRow row) =>
+    row.kind == 'ringing' || row.kind == 'bye';
+
 /// بيطبّق الإشارات بالترتيب وبيوقف عند أول واحدة فشلت، وبيرجّع المؤشر الجديد.
 ///
 /// المؤشر ما بيتقدمش على إشارة ما اتطبقتش. قبل كده كان بيتقدم قبل التطبيق،
@@ -785,7 +806,7 @@ class CallService {
       }
       // في مكالمة شغالة: بنرفض الجديدة ونقول للمتصل «مشغول» بدل ما نسكت
       // وهو يفضل يرن ٤٥ ثانية. الفحص بعد قراءة الصف لأن الرفض محتاج رقمه.
-      if (_state.isBusy) {
+      if (await _busyWithLiveCall()) {
         await _declineAsBusy(call.id);
         return;
       }
@@ -1233,7 +1254,7 @@ class CallService {
     // قبل كده كنا بنعدّها «مشغول» ونرفضها، والمتصل كان يسمع «الطرف التاني
     // مشغول» وهو لسه بيقبل المكالمة دي بالظبط.
     if (callId == _call?.id) return;
-    if (_state.isBusy) {
+    if (await _busyWithLiveCall()) {
       // في مكالمة شغالة: بنرفض الجديدة ونقول للمتصل إننا مشغولين.
       unawaited(_declineAsBusy(callId));
       return;
@@ -1252,6 +1273,42 @@ class CallService {
       debugPrint('[call] $error');
       // أي فشل هنا معناه إننا منعرضش مكالمة — مش بنكسر حاجة
     }
+  }
+
+  /// في مكالمة شغالة **فعلًا**؟ الحالة المحلية لوحدها مش دليل.
+  ///
+  /// مكالمة عالقة (الطرف التاني قفل والشبكة ضاعت، أو مكالمة صادرة ما وصلتش
+  /// للسيرفر) بتسيب المرحلة `outgoing`/`connecting` للأبد. ساعتها كل مكالمة
+  /// جاية كانت بتترفض تلقائيًا «مشغول»: صاحب الجهاز مش شايف رنين ولا شايف
+  /// سبب. بنقرا صف المكالمة الحالية، ولو مقفول/خلص وقته بنقفلها ونستقبل
+  /// الجديدة.
+  Future<bool> _busyWithLiveCall() async {
+    if (!_state.isBusy) return false;
+    final current = _call;
+    if (current == null) {
+      // مرحلة شغالة بلا صف: مفيش مكالمة حقيقية، لازم نفضّي المكان.
+      await _dropStuckCall();
+      return false;
+    }
+    try {
+      final row = await _repo
+          .loadCall(current.id)
+          .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
+      if (callRowStillAlive(row, now: DateTime.now())) return true;
+      await _dropStuckCall();
+      return false;
+    } catch (error) {
+      debugPrint('[call] $error');
+      // مقدرناش نتأكد (شبكة): بنسيب السلوك القديم — «مشغول» — عشان ما
+      // نفتحش مكالمتين على نفس الجهاز.
+      return true;
+    }
+  }
+
+  /// بتقفل مكالمة عالقة محليًا من غير ما تسيب المستخدم في شاشة مفتوحة.
+  Future<void> _dropStuckCall() async {
+    if (_state.phase == CallPhase.idle) return;
+    await _finish(status: 'ended', note: 'انتهت المكالمة', reason: 'stale');
   }
 
   /// رفض تلقائي لمكالمة جاية وأنا في مكالمة تانية.
@@ -1413,7 +1470,13 @@ class CallService {
     if (_pollCallInFlight) return;
     _pollCallInFlight = true;
     try {
-      final fresh = await _repo.loadCall(call.id);
+      // بمهلة: قراءة علّقت (شبكة وقعت في نص الطلب) كانت بتخلّي
+      // `_pollCallInFlight` عالق على true، وكل دورة بعدها بترجع فورًا —
+      // يعني المتصل يفضل على «جاري الاتصال…» والمكالمة خلصت عند الطرف
+      // التاني من زمان.
+      final fresh = await _repo
+          .loadCall(call.id)
+          .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
       if (fresh == null) {
         // الصف مش موجود (اتمسح أو بقى مش مرئي): الشاشة والمايك كانوا
         // بيفضلوا مفتوحين للأبد. قراءة واحدة ممكن تكون شبكة، تلاتة ورا
@@ -1555,7 +1618,7 @@ class CallService {
   /// بدل ما نستنى استعلام البروفايل والاسم يطلع فاضي في الأول.
   Future<void> showIncomingById(String callId, {String peerName = ''}) async {
     if (callId.isEmpty) return;
-    if (_state.isBusy) {
+    if (await _busyWithLiveCall()) {
       // في مكالمة شغالة: «مشغول» بدل السكوت، والمتصل مايفضلش يرن ٤٥ ثانية.
       unawaited(_declineAsBusy(callId));
       return;
@@ -2737,8 +2800,11 @@ class CallService {
         if (_state.phase == CallPhase.outgoing) {
           _ringTimer?.cancel();
           _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
-          // مايك المتصل كان فشل: بنحاول تاني دلوقتي بدل ما نستسلم.
+          // مايك المتصل كان فشل: بنحاول تاني دلوقتي بدل ما نستسلم. وبنعيد
+          // تسليح سقف قرار المايك: من غيره المحاولة الفاشلة كانت بتسيب
+          // المكالمة مفتوحة بلا مؤقت اتصال ولا مؤقت إنهاء.
           if (_mediaFailed) {
+            _setAwaitingMediaChoice(true);
             unawaited(retryMedia());
             break;
           }
@@ -2839,11 +2905,17 @@ class CallService {
   Future<void> _drainSignals() async {
     final call = _call;
     if (call == null) return;
-    // لسه مفيش peer connection (المستقبل لسه بيرن): الإشارة هتتقرا وتتعلّم
-    // كمقروءة وتضيع، والـoffer مش هيتطبق بعد القبول. بنسيبها في الجدول
-    // لحد ما الجهاز يبقى جاهز.
-    if (_pc == null) return;
-    final rows = await _repo.fetchSignals(call.id, afterId: _lastSignalId);
+    final fetched = await _repo
+        .fetchSignals(call.id, afterId: _lastSignalId)
+        .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
+    // لسه مفيش peer connection (المتصل مايكه فشل، أو المستقبل لسه بيرن):
+    // بنطبّق اللي مابيحتاجش اتصال (ACK الرنين والوداع) وبنسيب الباقي في
+    // الجدول. قبل كده كان الشرط بيمنع السحب كله، فالمتصل اللي ميديا فشلت
+    // كان بيفضل على «جاري الاتصال…» والمستقبل رد خلاص.
+    final rows = _pc == null
+        ? fetched.takeWhile(signalAppliesWithoutPeer).toList()
+        : fetched;
+    if (rows.isEmpty) return;
     _lastSignalId = await applySignalsInOrder(
       rows: rows,
       cursor: _lastSignalId,

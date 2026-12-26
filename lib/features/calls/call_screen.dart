@@ -10,6 +10,7 @@ import '../../design/widgets/design.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_dialpad.dart';
+import 'call_navigator.dart';
 import 'call_service.dart';
 import '../../design/numerals.dart';
 
@@ -64,7 +65,11 @@ class _CallScreenState extends State<CallScreen> {
   /// فيه طريق للصوت غير إعدادات النظام بإيد المستخدم.
   void _maybeVerifyMic(CallUiState state) {
     if (!micNeededAt(state.phase)) return;
-    final id = state.callId ?? '';
+    final id = state.callId;
+    // مفيش رقم مكالمة لسه: الخدمة نفسها بتاخد إذن المايك في اللحظة دي
+    // (`_acquireMic` قبل ما الصف يتكتب). لو طلبنا هنا كمان، بيطلع
+    // حوارين ورا بعض — والتاني بيسيب الأول ظاهر فزرار «تمام» بيبان مش شغال.
+    if (id == null || id.isEmpty) return;
     if (_micVerifiedFor == id) return;
     _micVerifiedFor = id;
     unawaited(_verifyMicForOngoing());
@@ -175,6 +180,10 @@ class _CallScreenState extends State<CallScreen> {
     // acknowledgeEnded بترجّع الخدمة لـidle، والـCallScreenHost بيشيل
     // الشاشة من الـnavigator لما يوصل idle.
     CallService.instance.acknowledgeEnded();
+    // شبكة أمان: لو الحاضنة ما شالتش الشاشة (مرجعها ضاع، أو الخدمة كانت
+    // في مرحلة مش `ended` فـacknowledgeEnded رجعت من غير حاجة) الزرار
+    // بيبان ميّت والشاشة بتفضل فوق المحادثة. الشاشة بتشيل نفسها.
+    dismissCallScreen(ModalRoute.of(context));
   }
 
   Future<void> _accept() async {

@@ -150,7 +150,10 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       BuildContext context, CallHistoryFilter value, String label) {
     final selected = _filter == value;
     final accent = context.p.accent;
-    return ChoiceChip(
+    // فلاتر السجل اختيار واحد من مجموعة: القارئ لازم يسمعها radio مش checkbox.
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      child: ChoiceChip(
       showCheckmark: false,
       side: BorderSide(
         color: selected ? accent : context.colors.border,
@@ -177,6 +180,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
         AppHaptics.trigger(AppHaptic.selection);
         setState(() => _filter = value);
       },
+      ),
     );
   }
 
@@ -499,7 +503,7 @@ String callWhenLabel(DateTime at, {DateTime? now}) {
   final DateTime ref = now ?? DateTime.now();
   final DateTime today = DateTime(ref.year, ref.month, ref.day);
   final DateTime day = DateTime(at.year, at.month, at.day);
-  final String hm = Ar.clock(at);
+  final String hm = Ar.clock12(at);
   if (day == today) return hm;
   if (today.difference(day).inDays == 1) return 'أمس $hm';
   return '${Ar.dayMonth(at)} $hm';
@@ -515,7 +519,7 @@ String callWhenCompact(DateTime at, {DateTime? now}) {
   final DateTime ref = now ?? DateTime.now();
   final DateTime today = DateTime(ref.year, ref.month, ref.day);
   final DateTime day = DateTime(at.year, at.month, at.day);
-  if (day == today) return Ar.clock(at);
+  if (day == today) return Ar.clock12(at);
   if (today.difference(day).inDays == 1) return 'أمس';
   return Ar.dayMonth(at);
 }

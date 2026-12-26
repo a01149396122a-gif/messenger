@@ -158,7 +158,11 @@ class _StatusPageState extends State<StatusPage> {
     await _load(silent: true);
   }
 
-  Future<void> _openViewer(List<StatusGroup> groups, int index) async {
+  Future<void> _openViewer(
+    List<StatusGroup> groups,
+    int index, {
+    int itemIndex = 0,
+  }) async {
     if (groups.isEmpty) return;
     // «إضافة حالة جديدة» جوه العارض بتقفل العارض وتطلب من هنا تفتح النشر،
     // عشان الصفحة تقدر تحدّث قايمتها بعد ما الحالة تتنشر.
@@ -168,6 +172,7 @@ class _StatusPageState extends State<StatusPage> {
         (_) => StatusViewerScreen(
           groups: groups,
           initialGroup: index,
+          initialItem: itemIndex,
           repository: widget.repository,
           meId: widget.me.id,
           now: widget.now,
@@ -219,7 +224,11 @@ class _StatusPageState extends State<StatusPage> {
             hasStatus: arranged.mine != null,
             onView: arranged.mine == null
                 ? null
-                : () => _openViewer(<StatusGroup>[arranged.mine!], 0),
+                : () => _openViewer(
+                      <StatusGroup>[arranged.mine!],
+                      0,
+                      itemIndex: arranged.mine!.items.length - 1,
+                    ),
           ),
           const Divider(height: 1),
           if (arranged.unread.isNotEmpty) ...<Widget>[

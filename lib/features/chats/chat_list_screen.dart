@@ -572,15 +572,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // ١) الطريق الصح: السيرفر بيحدّ لسقف المحادثة بنفسه (patch_155)، فمفيش
     // رقم قديم يتبعت. بيرجّع -1 لو الدالة لسه ما اترحّلتش.
     final int viaRpc = await widget.repository.markChatRead(chat.id);
+    // سطر تشخيص: بيبان في logcat/console، ومنه بنعرف هل الـRPC اتنادى
+    // وبيرجّع إيه — من غير تخمين.
+    debugPrint('[mark_read] chat=${chat.id} rpc=$viaRpc '
+        'listSeq=${chat.seq} myLastRead=${chat.myLastReadSeq} '
+        'unread=${chat.unreadCount}');
     if (viaRpc >= 0) return viaRpc;
     // ٢) قاعدة أقدم من الترحيل: الطريقة القديمة بالرقم المحسوب.
     var target = _readTargetOf(chat);
     if (target <= 0) return 0;
     var applied = await widget.repository.markRead(chatId: chat.id, seq: target);
+    debugPrint('[mark_read] fallback target=$target applied=$applied');
     if (applied > 0) return applied;
     final fresh = await widget.repository.loadChat(chat.id);
     if (fresh == null || fresh.seq <= target) return applied;
     applied = await widget.repository.markRead(chatId: chat.id, seq: fresh.seq);
+    debugPrint('[mark_read] retry freshSeq=${fresh.seq} applied=$applied');
     return applied;
   }
 
@@ -589,8 +596,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final list = _chats;
     if (list == null) return;
     int done = 0;
+    int attempted = 0;
     for (final chat in list) {
       if (_unreadOf(chat) <= 0) continue;
+      attempted++;
       try {
         final applied = await _applyRead(chat);
         // ٠ = السيرفر ما سجّلش حاجة: ما نعدّهاش نجاح، وإلا الزرار بيكدب.
@@ -611,9 +620,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final stillUnread = (_chats ?? const <ChatSummary>[])
         .where((c) => _unreadOf(c) > 0)
         .length;
+    debugPrint('[mark_read] markAll done=$done stillUnread=$stillUnread');
     if (done > 0 && stillUnread == 0) {
       _toast('اتعلّمت مقروءة');
-    } else if (done > 0) {
+    } else if (attempted > 0) {
+      // حاولنا وفيه لسه غير مقروء (أو مفيش ولا واحدة اتسجلت): ما نكدبش.
       _toast('مش قادر أعلّم كل حاجة مقروءة — جرّب تاني');
     } else if (_listFilter == ChatListFilter.unread) {
       _toast('مفيش حاجة غير مقروءة');

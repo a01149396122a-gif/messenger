@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/calls/call_kit_service.dart';
+import 'package:messenger/features/calls/call_models.dart';
 import 'package:messenger/features/calls/call_service.dart';
 
 /// حراس مسار الإشارات والحالات: كل تست هنا بيقفل عيب كان بيبان للمستخدم
@@ -205,6 +206,126 @@ void main() {
         CallKitService.callIdOf(extra: <String, dynamic>{'call_id': 42}),
         '',
       );
+    });
+  });
+
+  _stuckCallGroup();
+}
+
+// ---------------------------------------------------------------------------
+// مكالمة عالقة بتمنع كل مكالمة جاية (٢٥٧ / ٢)
+//
+// الأعراض: B اتصل بـA، مفيش رنين ظهر عند A خالص، وA كان لسه عنده مكالمة
+// قديمة عالقة. الكود كان بيعتبر «المرحلة مش idle» = «مشغول» وبيرفض كل
+// مكالمة جاية تلقائيًا من غير ما حد يشوف حاجة.
+// ---------------------------------------------------------------------------
+void _stuckCallGroup() {
+  CallSession row({
+    required CallStatus status,
+    required DateTime startedAt,
+    DateTime? expiresAt,
+  }) =>
+      CallSession(
+        id: 'call-stuck',
+        chatId: 'chat-1',
+        callerId: 'me',
+        calleeId: 'peer-b',
+        status: status,
+        startedAt: startedAt,
+        expiresAt: expiresAt,
+      );
+
+  CallSignalRow sig(int id, String kind) => CallSignalRow(
+        id: id,
+        callId: 'call-1',
+        fromUser: 'peer-b',
+        kind: kind,
+        payload: const <String, dynamic>{},
+        createdAt: DateTime(2026, 12, 26),
+      );
+
+  group('مكالمة عالقة مش «مشغول»', () {
+    test('صف مقفول: مفيش مكالمة، لازم نستقبل الجديدة', () {
+      final now = DateTime(2026, 12, 26, 12);
+      for (final status in <CallStatus>[
+        CallStatus.ended,
+        CallStatus.missed,
+        CallStatus.declined,
+        CallStatus.failed,
+      ]) {
+        expect(
+          callRowStillAlive(
+            row(
+              status: status,
+              startedAt: now.subtract(const Duration(minutes: 3)),
+            ),
+            now: now,
+          ),
+          isFalse,
+          reason: 'الحالة $status مقفولة',
+        );
+      }
+    });
+
+    test('صف رنين خلص وقته: مفيش مكالمة', () {
+      final now = DateTime(2026, 12, 26, 12);
+      expect(
+        callRowStillAlive(
+          row(
+            status: CallStatus.ringing,
+            startedAt: now.subtract(const Duration(seconds: 90)),
+            expiresAt: now.subtract(const Duration(seconds: 30)),
+          ),
+          now: now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('صف مفتوح فعلًا: لسه مشغول', () {
+      final now = DateTime(2026, 12, 26, 12);
+      expect(
+        callRowStillAlive(
+          row(status: CallStatus.accepted, startedAt: now),
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        callRowStillAlive(
+          row(
+            status: CallStatus.ringing,
+            startedAt: now,
+            expiresAt: now.add(const Duration(seconds: 30)),
+          ),
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('مفيش صف خالص: مش مشغول', () {
+      expect(
+        callRowStillAlive(null, now: DateTime(2026, 12, 26, 12)),
+        isFalse,
+      );
+    });
+  });
+
+  group('إشارات قبل الـpeer connection', () {
+    test('ringing وbye ليهم معنى من غير اتصال', () {
+      expect(signalAppliesWithoutPeer(sig(1, 'ringing')), isTrue);
+      expect(signalAppliesWithoutPeer(sig(2, 'bye')), isTrue);
+    });
+
+    test('offer وanswer وice بتستنى الاتصال', () {
+      for (final kind in <String>['offer', 'answer', 'ice']) {
+        expect(
+          signalAppliesWithoutPeer(sig(3, kind)),
+          isFalse,
+          reason: 'الإشارة $kind مالهاش معنى من غير peer',
+        );
+      }
     });
   });
 }

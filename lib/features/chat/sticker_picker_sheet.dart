@@ -9,6 +9,7 @@ import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../design/app_motion.dart';
+import '../../design/widgets/rs_bottom_sheet_frame.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../design/widgets/app_empty_state.dart';
@@ -837,8 +838,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       context: context,
       isScrollControlled: true,
       scrollBody: false,
-      builder: (sheetContext) => SafeArea(
-        top: false,
+      // الإطار الموحّد بدل SafeArea عريانة: بيبعد الشيت عن الكيبورد
+      // (viewInsets) وبيدي نفس السطح والاستدارة والحرف بتاع باقي الشيتات.
+      builder: (sheetContext) => RsBottomSheetFrame(
+        padding: EdgeInsets.zero,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[

@@ -66,6 +66,9 @@ class _ServerRepository extends FakeRepository {
   /// آخر رسالة في المحادثة على السيرفر (أحدث من نسخة القايمة).
   int serverSeq = 50;
 
+  /// true = السيرفر بيقبل النداء ويرجّع ٠ (ما حدّثش صف).
+  bool markReadReturnsZero = false;
+
   @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     if (offset >= live.length) return <ChatSummary>[];
@@ -84,6 +87,7 @@ class _ServerRepository extends FakeRepository {
   @override
   Future<int> markRead({required String chatId, required int seq}) async {
     readSeqs.add(seq);
+    if (markReadReturnsZero) return 0;
     final i = live.indexWhere((c) => c.id == chatId);
     if (i == -1) return 0;
     // السيرفر بيسجّل الرقم زي ما هو (محدود بسقف المحادثة).
@@ -149,6 +153,25 @@ void main() {
     expect(repo.readSeqs, contains(50),
         reason: 'الرقم لازم يغطّي آخر رسالة (٥٠) مش نسخة القايمة (٤٩)');
     expect(find.text('اتعلّمت مقروءة'), findsOneWidget);
+
+    await drainTimers(tester);
+  });
+
+  testWidgets('لو السيرفر ما سجّلش حاجة: مفيش توست نجاح والشارة بتفضل',
+      (WidgetTester tester) async {
+    final repo = await pumpList(tester)
+      ..rpcResult = -1
+      // mark_read بيرجّع ٠ = ما حدّثش صف.
+      ..markReadReturnsZero = true;
+
+    await tester.tap(find.byTooltip('خيارات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'قراءة الكل'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('اتعلّمت مقروءة'), findsNothing,
+        reason: 'ما ينفعش نقول نجح والقاعدة ما اتغيّرتش');
+    expect(find.text('مش قادر أعلّم كل حاجة مقروءة — جرّب تاني'), findsOneWidget);
 
     await drainTimers(tester);
   });

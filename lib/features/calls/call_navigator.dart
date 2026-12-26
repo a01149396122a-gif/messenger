@@ -12,6 +12,33 @@ import 'call_service.dart';
 /// إشعار CallKit. فبنستخدم المفتاح ده بدل ما ندوّر على context.
 final GlobalKey<NavigatorState> callNavigatorKey = GlobalKey<NavigatorState>();
 
+/// شاشة المكالمة المفتوحة دلوقتي (واحدة بس).
+///
+/// قبل كده المرجع ده كان جوه حالة الحاضنة، والشاشة مكانتش تعرفه. لما
+/// الحاضنة تضيّع المرجع (مرحلة الخدمة مش `idle` وقت «إغلاق»، أو الشاشة
+/// اتفتحت قبل ما الحاضنة تترّكب) زرار «إغلاق» كان بيبان ميّت والشاشة
+/// بتفضل فوق المحادثة. دلوقتي المرجع مشترك والشاشة تقدر تشيل نفسها.
+Route<void>? _callRoute;
+
+/// بتشيل شاشة المكالمة لو مفتوحة، وتصفّر المرجع بتاعها.
+///
+/// بنشيلها بالـroute نفسها مش بـpop: الشاشة فيها `PopScope(canPop: false)`
+/// عشان زرار الرجوع ينهي المكالمة، فـpop (ومنه maybePop) بيترفض.
+///
+/// [route] احتياطي من الشاشة نفسها لو مرجع الحاضنة ضاع: الشاشة بتبعت
+/// الـroute اللي هي مركّبة فيه.
+void dismissCallScreen([Route<void>? route]) {
+  final target = _callRoute ?? route;
+  _callRoute = null;
+  if (target == null) return;
+  try {
+    target.navigator?.removeRoute(target);
+  } catch (error) {
+    // اتنزعت خلاص: مفيش حاجة نعملها
+    debugPrint('[call] $error');
+  }
+}
+
 /// بيتحط حوالين التطبيق كله: بيسمع حالة المكالمة ويفتح/يقفل الشاشة.
 class CallScreenHost extends StatefulWidget {
   const CallScreenHost({super.key, required this.child});
@@ -25,7 +52,6 @@ class CallScreenHost extends StatefulWidget {
 class _CallScreenHostState extends State<CallScreenHost> {
   StreamSubscription<CallUiState>? _sub;
   StreamSubscription<String>? _notices;
-  Route<void>? _route;
 
   @override
   void initState() {
@@ -56,22 +82,13 @@ class _CallScreenHostState extends State<CallScreenHost> {
     final navigator = callNavigatorKey.currentState;
     if (navigator == null) return;
     final shouldShow = state.phase != CallPhase.idle;
-    if (shouldShow && _route == null) {
+    if (shouldShow && _callRoute == null) {
       // شاشة المكالمة: FullScreen بتكبير من 0.96 لـ1 مع fade (جدول ٣).
       final route = appScalePageRoute<void>((_) => const CallScreen());
-      _route = route;
+      _callRoute = route;
       unawaited(navigator.push(route));
-    } else if (!shouldShow && _route != null) {
-      final route = _route!;
-      _route = null;
-      // بنشيلها بالـroute نفسها مش بـpop: شاشة المكالمة فيها
-      // PopScope(canPop: false) عشان الزرار الخلفي ينهي المكالمة، وده
-      // بيخلّي pop العادي (ومنه maybePop) يترفض وتفضل الشاشة عالقة.
-      try {
-        navigator.removeRoute(route);
-      } catch (_) {
-        // اتنزعت خلاص: مفيش حاجة نعملها
-      }
+    } else if (!shouldShow) {
+      dismissCallScreen();
     }
   }
 

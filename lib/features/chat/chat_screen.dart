@@ -504,42 +504,44 @@ class _ChatScreenState extends State<ChatScreen>
       _sendPermission == ChatSendPermission.admins &&
       !widget.chat.isAdmin;
 
-  /// بيقرا إعداد «من يقدر يبعت» من السيرفر. الفشل مش بيقفل ولا بيفتح:
-  /// بنسيب القيمة اللي معانا بدل ما نمنع عضو من الكتابة بالغلط.
-  Future<void> _refreshSendPermission() async {
-    if (!widget.chat.isGroup) return;
-    try {
-      final fresh = await widget.repository.loadChat(widget.chat.id);
-      final value = fresh?.sendPermission;
-      if (!mounted || value == null || value == _sendPermission) return;
-      setState(() => _sendPermission = value);
-    } catch (error, stack) {
-      // الشبكة وقعت — القيمة القديمة هي اللي بتتحكم. أي فشل تاني
-      // (صلاحيات/شكل رد) بيتسجل بدل ما يفضل الصف على قيمة قديمة للأبد.
-      if (!isOfflineError(error)) {
-        CrashReporting.record(error, stack, reason: 'chat.refreshSendPermission');
-      }
-    }
-  }
-
-  /// مدة اختفاء الرسايل زي ما هي على السيرفر دلوقتي.
+  /// قراءة صف المحادثة مرة واحدة للاتنين: «من يقدر يبعت» ومدة اختفاء
+  /// الرسايل.
   ///
-  /// الشات بيتفتح بنسخة محادثة جاية من القايمة أو من الإنشاء؛ لو النسخة دي
-  /// قديمة أو بصفر، البانر وإعداد الشات بيعرضوا «مقفولة» والرسايل بتختفي
-  /// فعلًا. الفشل هنا مش بيمنع الشات — بنسيب القيمة اللي معانا.
-  Future<void> _refreshDisappearing() async {
+  /// الحقلين في نفس الصف على السيرفر، وكان كل واحد بيعمل قراءة لوحده —
+  /// يعني قراءتين متطابقتين لنفس الصف في نفس لحظة فتح الشات. القياس على
+  /// ٢٥٧: قراءتين بـ٦٠٠ و٧٣٥ مللي وإحنا لسه بنفتح. دلوقتي نداء واحد،
+  /// والنداءات المتزامنة بتستنى نفس الـfuture بدل ما تكرره.
+  Future<void>? _chatRowFetch;
+
+  Future<void> _refreshChatRow() =>
+      _chatRowFetch ??= _fetchChatRow().whenComplete(() {
+        _chatRowFetch = null;
+      });
+
+  Future<void> _fetchChatRow() async {
+    ChatSummary? fresh;
     try {
-      final fresh = await widget.repository.loadChat(widget.chat.id);
-      final seconds = fresh?.disappearingSeconds;
-      if (!mounted || seconds == null || seconds == _disappearingSeconds) {
-        return;
-      }
-      setState(() => _disappearingSeconds = seconds);
+      fresh = await widget.repository.loadChat(widget.chat.id);
     } catch (error, stack) {
+      // الشبكة وقعت — القيم اللي معانا هي اللي بتتحكم. أي فشل تاني
+      // (صلاحيات/شكل رد) بيتسجل بدل ما الشاشة تفضل على قيمة قديمة للأبد.
       if (!isOfflineError(error)) {
-        CrashReporting.record(error, stack, reason: 'chat.refreshDisappearing');
+        CrashReporting.record(error, stack, reason: 'chat.refreshRow');
       }
+      return;
     }
+    if (!mounted || fresh == null) return;
+    final String? permission = fresh.sendPermission;
+    final int? seconds = fresh.disappearingSeconds;
+    final bool permissionChanged =
+        permission != null && permission != _sendPermission;
+    final bool secondsChanged =
+        seconds != null && seconds != _disappearingSeconds;
+    if (!permissionChanged && !secondsChanged) return;
+    setState(() {
+      if (permissionChanged) _sendPermission = permission;
+      if (secondsChanged) _disappearingSeconds = seconds;
+    });
   }
 
   /// اللي أنا حاظرهم — بنستخدمه عشان ما نعرضش "بيكتب" من حد حاظره.
@@ -922,6 +924,23 @@ class _ChatScreenState extends State<ChatScreen>
   /// أقصى عدد رسائل بنحتفظ بيها في الذاكرة للشات المفتوح.
   static const int _maxHeld = kMaxHeldMessages;
 
+  /// ميزانية فك الكاش في الفريم الواحد بالمللي.
+  ///
+  /// الفك محدود بالوقت مش بعدد ثابت: رسالة تقيلة ورسالة خفيفة مش زي
+  /// بعض، والجهاز البطيء مش زي السريع. ٨ مللي فك + البناء والرسم بيسيبوا
+  /// الفريم تحت ١٦ مللي، و٢٠٠ رسالة بتخلص في كام فريم بدل مهمة واحدة
+  /// طويلة.
+  static const int _cacheDecodeBudgetMs = 8;
+
+  /// أقل عدد رسايل بتتفك في أول دفعة حتى لو الميزانية خلصت — أول شاشة
+  /// لازم يبقى فيها رسايل، مش فاضية.
+  static const int _cacheFirstChunkMin = 4;
+
+  /// مفتاح رجوع: `--dart-define=CHUNKED_CACHE_DECODE=false` بيرجّع الفك
+  /// القديم (كله مرة واحدة) من غير أي تغيير تاني.
+  static const bool kChunkedCacheDecode =
+      bool.fromEnvironment('CHUNKED_CACHE_DECODE', defaultValue: true);
+
   /// اتأكدنا إن أول فريم اترسم.
   bool _firstFramePainted = false;
 
@@ -1074,7 +1093,7 @@ class _ChatScreenState extends State<ChatScreen>
     // النسخة اللي فتحت الشات ممكن تكون قديمة أو بصفر: بعد إنشاء مجموعة
     // الشات بيتفتح بنسخة محلية، والتريجر بيحط المدة الافتراضية على السيرفر
     // بعد الإنشاء. بنقرا الحقيقة مرة عند الفتح.
-    unawaited(_refreshDisappearing());
+    unawaited(_refreshChatRow());
     unawaited(_loadFlags());
     unawaited(_loadStarred());
     _reactionSub =
@@ -1630,7 +1649,41 @@ class _ChatScreenState extends State<ChatScreen>
       hintUsed = true;
       _listen(afterSeq: hint.maxSeq, afterRevision: hint.revision);
     }
-    final cached = await cachedFuture;
+    // الكاش بيتفكّ على أجزاء: أحدث شاشة الأول، والباقي بيكمّل على فريمات.
+    // قبل كده كان الفك كله بيحصل في مهمة واحدة على المين ثريد وأول فريم
+    // كان بيستناها.
+    List<ChatMessage> cached;
+    List<Object?>? items;
+    var decodeFrom = 0;
+    if (kChunkedCacheDecode) {
+      final raw = await _store.loadRaw(widget.chat.id);
+      items = raw == null ? null : LocalMessageStore.decodeItems(raw);
+    }
+    if (items == null) {
+      // مفيش كاش، أو النص بايظ، أو المفتاح مقفول: نفس المسار القديم.
+      cached = await cachedFuture;
+    } else {
+      final now = WallClock.now();
+      final watch = Stopwatch()..start();
+      var i = items.length;
+      cached = <ChatMessage>[];
+      while (i > 0 &&
+          (cached.length < _cacheFirstChunkMin ||
+              watch.elapsedMilliseconds < _cacheDecodeBudgetMs)) {
+        i--;
+        final m = LocalMessageStore.decodeItem(items[i]);
+        if (m == null) continue;
+        // نفس فلاتر [LocalMessageStore.load]: المخفي ما يرجعش، واللي وقته
+        // عدّى بيتشال بس لما نكون عارفين المحفوظين.
+        if (_hidden.contains(m.id)) continue;
+        if (_starredLoaded && m.isExpiredAt(now) && !_starred.contains(m.id)) {
+          continue;
+        }
+        cached.add(m);
+      }
+      decodeFrom = i;
+      cached.sort((a, b) => a.seq.compareTo(b.seq));
+    }
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
     // الـrevision متخزّن، تدخل فرع «التعديلات بس»، وعمرها ما تعمل
@@ -1699,6 +1752,10 @@ class _ChatScreenState extends State<ChatScreen>
     // إصلاح الميديا الناقصة بعد ما الاستعلام طلع: كل نداء هنا
     // (fetchMessage) بياخد اتصال، والاستعلام أهم منه على أول فتح.
     if (cached.isNotEmpty) _repairMissingMedia(cached);
+    // باقي الكاش بعد أول شاشة: بيتفكّ جزء جزء، وبين كل جزء فريم بيتنفس.
+    if (items != null && decodeFrom > 0) {
+      unawaited(_decodeRestOfCache(items, decodeFrom, cached));
+    }
     // اللي ظاهر على الشاشة بيتسجل مقروء أول ما يترسم — مش لما توصل
     // رسالة جديدة بس. من غير كده شات فيه رسايل غير مقروءة كان بيفضل
     // غير مقروء لحد ما الطرف التاني يبعت تاني.
@@ -1713,6 +1770,63 @@ class _ChatScreenState extends State<ChatScreen>
     ));
     final target = widget.initialMessageId;
     if (target != null) unawaited(_jumpToSeq(messageId: target));
+  }
+
+  /// بتكمّل فك كاش الرسايل بعد أول شاشة، جزء في كل فريم.
+  ///
+  /// [end] هو آخر عنصر لسه ما اتفكش (الرسايل الأقدم)، و[first] اللي
+  /// اترسم خلاص. الرسايل بتتضاف بالـseq في `_bySeq` (SplayTreeMap)،
+  /// والقايمة معكوسة (الأحدث تحت)، فإضافة الأقدم بتزيد فوق من غير ما
+  /// موضع السكرول يتغيّر. أي فشل في جزء بيوقف الفك وبيسيب اللي اترسم —
+  /// والمزامنة مع السيرفر بتكمّل الباقي زي ما كانت.
+  Future<void> _decodeRestOfCache(
+    List<Object?> items,
+    int end,
+    List<ChatMessage> first,
+  ) async {
+    final all = <ChatMessage>[...first];
+    var next = end;
+    while (next > 0 && mounted) {
+      final watch = Stopwatch()..start();
+      final chunk = <ChatMessage>[];
+      var i = next;
+      while (i > 0 && watch.elapsedMilliseconds < _cacheDecodeBudgetMs) {
+        i--;
+        final m = LocalMessageStore.decodeItem(items[i]);
+        if (m == null || _hidden.contains(m.id)) continue;
+        chunk.add(m);
+      }
+      // ضمانة تقدم: عنصر واحد على الأقل في الدورة، وإلا اللوب يلف للأبد.
+      if (i == next) {
+        i = next - 1;
+        final m = LocalMessageStore.decodeItem(items[i]);
+        if (m != null && !_hidden.contains(m.id)) chunk.add(m);
+      }
+      next = i;
+      if (!mounted) return;
+      if (chunk.isNotEmpty) {
+        setState(() {
+          final now = WallClock.now();
+          for (final m in chunk) {
+            // نفس قاعدة الدفعة الأولى: وقته عدّى ولسه ما عرفناش لو محفوظ
+            // بيتستنى رد النجمة، والمحفوظ بيفضل، والباقي بيتشال.
+            if (m.isExpiredAt(now)) {
+              if (!_starredLoaded) {
+                _pendingStarCheck.add(m);
+              } else if (_starred.contains(m.id)) {
+                _put(m);
+              }
+              continue;
+            }
+            _put(m);
+          }
+        });
+        all.addAll(chunk);
+      }
+      // فريم بيتنفس: من غير كده اللوب ده بيقفل المين ثريد زي الأول.
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (mounted && all.length > first.length) _repairMissingMedia(all);
   }
 
   /// رسالة ميديا وصلت من غير مسار (كاش قديم أو بث ناقص) والصف في
@@ -1813,7 +1927,7 @@ class _ChatScreenState extends State<ChatScreen>
         // رسالة نظام = حاجة في المجموعة اتغيّرت (عضو، دور، أو إعداد
         // «من يقدر يبعت»). بنقرا الإعداد تاني بدل ما نستنى إعادة فتح الشات.
         if (incoming.any((m) => m.type == 'system')) {
-          unawaited(_refreshSendPermission());
+          unawaited(_refreshChatRow());
           // «خرجت/اتشلت» بيوصل كرسالة نظام كمان: بنسأل العضوية هنا بدل ما
           // نستنى إعادة فتح الشات.
           unawaited(_verifyMembership());
@@ -10491,8 +10605,8 @@ class _ChatScreenState extends State<ChatScreen>
     // العضو، شاشة معلومات متداخلة، جهاز تاني) الكومبوزر بيتقفل برضه.
     await _verifyMembership();
     // رجعت من معلومات المجموعة: يمكن الإعداد اتغيّر من هناك.
-    unawaited(_refreshSendPermission());
-    unawaited(_refreshDisappearing());
+    unawaited(_refreshChatRow());
+    unawaited(_refreshChatRow());
   }
 
   /// قياس بيكبر مع إعداد «حجم الخط» زي باقي الشات.

@@ -275,7 +275,7 @@ void main() {
 
         final bg =
             tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
-        final time = tester.widget<Text>(find.textContaining('٠١:٠٥'));
+        final time = tester.widget<Text>(find.textContaining('١:٠٥ ص'));
         final name = tester.widget<Text>(find.text('سارة'));
         expect(
           _contrast(time.style!.color!, bg),
@@ -368,8 +368,8 @@ void main() {
     // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
     expect(repo.offsets, <int>[0, 50]);
     expect(find.text('عرض المزيد'), findsNothing);
-    await tester.scrollUntilVisible(find.textContaining('أمس ٢٢:٠١'), 400);
-    expect(find.textContaining('أمس ٢٢:٠١'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('أمس ١٠:٠١ م'), 400);
+    expect(find.textContaining('أمس ١٠:٠١ م'), findsOneWidget);
   });
 
   // نص «إمتى» بيعتمد على اليوم الحالي، فبنثبّت `now` بدل ما نستنى ساعة
@@ -378,21 +378,21 @@ void main() {
     final now = DateTime(2026, 12, 22, 10, 30);
 
     expect(callWhenLabel(DateTime(2026, 12, 22, 9, 5), now: now),
-        Ar.clock(DateTime(2026, 12, 22, 9, 5)));
+        Ar.clock12(DateTime(2026, 12, 22, 9, 5)));
 
     expect(callWhenLabel(DateTime(2026, 12, 21, 22, 1), now: now),
-        'أمس ${Ar.clock(DateTime(2026, 12, 21, 22, 1))}');
+        'أمس ${Ar.clock12(DateTime(2026, 12, 21, 22, 1))}');
 
     // أقدم من امبارح: تاريخ + ساعة، مش «أمس».
     final older = callWhenLabel(DateTime(2026, 12, 20, 22, 1), now: now);
     expect(older.startsWith('أمس'), isFalse);
-    expect(older.contains(Ar.clock(DateTime(2026, 12, 20, 22, 1))), isTrue);
+    expect(older.contains(Ar.clock12(DateTime(2026, 12, 20, 22, 1))), isTrue);
   });
 
   test('نص وقت المكالمة على حدود نص الليل', () {
     // الساعة ٠٠:٠٥ يوم ٢٢: مكالمة الساعة ٢٣:٣٠ يوم ٢١ لسه «أمس».
     final now = DateTime(2026, 12, 22, 0, 5);
     expect(callWhenLabel(DateTime(2026, 12, 21, 23, 30), now: now),
-        'أمس ${Ar.clock(DateTime(2026, 12, 21, 23, 30))}');
+        'أمس ${Ar.clock12(DateTime(2026, 12, 21, 23, 30))}');
   });
 }

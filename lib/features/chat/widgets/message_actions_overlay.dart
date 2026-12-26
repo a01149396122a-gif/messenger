@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../design/widgets/rs_bottom_sheet_frame.dart';
 import '../../../theme/chat_colors.dart';
 import '../../../theme/tokens.dart';
 import 'message_context_overlay.dart' show MessageContextAction;
@@ -286,7 +287,9 @@ class _ReactionPill extends StatelessWidget {
 Future<String?> showReactionEmojiPicker(BuildContext context) {
   return showModalBottomSheet<String>(
     context: context,
-    backgroundColor: context.colors.card,
+    // الشيت بيقعد جوه إطار الشيتات الموحّد (سطح + استدارة + هامش الكيبورد
+    // من RsBottomSheetFrame)، فخلفية المودال نفسها شفافة.
+    backgroundColor: Colors.transparent,
     builder: (BuildContext sheetContext) => const _EmojiPickerSheet(),
   );
 }
@@ -352,10 +355,11 @@ class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
       for (final (String emoji, String keys) in _all)
         if (q.isEmpty || keys.contains(q)) emoji,
     ];
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(Space.u16),
-        child: Column(
+    // الإطار الموحّد: بيبعد المحتوى عن الكيبورد بـviewInsets.bottom، وكان
+    // الشيت ده بيتغطى تحت الكيبورد لما تفتح البحث.
+    return RsBottomSheetFrame(
+      padding: const EdgeInsetsDirectional.all(Space.u16),
+      child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             TextField(
@@ -367,8 +371,14 @@ class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
               ),
             ),
             const SizedBox(height: Space.u12),
-            SizedBox(
-              height: MessageActionsOverlay.pickerHeight,
+            // Flexible + سقف ارتفاع: لما الكيبورد يفتح المساحة بتقل،
+            // والشبكة بتقصر معاها بدل ما الـColumn يطفح (كان بيطفح ١٣٩px
+            // على كيبورد ٣٠٠).
+            Flexible(
+              child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxHeight: MessageActionsOverlay.pickerHeight,
+              ),
               child: shown.isEmpty
                   ? const Center(child: Text('مفيش إيموجي بالاسم ده'))
                   : GridView.count(
@@ -386,10 +396,10 @@ class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
                           ),
                       ],
                     ),
+              ),
             ),
           ],
         ),
-      ),
     );
   }
 }

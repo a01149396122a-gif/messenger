@@ -233,7 +233,11 @@ class _PinDialogState extends State<_PinDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.title),
-      content: TextField(
+      // قارئ الشاشة كان بيعلن «••••» كاسم للخانة (الـhint المخفي). الاسم
+      // المعلن بقى «الرقم السري»، والنقط فضلت كإرشاد بصري زي ما هي.
+      content: Semantics(
+        label: 'الرقم السري',
+        child: TextField(
         controller: _controller,
         autofocus: true,
         obscureText: true,
@@ -248,6 +252,7 @@ class _PinDialogState extends State<_PinDialog> {
           hintText: settingsHintText(context, '••••'),
         ),
         onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
       ),
       actions: <Widget>[
         TextButton(
