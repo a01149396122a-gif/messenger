@@ -248,6 +248,7 @@ class _SignInScreenState extends State<SignInScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      scrollBody: false,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsetsDirectional.fromSTEB(

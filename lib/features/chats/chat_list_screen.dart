@@ -361,6 +361,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   Future<void> _applyChatChanges() async {
     if (!mounted || !_appActive || _applyingChanges || _fullLoadInFlight || _chats == null) return;
+    // القايمة مش ظاهرة (شات مفتوح فوقها أو شيت): كل رسالة بتوصل كانت
+    // بتعمل قراءة شبكة للمحادثة دي (`chat_list?...&id=eq.`) و`setState`
+    // على شاشة محدش شايفها. القياس: ٤ قراءات من النوع ده في دقيقة واحدة
+    // وإحنا جوه شات، كل واحدة ٣١٠–٣٧٥ مللي. بنأجّلها لحد الرجوع، ولحظة
+    // الرجوع `_load(silent: true)` بتجيب القايمة كلها أصلاً.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      // مش بنفضّي المجموعة: التحديث بيتأجل مش بيتشال. الرجوع بيعمل
+      // `_load(silent: true)`، وأي حدث جديد بعد الرجوع بيلقط الباقي.
+      return;
+    }
     _applyingChanges = true;
     final ids = _changedChatIds.toList(growable: false);
     final generation = _fullLoadGeneration;
@@ -624,6 +634,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final action = await showAppSheet<String>(
       context: context,
       // الشيت بيتسكرول: على شاشة قصيرة أو بخط كبير البنود أكتر من الشاشة.
+      scrollBody: false,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -1998,6 +2009,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       context: context,
       // الإطار بيرسم خلفيته بنفسه، فالشيت نفسه شفاف.
       backgroundColor: Colors.transparent,
+      scrollBody: false,
       builder: (sheetContext) {
         return RsBottomSheetFrame(
           title: 'محادثة جديدة',

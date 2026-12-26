@@ -29,6 +29,7 @@ Future<void> showMessageInfoSheet({
   return showAppSheet<void>(
     context: context,
     backgroundColor: Colors.transparent, // design-lint: ok
+    scrollBody: false,
     builder: (BuildContext sheetContext) => _MessageInfoSheet(
       message: message,
       repository: repository,

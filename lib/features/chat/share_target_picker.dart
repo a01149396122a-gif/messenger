@@ -17,6 +17,7 @@ Future<ChatSummary?> showShareTargetPicker(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    scrollBody: false,
     builder: (_) => _ShareTargetSheet(chats: chats, meId: meId),
   );
 }

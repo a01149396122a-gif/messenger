@@ -853,6 +853,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final picked = await showAppSheet<String>(
       context: context,
       isScrollControlled: true,
+      scrollBody: false,
       builder: (_) => _HeirPickerSheet(
         members: candidates,
         nameOf: _nameOf,

@@ -72,10 +72,95 @@ void main() {
     await tester.tap(find.text('افتح'));
     await tester.pumpAndSettle();
 
-    // آخر الشيت لازم يلمس حرف الشاشة (الشيت ملزوق في تحت)، مش يبقى فوقه
-    // بمسافة ثابتة — ده اللي كان هيحصل لو الحل كان padding دايم.
+    // المحتوى لازم يفضل ملزوق في حرف الشيت، مش مرفوع بمسافة الكيبورد
+    // (٣٠٠) — ده اللي كان هيحصل لو الحل كان padding دايم. المسافة الوحيدة
+    // الباقية هي حشوة التمرير الآمنة (١٦).
     final Rect sheet = tester.getRect(find.byType(SizedBox).last);
-    expect(sheet.bottom, closeTo(844, 1));
+    expect(844 - sheet.bottom, lessThan(40),
+        reason: 'المسافة السفلية بقت بمقدار كيبورد من غير كيبورد');
+  });
+
+  testWidgets('الشيت الطويل بيتسكرول افتراضيًا', (WidgetTester tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAppSheet<void>(
+                  context: context,
+                  builder: (_) => Column(
+                    children: <Widget>[
+                      for (int i = 0; i < 40; i++)
+                        SizedBox(height: 60, child: Text('بند $i')),
+                    ],
+                  ),
+                ),
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('افتح'));
+    await tester.pumpAndSettle();
+
+    // من غير التمرير الافتراضي آخر بند كان بيتقطع من تحت ومفيش طريقة توصله.
+    expect(tester.getRect(find.text('بند 39')).top, greaterThan(844));
+    await tester.dragUntilVisible(
+      find.text('بند 39'),
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('بند 39')).top, lessThan(844));
+  });
+
+  testWidgets('الشيت اللي جوّاه قايمة مابيتسكرولش مرتين', (
+    WidgetTester tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAppSheet<void>(
+                  context: context,
+                  scrollBody: false,
+                  builder: (_) => SizedBox(
+                    height: 400,
+                    child: ListView.builder(
+                      itemCount: 40,
+                      itemBuilder: (_, int i) =>
+                          SizedBox(height: 60, child: Text('صف $i')),
+                    ),
+                  ),
+                ),
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('افتح'));
+    await tester.pumpAndSettle();
+
+    // تمرير واحد بس: القايمة. مفيش SingleChildScrollView حوالينها.
+    expect(find.byType(SingleChildScrollView), findsNothing);
+    expect(find.byType(Scrollable), findsOneWidget);
   });
 }
 

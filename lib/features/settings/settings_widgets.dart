@@ -821,6 +821,7 @@ Future<void> showScopeSheet({
     context: context,
     showDragHandle: true,
     backgroundColor: context.colors.surface,
+    scrollBody: false,
     builder: (sheetContext) => SafeArea(
       // الشيت بيسكرول: الخيارات بتيجي بأوصاف، ومقاس الخط في التطبيق ممكن
       // يوصل 2.0 — من غير سكرول آخر خيار بيتقص.

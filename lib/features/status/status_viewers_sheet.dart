@@ -25,6 +25,7 @@ Future<void> showStatusViewersSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: statusInk73000000,
+    scrollBody: false,
     builder: (_) => StatusViewersSheet(
       repository: repository,
       statusId: statusId,

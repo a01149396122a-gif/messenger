@@ -836,6 +836,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
+      scrollBody: false,
       builder: (sheetContext) => SafeArea(
         top: false,
         child: Column(

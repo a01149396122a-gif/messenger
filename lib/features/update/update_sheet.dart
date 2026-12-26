@@ -55,7 +55,7 @@ class UpdateSheet extends StatefulWidget {
       showDragHandle: true,
       // الشيت فيه ملاحظات التحديث + شريط تقدم + زرارين، وملاحظات الإصدار
       // ممكن تكون طويلة: بيتسكرول جوّاه بدل ما الزرار يطلع بره الشاشة.
-      scrollBody: true,
+      scrollBody: false,
       builder: (_) => UpdateSheet(
         update: update,
         blocking: blocking,

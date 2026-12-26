@@ -1076,6 +1076,7 @@ class _ChatScreenState extends State<ChatScreen>
     // بعد الإنشاء. بنقرا الحقيقة مرة عند الفتح.
     unawaited(_refreshDisappearing());
     unawaited(_loadFlags());
+    unawaited(_loadStarred());
     _reactionSub =
         widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
       _reactionRefresh?.cancel();
@@ -1555,13 +1556,13 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_boot());
   }
 
-  /// بتحمّل المحفوظات الأول وبعدها بتفتح الشات.
+  /// بتفتح الشات؛ المحفوظات بتيجي مع الشغل المؤجّل بعد أول فريم.
   Future<void> _bootAfterStarred() async {
-    // النجمة نداء شبكة، والكاش المحلي جاهز على الجهاز: بنبدأ الاتنين مع
-    // بعض. قبل كده كان الكاش مستني رد الشبكة، فشات متخزّن بالكامل كان
-    // بيفتح بعد رحلة سيرفر كاملة. المحفوظ اللي وقته عدّى بيستنى النجمة
-    // (شوف [_pendingStarCheck]) فمفيش رسالة بتضيع.
-    unawaited(_loadStarred());
+    // النجمة كانت بتطلع هنا مع أول لحظة فتح، يعني نداء شبكة بيتنافس مع
+    // قراءة الكاش واستعلام الرسايل على نفس الاتصال. هي مش محتاجة تقرر
+    // أول فريم: المحفوظ اللي وقته عدّى بيستنى النجمة (شوف
+    // [_pendingStarCheck])، والحفظ بيتستنى لحد [_starredSaveGrace].
+    // فبقت في [_startDeferredWork] زي باقي القراءات الثانوية.
     await _boot();
   }
 
@@ -3678,6 +3679,7 @@ class _ChatScreenState extends State<ChatScreen>
       showDragHandle: true,
       // الشيت بيتلف لو المحتوى أطول من المساحة (تكبير نص أو شاشة قصيرة)،
       // بدل ما الـColumn يطفح بـoverflow.
+      scrollBody: false,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -5193,6 +5195,7 @@ class _ChatScreenState extends State<ChatScreen>
 
     showAppSheet<void>(
       context: context,
+      scrollBody: false,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

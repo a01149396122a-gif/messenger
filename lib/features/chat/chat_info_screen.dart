@@ -219,6 +219,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
     final int? picked = await showAppSheet<int>(
       context: context,
       showDragHandle: true,
+      scrollBody: false,
       builder: (BuildContext sheetContext) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

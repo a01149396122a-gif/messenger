@@ -49,6 +49,16 @@ class FakeRepository implements ChatRepository {
   /// كل نداء اتسجل — الاختبار بيتأكد إن الزرار عمل حاجة فعلًا.
   final List<String> calls = <String>[];
 
+  /// لو اتحط، القراءات الثانوية (الأعلام، النجمة، التفاعلات، المحظورين،
+  /// المثبت، آخر ظهور) بتستنى لحد ما يتقفل. الاختبار بيثبت بيه إن أول فريم
+  /// مابيستناهاش.
+  Completer<void>? secondaryGate;
+
+  Future<void> _gate() async {
+    final Completer<void>? g = secondaryGate;
+    if (g != null) await g.future;
+  }
+
   final Set<String> starred = <String>{};
   /// أسماء محجوزة في الاختبارات.
   final Set<String> takenUsernames = <String>{};
@@ -101,6 +111,7 @@ class FakeRepository implements ChatRepository {
   @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
     calls.add('loadChatFlags');
+    await _gate();
     return Map<String, ChatFlags>.from(chatFlags);
   }
 
@@ -513,6 +524,7 @@ class FakeRepository implements ChatRepository {
     required List<String> messageIds,
   }) async {
     calls.add('loadReactions');
+    await _gate();
     return Map<String, ReactionSummary>.from(reactions);
   }
 
@@ -561,6 +573,7 @@ class FakeRepository implements ChatRepository {
   @override
   Future<List<ChatMessage>> myStarredMessages() async {
     calls.add('myStarredMessages');
+    await _gate();
     final all = _messages.values.expand((e) => e);
     return all.where((m) => starred.contains(m.id)).toList();
   }
@@ -603,6 +616,7 @@ class FakeRepository implements ChatRepository {
   @override
   Future<List<AppUser>> blockedUsers() async {
     calls.add('blockedUsers');
+    await _gate();
     return <AppUser>[
       for (final id in blocked)
         AppUser(
@@ -829,6 +843,7 @@ class FakeRepository implements ChatRepository {
 
   @override
   Future<List<ChatMessage>> pinnedMessages(String chatId) async {
+    await _gate();
     final ids = pinned[chatId] ?? <String>[];
     return <ChatMessage>[
       for (final id in ids)
@@ -931,6 +946,7 @@ class FakeRepository implements ChatRepository {
   @override
   Future<DateTime?> lastSeenOf(String chatId, String uid) async {
     calls.add('lastSeenOf:$uid');
+    await _gate();
     return lastSeen[uid];
   }
 

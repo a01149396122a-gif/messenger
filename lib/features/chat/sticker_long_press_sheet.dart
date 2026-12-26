@@ -47,7 +47,7 @@ Future<void> showStickerActions(
     isScrollControlled: true,
     // الشيت بقى فيه ٦ صفوف + معاينة الملصق، وعلى شاشة قصيرة بيتعدّى الشاشة.
     // التمرير هنا أضمن من قص الصفوف.
-    scrollBody: true,
+    scrollBody: false,
     builder: (sheetContext) => _StickerActionSheet(
       pack: pack,
       sticker: sticker,

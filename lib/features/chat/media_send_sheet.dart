@@ -70,6 +70,7 @@ Future<MediaSendChoice?> showMediaSendSheet({
     isScrollControlled: true,
     backgroundColor: context.colors.card,
     // الشيت بلغة باقي الشيتات: كارت بحد ذهبي من فوق وزوايا ٢٤ ومقبض.
+    scrollBody: false,
     builder: (_) => DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.card,

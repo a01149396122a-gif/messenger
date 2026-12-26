@@ -27,6 +27,7 @@ Future<bool?> showStatusReportSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: statusInk73000000,
+    scrollBody: false,
     builder: (context) => _ReportSheet(onReport: onReport),
   );
 }

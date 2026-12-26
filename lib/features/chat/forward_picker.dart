@@ -23,6 +23,7 @@ Future<ForwardSelection?> showForwardPicker(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    scrollBody: false,
     builder: (_) => _ForwardPickerSheet(
       chats: chats,
       contacts: contacts,

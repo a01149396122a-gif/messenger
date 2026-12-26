@@ -56,6 +56,7 @@ Future<AppUser?> showAddPersonSheet({
     // الشيت بيرسم خلفيته بنفسه عشان الزوايا العلوية تبقى 24.
     backgroundColor: Colors.transparent,
     enterCurve: context.motion.enterCurve,
+    scrollBody: false,
     builder: (_) => _AddPersonSheet(lookup: lookup),
   );
 }

@@ -4,6 +4,8 @@
 // قبل الاستعلام نفسه.
 //
 // بيتشغل بـ: flutter test test/chat_open_order_test.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
@@ -61,5 +63,52 @@ void main() {
         reason: 'سؤال آخر ظهور ماتنفذش خالص');
     expect(presence, greaterThan(messages),
         reason: 'سؤال آخر ظهور طلع قبل استعلام الرسايل');
+  });
+
+  testWidgets('أول فريم مابيستناش القراءات الثانوية', (tester) async {
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[
+          message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'أهلاً'),
+        ],
+      },
+    );
+    // الشبكة بطيئة عن قصد: كل القراءات الثانوية معلّقة.
+    final gate = Completer<void>();
+    repo.secondaryGate = gate;
+
+    // لقطة النداءات في آخر أول فريم: أي قراءة ثانوية بتتطلب في `initState`
+    // أو في البناء هتلاقيها هنا. (اللقطة بتتسجل قبل الـpost-frame callback
+    // بتاع الشاشة، فبتشوف الفريم نفسه بس.)
+    final List<String> atFirstFrame = <String>[];
+    tester.binding.addPostFrameCallback((_) => atFirstFrame.addAll(repo.calls));
+
+    await tester.pumpWidget(_app(repo, directChat()));
+    await tester.pump();
+
+    for (final String call in <String>['loadChatFlags', 'myStarredMessages']) {
+      expect(atFirstFrame, isNot(contains(call)),
+          reason: '$call اتطلبت قبل أول فريم');
+    }
+
+    // الفريم الأول اترسم والرسالة باينة، والقراءات دي لسه ما ردّتش.
+    expect(find.text('أهلاً'), findsOneWidget,
+        reason: 'الشات ما رسمش قبل رد القراءات الثانوية');
+    expect(gate.isCompleted, isFalse);
+    // واتطلبت فعلًا (بعد الفريم)، مش اتشالت من الفتح خالص.
+    // اللي بيتطلب دايمًا في الشغل المؤجّل؛ التفاعلات بتيجي مع أول دفعة
+    // رسايل ظاهرة فمش مضمونة في الفريم ده.
+    for (final String call in <String>[
+      'loadChatFlags',
+      'myStarredMessages',
+      'lastSeenOf:friend',
+    ]) {
+      expect(repo.calls, contains(call), reason: '$call ماتطلبش خالص');
+    }
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }
