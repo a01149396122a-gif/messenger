@@ -238,7 +238,7 @@ class _NotificationsSettingsScreenState
       // بتتداخل مع نص الشيت. باقي شيتات التطبيق بتعدي على `showAppSheet`
       // اللي بيحط سطح صريح، وده الوحيد اللي بينادي `showModalBottomSheet`
       // على طول.
-      backgroundColor: context.colors.surface,
+      backgroundColor: context.colors.surface.withValues(alpha: 1),
       // وضوح الخلفية مش مضمون من الثيم لوحده: الثيم بيحط
       // `modalBackgroundColor`، ولو أي طبقة تلوين/شفافية عدّت من الثيم
       // الشيت بيبان شفاف. سطح صريح هنا بيقفل الباب ده.
@@ -251,7 +251,17 @@ class _NotificationsSettingsScreenState
       // أربع صفوف بعنوان وشرح: من غير سكرول وبحد أقصى للارتفاع، آخر صف كان
       // بيتقطع على الشاشات القصيرة أو مع تكبير الخط.
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
+      // سطح معتم صريح **جوه** الشيت كمان، مش بس `backgroundColor` بتاع
+      // النداء: اللي اتقاس على 222 إن صفوف الصفحة اللي تحت الشيت لسه
+      // باينة من وراه (أيقونات وشيفرونات). الحاجز اللي بيضمن ده إن
+      // المحتوى نفسه بيترسم على `Material` معتم، مهما كان الثيم أو
+      // إعدادات الشيت.
+      builder: (sheetContext) => Material(
+        type: MaterialType.canvas,
+        // `alpha: 1` صريحة: لو الباليت الحالية بترجّع سطح فيه أي شفافية،
+        // الشيت بيرجع يبان. الرقم ده بيقفل الاحتمال ده نهائيًا.
+        color: context.colors.surface.withValues(alpha: 1),
+        child: SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8,
@@ -281,6 +291,7 @@ class _NotificationsSettingsScreenState
               ],
             ),
           ),
+        ),
         ),
       ),
     );
