@@ -646,9 +646,25 @@ class CallService {
     if (!foreground) {
       _incomingTimer?.cancel();
       _incomingTimer = null;
+      // سؤال حالة المكالمة كمان: اتقاس ٢١ طلب في ٦٧ ثانية (كل ٤ ثواني)
+      // على `call_sessions` والتطبيق في الخلفية. مفيش حد شايف الشاشة،
+      // والإشارات اللي بتوصل متأخرة بتتلم عند الرجوع بطلب واحد.
+      // من غير السطرين دول البطارية والداتا والسيرفر بيدفعوا التمن.
+      _pollTimer?.cancel();
+      _pollTimer = null;
       return;
     }
     if (_incomingSub != null) _startIncomingWatch();
+    // رجع للمقدمة ومكالمة لسه مفتوحة: الدورة ترجع، ومعاها قراءة واحدة
+    // فورًا عشان الحالة اللي اتغيرت وهو بره تبان في نفس اللحظة بدل ما
+    // تستنى أول دورة.
+    final CallSession? current = _call;
+    if (current != null &&
+        _state.phase != CallPhase.ended &&
+        _state.phase != CallPhase.idle) {
+      _startStatusPolling(statusPollInterval(_state.phase));
+      unawaited(_pollCall());
+    }
   }
 
   /// قراءة جدول الرنين شغالة دلوقتي؟ على شبكة بطيئة الاستعلام بياخد

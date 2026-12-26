@@ -341,17 +341,25 @@ class ChatComposerBar extends StatelessWidget {
                                     top: Space.u2,
                                     end: Space.u4,
                                   ),
-                                  child: Text(
-                                    over
-                                        ? 'طويلة أوي — ${Ar.number(kMaxMessageChars)} حرف هو الحد الأقصى'
-                                        : '${Ar.number(length)} / ${Ar.number(kMaxMessageChars)}',
-                                    textAlign: TextAlign.end,
-                                    style: TextStyle(
-                                      fontSize: 11, // design-lint: ok (عدّاد صغير جوه المكوّن)
-                                      height: 1.2,
-                                      color: over
-                                          ? context.colors.danger
-                                          : c.secondaryText,
+                                  // liveRegion: قارئ الشاشة بيقول السبب لما
+                                  // النص يعدّي السقف. من غيرها السبب كان في
+                                  // التوست بس، والتوست مش جزء من شجرة
+                                  // الـaccessibility ولا بيتقرا تلقائيًا.
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    container: true,
+                                    child: Text(
+                                      over
+                                          ? 'طويلة أوي — ${Ar.number(kMaxMessageChars)} حرف هو الحد الأقصى'
+                                          : '${Ar.number(length)} / ${Ar.number(kMaxMessageChars)}',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontSize: 11, // design-lint: ok (عدّاد صغير جوه المكوّن)
+                                        height: 1.2,
+                                        color: over
+                                            ? context.colors.danger
+                                            : c.secondaryText,
+                                      ),
                                     ),
                                   ),
                                 ),

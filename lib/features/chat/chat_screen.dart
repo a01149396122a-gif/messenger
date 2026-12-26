@@ -54,8 +54,6 @@ import 'media_io_stub.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../data/media_storage.dart';
 import '../../data/message_delivery.dart';
-import '../../data/diag_sink_stub.dart'
-    if (dart.library.js_interop) '../../data/diag_sink_web.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
 import '../../data/user_realtime.dart';
@@ -579,7 +577,6 @@ class _ChatScreenState extends State<ChatScreen>
   /// Notifier مش حقل عادي: السقف بيتحرك مع كل إشارة وصول أو قراءة،
   /// والحقل العادي كان بياخد setState على الشاشة كلها عشان لون تكتين.
   /// كده التكات هي اللي بتتبني، مش القايمة والهيدر والكومبوزر.
-  final Set<String> _tickDiagSeen = <String>{};
 
   /// أعلى رقم قرأه الطرف التاني — ده اللي بيحدد العلامة، زي النسخة
   /// اللي كانت شغالة (5992c21a). رقم واحد بسيط، مش سقفين.
@@ -3782,12 +3779,8 @@ class _ChatScreenState extends State<ChatScreen>
   Future<void> _refreshCeilingsOnce() async {
     try {
       final value = await widget.repository.fetchCeilings(widget.chat.id);
-      // ignore: avoid_print
-      diagSink('TICKDIAG ceil-ok delivered=${value.delivered} read=${value.read}');
       _applyCeilings(delivered: value.delivered, read: value.read);
     } catch (error, stack) {
-      // ignore: avoid_print
-      diagSink('TICKDIAG ceil-FAIL $error');
       // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
       // ما يملاش التقارير بنفس السطر كل ثانية.
       recordOncePerSession(error, stack, stage: 'chat.refreshCeilings');
@@ -7241,10 +7234,6 @@ class _ChatScreenState extends State<ChatScreen>
         );
       case MessageStatus.sent:
       case null:
-        if (_tickDiagSeen.add(message.id)) {
-          diagSink('TICKDIAG msg id=${message.id} seq=${message.seq} '
-              'readCeiling=$_readCeiling');
-        }
         final bool read = message.seq > 0 && message.seq <= _readCeiling;
         return TickMark(
           color: read ? c.statusRead : c.statusSent,
