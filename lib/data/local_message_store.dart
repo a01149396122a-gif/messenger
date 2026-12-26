@@ -32,6 +32,14 @@ class LocalMessageStore {
 
   String _key(String chatId) => 'msgs_v2_${_scope}_$chatId';
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
+  String _hiddenKey(String chatId) => 'hidden_v1_${_scope}_$chatId';
+
+  /// أقصى عدد معرّفات مخفية بنحفظها لكل محادثة.
+  ///
+  /// الطقم بيكبر مع كل «حذف عندي»، ومفيش داعي نحتفظ بكل تاريخ المحادثة:
+  /// اللي بيعدّي الحد بيتشال من الأقدم، والرسالة اللي خرجت من الكاش
+  /// أصلًا مش محتاجة فلتر.
+  static const int maxHiddenPerChat = 500;
 
   /// طابور كتابة لكل محادثة في نفس المخزن: الكتابات بتتنفذ بترتيب بدايتها.
   ///
@@ -116,6 +124,11 @@ class LocalMessageStore {
       if (scope != _scope) return <ChatMessage>[];
       final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) return <ChatMessage>[];
+      // الرسايل اللي المستخدم أخفاها («حذف عندي»): السيرفر مش بيرجّعها
+      // أبدًا، بس الكاش المحلي كان لسه بيرجّعها — فالرسالة تختفي وتفضل
+      // مخفية على السيرفر، وبعد الخروج والدخول ترجع من الكاش. الفلتر هنا
+      // هو اللي بيخليها مخفية فعلاً من غير ما نمسح الكاش كله.
+      final hidden = _decodeHidden(prefs.getString(_hiddenKey(chatId)));
       // الفك بيتنفّذ على isolate تاني لما النص كبير: `jsonDecode` +
       // `fromMap` لكل رسالة + الترتيب كانوا بيتنفّذوا على الـUI isolate
       // جوه `initState` شاشة المحادثة، يعني أول فريم بعد الضغطة على
@@ -123,9 +136,62 @@ class LocalMessageStore {
       //
       // تحت السقف ده بنفك على طول: isolate بيكلّف أكتر من الفك نفسه
       // في الشات القصير، ومش عايزين ندفع تمنه في كل شات صغير.
-      return await _decode(raw, keep, dropExpired);
+      final messages = await _decode(raw, keep, dropExpired);
+      if (hidden.isEmpty) return messages;
+      return messages.where((m) => !hidden.contains(m.id)).toList();
     } catch (_) {
       return <ChatMessage>[];
+    }
+  }
+
+  /// معرّفات الرسايل المخفية عن صاحب الحساب في المحادثة دي.
+  Future<Set<String>> loadHidden(String chatId) async {
+    final key = _hiddenKey(chatId);
+    final scope = _scope;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return <String>{};
+      return _decodeHidden(prefs.getString(key));
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  /// بيسجّل رسايل اتخفت على السيرفر — بيتنادى بعد نجاح النداء بس.
+  ///
+  /// قبل النجاح مفيش تسجيل: لو السيرفر رفض (أو النت قطع)، الرسالة لسه
+  /// موجودة عنده ولازم ترجع تبان، مش تفضل مخفية على الجهاز.
+  Future<void> addHidden(String chatId, Iterable<String> ids) async {
+    final fresh = ids.where((id) => id.isNotEmpty).toSet();
+    if (fresh.isEmpty) return;
+    final key = _hiddenKey(chatId);
+    final scope = _scope;
+    final purge = _purgeGeneration[chatId] ?? 0;
+    final epoch = _globalPurge;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return;
+      if ((_purgeGeneration[chatId] ?? 0) != purge) return;
+      if (_globalPurge != epoch) return;
+      final all = _decodeHidden(prefs.getString(key))..addAll(fresh);
+      final list = all.toList();
+      final capped = list.length > maxHiddenPerChat
+          ? list.sublist(list.length - maxHiddenPerChat)
+          : list;
+      await prefs.setString(key, jsonEncode(capped));
+    } catch (_) {
+      // الكاش مش حرج: أسوأ حالة إن الرسالة ترجع في الفتحة الجاية.
+    }
+  }
+
+  Set<String> _decodeHidden(String? raw) {
+    if (raw == null || raw.isEmpty) return <String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <String>{};
+      return decoded.whereType<String>().toSet();
+    } catch (_) {
+      return <String>{};
     }
   }
 
@@ -263,14 +329,15 @@ class LocalMessageStore {
   Future<void> clear(String chatId) async {
     final key = _key(chatId);
     final revKey = _revKey(chatId);
+    final hiddenKey = _hiddenKey(chatId);
     final scope = _scope;
     // المسح بياخد رقم جديد: أي حفظ بدأ قبله وما كتبش لسه بيتلغي، وإلا
     // رسايل محادثة خرجت منها (أو حساب اتسجّل خروجه) بترجع للقرص بعد المسح.
     _purgeGeneration[chatId] = (_purgeGeneration[chatId] ?? 0) + 1;
     final previous = _writeQueue[key] ?? Future<bool>.value(false);
     final queued = previous.then(
-      (_) => _removeKeys(key, revKey, scope),
-      onError: (Object _) => _removeKeys(key, revKey, scope),
+      (_) => _removeKeys(key, revKey, hiddenKey, scope),
+      onError: (Object _) => _removeKeys(key, revKey, hiddenKey, scope),
     );
     _writeQueue[key] = queued;
     try {
@@ -281,12 +348,18 @@ class LocalMessageStore {
     }
   }
 
-  Future<bool> _removeKeys(String key, String revKey, String scope) async {
+  Future<bool> _removeKeys(
+    String key,
+    String revKey,
+    String hiddenKey,
+    String scope,
+  ) async {
     try {
       final prefs = await debugPrefs();
       if (scope != _scope) return false;
       await prefs.remove(key);
       await prefs.remove(revKey);
+      await prefs.remove(hiddenKey);
       return true;
     } catch (_) {
       return false;

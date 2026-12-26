@@ -2075,13 +2075,17 @@ class SupabaseChatRepository implements ChatRepository {
       final result = await _db.rpc('delete_my_messages', params: {
         'p_ids': messageIds,
       });
-      return (result as num?)?.toInt() ?? 0;
+      final count = (result as num?)?.toInt() ?? 0;
+      if (count > 0) invalidateChatListCache();
+      return count;
     } on PostgrestException catch (e) {
       if (e.code != 'PGRST202') rethrow;
       final result = await _db.rpc('delete_my_messages', params: {
         'p_message_ids': messageIds,
       });
-      return (result as num?)?.toInt() ?? 0;
+      final count = (result as num?)?.toInt() ?? 0;
+      if (count > 0) invalidateChatListCache();
+      return count;
     }
   }
 
@@ -2263,6 +2267,8 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<void> clearChat(String chatId) async {
     await _db.rpc('clear_chat', params: {'p_chat': chatId});
+    // المعاينة بتبقى فاضية بعد المسح: الكاش القصير لازم يتلغى.
+    invalidateChatListCache();
   }
 
   @override

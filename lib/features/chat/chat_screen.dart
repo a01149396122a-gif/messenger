@@ -1142,13 +1142,36 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     final revision = _cachedRevision;
+    // اللقطة بتتاخد هنا مش جوه الـclosure: الحفظ ممكن يتأخر، و`_pendingDeletes`
+    // بيتفضّى مع الخروج — فاللقطة المتأخرة كانت بتشيل رسالة مستنية تراجع
+    // من الكاش قبل ما نعرف السيرفر قبلها ولا لأ.
+    final snapshot = _cacheMessages();
     final wrote = await _cacheSaveGuard.save(
-      saveMessages: () => _store.save(widget.chat.id, _visible()),
+      saveMessages: () => _store.save(widget.chat.id, snapshot),
       revision: revision,
       saveRevision: (rev) => _store.saveRevision(widget.chat.id, rev),
     );
     // وصل revision أحدث وإحنا بنحفظ: اللقطة الجاية هي اللي تحمله.
     if (wrote && _cachedRevision > revision) _scheduleCacheSave();
+  }
+
+  /// الرسايل اللي بتتحفظ في الكاش: المعروضة + اللي مستنية مهلة التراجع.
+  ///
+  /// اللي مستنية تراجع لسه مش مخفية على السيرفر. لو اللقطة شالتها وهي
+  /// مستنية وأخفاءها فشل (أو النت قطع)، الرسالة كانت تختفي من الكاش وما
+  /// ترجعش غير بمزامنة كاملة. الإخفاء اللي بينجح بيتسجّل في طقم المخفي
+  /// جوه `LocalMessageStore`، والتحميل بيفلتره — فالحفظ هنا مايقررش لوحده.
+  List<ChatMessage> _cacheMessages() {
+    final shown = _visible();
+    if (_pendingDeletes.isEmpty) return shown;
+    final present = shown.map((m) => m.id).toSet();
+    final pending = <ChatMessage>[
+      for (final entry in _pendingDeletes.values)
+        if (!present.contains(entry.message.id)) entry.message,
+    ];
+    if (pending.isEmpty) return shown;
+    return <ChatMessage>[...shown, ...pending]
+      ..sort((a, b) => a.seq.compareTo(b.seq));
   }
 
   @override
@@ -3374,6 +3397,7 @@ class _ChatScreenState extends State<ChatScreen>
       await widget.repository.deleteMyMessages(
         messages.map((m) => m.id).toList(),
       );
+      _rememberHidden(messages.map((m) => m.id));
     } catch (e) {
       if (!mounted) return;
       _toast(AuthService.arabicError(e));
@@ -4751,8 +4775,10 @@ class _ChatScreenState extends State<ChatScreen>
       _bySeq.remove(message.seq);
     });
     _pendingDeletes[message.id] = (message: message, forEveryone: true);
+    // مش «اتحذفت»: السيرفر لسه ما وافقش. النجاح بيتقال بعد النداء
+    // ([_commitDelete])، والفشل بيرجّع الرسالة برسالة فيها السبب.
     _toast(
-      'الرسالة اتحذفت',
+      'بيتحذف للجميع…',
       actionLabel: 'تراجع',
       onAction: () {
         if (!mounted) return;
@@ -4767,6 +4793,18 @@ class _ChatScreenState extends State<ChatScreen>
       _pendingDeletes.remove(message.id);
       unawaited(_commitDelete(message));
     });
+  }
+
+  /// «حذف عندي» نجح على السيرفر: بنسجّله في طقم المخفي في الكاش.
+  ///
+  /// قبل كده الكاش كان بيرجّع الرسالة ولو السيرفر مش بيرجّعها، فالرسالة
+  /// كانت تختفي وتفضل مخفية على السيرفر، وترجع تاني أول ما المحادثة
+  /// تتفتح من الكاش — الحل كان مسح كاش الشات، وده اللي بيحصل هنا.
+  void _rememberHidden(Iterable<String> ids) {
+    final list = ids.toList();
+    if (list.isEmpty) return;
+    unawaited(_store.addHidden(widget.chat.id, list));
+    _scheduleCacheSave();
   }
 
   /// حذف صامت وقت الخروج: الشاشة بتتقفل، فمفيش رسالة ولا setState ولا
@@ -4789,6 +4827,9 @@ class _ChatScreenState extends State<ChatScreen>
   Future<void> _commitDeleteForMeSilently(ChatMessage message) async {
     try {
       await widget.repository.deleteMyMessages(<String>[message.id]);
+      // الشاشة اتقفلت: مفيش setState ولا حفظ مجدول، بس الطقم لازم يتكتب
+      // وإلا الرسالة ترجع من الكاش في الفتحة الجاية.
+      await _store.addHidden(widget.chat.id, <String>[message.id]);
     } catch (error, stack) {
       if (!isOfflineError(error)) {
         CrashReporting.record(
@@ -4801,12 +4842,17 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
+  ///
+  /// النجاح بيتقال بعد ما السيرفر يقبل بس: قبل كده كان التوست بيقول
+  /// «الرسالة اتحذفت» من أول الضغطة، والسيرفر بيرفض، فالمستخدم بيتبلّغ
+  /// بحذف للجميع ما حصلش.
   Future<void> _commitDelete(ChatMessage message) async {
     try {
       await widget.repository.deleteMessage(
         chatId: widget.chat.id,
         messageId: message.id,
       );
+      if (mounted) _toast('الرسالة اتحذفت');
     } catch (e) {
       if (!mounted) return;
       setState(() => _bySeq[message.seq] = message);
@@ -5230,6 +5276,7 @@ class _ChatScreenState extends State<ChatScreen>
   Future<void> _commitDeleteForMe(ChatMessage message) async {
     try {
       await widget.repository.deleteMyMessages(<String>[message.id]);
+      _rememberHidden(<String>[message.id]);
     } catch (e) {
       if (!mounted) return;
       // الإرجاع أولًا، وبعده رسالة بالسبب الحقيقي: قبل كده الرسالة كانت
