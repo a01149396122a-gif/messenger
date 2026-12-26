@@ -895,7 +895,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         'معلومات المجموعة',
         actions: <Widget>[_moreMenu()],
       ),
-      body: DefaultTabController(
+      // عمود بعرض أقصى ومتوسّط: التابات والمحتوى كانوا بيتفردوا على عرض
+      // الشاشة كله (١٢٨٠). نفس سقف عمود القايمة والإعدادات.
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: Layout.maxWidthList),
+          child: DefaultTabController(
         length: GroupTabsMetrics.tabCount,
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => <Widget>[
@@ -911,6 +916,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               _mediaTab(),
               _settingsTab(canLeave: canLeave),
             ],
+          ),
+        ),
           ),
         ),
       ),
