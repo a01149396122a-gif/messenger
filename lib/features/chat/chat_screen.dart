@@ -39,6 +39,7 @@ import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
 import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/message_limits.dart';
 import '../../data/media_download_preferences.dart';
 import '../../domain/models/chat_wallpaper.dart';
 import '../../data/image_compressor.dart';
@@ -984,12 +985,14 @@ class _ChatScreenState extends State<ChatScreen>
       // وصلتش. بنعمل مزامنة كاملة بدل ما نستنى رسالة جديدة تحرّك الشاشة.
       unawaited(_syncAfterResume());
     });
-    // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
-    // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
-    // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
-    // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
-    _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      unawaited(_refreshCeilings());
+    // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها).
+    // في الفردي مفيش سؤال دوري: القراءة بتوصل لحظيًا من إشارة القناة
+    // (`_typing.receipts`) ومن قناة المستخدم، والسؤال كل ٢٠ ثانية كان
+    // ٣ طلبات في الدقيقة لكل محادثة مفتوحة من غير أي معلومة جديدة.
+    // الجروب ليه شبكة أمان كل ٦٠ ثانية: السقف فيه أضعف عضو، فالسؤال
+    // فيه معنى.
+    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      if (widget.chat.isGroup) unawaited(_refreshCeilings());
       // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
       // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
       // تجيله رسالة جديدة. بنعيد المحاولة طول ما إحنا تحت في آخر الشات.
@@ -3707,7 +3710,38 @@ class _ChatScreenState extends State<ChatScreen>
     setState(() {});
   }
 
+  /// هل فيه سؤال على السقفين شغال دلوقتي؟
+  ///
+  /// من غير الحارس ده، على نت بطيء (الطلب بياخد أكتر من دورة المؤقت)
+  /// الطلبات بتتراكم: كل دورة بتفتح طلب جديد، وكلهم بيرجعوا ويطبّقوا على
+  /// نفس الحالة.
+  bool _ceilingsInFlight = false;
+
+  /// نداء جه والسؤال شغال: بيتعاد مرة واحدة بعد ما يخلص.
+  ///
+  /// من غيرها النداء اللي بعد الإرسال أو بعد إعادة الاتصال بيضيع
+  /// وبيستنى الدورة الجاية، يعني العلامة بتتأخر من غير سبب.
+  bool _ceilingsRerun = false;
+
+  /// بيقرا السقفين مرة واحدة. النداءات المتزاحمة بتتصفّ ورا بعضها
+  /// بدل ما تبقى طلبات متوازية على نفس الحاجة.
   Future<void> _refreshCeilings() async {
+    if (_ceilingsInFlight) {
+      _ceilingsRerun = true;
+      return;
+    }
+    _ceilingsInFlight = true;
+    try {
+      do {
+        _ceilingsRerun = false;
+        await _refreshCeilingsOnce();
+      } while (_ceilingsRerun && mounted);
+    } finally {
+      _ceilingsInFlight = false;
+    }
+  }
+
+  Future<void> _refreshCeilingsOnce() async {
     try {
       final value = await widget.repository.fetchCeilings(widget.chat.id);
       // ignore: avoid_print
@@ -3884,6 +3918,17 @@ class _ChatScreenState extends State<ChatScreen>
     // فاضية فيها نقطة والوقت. نفس فلتر المعاينة في القايمة.
     if (text.replaceAll(_punctuationOnly, '').isEmpty) {
       _input.clear();
+      return;
+    }
+
+    // السيرفر بيرفض أي محتوى أطول من `kMaxMessageChars` بخطأ قيد (23514)
+    // من غير رسالة مفهومة، والفقاعة كانت بتتحول فاشلة بسبب مش واضح.
+    // بنمنعها هنا وبنقول السبب، والنص بيفضل في الحقل عشان المستخدم
+    // يقصّره بدل ما يضيع.
+    if (text.length > kMaxMessageChars) {
+      _toast(
+        'الرسالة طويلة أوي — ${Ar.number(kMaxMessageChars)} حرف هو الحد الأقصى',
+      );
       return;
     }
 
@@ -10250,6 +10295,10 @@ class _EditMessageDialogState extends State<_EditMessageDialog> {
         autofocus: true,
         maxLines: 4,
         minLines: 1,
+        // نفس سقف الإرسال (`messages_content_len`). هنا القص عند الحد
+        // مقبول: مفيش مكان لسطر خطأ في الحوار، والعدّاد العربي بيقول
+        // الباقي، واللي بيلزق نص طويل بيشوف الرقم بدل ما يبعت ويفشل.
+        maxLength: kMaxMessageChars,
         decoration: const InputDecoration(hintText: 'نص الرسالة'),
       ),
       actions: [

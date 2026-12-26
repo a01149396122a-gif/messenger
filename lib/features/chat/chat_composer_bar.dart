@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+// MaxLengthEnforcement: من services، ومش مُصدَّر من material.
+import 'package:flutter/services.dart' show MaxLengthEnforcement;
 
 import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
+import '../../data/message_limits.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/design.dart';
@@ -260,7 +263,7 @@ class ChatComposerBar extends StatelessWidget {
                               value.text,
                               Directionality.of(context),
                             );
-                            return TextField(
+                            final Widget field = TextField(
                               controller: controller,
                               focusNode: focusNode,
                               onChanged: onChanged,
@@ -270,6 +273,16 @@ class ChatComposerBar extends StatelessWidget {
                               // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
                               // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
                               maxLines: 6,
+                              // السقف اللي السيرفر بيفرضه على طول النص
+                              // (`kMaxMessageChars`).
+                              maxLength: kMaxMessageChars,
+                              // ومن غير قص صامت: النص الطويل بيتلزق كامل،
+                              // والعدّاد فوق الحقل بيقول إنه عدّى، والإرسال
+                              // بيتمنع برسالة واضحة في `chat_screen._sendNow`.
+                              maxLengthEnforcement: MaxLengthEnforcement.none,
+                              // العدّاد الافتراضي بيترسم تحت الحقل وبيكبّر
+                              // الشريط دايماً. عدّادنا فوق الحقل وقرب السقف بس.
+                              buildCounter: _noCounter,
                               textAlign: TextAlign.start,
                               textDirection: dir,
                               // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
@@ -310,6 +323,39 @@ class ChatComposerBar extends StatelessWidget {
                                   vertical: Space.u13,
                                 ),
                               ),
+                            );
+                            final int length = value.text.length;
+                            if (length < kMaxMessageChars * 9 ~/ 10) {
+                              return field;
+                            }
+                            // عدّاد الحروف: بيظهر في آخر ١٠٪ من السقف بس،
+                            // عشان ما يبقاش سطر دايم في الشريط.
+                            final bool over = length > kMaxMessageChars;
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                field,
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    top: Space.u2,
+                                    end: Space.u4,
+                                  ),
+                                  child: Text(
+                                    over
+                                        ? 'طويلة أوي — ${Ar.number(kMaxMessageChars)} حرف هو الحد الأقصى'
+                                        : '${Ar.number(length)} / ${Ar.number(kMaxMessageChars)}',
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(
+                                      fontSize: 11, // design-lint: ok (عدّاد صغير جوه المكوّن)
+                                      height: 1.2,
+                                      color: over
+                                          ? context.colors.danger
+                                          : c.secondaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             );
                           },
                         ),
@@ -358,6 +404,16 @@ class ChatComposerBar extends StatelessWidget {
       ),
     );
   }
+
+  /// Material بيرسم عدّاد الحروف تحت الحقل، وده بيكبّر شريط الكتابة دايماً.
+  /// عندنا العدّاد فوق الحقل وجوّاه، وبيظهر قرب السقف بس.
+  static Widget? _noCounter(
+    BuildContext context, {
+    required int currentLength,
+    required bool isFocused,
+    required int? maxLength,
+  }) =>
+      null;
 
   Widget _icon(
     BuildContext context,

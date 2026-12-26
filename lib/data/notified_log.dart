@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// سجل الرسايل اللي اتعرض عنها إشعار.
@@ -18,6 +20,28 @@ class NotifiedLog {
   static const int _cap = 300;
 
   List<String>? _ids;
+
+  /// صفّ العمليات على سلسلة واحدة.
+  ///
+  /// [claimAny] قراءة-تعديل-كتابة: بتقرا القايمة، بتستنى (`await`) على
+  /// القراءة، وبعدين بتضيف وبتحفظ. مسارين مستقلين (الريل تايم وFCM)
+  /// بيحاولوا يحجزوا نفس الرسالة في نفس اللحظة: الاتنين بيقروا القايمة
+  /// قبل ما التاني يكتب، فالاتنين بيلاقوا المفتاح غايب والاتنين بيعرضوا
+  /// إشعار. القراءة `fresh` من الديسك مش ذرّية، فمن غير الصف ده الحجز
+  /// مش مضمون مهما كانت القراءة حديثة.
+  Future<void> _chain = Future<void>.value();
+
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _chain = _chain.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
 
   /// مفتاح الإشعار: محادثة + seq. الاتنين معروفين في المسارين،
   /// فمش محتاجين نعتمد على id الرسالة (مش موجود في payload الـ FCM).
@@ -60,7 +84,9 @@ class NotifiedLog {
   /// ليه؟ مسار الريل تايم ومسار FCM ممكن يكون معاهم مفاتيح مختلفة
   /// للرسالة الواحدة، فلو كل واحد حجز مفتاحه بس، ممكن يطلعوا إشعارين.
   /// بحجز الاتنين، أول مسار ياخدهم بيمنع التاني أيًا كان اللي معاه.
-  Future<bool> claimAny(List<String> keys) async {
+  Future<bool> claimAny(List<String> keys) => _serialize(() => _claimAny(keys));
+
+  Future<bool> _claimAny(List<String> keys) async {
     final wanted = <String>{
       for (final key in keys)
         if (key.isNotEmpty) key,
@@ -77,9 +103,13 @@ class NotifiedLog {
   }
 
   /// لو العرض نفسه فشل، بنرجّع المفتاح عشان محاولة تانية تقدر تعرض.
-  Future<void> release(String key) => releaseAll(<String>[key]);
+  Future<void> release(String key) =>
+      _serialize(() => _releaseAll(<String>[key]));
 
-  Future<void> releaseAll(List<String> keys) async {
+  Future<void> releaseAll(List<String> keys) =>
+      _serialize(() => _releaseAll(keys));
+
+  Future<void> _releaseAll(List<String> keys) async {
     final ids = await _load(fresh: true);
     var changed = false;
     for (final key in keys) {
@@ -89,7 +119,9 @@ class NotifiedLog {
   }
 
   /// عند تسجيل الخروج — الحساب بيتغيّر، فالسجل القديم مش مفيد.
-  Future<void> clear() async {
+  Future<void> clear() => _serialize(_clear);
+
+  Future<void> _clear() async {
     _ids = <String>[];
     await _save(_ids!);
   }

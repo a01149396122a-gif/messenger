@@ -656,6 +656,13 @@ class CallService {
   /// (نفس الاستعلام مرتين). واحدة في الطريق كفاية.
   bool _pollingIncoming = false;
 
+  /// قراءة حالة المكالمة شغالة دلوقتي؟ نفس سبب [_pollingIncoming]: على
+  /// شبكة بطيئة القراءة بتاخد أكتر من دورة المؤقت (١٫٥ث في الرنين)، فكل
+  /// دورة كانت بتفتح قراءة جديدة فوق اللي لسه ما ردّتش. والأخطر إن كل
+  /// قراءة بترجع بتنادي [_onRemoteStatus]، فحالتين بيتنفذوا مع بعض على
+  /// نفس ماكينة الحالة (قبول/إنهاء مكرر).
+  bool _pollCallInFlight = false;
+
   /// مكالمة جاية من الجدول: نفس مسار البث بالظبط، بس من غير ما نعتمد عليه.
   Future<void> _pollIncoming() async {
     if (_pollingIncoming) return;
@@ -1211,6 +1218,8 @@ class CallService {
     if (call == null) return;
     final phase = _state.phase;
     if (phase == CallPhase.ended || phase == CallPhase.idle) return;
+    if (_pollCallInFlight) return;
+    _pollCallInFlight = true;
     try {
       final fresh = await _repo.loadCall(call.id);
       if (fresh == null) return;
@@ -1223,7 +1232,9 @@ class CallService {
       await _onRemoteStatus(fresh.status);
     } catch (error) {
       debugPrint('[call] $error');
-      // الشبكة وقعت لحظة: المحاولة الجاية بعد ١٫٥ ثانية
+      // الشبكة وقعت لحظة: المحاولة الجاية بعد دورة المؤقت
+    } finally {
+      _pollCallInFlight = false;
     }
   }
 
