@@ -32,6 +32,7 @@ class StatusTray extends StatefulWidget {
     this.avatarImages,
     this.header,
     this.showTitle = false,
+    this.loadTimeout = const Duration(seconds: 15),
     this.title = 'شريط الحالات',
     this.maxHeight,
   });
@@ -52,6 +53,9 @@ class StatusTray extends StatefulWidget {
   /// start/end 16 وtop 12 وbottom 6) بدل ما كل شاشة ترسمه بطريقتها.
   final bool showTitle;
   final String title;
+
+  /// أقصى وقت لقراءة الشريط. طلب معلّق بيسيب الشريط على سكيليتون للأبد.
+  final Duration loadTimeout;
 
   /// أقصى ارتفاع متاح للشريط في المكان اللي هو فيه.
   ///
@@ -171,7 +175,8 @@ class StatusTrayState extends State<StatusTray> {
   Future<void> _load({bool silent = false}) async {
     if (!silent && mounted) setState(() => _loading = true);
     try {
-      final feed = await widget.repository.loadFeed();
+      final feed =
+          await widget.repository.loadFeed().timeout(widget.loadTimeout);
       // الكتم محلي ومش حرج: لو التخزين مش متاح (اختبار، جهاز جديد) الشريط
       // بيتعرض عادي من غير انتظار.
       var muted = <String>{};
@@ -679,12 +684,21 @@ class _MineTile extends StatelessWidget {
                   PositionedDirectional(
                     bottom: -14,
                     end: -14,
-                    child: GestureDetector(
-                      onTap: onAdd,
-                      behavior: HitTestBehavior.opaque,
-                      child: SizedBox(
-                        width: Sizes.touchTargetMin,
-                        height: Sizes.touchTargetMin,
+                    child: Semantics(
+                      button: true,
+                      label: 'إضافة حالة',
+                      child: GestureDetector(
+                        onTap: onAdd,
+                        behavior: HitTestBehavior.opaque,
+                        // هدف اللمس ٣٦ مش ٤٨: مربع ٤٨ كان بيمتد لحد مركز
+                        // الحلقة (٢٨,٢٨) فيغطي زر «حالتي» — قارئ الشاشة كان
+                        // بيقول إن «حالتي» مغطاة (covered by flt-semantic-node)،
+                        // والضغط في نص الأفاتار كان بيفتح «إضافة حالة» بدل
+                        // عارض حالتي. ٣٦ بتسيب مركز الحلقة حر، والشكل ما
+                        // اتغيّرش (الدايرة ٢٢ في نفس مكانها بالظبط).
+                        child: SizedBox(
+                        width: 36,
+                        height: 36,
                         child: Center(
                           child: Container(
                             width: 22,
@@ -700,6 +714,7 @@ class _MineTile extends StatelessWidget {
                               color: t.onBrandPrimary,
                             ),
                           ),
+                        ),
                         ),
                       ),
                     ),

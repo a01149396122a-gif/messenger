@@ -100,7 +100,11 @@ class SupabaseStatusRepository implements StatusRepository {
       rows = await _db
           .from('statuses')
           .select()
-          .order('created_at', ascending: true);
+          .order('created_at', ascending: true)
+          // من غير مهلة، طلب معلّق بيسيب الشريط والتبويب على سبينر للأبد:
+          // المستخدم بيشوف «فاضي» ومفيش خطأ ولا زرار «جرّب تاني». المهلة
+          // بتحوّله لفشل عادي بزرار إعادة.
+          .timeout(const Duration(seconds: 15));
     } catch (e) {
       // الفشل نفسه جزء من التشخيص: الكود والرسالة بالحرف (RLS، عمود ناقص،
       // 401/403) — من غيرهم «عدد الصفوف» مش بيقول ليه.
@@ -131,6 +135,15 @@ class SupabaseStatusRepository implements StatusRepository {
       for (final row in rows as List)
         if (row is Map) StatusItem.fromMap(Map<String, dynamic>.from(row)),
     ];
+    // تشخيص تاني: الصفوف رجعت، لكن كام واحد بيعيش بعد فلتر الساعة، وكام
+    // واحد منهم بتاعي. لو `live=0` يبقى `expires_at`/ساعة الجهاز، ولو
+    // `mine=0` يبقى الحساب اللي فاتح مش صاحب الصفوف.
+    final DateTime deviceNow = DateTime.now();
+    final int live = items.where((StatusItem i) => !i.isExpiredAt(deviceNow)).length;
+    final int mineCount =
+        items.where((StatusItem i) => i.userId == _me).length;
+    _logStatusDiagnostic('statuses items=${items.length} live=$live '
+        'mine=$mineCount me=$_me now=${deviceNow.toUtc().toIso8601String()}');
     if (items.isEmpty) return const StatusFeed.empty();
 
     final authorIds = <String>{for (final item in items) item.userId};

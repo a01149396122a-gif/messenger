@@ -23,12 +23,17 @@ class StatusPage extends StatefulWidget {
     required this.me,
     this.refreshTick = 0,
     this.now,
+    this.loadTimeout = const Duration(seconds: 15),
   });
 
   final StatusRepository repository;
   final AppUser me;
   final int refreshTick;
   final DateTime Function()? now;
+
+  /// أقصى وقت لقراءة الشريط. طلب معلّق من غير مهلة كان بيسيب التبويب على
+  /// سبينر للأبد — المستخدم بيشوف شاشة «فاضية» ومفيش خطأ ولا زرار إعادة.
+  final Duration loadTimeout;
 
   @override
   State<StatusPage> createState() => _StatusPageState();
@@ -65,7 +70,8 @@ class _StatusPageState extends State<StatusPage> {
   Future<void> _load({bool silent = false}) async {
     if (!silent) setState(() => _loading = true);
     try {
-      final feed = await widget.repository.loadFeed();
+      final feed =
+          await widget.repository.loadFeed().timeout(widget.loadTimeout);
       if (!mounted) return;
       setState(() {
         _feed = feed;

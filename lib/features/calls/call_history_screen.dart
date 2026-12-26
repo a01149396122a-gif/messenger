@@ -150,10 +150,23 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       BuildContext context, CallHistoryFilter value, String label) {
     final selected = _filter == value;
     final accent = context.p.accent;
-    // فلاتر السجل اختيار واحد من مجموعة: القارئ لازم يسمعها radio مش checkbox.
+    // فلاتر السجل اختيار واحد من مجموعة: القارئ لازم يسمعها **radio** مش
+    // checkbox. `ChoiceChip` بيعرّف نفسه كـcheckbox في شجرة الوصول، و
+    // `inMutuallyExclusiveGroup` لوحدها مش بتغيّر الدور. فبنشيل دلالات
+    // الشريحة (ExcludeSemantics) وبنعلن عقدة واحدة `checked` جوه مجموعة
+    // متبادلة — دي اللي بتتقري radio على أندرويد وiOS — وبنوصّل التفعيل
+    // بالضغط على العقدة نفسها.
     return Semantics(
+      container: true,
+      checked: selected,
       inMutuallyExclusiveGroup: true,
-      child: ChoiceChip(
+      label: label,
+      onTap: () {
+        AppHaptics.trigger(AppHaptic.selection);
+        setState(() => _filter = value);
+      },
+      child: ExcludeSemantics(
+        child: ChoiceChip(
       showCheckmark: false,
       side: BorderSide(
         color: selected ? accent : context.colors.border,
@@ -180,6 +193,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
         AppHaptics.trigger(AppHaptic.selection);
         setState(() => _filter = value);
       },
+        ),
       ),
     );
   }
