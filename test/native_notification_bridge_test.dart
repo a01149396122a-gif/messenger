@@ -224,6 +224,38 @@ void main() {
         reason: 'إشعار واحد بس من المكتبة — مفيش ملخّص تاني من الدارت');
   });
 
+  test('القناة مش مسجّلة في المحرك ده: المكتبة بتعرض (مفيش إشعار بيضيع)', () async {
+    // بيحصل لما البلجن ميتسجلش في محرك الإشعارات في الخلفية: النداء بيرمي
+    // MissingPluginException قبل ما يوصل لـKotlin. يعني مفيش `notify`،
+    // فالرجوع للمكتبة آمن — وأي إشعار بيضيع هنا معناه رسالة المستخدم مشافش.
+    //
+    // الحالة الأولى: الجسر نفسه بيلوّنها `failed_no_display` مش ambiguous.
+    final NativeNotificationBridge orphan = NativeNotificationBridge(
+      channel: const MethodChannel('rasayel/not_registered_here'),
+    );
+    final Map<String, Object?> res = await orphan.showMessageWithStatus(
+      chatId: 'c-missing',
+      messageId: 'm-missing',
+      senderName: 'نور',
+      body: 'إزيك',
+    );
+    expect(res['status'], 'failed_no_display', reason: res['reason']?.toString());
+
+    // الحالة التانية: الخدمة كلها. القناة مش موجودة خالص، فالراية بتتقري
+    // legacy، والإشعار لسه بيطلع من المكتبة.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(bridgeChannel, null);
+    await NotificationService.instance.init();
+    pluginCalls.clear();
+
+    final bool shown = await NotificationService.instance
+        .debugShow(chatId: 'c-missing-2', title: 'نور', body: 'إزيك');
+
+    expect(shown, isTrue);
+    expect(pluginShows(), hasLength(1),
+        reason: 'الجسر مالوش وجود هنا: المكتبة لازم تعرض بدله');
+  });
+
   test('native queue wake is a hint, not an action payload', () async {
     final bridge = NativeNotificationBridge();
     var hints = 0;

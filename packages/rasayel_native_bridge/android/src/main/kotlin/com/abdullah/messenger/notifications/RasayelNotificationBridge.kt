@@ -302,6 +302,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     ok(true)
                 }
                 "getNotificationBackend" -> ok(flags(context).getBackend())
+                "hasNotificationBackendChoice" -> ok(flags(context).hasBackendChoice())
                 "setNotificationBackend" -> {
                     val backend = call.argument<String>("backend").orEmpty()
                     // A flag flip must leave the legacy channel and its user settings intact.

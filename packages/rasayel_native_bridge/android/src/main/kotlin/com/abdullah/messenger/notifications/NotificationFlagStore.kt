@@ -24,6 +24,13 @@ class NotificationFlagStore(context: Context) {
         }
     }
 
+    /// هل حد كتب الراية قبل كده؟ (اختيار مستخدم، أو رجوع تلقائي للمكتبة)
+    ///
+    /// الفرق بينها وبين `getBackend() == legacy` مهم: «لسه محدش اختار» مش
+    /// نفس «اختار القديم». التحويل الأولي بيحصل في الحالة الأولى بس، وإلا
+    /// كل فتحة للتطبيق كانت هترجّع جهاز اترجع للمكتبة للأصلي تاني.
+    fun hasBackendChoice(): Boolean = prefs.contains(KEY_BACKEND)
+
     /// بيتنادى من تبديل الراية (إعدادات/رسالة تحكّم صامتة/شاشة تجريب).
     fun setBackend(backend: String): Boolean {
         val normalized = if (backend == BACKEND_NATIVE) BACKEND_NATIVE else BACKEND_LEGACY

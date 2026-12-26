@@ -209,6 +209,24 @@ class NativeNotificationBridge {
         },
       );
       return normalizeStatus(raw);
+    } on MissingPluginException {
+      // القناة نفسها مش مسجّلة في المحرك ده (زي محرك الإشعارات في الخلفية لو
+      // البلجن ماتسجلش فيه): النداء ماتوصلش لـKotlin خالص، يعني `notify`
+      // ماتناداش — فالرجوع للمكتبة آمن ومفيهوش تكرار.
+      return const <String, Object?>{
+        'status': 'failed_no_display',
+        'reason': 'bridge_missing',
+      };
+    } on PlatformException catch (e) {
+      // `NO_CONTEXT` بيرجع من أول سطر في `onMethodCall` قبل أي عرض. أي كود
+      // تاني (BRIDGE_FAILED) ممكن يكون حصل بعد `notify`، فمش آمن نرجّع.
+      if (e.code == 'NO_CONTEXT') {
+        return const <String, Object?>{
+          'status': 'failed_no_display',
+          'reason': 'bridge_no_context',
+        };
+      }
+      return <String, Object?>{'status': 'failed_ambiguous', 'reason': e.code};
     } catch (e) {
       // النداء نفسه رمى: ممكن يكون الكود اتنفّذ في Kotlin والرد ضاع.
       return <String, Object?>{'status': 'failed_ambiguous', 'reason': '$e'};
@@ -251,6 +269,22 @@ class NativeNotificationBridge {
     } catch (_) {
       // القناة مش متاحة: نفشل مقفولين على المسار القديم (مفيش إشعارين).
       return 'legacy';
+    }
+  }
+
+  /// هل حد كتب راية الباك-إند قبل كده؟ (اختيار مستخدم أو رجوع تلقائي)
+  ///
+  /// التحويل الأولي للمسار الأصلي بيحصل لما ترجّع `false` بس. أي فشل في
+  /// القراءة بيرجّع `true`: مش عارفين يعني مانغيّرش حاجة، ونفضل على اللي
+  /// متخزّن بدل ما نحوّل جهاز بايظ.
+  Future<bool> hasBackendChoice() async {
+    if (!_supported) return true;
+    try {
+      final bool? chosen =
+          await _channel.invokeMethod<bool>('hasNotificationBackendChoice');
+      return chosen ?? false;
+    } catch (_) {
+      return true;
     }
   }
 

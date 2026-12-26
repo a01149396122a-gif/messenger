@@ -563,6 +563,11 @@ class NotificationService with WidgetsBindingObserver {
       }
     });
     await init();
+    // أول تشغيل بعد التحديث: العرض يتحوّل للجسر الأصلي مرة واحدة (المسار
+    // اللي بيشتغل والتطبيق مقفول، والقنوات الستة بتاعته هي اللي بتظهر في
+    // إعدادات النظام). لو حد كتب الراية قبل كده — اختيار أو رجوع تلقائي —
+    // الدالة دي مابتلمسش حاجة.
+    await _presenter.adoptNativeOnce();
     // رد/تأكيد/كتم اللي المستخدم عمله من الإشعار والتطبيق مقفول (أو في
     // الخلفية): بيتقرا من الطابور على الجهاز ويتنفّذ ويتأكّد.
     _nativeBridge.listen(retryNativeActions);
@@ -926,6 +931,8 @@ class NotificationService with WidgetsBindingObserver {
         timestampMs: DateTime.now().millisecondsSinceEpoch,
         channelId: alert.androidChannel,
       ),
+      // معاينة فاشلة مش دليل إن المسار الأصلي بايظ — ماتحسبش في الرجوع.
+      countFailures: false,
     );
     return outcome.isSettled;
   }
@@ -1008,7 +1015,10 @@ class NotificationService with WidgetsBindingObserver {
     // الويب: مفيش flutter_local_notifications، فالإشعار بيطلع من
     // Notification API بتاع المتصفح، والعدّاد من عنوان التبويب.
     if (kIsWeb) return _showOnWeb(chatId: chatId, title: title, body: body);
-    if (!_pluginReady) return false;
+    // مفيش بوابة `_pluginReady` هنا عن قصد: المسار الأصلي مش محتاج
+    // flutter_local_notifications خالص، والبوابة كانت بتوقف عرض الإشعار
+    // والتطبيق مقفول لو المكتبة ماقدرتش تتهيّأ في الـisolate الخلفي.
+    // المسار القديم بيتحقق من الجاهزية بنفسه في `_showLegacyMessage`.
     final options = AppSettings.instance;
     // silent: الرسالة عدّت سقف الإشعارات في الدقيقة — بتتحدّث في نفس الإشعار
     // من غير صوت ولا اهتزاز، والعداد بيزيد. مفيش رسالة بتضيع.
