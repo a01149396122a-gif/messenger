@@ -69,23 +69,16 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
       return;
     }
     if (_sending) return;
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
+    _sending = true;
     _progress.value = 0;
-    try {
-      await send(caption, _progress);
-      if (!mounted) return;
-      // الرفع خلص: بنقفل من غير ما نرجّع حاجة (الرسالة اتبعتت).
-      Navigator.of(context).pop<String>();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _sending = false;
-        _error = 'مش قادر أبعت الملف — جرّب تاني';
-      });
-    }
+    // الشاشة بتقفل فورًا زي واتساب: الرفع بيكمّل في المحادثة، والصورة
+    // بتظهر هناك بنسبتها جوه الفقاعة. قبل كده المعاينة كانت تفضل مفتوحة
+    // لحد ما الرفع يخلص (~١٠ ثواني) والمستخدم مش شايف المحادثة أصلًا،
+    // فكان بيحس إن الصورة «اتأخرت» حتى بعد ما الرفع يخلص.
+    // فشل الرفع بيظهر في شريط الرفع جوه المحادثة (وفيه «إعادة المحاولة»)،
+    // فمفيش حاجة بتضيع لما الشاشة تقفل.
+    Navigator.of(context).pop<String>();
+    unawaited(send(caption, _progress).catchError((Object _) {}));
   }
 
   String get _sizeLabel {
