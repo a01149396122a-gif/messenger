@@ -7106,9 +7106,13 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    // مسترجَع من قبل ٢١٣: كل رسالة ليها علامة، مهما كانت حالتها.
-    // مفيش حالة «مفيش علامة» — هي اللي كانت بتخلّي الرسايل الطالعة تبان
-    // كأنها ما اتبعتتش خالص.
+    // أربع حالات زي واتساب: ساعة (لسه في الطابور) → ✓ (السيرفر حفظها) →
+    // ✓✓ رمادي (وصلت جهاز الطرف التاني) → ✓✓ أزرق (اتقرت).
+    //
+    // الدرس من ٢١٣: ممنوع أي حالة تعرض «مفيش علامة». الرسالة اللي ماليهاش
+    // seq حقيقي (كاش قديم أو نسخة محلية) بتاخد ✓ واحدة على الأقل — أصدق من
+    // فراغ بيسيب المستخدم مش عارف الرسالة اتبعتت ولا لأ.
+    final bool knownSeq = message.seq > 0 && message.seq < localSeqFloor;
     switch (message.localStatus) {
       case MessageStatus.sending:
         return Icon(
@@ -7124,12 +7128,14 @@ class _ChatScreenState extends State<ChatScreen>
         );
       case MessageStatus.sent:
       case null:
-        // وصل السيرفر = ✓✓ بلون «وصل»، واتقرأ = ✓✓ أزرق.
-        final read = message.seq <= _ceilings.value.read;
-        return TickMark(
-          color: read ? c.statusRead : c.statusDelivered,
-          count: 2,
-        );
+        final ReceiptCeilings ceilings = _ceilings.value;
+        if (knownSeq && message.seq <= ceilings.read) {
+          return TickMark(color: c.statusRead, count: 2);
+        }
+        if (knownSeq && message.seq <= ceilings.delivered) {
+          return TickMark(color: c.statusDelivered, count: 2);
+        }
+        return TickMark(color: c.statusSent, count: 1);
     }
   }
 
