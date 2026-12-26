@@ -45,6 +45,12 @@
   <link rel="preload" href="assets/FontManifest.json" as="fetch" type="application/json" crossorigin>
   <link rel="preload" href="assets/fonts/MaterialIcons-Regular.otf" as="font" type="font/otf" crossorigin>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <!-- قاعدة البيانات: أول نداء REST هو اللي بيدفع تمن الـDNS والتوافق وTLS
+       كامل. القياس: التكلفة الثابتة للنداء الواحد ~٣٠٠–٤٢٠ مللي (TTFB)،
+       ففتح الاتصال بدري بيشيلها من أول نداء. dns-prefetch احتياطي
+       للمتصفحات اللي بتتجاهل preconnect على اتصال ضعيف. -->
+  <link rel="preconnect" href="https://mgfjceiordojeptwtspy.supabase.co" crossorigin>
+  <link rel="dns-prefetch" href="https://mgfjceiordojeptwtspy.supabase.co">
 
   <style>
     /* شاشة تحميل فورية من HTML: بترسم قبل ما أي حاجة من Flutter تنزل.
