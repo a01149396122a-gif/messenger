@@ -35,6 +35,18 @@ import '../core/flags/feature_flags.dart';
 /// - كل القراءات محدودة (limit) — مفيش stream مفتوح على كل الرسائل.
 /// - seq بيتحسب في الداتابيز، التطبيق بيقرأه بس.
 /// - الصلاحيات مش هنا: هي في RLS جوه supabase/schema.sql.
+/// أعمدة `chat_list` اللي [ChatSummary] بيقراها — بدل `.select()` اللي
+/// بيجيب كل أعمدة الـview.
+///
+/// الـview فيه أعمدة مش مستخدمة في التطبيق (زي `direct_key`)، وكل بايت
+/// زيادة في الرد بيتدفع مع كل صفحة قايمة وكل نداء. أي عمود جديد في
+/// [ChatSummary.fromMap] لازم يتضاف هنا، وإلا القيمة بترجع null.
+const String kChatListColumns = 'id,type,title,display_name,avatar_url,'
+    'photo_url,username,user_id,members,role,my_role,seq,last_message_at,'
+    'last_message_text,last_message_type,last_sender_id,last_read_seq,'
+    'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
+    'send_permission,add_permission,disappearing_seconds,wallpaper';
+
 class SupabaseChatRepository implements ChatRepository {
   SupabaseChatRepository({SupabaseClient? client})
       : _db = client ?? Supabase.instance.client;
@@ -723,7 +735,7 @@ class SupabaseChatRepository implements ChatRepository {
     future = () async {
       try {
         // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
-        var query = _db.from('chat_list').select();
+        var query = _db.from('chat_list').select(kChatListColumns);
         if (cursor != null) {
           // keyset: أصغر من (last_message_at, id) — نفس ترتيب القايمة،
           // فالصفحة بتكمّل من آخر صف اتشاف مهما اتحركت المحادثات.
@@ -764,11 +776,29 @@ class SupabaseChatRepository implements ChatRepository {
   Future<ChatSummary?> loadChat(String chatId) async {
     final row = await _db
         .from('chat_list')
-        .select()
+        .select(kChatListColumns)
         .eq('id', chatId)
         .maybeSingle();
     if (row == null) return null;
     return ChatSummary.fromMap(Map<String, dynamic>.from(row));
+  }
+
+  @override
+  Future<ChatMeta?> loadChatMeta(String chatId) async {
+    // عمودين بس: الرد بيبقى صغير، والفرق في الزمن هو ما بينزّل مع
+    // الـview الكامل (٦٥٧ مللي مقابل قراءة ضيقة).
+    final row = await _db
+        .from('chat_list')
+        .select('send_permission, disappearing_seconds')
+        .eq('id', chatId)
+        .maybeSingle();
+    if (row == null) return null;
+    final permission = row['send_permission'];
+    final seconds = row['disappearing_seconds'];
+    return ChatMeta(
+      sendPermission: permission is String ? permission : null,
+      disappearingSeconds: seconds is num ? seconds.toInt() : null,
+    );
   }
 
   @override

@@ -74,6 +74,20 @@ class FakeRepository implements ChatRepository {
   Object? loadChatError;
 
   @override
+  Future<ChatMeta?> loadChatMeta(String chatId) async {
+    calls.add('loadChatMeta:$chatId');
+    for (final chat in _chats) {
+      if (chat.id == chatId) {
+        return ChatMeta(
+          sendPermission: chat.sendPermission,
+          disappearingSeconds: chat.disappearingSeconds,
+        );
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<ChatSummary?> loadChat(String chatId) async {
     calls.add('loadChat:$chatId');
     final err = loadChatError;

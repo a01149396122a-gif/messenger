@@ -249,6 +249,14 @@ abstract class ChatRepository {
   /// بتستخدمها الإشعار: محادثة قديمة أوي مش شرط تكون في أول صفحة.
   /// null = مش عضو فيها أو اتشالت.
   Future<ChatSummary?> loadChat(String chatId);
+
+  /// حقول صف المحادثة اللي بتتغيّر من برّه: مين يقدر يبعت، ومدة اختفاء
+  /// الرسايل.
+  ///
+  /// قراءة ضيقة عن قصد: التكلفة الثابتة للنداء ~٣٠٠–٤٢٠ مللي (TTFB) مش
+  /// مرتبطة بحجم الرد، بس صف `chat_list` الكامل (بكل أعمدة العرض) أخد
+  /// ٦٥٧ مللي في القياس. الشات المفتوح محتاج الحقلين دول بس.
+  Future<ChatMeta?> loadChatMeta(String chatId);
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
   Future<void> renameChat({required String chatId, required String title});
@@ -626,4 +634,15 @@ class ChatInviteState {
       ChatInviteState(available: false);
 
   bool get hasCode => code != null && code!.isNotEmpty;
+}
+
+/// الحقلين اللي بيتغيّروا في صف المحادثة وانت جوّاها.
+class ChatMeta {
+  const ChatMeta({this.sendPermission, this.disappearingSeconds});
+
+  /// `null` = العمود لسه مش على السيرفر (قبل patch الإعداد).
+  final String? sendPermission;
+
+  /// `null` = الصف مش راجع بالعمود (نسخة قديمة من الـview).
+  final int? disappearingSeconds;
 }

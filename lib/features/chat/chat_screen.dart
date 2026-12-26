@@ -525,9 +525,9 @@ class _ChatScreenState extends State<ChatScreen>
       });
 
   Future<void> _fetchChatRow() async {
-    ChatSummary? fresh;
+    ChatMeta? fresh;
     try {
-      fresh = await widget.repository.loadChat(widget.chat.id);
+      fresh = await widget.repository.loadChatMeta(widget.chat.id);
     } catch (error, stack) {
       // الشبكة وقعت — القيم اللي معانا هي اللي بتتحكم. أي فشل تاني
       // (صلاحيات/شكل رد) بيتسجل بدل ما الشاشة تفضل على قيمة قديمة للأبد.
