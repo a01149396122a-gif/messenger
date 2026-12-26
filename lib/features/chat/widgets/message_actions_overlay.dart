@@ -23,6 +23,7 @@ class MessageActionsOverlay extends StatelessWidget {
   const MessageActionsOverlay({
     super.key,
     required this.anchor,
+    this.bubbleRect,
     required this.barActions,
     required this.palette,
     required this.onAction,
@@ -32,8 +33,15 @@ class MessageActionsOverlay extends StatelessWidget {
     required this.overflowKey,
   });
 
-  /// نقطة الضغط على الرسالة (global). الكبسولة بتطلع فوقها.
+  /// نقطة الضغط على الرسالة (global). الكبسولة بتتوسّط عليها أفقيًا لما
+  /// مايكونش فيه مستطيل فقاعة.
   final Offset anchor;
+
+  /// مستطيل فقاعة الرسالة المحددة على الشاشة (global). الكبسولة بتتحسب من
+  /// حدودها — فوقها أو تحتها — مش من نقطة الضغط. قبل كده كانت بتتحسب من
+  /// نقطة الضغط، والصباع بيبقى جوه الفقاعة، فالكبسولة كانت تقعد فوق الصباع
+  /// بـ٨ بكسل وتغطي نص الفقاعة نفسها اللي المستخدم اختارها.
+  final Rect? bubbleRect;
 
   /// بنود الشريط بترتيبها (RTL: أول واحد = أقصى اليمين).
   final List<MessageContextAction> barActions;
@@ -83,8 +91,25 @@ class MessageActionsOverlay extends StatelessWidget {
     // الهيدر وتغطي اسم المحادثة.
     final double topReserve =
         MediaQuery.paddingOf(context).top + barHeight + pillHeight;
-    final double pillBottom = (size.height - anchor.dy + pillGap)
-        .clamp(0.0, math.max(0.0, size.height - topReserve));
+    // أعلى موضع مسموح: قاع الكبسولة لازم يوقف تحت الشريط، مش فوقه.
+    final double maxBottom = math.max(0.0, size.height - topReserve);
+    // فوق الفقاعة: قاعها يبقى `pillGap` فوق حد الفقاعة العلوي.
+    // تحتها: قاعها يبقى `pillGap` تحت حد الفقاعة السفلي.
+    final Rect? bubble = bubbleRect;
+    final double aboveBottom = bubble == null
+        ? size.height - anchor.dy + pillGap
+        : size.height - bubble.top + pillGap;
+    // `bottom` بُعد قاع الكبسولة عن قاع الشاشة، فنطرح ارتفاعها كمان.
+    final double belowBottom = bubble == null
+        ? aboveBottom
+        : size.height - bubble.bottom - pillGap - pillHeight;
+    // لو مفيش مكان فوق (الفقاعة لازقة في الهيدر) الكبسولة تنزل تحتها.
+    // ولو الاتنين مش متاحين (فقاعة طويلة) تفضل أعلى موضع مسموح عشان
+    // تفضل ظاهرة.
+    final double pillBottom = aboveBottom <= maxBottom
+        ? aboveBottom
+        : (belowBottom >= 0 ? belowBottom : maxBottom);
+    final double anchorX = bubble?.center.dx ?? anchor.dx;
 
     return Material(
       type: MaterialType.transparency,
@@ -143,7 +168,7 @@ class MessageActionsOverlay extends StatelessWidget {
           Positioned.fill(
             child: CustomSingleChildLayout(
               delegate: _ReactionPillLayout(
-                anchor: anchor,
+                anchor: Offset(anchorX, anchor.dy),
                 bottom: pillBottom,
               ),
               child: _ReactionPill(

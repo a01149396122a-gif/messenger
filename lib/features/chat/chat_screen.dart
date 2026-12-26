@@ -4773,6 +4773,9 @@ class _ChatScreenState extends State<ChatScreen>
     final AppMotion motion = context.motion;
     final Size size = MediaQuery.sizeOf(context);
     final Offset anchor = at ?? size.center(Offset.zero);
+    // مستطيل الفقاعة نفسها: الكبسولة بتتحسب من حدودها عشان تطلع فوقها أو
+    // تحتها، مش من نقطة الضغط اللي بتبقى جوه الفقاعة.
+    final Rect? bubbleRect = _bubbleRectOf(message.id);
 
     final List<MessageContextAction> all = _messageActionsFor(message);
     final List<MessageContextAction> bar = _barActions(all);
@@ -4785,6 +4788,7 @@ class _ChatScreenState extends State<ChatScreen>
       transitionDuration: motion.normal,
       pageBuilder: (BuildContext dialogContext, _, __) => MessageActionsOverlay(
         anchor: anchor,
+        bubbleRect: bubbleRect,
         barActions: bar,
         palette: MessageContextOverlayConfig.localPalette,
         onAction: (MessageContextAction action) {
@@ -4873,6 +4877,15 @@ class _ChatScreenState extends State<ChatScreen>
       pick(<String>[MessageContextAction.idReply]),
     ];
     return ordered.whereType<MessageContextAction>().toList();
+  }
+
+  /// مستطيل فقاعة الرسالة على الشاشة (global)، أو null لو الرسالة مش
+  /// مبنية دلوقتي (اتمرّرت بره الشاشة أو لسه بتتبني).
+  Rect? _bubbleRectOf(String id) {
+    final RenderBox? box =
+        _bubbleKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
   }
 
   /// مستطيل زر ⋮ على الشاشة (global). لو مش متاح بنرجع لشمال الشريط.
