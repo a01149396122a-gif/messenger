@@ -8,3 +8,7 @@ android/app/google-services.json
 
 # مخرجات فشل الجولدن (بتتولد تلقائيًا مع كل تشغيل)
 test/failures/
+
+# مخرجات بايثون (سكربتات البوابة)
+__pycache__/
+*.pyc

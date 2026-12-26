@@ -1,0 +1,70 @@
+name: release gate
+
+# بوابة النشر. كل push لفرع البناء بيعدّي فحصين قبل أي نشر:
+#
+#   ١) رموز الميزات موجودة في شجرة المصدر (scripts/release_gate_symbols.txt).
+#   ٢) كل سلسلة عربية في الباندل اللايف (main.dart.js) موجودة في الباندل الجديد.
+#
+# البوابة دي اتعملت بعد ما بناء ٢٥٤ كاد ينشر وهو ناقص شغل موجود في ٢٥٣
+# (إصلاحات مكالمات وملكية مجموعات) والكشف حصل بالصدفة. فشل أي فحص = البناء
+# ماينشرش، والسبب مطبوع في اللوج.
+on:
+  push:
+    branches:
+      - integration/next
+  workflow_dispatch:
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # سريع (ثواني) وبيمسك الميزة الضايعة من غير ما نستنى البناء.
+      - name: فحص رموز الميزات
+        run: python3 scripts/release_gate.py --skip-strings
+
+      # الباندل اللايف بيتحمّل قبل البناء: ده المرجع اللي بنقارن بيه.
+      - name: تحميل الباندل اللايف السابق
+        run: |
+          set -euo pipefail
+          base=https://a01149396122a-gif.github.io/messenger-web
+          if curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/previous-main.dart.js" "$base/main.dart.js"; then
+            sha256sum "$RUNNER_TEMP/previous-main.dart.js"
+          else
+            echo "::warning::الباندل اللايف ماتحمّلش — البوابة هتحاول تحمّله بنفسها."
+          fi
+          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/previous-version.json" "$base/version.json"; then
+            build=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/previous-version.json')).get('build_number','?'))")
+            echo "PREV_LABEL=live build $build" >> "$GITHUB_ENV"
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # نفس إعدادات النشر في tool/deploy_web.sh، عشان الباندل اللي بيتفحص هو
+      # نفسه اللي هينشر.
+      - name: بناء الويب
+        run: flutter build web --release --base-href /messenger-web/
+
+      - name: البوابة — رموز + سلاسل
+        run: |
+          set -euo pipefail
+          args=(--new-bundle build/web/main.dart.js)
+          if [ -s "$RUNNER_TEMP/previous-main.dart.js" ]; then
+            args+=(--previous-bundle "$RUNNER_TEMP/previous-main.dart.js")
+            if [ -n "${PREV_LABEL:-}" ]; then
+              args+=(--previous-label "$PREV_LABEL")
+            fi
+          fi
+          python3 scripts/release_gate.py "${args[@]}"
