@@ -912,6 +912,15 @@ class _ChatScreenState extends State<ChatScreen>
   /// أقصى عدد رسائل بنحتفظ بيها في الذاكرة للشات المفتوح.
   static const int _maxHeld = kMaxHeldMessages;
 
+  /// اتأكدنا إن أول فريم اترسم.
+  bool _firstFramePainted = false;
+
+  /// استعلام الرسايل طلع (بقى على السلك).
+  bool _messagesRequested = false;
+
+  /// الشغل المؤجّل بدأ خلاص.
+  bool _deferredStarted = false;
+
   @override
   void initState() {
     super.initState();
@@ -923,6 +932,12 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(VoiceService.instance.bindUser(widget.me.id));
     _voiceStateSub = VoiceService.instance.playerState.listen(_onVoiceState);
     WidgetsBinding.instance.addObserver(this);
+    // علامة «الفريم الأول اترسم»: بعدها بس يبدأ الشغل المؤجّل (لو
+    // استعلام الرسايل كان طلع قبله).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _firstFramePainted = true;
+      _maybeStartDeferred();
+    });
     // فتح المحادثة = قراءة اللي وصل وانت بره.
     //
     // قبل كده أول إرسال قراءة كان بيستنى سكرول أو رسالة جديدة أو خروج،
@@ -967,8 +982,6 @@ class _ChatScreenState extends State<ChatScreen>
       );
       intake.start();
     }
-    unawaited(_loadBlocked());
-    unawaited(_loadPinned());
     // المحفوظات قبل التحميل: الكاش والمخزن بيشيلوا اللي عدّى وقته، ولو
     // شالوا قبل ما نعرف المحفوظين، الرسالة المحفوظة بتضيع ومش بترجع.
     unawaited(_bootAfterStarred());
@@ -980,40 +993,11 @@ class _ChatScreenState extends State<ChatScreen>
       _pruneExpired();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _pruneExpired());
-    _disappearingSub = widget.repository
-        .disappearingSignals(widget.chat.id)
-        .listen((signal) {
-      final seconds = signal['seconds'];
-      if (!mounted || seconds is! num) return;
-      setState(() => _disappearingSeconds = seconds.toInt());
-    });
-    // النسخة اللي فتحت الشات ممكن تكون قديمة أو بصفر: بعد إنشاء مجموعة
-    // الشات بيتفتح بنسخة محلية، والتريجر بيحط المدة الافتراضية على السيرفر
-    // بعد الإنشاء. بنقرا الحقيقة مرة عند الفتح.
-    unawaited(_refreshDisappearing());
-    unawaited(_loadFlags());
     _signedUrlsSweep = Timer.periodic(
       const Duration(minutes: 5), // design-lint: ok (دورة تنظيف، مش حركة)
       (_) => _pruneSignedUrls(),
     );
     unawaited(_loadWallpaper());
-    // المحفوظات بتتحمّل في [_bootAfterStarred] قبل فتح الشات.
-    _reactionSub =
-        widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
-      _reactionRefresh?.cancel();
-      _reactionRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-        unawaited(_loadReactions());
-      });
-    });
-    // التثبيت/الإلغاء بيوصل من الطرف التاني على نفس قناة المحادثة.
-    // بنعيد قراءة القائمة كلها (RLS بتتحقق على كل قراءة)، مع تأخير بسيط
-    // لأن الإشارة ممكن توصل قبل ما الصف يظهر في القراءة.
-    _pinSub = widget.repository.watchPinnedChanges(widget.chat.id).listen((_) {
-      _pinRefresh?.cancel();
-      _pinRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-        unawaited(_loadPinned());
-      });
-    });
     unawaited(_flushOutbox());
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
     _settleTimer = Timer(const Duration(milliseconds: 900), () { // design-lint: ok (مهلة استقرار العرض، مش حركة)
@@ -1023,14 +1007,6 @@ class _ChatScreenState extends State<ChatScreen>
     // نستنى المستخدم يقفل الشات ويفتحه تاني.
     NetworkStatus.instance.start();
     _composerFocus.addListener(_onComposerFocusChanged);
-    // القناة بتبعت المجموعة كاملة مع كل حدث، مش فرق.
-    final presence = widget.repository.watchPresence(widget.chat.id);
-    _presence = presence;
-    _presenceSub = presence.online.listen((ids) {
-      if (!mounted) return;
-      _liveOnline.value = <String>{...ids};
-    });
-    unawaited(presence.open());
     _online.value = NetworkStatus.instance.isOnline;
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
@@ -1049,6 +1025,69 @@ class _ChatScreenState extends State<ChatScreen>
       // وصلتش. بنعمل مزامنة كاملة بدل ما نستنى رسالة جديدة تحرّك الشاشة.
       unawaited(_syncAfterResume());
     });
+    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      if (_typers.value.isEmpty || !mounted) return;
+      final cutoff = DateTime.now().subtract(_typingLifetime);
+      final stale = _typers.value.entries
+          .where((e) => e.value.isBefore(cutoff))
+          .map((e) => e.key)
+          .toSet();
+      if (stale.isEmpty) return;
+      _typers.value = <String, DateTime>{
+        for (final e in _typers.value.entries)
+          if (!stale.contains(e.key)) e.key: e.value,
+      };
+    });
+  }
+
+  /// الشغل التاني: قراءات وقنوات مش محتاجة تبان على الشاشة الأولى.
+  ///
+  /// كلها بترسم نفسها لما توصل (setState أو ValueNotifier)، فمفيش حاجة
+  /// بتستنى ردها على أول فريم — لكن كانت كلها بتطلع في نفس لحظة فتح
+  /// الشات، فبتزاحم استعلام الرسايل على نفس الاتصال. دلوقتي بتبدأ بعد ما
+  /// الفريم الأول اترسم وبعد ما الاستعلام طلع فعلاً.
+  void _startDeferredWork() {
+    _deferredStarted = true;
+    unawaited(_loadBlocked());
+    unawaited(_loadPinned());
+    _disappearingSub = widget.repository
+        .disappearingSignals(widget.chat.id)
+        .listen((signal) {
+      final seconds = signal['seconds'];
+      if (!mounted || seconds is! num) return;
+      setState(() => _disappearingSeconds = seconds.toInt());
+    });
+    // النسخة اللي فتحت الشات ممكن تكون قديمة أو بصفر: بعد إنشاء مجموعة
+    // الشات بيتفتح بنسخة محلية، والتريجر بيحط المدة الافتراضية على السيرفر
+    // بعد الإنشاء. بنقرا الحقيقة مرة عند الفتح.
+    unawaited(_refreshDisappearing());
+    unawaited(_loadFlags());
+    _reactionSub =
+        widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
+      _reactionRefresh?.cancel();
+      _reactionRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        unawaited(_loadReactions());
+      });
+    });
+    // التثبيت/الإلغاء بيوصل من الطرف التاني على نفس قناة المحادثة.
+    // بنعيد قراءة القائمة كلها (RLS بتتحقق على كل قراءة)، مع تأخير بسيط
+    // لأن الإشارة ممكن توصل قبل ما الصف يظهر في القراءة.
+    _pinSub = widget.repository.watchPinnedChanges(widget.chat.id).listen((_) {
+      _pinRefresh?.cancel();
+      _pinRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        unawaited(_loadPinned());
+      });
+    });
+    // القناة بتبعت المجموعة كاملة مع كل حدث، مش فرق.
+    final presence = widget.repository.watchPresence(widget.chat.id);
+    _presence = presence;
+    _presenceSub = presence.online.listen((ids) {
+      if (!mounted) return;
+      _liveOnline.value = <String>{...ids};
+    });
+    unawaited(presence.open());
+    unawaited(_refreshCeilings());
+    unawaited(_loadReactions());
     // المؤقتات اللي بتشتغل طول ما الشات مفتوح. في دالة لوحدها عشان
     // الإيقاف في الخلفية والرجوع يرجعوا يشغّلوها بدل ما يتكرروا.
     _startLiveTimers();
@@ -1100,19 +1139,15 @@ class _ChatScreenState extends State<ChatScreen>
     // ٥ دقايق، فالسؤال أسرع من المصدر نفسه معناه طلبات من غير أي معلومة
     // جديدة.
     if (!widget.chat.isGroup) unawaited(_refreshPresence());
-    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      if (_typers.value.isEmpty || !mounted) return;
-      final cutoff = DateTime.now().subtract(_typingLifetime);
-      final stale = _typers.value.entries
-          .where((e) => e.value.isBefore(cutoff))
-          .map((e) => e.key)
-          .toSet();
-      if (stale.isEmpty) return;
-      _typers.value = <String, DateTime>{
-        for (final e in _typers.value.entries)
-          if (!stale.contains(e.key)) e.key: e.value,
-      };
-    });
+  }
+
+  /// الشغل المؤجّل بيمشي لما الشرطين يتحققوا: أول فريم اترسم، واستعلام
+  /// الرسايل طلع. الاتنين مش مضمون ترتيبهم: الاستعلام بيعتمد على الكاش
+  /// (يعني ممكن يتأخر عن الفريم)، والفريم ممكن يتأخر لو الكاش كبير.
+  void _maybeStartDeferred() {
+    if (_deferredStarted || !_firstFramePainted || !_messagesRequested) return;
+    if (!mounted) return;
+    _startDeferredWork();
   }
 
   /// الحفظ بيتم بعد ثانيتين من آخر تغيير، أو فورًا لما الشات يتقفل
@@ -1501,23 +1536,30 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _boot() async {
     final bootStarted = DateTime.now();
-    unawaited(_refreshCeilings());
-    // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
-    _cachedRevision = await _store.loadRevision(widget.chat.id);
-    // المخفي لازم يبقى في الذاكرة قبل أي رسالة تدخل: الكاش بيفلتر بنفسه،
-    // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
-    final hidden = await _store.loadHidden(widget.chat.id);
-    if (!mounted) return;
-    _hidden
-      ..clear()
-      ..addAll(hidden);
+    // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا.
+    //
+    // التلاتة بيبدأوا مع بعض: الـrevision والمخفي قراءتين صغيرتين في
+    // الـprefs، وفك الكاش هو التقيل. قبل كده كانوا ورا بعض (await ورا
+    // await) والتأخير بيتجمع — والاستعلام نفسه ماكانش بيطلع غير بعدهم
+    // كلهم.
+    final revisionFuture = _store.loadRevision(widget.chat.id);
+    final hiddenFuture = _store.loadHidden(widget.chat.id);
     // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
     // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
-    final cached = await _store.load(
+    final cachedFuture = _store.load(
       widget.chat.id,
       keep: _starred,
       dropExpired: _starredLoaded,
     );
+    _cachedRevision = await revisionFuture;
+    // المخفي لازم يبقى في الذاكرة قبل أي رسالة تدخل: الكاش بيفلتر بنفسه،
+    // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
+    final hidden = await hiddenFuture;
+    if (!mounted) return;
+    _hidden
+      ..clear()
+      ..addAll(hidden);
+    final cached = await cachedFuture;
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
     // الـrevision متخزّن، تدخل فرع «التعديلات بس»، وعمرها ما تعمل
@@ -1559,12 +1601,16 @@ class _ChatScreenState extends State<ChatScreen>
           _fresh[newest[i].id] = step > motion.fast ? motion.fast : step;
         }
       });
-      _repairMissingMedia(cached);
     }
 
     // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
     // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
     _listen();
+    _messagesRequested = true;
+    _maybeStartDeferred();
+    // إصلاح الميديا الناقصة بعد ما الاستعلام طلع: كل نداء هنا
+    // (fetchMessage) بياخد اتصال، والاستعلام أهم منه على أول فتح.
+    if (cached.isNotEmpty) _repairMissingMedia(cached);
     // اللي ظاهر على الشاشة بيتسجل مقروء أول ما يترسم — مش لما توصل
     // رسالة جديدة بس. من غير كده شات فيه رسايل غير مقروءة كان بيفضل
     // غير مقروء لحد ما الطرف التاني يبعت تاني.
@@ -1572,7 +1618,6 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted || !_atBottom) return;
       _scheduleSeenRead();
     });
-    unawaited(_loadReactions());
     PerfLog.channels('chat_open');
     unawaited(PerfLog.record(
       'chat_open',
