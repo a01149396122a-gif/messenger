@@ -11,8 +11,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -37,6 +40,13 @@ class MainActivity : FlutterFragmentActivity() {
     // مشاركة أو لينك جاي من بره التطبيق ولسه ما اتقراش من Dart.
     private var pendingIncoming: Map<String, Any?>? = null
     private var incomingChannel: MethodChannel? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // القراءة بقت على خيط الـIO، فممكن Dart يطلب الحمولة قبل ما تخلص.
+    // في الحالة دي بنمسك الطلب لحد ما القراءة تخلص بدل ما نرجّع null
+    // وتضيع المشاركة. (`incomingReadPending` = في قراءة شغالة دلوقتي.)
+    private var pendingTakeResult: MethodChannel.Result? = null
+    private var incomingReadPending = false
 
     // قناة الاستيراد من الموبايل: طلب إذن التخزين على أندرويد 9 وأقدم.
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -49,8 +59,7 @@ class MainActivity : FlutterFragmentActivity() {
         if (savedInstanceState == null) {
             // عرض حزمة ملصقات من تطبيق تاني بييجي من الريسيفر (مش من
             // الـIntent)، فالـIntent بيرجع null وساعتها بناخد العرض المحفوظ.
-            pendingIncoming = IncomingIntent.read(this, intent)
-                ?: StickerPackOffer.takePending()
+            readIncoming(intent)
         }
         // صورة التطبيق في «التطبيقات الحديثة» بتفضح المحادثات لو حد شاف
         // الشاشة. أندرويد 13+ فيه مفتاح رسمي بيخلي النظام يحتفظ بلقطة
@@ -65,17 +74,62 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val payload = IncomingIntent.read(this, intent)
-            ?: StickerPackOffer.takePending()
-            ?: return
+        // التطبيق شغال بالفعل: القراءة على خيط الـIO، والتسليم للواجهة
+        // أول ما تخلص بدل ما نستنى إعادة فتح.
+        readIncoming(intent)
+    }
+
+    /// بيقرا الحمولة الجاية من بره (مشاركة/لينك/عرض حزمة) على خيط
+    /// الـIO ويسلّمها على المين ثريد.
+    ///
+    /// قبل كده كانت بتتقرا على المين ثريد: نسخ ملف مشاركة كبير كان
+    /// بيجمّد أول إطار. التسليم لسه مرة واحدة: `pendingIncoming` بتتفضى
+    /// أول ما حد ياخدها (take من Dart أو push على القناة).
+    private fun readIncoming(source: Intent?) {
+        // نسخة من الـIntent: الأكتيفيتي ممكن تعيد استخدام نفس الأوبجكت.
+        val intent = source?.let { Intent(it) }
+        val app = applicationContext
+        incomingReadPending = true
+        try {
+            ioExecutor.execute {
+                val payload = try {
+                    IncomingIntent.read(app, intent) ?: StickerPackOffer.takePending()
+                } catch (error: Throwable) {
+                    Log.e(TAG, "incoming intent failed", error)
+                    null
+                }
+                mainHandler.post { deliverIncoming(payload) }
+            }
+        } catch (_: RejectedExecutionException) {
+            incomingReadPending = false
+            answerTake(null)
+        }
+    }
+
+    /// تسليم الحمولة على المين ثريد: push للقناة لو الواجهة جاهزة،
+    /// وإلا تفضل محفوظة لحد ما Dart تطلبها بـtake.
+    private fun deliverIncoming(payload: Map<String, Any?>?) {
+        incomingReadPending = false
+        if (payload == null) {
+            answerTake(null)
+            return
+        }
         pendingIncoming = payload
-        // التطبيق شغال بالفعل: بنبلّغ الواجهة على طول بدل ما نستنى إعادة فتح.
-        incomingChannel?.let { channel ->
+        val channel = incomingChannel
+        if (channel != null) {
             channel.invokeMethod("incoming", payload)
-            // اتسلّم للواجهة خلاص: من غير المسح هنا كان بيفضل محفوظ، وأي
-            // قراءة بعد كده بترجّع مكالمة قديمة.
+            // اتسلّمت للواجهة خلاص: من غير المسح هنا كان بيفضل محفوظ،
+            // وأي قراءة بعد كده بترجّع مكالمة قديمة.
             pendingIncoming = null
         }
+        answerTake(pendingIncoming)
+        pendingIncoming = null
+    }
+
+    private fun answerTake(payload: Map<String, Any?>?) {
+        val result = pendingTakeResult ?: return
+        pendingTakeResult = null
+        result.success(payload)
     }
 
     override fun onPause() {
@@ -112,6 +166,8 @@ class MainActivity : FlutterFragmentActivity() {
             null,
         )
         pendingPermissionResult = null
+        // مشاركة لسه بتتقرا: من غير الرد ده Dart تفضل مستنية للأبد.
+        answerTake(null)
         // مفيش عمليات ملفات جديدة بعد التدمير.
         ioExecutor.shutdownNow()
         // قناة جسر الإشعارات مابقتش مربوطة بالـActivity: بقت FlutterPlugin
@@ -169,9 +225,15 @@ class MainActivity : FlutterFragmentActivity() {
         incoming.setMethodCallHandler { call, result ->
             when (call.method) {
                 "take" -> {
-                    val payload = pendingIncoming
-                    pendingIncoming = null
-                    result.success(payload)
+                    if (incomingReadPending) {
+                        // القراءة لسه شغالة: بنمسك الطلب ونرد أول ما تخلص.
+                        answerTake(null)
+                        pendingTakeResult = result
+                    } else {
+                        val payload = pendingIncoming
+                        pendingIncoming = null
+                        result.success(payload)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -648,6 +710,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val UPDATE_CHANNEL = "messenger/update"
         private const val MEDIA_IO_CHANNEL = "messenger/media_io"
         private const val INCOMING_CHANNEL = "messenger/incoming"
+        private const val TAG = "MainActivity"
         private const val CHANNEL = "messenger/permissions"
         private const val REQUEST_CODE = 4310
         // قناة الاستيراد من الموبايل (أندرويد 9 وأقدم)

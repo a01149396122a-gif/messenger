@@ -64,12 +64,17 @@ object StickerPackOffer {
         if (!identifierPattern.matches(identifier)) return null
 
         val uri = payloadUri(intent) ?: return null
-        val copied = IncomingIntent.copyToCache(context, uri, "application/octet-stream")
-            ?: return null
-        if (copied.first.length() > MAX_BYTES) {
-            copied.first.delete()
-            return null
-        }
+        // الحجم بيتفحص **قبل** النسخ لو التطبيق اللي بعت بيقول طول الملف،
+        // والنسخة نفسها مسقوفة بالبايت: قبل كده كان الملف بيتنسخ كامل
+        // وبعدين يترفض.
+        val declared = IncomingIntent.sizeOf(context, uri)
+        if (declared != null && declared > MAX_BYTES) return null
+        val copied = IncomingIntent.copyToCacheCapped(
+            context,
+            uri,
+            "application/octet-stream",
+            MAX_BYTES,
+        ) ?: return null
 
         return mapOf(
             "kind" to "sticker_pack",

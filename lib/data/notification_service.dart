@@ -3,7 +3,12 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
+    show
+        TargetPlatform,
+        debugPrint,
+        defaultTargetPlatform,
+        kIsWeb,
+        visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:notification_privacy/notification_privacy.dart';
@@ -11,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'delivery_marker.dart';
+import 'message_limits.dart';
 import 'user_realtime.dart';
 import 'chat_repository.dart';
 import 'keep_alive_service.dart';
@@ -261,6 +267,20 @@ class NotificationService with WidgetsBindingObserver {
           case NativePendingAction.reply:
             final text = action.text.trim();
             if (text.isEmpty) return;
+            // نفس الحد اللي شريط الكتابة بيطبقه (`kMaxMessageChars`):
+            // السيرفر بيرفض الأطول بقيد check (23514) والخطأ بيوصل
+            // «حصل خطأ غير متوقع». الرد اللي من الإشعار مكانش بيفحص
+            // خالص، فبنرفضه هنا قبل الطابور ونعلّمه كمُنفَّذ عشان
+            // مايتكررش كل مرة (النيتف نفسه بيرفضه ويقول السبب).
+            if (text.length > kMaxMessageChars) {
+              debugPrint(
+                '[native-actions] dropped reply longer than '
+                '$kMaxMessageChars chars',
+              );
+              await _appliedActions.markApplied(action.actionId);
+              await _nativeBridge.ackPendingAction(action.actionId);
+              return;
+            }
             final queued = await Outbox.instance.enqueue(
               OutboxItem(
                 clientMsgId: action.actionId,

@@ -137,7 +137,7 @@ object IncomingIntent {
         }
     }
 
-    private fun sizeOf(context: Context, uri: Uri): Long? = try {
+    internal fun sizeOf(context: Context, uri: Uri): Long? = try {
         context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
             ?.takeIf { it >= 0L }
     } catch (error: Exception) {
@@ -158,6 +158,47 @@ object IncomingIntent {
         } catch (error: Exception) {
             target.delete()
             null
+        }
+    }
+
+    /// نسخة بسقف بايتات: القراءة بتتقف عند [maxBytes] بدل ما تكمل لآخر
+    /// الملف. بيرجّع null لو الملف عدّى السقف، والنص-مكتوب بيتشال في
+    /// كل مسار خروج (فشل/تجاوز/استثناء).
+    ///
+    /// الفرق عن `copyToCache`: ده بيسأل عن الحجم **بعد** ما ينسخ، يعني
+    /// ملف كبير بيتكتب على القرص كامل قبل ما يترفض.
+    internal fun copyToCacheCapped(
+        context: Context,
+        uri: Uri,
+        type: String,
+        maxBytes: Long,
+    ): Pair<File, String>? {
+        val name = displayName(context, uri, type)
+        val dir = File(context.cacheDir, "shared_in")
+        if (!dir.exists() && !dir.mkdirs()) return null
+        val target = uniqueFile(dir, name)
+        var complete = false
+        return try {
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { source ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxBytes) return null
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            complete = true
+            target to target.name
+        } catch (error: Exception) {
+            null
+        } finally {
+            if (!complete) target.delete()
         }
     }
 

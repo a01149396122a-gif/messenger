@@ -163,8 +163,12 @@ class StickerPackImporter(private val appContext: Context) {
     fun commitImportFromProvider(preview: PackMetadataPreview): FetchResult<StoredStickerPack> {
         val tempDir = File(stickersRoot, ".tmp_${UUID.randomUUID()}").apply { mkdirs() }
         val finalDir = File(stickersRoot, preview.packKey)
+        val usedNames = mutableSetOf<String>()
         try {
-            val safeTrayName = sanitizeFileName(preview.trayIconFileName, fallback = "tray.png")
+            val safeTrayName = uniqueName(
+                usedNames,
+                sanitizeFileName(preview.trayIconFileName, fallback = "tray.png"),
+            )
             val trayBytes = readBytesCapped(
                 buildAssetUri(preview.sourceAuthority, preview.externalPackId, preview.trayIconFileName),
                 MAX_TRAY_BYTES,
@@ -199,7 +203,10 @@ class StickerPackImporter(private val appContext: Context) {
                 val animated = isAnimatedWebp(bytes)
                 if (animated) packHasAnimated = true
 
-                val cleanName = sanitizeFileName(rawName, fallback = "sticker_${idx + 1}.webp")
+                val cleanName = uniqueName(
+                    usedNames,
+                    sanitizeFileName(rawName, fallback = "sticker_${idx + 1}.webp"),
+                )
                 resolveSafeChild(tempDir, cleanName).writeBytes(bytes)
 
                 val finalStickerPath = File(finalDir, cleanName).absolutePath
@@ -259,6 +266,7 @@ class StickerPackImporter(private val appContext: Context) {
             var trayName: String? = null
             var hasAnimated = false
             var totalBytes = 0L
+            val usedNames = mutableSetOf<String>()
             val webpFiles = mutableListOf<Pair<String, Boolean>>()
 
             resolver.openInputStream(uri)?.use { raw ->
@@ -287,16 +295,18 @@ class StickerPackImporter(private val appContext: Context) {
                                 publisher = bytes.toString(Charsets.UTF_8).trim().ifBlank { publisher }
                             }
                             safeLeaf.startsWith("tray", ignoreCase = true) && isPngOrWebp(bytes) -> {
-                                resolveSafeChild(tempDir, safeLeaf).writeBytes(bytes)
-                                trayName = safeLeaf
+                                val trayLeaf = uniqueName(usedNames, safeLeaf)
+                                resolveSafeChild(tempDir, trayLeaf).writeBytes(bytes)
+                                trayName = trayLeaf
                             }
                             safeLeaf.endsWith(".webp", ignoreCase = true) &&
                                 isWebp(bytes) &&
                                 count < MAX_STICKERS_PER_PACK -> {
                                 val anim = isAnimatedWebp(bytes)
                                 if (anim) hasAnimated = true
-                                resolveSafeChild(tempDir, safeLeaf).writeBytes(bytes)
-                                webpFiles += safeLeaf to anim
+                                val webpLeaf = uniqueName(usedNames, safeLeaf)
+                                resolveSafeChild(tempDir, webpLeaf).writeBytes(bytes)
+                                webpFiles += webpLeaf to anim
                                 count++
                             }
                         }
@@ -340,6 +350,10 @@ class StickerPackImporter(private val appContext: Context) {
         } catch (e: Throwable) {
             tempDir.deleteRecursively()
             return FetchResult.Err(StickerImportError.IoFailure(e.message ?: e::class.java.simpleName))
+        } finally {
+            // على النجاح المجلد اتنقل مكانه فالمسار مش موجود؛ على أي رجوع
+            // تاني (زي «مفيش stream») بيتشال هنا.
+            if (tempDir.exists()) tempDir.deleteRecursively()
         }
     }
 
@@ -584,6 +598,24 @@ class StickerPackImporter(private val appContext: Context) {
             offset = next.toInt()
         }
         return false
+    }
+
+    /// اسم فريد جوّه الحزمة.
+    ///
+    /// `sanitizeFileName` بتحوّل كل حرف مش لاتيني لـ`_`، فاسمين مختلفين
+    /// (ملصقين عربيين مثلًا) ممكن يطلعوا نفس الاسم وملف يدوس على التاني
+    /// وملصق يختفي. بنضيف رقم تسلسلي عند التصادم والترتيب بيتحفظ زي ما هو.
+    private fun uniqueName(used: MutableSet<String>, candidate: String): String {
+        if (used.add(candidate)) return candidate
+        val dot = candidate.lastIndexOf('.')
+        val stem = if (dot <= 0) candidate else candidate.substring(0, dot)
+        val ext = if (dot <= 0) "" else candidate.substring(dot)
+        var index = 2
+        while (true) {
+            val next = "${stem}_$index$ext"
+            if (used.add(next)) return next
+            index++
+        }
     }
 
     private fun sanitizeFileName(raw: String, fallback: String): String {
