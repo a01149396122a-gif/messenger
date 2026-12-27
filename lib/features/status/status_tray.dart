@@ -434,21 +434,33 @@ class StatusTrayState extends State<StatusTray> {
     final sizes = context.sizes;
 
     // ارتفاع الشريط محسوب من المساحة اللي الأب سايبها. العنوان بيتشال الأول
-    // (أرخص حاجة)، بعدين الخانة بتتقلّص لحد ٨٤، وبعد كده الشريط بيختفي
-    // عشان القايمة ما تفضلش ١٥px على شاشة ٣٢٠×٥٦٨.
+    // (أرخص حاجة)، بعدين الشريط بيختفي عشان القايمة ما تفضلش ١٥px على
+    // شاشة ٣٢٠×٥٦٨.
     final double? budget = widget.maxHeight;
     final bool compact = budget != null &&
         budget < StatusRingTokens.tileHeight + spacing.md + spacing.sm;
-    final double tileHeight = budget == null || !compact
+    final double planned = budget == null || !compact
         ? StatusRingTokens.tileHeight
         : (budget - spacing.md - spacing.sm).clamp(
             StatusRingTokens.minTileHeight,
             StatusRingTokens.compactTileHeight,
           );
-    if (budget != null && budget < StatusTray.minHeight) {
+    // الخانة بقت بمقاس محتواها (٩٦ عند تكبير خط ١.٠)، فتكبير الخط لازم
+    // يكبّرها: الاسم سطرين تحت الحلقة، ولو الخانة فضلت ٩٦ مع textScale
+    // 2.0 الاسم بيتقطع برّه الخانة (overflow). بنحسب الارتفاع المطلوب من
+    // الخط الفعلي بعد التكبير وناخد الأكبر.
+    final double labelLine =
+        MediaQuery.textScalerOf(context).scale(statusFont12) * 1.33;
+    // ceil لكل سطر: المحرّك بيقرّب ارتفاع السطر لأعلى، فـ٣١٫٩٢ بتتحسب
+    // ٣٢ — من غير التقريب ده الشريط بيطلع ناقص ٠٫١٦px (overflow).
+    final double needed = StatusRingTokens.size +
+        Space.u6 +
+        labelLine.ceilToDouble() * 2;
+    final double tileHeight = needed > planned ? needed : planned;
+    final double stripHeight = tileHeight + spacing.md + spacing.sm;
+    if (budget != null && budget < stripHeight) {
       return const SizedBox.shrink();
     }
-    final double stripHeight = tileHeight + spacing.md + spacing.sm;
 
     final arranged = _arranged();
     final mine = arranged.mine;
