@@ -840,7 +840,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // صف البلاغات: بيظهر للمراجعين بس (الفحص جوه الصف نفسه).
           AdminReportsTile(chat: widget.repository),
           // لوحة تحكم المالك (v1) — نفس منطق صف البلاغات: بتظهر للإدارة بس.
-          AdminConsoleTile(chat: widget.repository),
+          AdminConsoleTile(chat: widget.repository, me: widget.me),
           SettingsTile(
               icon: Icons.system_update_alt_rounded,
               title: 'تحديث التطبيق',

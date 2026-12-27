@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/chat_repository.dart';
 import '../settings/settings_widgets.dart';
+import '../../domain/models/app_user.dart';
 import 'admin_console_screen.dart';
 import 'admin_repository.dart';
 import 'reports_repository.dart';
@@ -23,7 +24,11 @@ class AdminConsoleTile extends StatefulWidget {
     this.admin,
     this.reports,
     this.checker,
+    this.me,
   });
+
+  /// صاحب الجلسة — بيتسلّم للوحة عشان محادثاته تتفتح عادية.
+  final AppUser? me;
 
   final ChatRepository chat;
 
@@ -78,6 +83,7 @@ class _AdminConsoleTileState extends State<AdminConsoleTile> {
             chat: widget.chat,
             admin: _admin,
             reports: widget.reports,
+            me: widget.me,
           ),
         ),
       ),

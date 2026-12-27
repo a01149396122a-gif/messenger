@@ -8,6 +8,10 @@ import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_chat_viewer_screen.dart';
+import '../../data/chat_repository.dart';
+import '../../domain/models/app_user.dart';
+import '../../domain/models/chat_summary.dart';
+import '../chat/chat_screen.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
 
@@ -19,12 +23,19 @@ class AdminChatsTab extends StatefulWidget {
   const AdminChatsTab({
     super.key,
     required this.admin,
+    this.chat,
+    this.me,
     this.initialQuery = '',
     this.showAccessLog = false,
     this.canModerate = false,
   });
 
   final AdminRepository admin;
+
+  /// ريبو المحادثات وصاحب الجلسة: بيهم بنعرف المحادثة دي من محادثات
+  /// المالك نفسه ولا لأ، ونفتحها بشاشة المحادثة العادية بدل عارض المراجعة.
+  final ChatRepository? chat;
+  final AppUser? me;
 
   /// بحث مبدئي — من «شوف محادثاته» في تفاصيل المستخدم.
   final String initialQuery;
@@ -74,7 +85,39 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
     }
   }
 
+  /// المحادثة دي من محادثات صاحب الجلسة؟ بترجع المحادثة نفسها لو آه.
+  Future<ChatSummary?> _ownChat(String chatId) async {
+    final ChatRepository? repo = widget.chat;
+    if (repo == null || widget.me == null) return null;
+    try {
+      final List<ChatSummary> mine = await repo.loadChats(limit: 200);
+      for (final ChatSummary c in mine) {
+        if (c.id == chatId) return c;
+      }
+    } catch (_) {
+      // مفيش جلسة أو الشبكة وقعت: نكمّل بالعارض العادي.
+    }
+    return null;
+  }
+
   Future<void> _open(AdminChatHit hit) async {
+    // محادثة بتاعت المالك نفسه: تتفتح زي أي محادثة عادية (كتابة وإرسال)،
+    // مش عارض قراءة فقط. العارض بيفضل للمحادثات اللي مش بتاعته.
+    final ChatSummary? own = await _ownChat(hit.chatId);
+    if (!mounted) return;
+    if (own != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(
+            repository: widget.chat!,
+            me: widget.me!,
+            chat: own,
+          ),
+        ),
+      );
+      if (mounted) unawaited(_load());
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => AdminChatViewerScreen(

@@ -9,6 +9,7 @@ import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
+import '../../design/widgets/message_bubble.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
@@ -31,6 +32,8 @@ class AdminChatViewerScreen extends StatefulWidget {
     required this.chatId,
     this.title = 'محادثة',
     this.canModerate = false,
+    this.isOwnChat = false,
+    this.onOpenNormal,
   });
 
   final AdminRepository admin;
@@ -40,6 +43,15 @@ class AdminChatViewerScreen extends StatefulWidget {
   /// الحظر ومسح الرسالة للمالك بس (patch_149). المشرف بيقرا بس،
   /// والأزرار مابتظهرش أصلًا.
   final bool canModerate;
+
+  /// المحادثة دي من محادثات المالك نفسه (مش محادثة حد تاني).
+  ///
+  /// العارض للمراجعة بس، فلما تكون محادثة بتاعته الشريط بيقول كده
+  /// وبيبقى فيه زر يفتحها بشاشة المحادثة العادية (بكتابة وإرسال).
+  final bool isOwnChat;
+
+  /// يفتح المحادثة العادية. بيتنادى من زر الشريط لما [isOwnChat].
+  final VoidCallback? onOpenNormal;
 
   @override
   State<AdminChatViewerScreen> createState() => _AdminChatViewerScreenState();
@@ -234,7 +246,18 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                           ),
                           itemBuilder: (BuildContext context, int index) {
                             if (index == items.length) return _footer(context);
-                            return _row(context, items[index]);
+                            return _row(
+                              context,
+                              items[index],
+                              // الرسايل مرتبة الأحدث فوق: الصف اللي فوقه هو
+                              // الأحدث، فلو من نفس المرسل يبقى نفس المجموعة.
+                              showSender: index == 0 ||
+                                  items[index - 1].senderId !=
+                                      items[index].senderId,
+                              showDate: index == 0 ||
+                                  !_sameDay(items[index - 1].createdAt,
+                                      items[index].createdAt),
+                            );
                           },
                         ),
             ),
@@ -245,6 +268,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
   }
 
   Widget _banner(BuildContext context) {
+    if (widget.isOwnChat) return _ownChatBanner(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -269,6 +293,43 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                   ?.copyWith(color: context.colors.textPrimary),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// شريط المحادثة اللي بتاعت المالك: المراجعة مش مطلوبة عليها،
+  /// وبيعرض زر يفتحها بشاشة المحادثة العادية.
+  Widget _ownChatBanner(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u8,
+        Space.u16,
+        Space.u8,
+      ),
+      color: context.colors.primary.withValues(alpha: Opacities.a16),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.chat_bubble_outline_rounded,
+            size: Sizes.iconMd,
+            color: context.colors.primary,
+          ),
+          const SizedBox(width: Space.u8),
+          Expanded(
+            child: Text(
+              'دي محادثة من محادثاتك — الشاشة دي للمراجعة بس',
+              style: context.texts.bodySmall
+                  ?.copyWith(color: context.colors.textPrimary),
+            ),
+          ),
+          if (widget.onOpenNormal != null)
+            TextButton(
+              onPressed: widget.onOpenNormal,
+              child: const Text('افتحها عادي'),
+            ),
         ],
       ),
     );
@@ -373,7 +434,30 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
     }
   }
 
-  Widget _row(BuildContext context, AdminChatMessage message) {
+  /// نفس اليوم؟ (فاصل التاريخ بيظهر مرة لكل يوم).
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// مرفق الرسالة بشكل فقاعة الشات (نوع + مدة للفويس).
+  MessageAttachment _attachment(AdminChatMessage message) {
+    final MessageAttachmentKind kind = switch (message.type) {
+      'image' => MessageAttachmentKind.image,
+      'voice' || 'audio' => MessageAttachmentKind.voice,
+      _ => MessageAttachmentKind.file,
+    };
+    final int? ms = message.durationMs;
+    return MessageAttachment(
+      kind: kind,
+      durationLabel: ms == null ? null : '${(ms / 1000).round()} ث',
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    AdminChatMessage message, {
+    bool showSender = true,
+    bool showDate = true,
+  }) {
     final bool deleted = message.isDeleted || _deleted.contains(message.id);
     final bool canBan = widget.canModerate &&
         message.senderId != null &&
@@ -393,22 +477,28 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
         children: <Widget>[
           Row(
             children: <Widget>[
+              // الاسم والتاريخ مرة واحدة أول المجموعة: نفس مرسل ورا بعضه
+              // ما بيكررش الاسم في كل فقاعة (زي شاشة المحادثة).
               Expanded(
-                child: Text(
-                  message.senderUsername.isEmpty
-                      ? message.senderName
-                      : '${message.senderName} · @${message.senderUsername}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.texts.titleSmall,
+                child: showSender
+                    ? Text(
+                        message.senderUsername.isEmpty
+                            ? message.senderName
+                            : '${message.senderName} · '
+                                '@${message.senderUsername}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.titleSmall,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              // التاريخ فاصل بس لما اليوم يتغير، والوقت جوه الفقاعة.
+              if (showDate)
+                Text(
+                  Ar.date(message.createdAt),
+                  style: context.texts.bodySmall
+                      ?.copyWith(color: context.colors.textSecondary),
                 ),
-              ),
-              Text(
-                '${Ar.date(message.createdAt)} · '
-                '${Ar.clock12(message.createdAt)}',
-                style: context.texts.bodySmall
-                    ?.copyWith(color: context.colors.textSecondary),
-              ),
               if (canBan)
                 IconButton(
                   tooltip: 'احظر ${message.senderName}',
@@ -441,12 +531,23 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                   ?.copyWith(color: context.colors.textSecondary),
             )
           else ...<Widget>[
-            if (message.body.trim().isNotEmpty && !message.hasMedia)
-              Text(message.body, style: context.texts.bodyMedium),
+            // نفس فقاعة شاشة المحادثة العادية: الصادرة على ناحية والواردة
+            // على الناحية التانية، بنفس اللون والزوايا والوقت جوه الفقاعة.
+            MessageBubble(
+              isOutgoing: message.senderId == _myId,
+              text: message.body.trim().isNotEmpty && !message.hasMedia
+                  ? message.body
+                  : null,
+              time: Ar.clock12(message.createdAt),
+              attachment: message.hasMedia ? _attachment(message) : null,
+            ),
             if (message.hasMedia)
-              ReportMediaPreview(
-                report: _asReport(message),
-                onNotice: _toast,
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: Space.u4),
+                child: ReportMediaPreview(
+                  report: _asReport(message),
+                  onNotice: _toast,
+                ),
               ),
           ],
         ],

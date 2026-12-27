@@ -6,6 +6,7 @@ import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
+import '../../domain/models/app_user.dart';
 import 'admin_chats_tab.dart';
 import 'admin_remote_config_tab.dart';
 import 'admin_reports_tab.dart';
@@ -29,10 +30,14 @@ class AdminConsoleScreen extends StatefulWidget {
     required this.chat,
     this.admin,
     this.reports,
+    this.me,
   });
 
   /// مطلوب لشاشة مراجعة البلاغات (الحظر الحقيقي عبر `blockUser`).
   final ChatRepository chat;
+
+  /// صاحب الجلسة — عشان محادثاته هو تتفتح عادية من تاب المحادثات.
+  final AppUser? me;
 
   /// ريبو الإدارة — بيتحقن في التست.
   final AdminRepository? admin;
@@ -135,6 +140,8 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                   ),
                   AdminChatsTab(
                     admin: _admin,
+                    chat: widget.chat,
+                    me: widget.me,
                     showAccessLog: _role == 'owner',
                     canModerate: _role == 'owner',
                   ),
