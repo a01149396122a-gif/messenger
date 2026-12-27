@@ -42,4 +42,23 @@ if [ "$size" -lt 5000 ]; then
   echo "الملف طلع صغير ($size بايت) — غالبًا الرابط غلط أو الصلاحية مقطوعة." >&2
   exit 1
 fi
-echo "تم: $out ($size بايت)"
+
+# الريبو عام: الملف ده بيتحفظ في git. --schema-only بيمنع البيانات، والحارس
+# ده بيمنع أي حاجة تتسرّب بالغلط (صفوف، روابط اتصال، توكنات).
+leak=0
+if grep -qE '^COPY .* FROM stdin' "$out"; then
+  echo "خطر: فيه بلوك بيانات (COPY ... FROM stdin) جوّه الـfixture." >&2; leak=1
+fi
+if grep -qE '^INSERT INTO ' "$out"; then
+  echo "خطر: فيه INSERT جوّه الـfixture." >&2; leak=1
+fi
+if grep -qE 'postgres(ql)?://|eyJ[A-Za-z0-9_-]{10,}' "$out"; then
+  echo "خطر: فيه رابط اتصال أو توكن JWT جوّه الـfixture." >&2; leak=1
+fi
+if [ "$leak" = "1" ]; then
+  echo "الملف ماتحفظش. شيل اللي فوق وأعد التوليد." >&2
+  rm -f "$out"
+  exit 1
+fi
+
+echo "تم: $out ($size بايت) — سكيما بس، مفيش بيانات ولا أسرار"

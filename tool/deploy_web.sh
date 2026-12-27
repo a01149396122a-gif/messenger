@@ -69,4 +69,21 @@ fi
 rm -f build/web/flutter_service_worker.js
 
 sha256sum build/web/main.dart.js
+
+# ── بوابة النشر ─────────────────────────────────────────────────────────
+# لازم تتشغّل هنا، مش على فرع تاني: النشر بيحصل من main ومفيش أي فحص بين
+# البناء والرفع. release-gate.yml بيشتغل على integration/next، يعني كان
+# منفصل تمامًا عن المسار اللي بينشر فعلًا.
+# البوابة بتقارن الباندل الجديد باللايف: أي رمز ميزة ناقص أو أي سلسلة عربية
+# ضاعت = وقف النشر.
+# مخرج طارئ: RELEASE_GATE_BYPASS=1 — واكتب السبب في وصف النشر.
+if [ "${RELEASE_GATE_BYPASS:-0}" = "1" ]; then
+  echo "⚠️  RELEASE_GATE_BYPASS=1 — بوابة النشر اتخطّت. السبب لازم يتكتب في وصف النشر." >&2
+else
+  python3 scripts/release_gate.py --new-bundle build/web/main.dart.js || {
+    echo "خطأ: بوابة النشر رفضت البناء — مفيش نشر. (المخرج الطارئ: RELEASE_GATE_BYPASS=1)" >&2
+    exit 1
+  }
+fi
+
 rm -rf ../mweb/canvaskit   # canvaskit من gstatic، مش من موقعنا

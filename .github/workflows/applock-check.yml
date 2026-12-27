@@ -1,30 +1,44 @@
 name: App lock check (analyze + tests)
 
-# بوابة سريعة قبل المحاكي: التحليل والاختبارات. المحاكي غالي، والخطأ
-# المطبعي بيتكشف هنا في دقيقتين.
+# بوابة قفل التطبيق: التحليل واختبارات القفل.
+#
+# كانت مربوطة بفرع `feat/app-lock` (فرع ميت) + تشغيل يدوي، يعني عمليًا مش
+# شغالة على أي فرع حي. والـtrigger بقى ui/** (الفرع اللي بيتشحن منه) بمسارات
+# كود القفل والاختبارات بتاعته.
+#
+# وشيلنا منها:
+#   - `flutter analyze`: test.yml بيشغّله على كل push وكل PR.
+#   - `flutter test` كامل: بياخد أكتر من ٣٠ دقيقة وبيتعمل في test.yml.
+# اللي فاضل هو اللي مخصوص بالميزة دي بس، فالخطوة بتخلص في دقيقتين.
+
 on:
   push:
     branches:
-      - 'feat/app-lock'
+      - 'ui/**'
+      - integration/next
     paths:
-      - 'lib/**'
-      - 'test/**'
+      - 'lib/**app_lock**'
+      - 'lib/**/app_lock*'
+      - 'test/app_lock*'
       - 'pubspec.yaml'
-      - 'android/**'
+  pull_request:
+    paths:
+      - 'lib/**app_lock**'
+      - 'lib/**/app_lock*'
+      - 'test/app_lock*'
+      - 'pubspec.yaml'
   workflow_dispatch:
+
+concurrency:
+  group: applock-check-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -32,22 +46,15 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Ensure Android SDK 37
-        run: |
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ ! -d "$SDK/platforms/android-37" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
-          fi
-
       - name: Dependencies
         run: flutter pub get
 
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: App lock tests
+      - name: اختبارات قفل التطبيق
         run: |
-          flutter test test/app_lock_service_test.dart test/app_lock_screen_test.dart
-
-      - name: Full test suite
-        run: flutter test
+          set -euo pipefail
+          files=$(ls test/app_lock*_test.dart 2>/dev/null || true)
+          if [ -z "$files" ]; then
+            echo "::error::مفيش ملفات test/app_lock*_test.dart — البوابة دي مش بتفحص حاجة."
+            exit 1
+          fi
+          flutter test $files
