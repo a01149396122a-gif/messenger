@@ -762,9 +762,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.lock_outline_rounded,
               title: 'الخصوصية',
               subtitle: 'الظهور وعلامات القراءة والمحظورون',
-              onTap: () => _open(PrivacySettingsScreen(
-                  repository: widget.repository,
-                  userId: widget.me.id))),
+              onTap: () =>
+                  _open(PrivacySettingsScreen(repository: widget.repository))),
           SettingsTile(
               icon: Icons.fingerprint,
               title: 'قفل التطبيق',

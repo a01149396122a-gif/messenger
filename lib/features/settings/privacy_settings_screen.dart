@@ -33,15 +33,7 @@ const Map<int, String> kDefaultDisappearingChoices = <int, String>{
 /// بيقدر يقرا الداتابيز على طول. عشان كده القرار محفوظ في `privacy_settings`
 /// وبيتفرض في `can_see()` / `profile_card()` / سياسات التخزين.
 class PrivacySettingsScreen extends StatefulWidget {
-  const PrivacySettingsScreen({super.key, required this.repository, this.userId});
-
-  /// صاحب الإعدادات.
-  ///
-  /// **بقى مش مستخدم:** كان بيدخل في مفتاح «آخر ظهور مفتكر» المحلي، والمفتاح
-  /// ده اتشال مع ربط القراءة بآخر ظهور. الاختيارات كلها على السيرفر، فمفيش
-  /// حاجة محلية تتفرّق بالحساب. سايبه في التوقيع لحد ما يتشال من النداء
-  /// الوحيد في `settings_screen.dart` (تغيير في ملف تالت، لوحده).
-  final String? userId;
+  const PrivacySettingsScreen({super.key, required this.repository});
 
   final ChatRepository repository;
 
