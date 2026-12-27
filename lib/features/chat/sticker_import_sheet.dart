@@ -399,25 +399,25 @@ class PickedWastickers {
 
 /// بيختار ملف حزمة واحد من الجهاز. null معناها المستخدم قفل من غير اختيار
 /// (أو الملف أكبر من الحد — الرسالة بتظهر في الشاشة اللي نادت).
-/// خطّاف اختبار: بديل اختيار ملف `.wastickers` من الجهاز.
+/// خطّاف اختبار: بديل **اختيار** ملف `.wastickers` من الجهاز.
 ///
-/// المنتقي native، فالأتمتة ما بتوصلهوش. الحقن هنا بيعدّي نفس المسار بعده:
-/// قراءة البايتات، فحص الحجم، وفك الحزمة.
+/// المنتقي native، فالأتمتة ما بتوصلهوش. الخطّاف بيرجّع نتيجة المنتقي
+/// الخام ([FilePickerResult]) — مش [PickedWastickers] جاهزة — والمسار
+/// الحقيقي بيكمّل عليها: قراءة البايتات، فحص الحجم، وفك الحزمة.
 @visibleForTesting
-Future<PickedWastickers?> Function()? debugWastickersPicker;
+Future<FilePickerResult?> Function()? debugWastickersPicker;
 
 Future<PickedWastickers?> pickWastickersFile(BuildContext context) async {
-  final hook = debugWastickersPicker;
-  if (hook != null) return hook();
   FilePickerResult? result;
   try {
     // withData: true مقصود: على أندرويد ١١+ الملف بييجي من منتقي النظام
     // بمسار مش مقروء كملف عادي، فالبايتات بتيجي مع النتيجة على طول.
-    result = await FilePicker.platform.pickFiles(
-      allowMultiple: false,
-      withData: true,
-      type: FileType.any,
-    );
+    result = await (debugWastickersPicker?.call() ??
+        FilePicker.platform.pickFiles(
+          allowMultiple: false,
+          withData: true,
+          type: FileType.any,
+        ));
   } catch (_) {
     if (context.mounted) _toast(context, 'مش قادرين نفتح ملفات الجهاز');
     return null;

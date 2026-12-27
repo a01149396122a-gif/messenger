@@ -108,13 +108,14 @@ class StickerImportService {
 
   static const String bucket = 'stickers';
 
-  /// خطّاف اختبار: بديل اختيار ملفات الملصقات من الجهاز.
+  /// خطّاف اختبار: بديل **اختيار** ملفات الملصقات من الجهاز.
   ///
   /// `FilePicker` native على أندرويد وسطح المكتب، فمفيش أتمتة توصله.
-  /// الاختبار بيحقن ملفات حقيقية من `/downloads`، وباقي المسار (فحص
-  /// البصمة RIFF/WEBP، النسخ، الرفع) بيتنفّذ زي ما هو.
+  /// الخطّاف بيرجّع نتيجة المنتقي الخام ([FilePickerResult]) — مش
+  /// [StickerCandidate] جاهزة — والمسار الحقيقي بيكمّل عليها: الاسم،
+  /// الحجم، وبعدها فحص البصمة (RIFF/WEBP) والنسخ والرفع.
   @visibleForTesting
-  static Future<List<StickerCandidate>?> Function()? debugStickerPicker;
+  static Future<FilePickerResult?> Function()? debugStickerPicker;
 
   SupabaseClient? get _db {
     final injected = _client;
@@ -135,10 +136,10 @@ class StickerImportService {
   ///
   /// بيرجع null لو المستخدم قفل الاختيار من غير ما ياخد حاجة.
   Future<List<StickerCandidate>?> pickCandidates() async {
-    // خطّاف الاختبار: المنتقي native (مجلد/ملفات) ومش بيتحط في تست.
-    // الحقن هنا بيعدّي نفس مسار الاستيراد بعده بالظبط.
-    final hook = debugStickerPicker;
-    if (hook != null) return hook();
+    // خطّاف الاختبار بيوقف عند الاختيار بس: بيرجّع نتيجة المنتقي الخام
+    // ([FilePickerResult])، وبعدها نفس المسار الحقيقي — نفس فحص الاسم
+    // والحجم اللي `_pickFiles` بيعمله.
+    if (debugStickerPicker != null) return _pickFiles();
     final fromFolder = await _pickFolder();
     if (fromFolder != null && fromFolder.isNotEmpty) return fromFolder;
     return _pickFiles();
@@ -177,11 +178,12 @@ class StickerImportService {
     try {
       // FileType.any مقصود: التحقق من النوع بيحصل بالبصمة (RIFF/WEBP)
       // مش بالامتداد، فمفيش سبب نخفي ملفات المستخدم بسبب اسمها.
-      final result = await FilePicker.platform.pickFiles(
-        allowMultiple: true,
-        withData: false,
-        type: FileType.any,
-      );
+      final result = await (debugStickerPicker?.call() ??
+          FilePicker.platform.pickFiles(
+            allowMultiple: true,
+            withData: false,
+            type: FileType.any,
+          ));
       final files = result?.files;
       if (files == null || files.isEmpty) return null;
       final out = <StickerCandidate>[];
