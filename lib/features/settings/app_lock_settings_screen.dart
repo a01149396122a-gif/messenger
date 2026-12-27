@@ -5,6 +5,7 @@ import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_lock_service.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
@@ -259,7 +260,7 @@ class _PinDialogState extends State<_PinDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('إلغاء'),
         ),
-        FilledButton(
+        AppFilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text),
           child: const Text('تأكيد'),
         ),
@@ -362,7 +363,7 @@ class _NewPinDialogState extends State<_NewPinDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('إلغاء'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('حفظ')),
+        AppFilledButton(onPressed: _submit, child: const Text('حفظ')),
       ],
     );
   }

@@ -131,6 +131,7 @@ class _StatusReactionBarState extends State<StatusReactionBar> {
         ),
         decoration: BoxDecoration(
           color: t.surfaceSheet,
+          // الحاوية كبسولة: شريط إيموجي مش زرار؛ كل إيموجي جواه زرار لوحده.
           borderRadius: BorderRadius.circular(Radii.pill),
         ),
         child: Row(

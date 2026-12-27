@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_settings.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
@@ -208,7 +209,7 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                     // كده كان نص أخضر عريان جنب زر عريض، فمكانش يبان زرار.
                     Expanded(
                       flex: 7,
-                      child: FilledButton(
+                      child: AppFilledButton(
                         onPressed: sendEnabled
                             ? () => Navigator.of(context).pop(
                                   _original

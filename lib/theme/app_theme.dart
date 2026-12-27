@@ -484,10 +484,10 @@ class AppTheme {
       textStyle: WidgetStatePropertyAll<TextStyle>(
         typography.button.copyWith(fontFamily: appFont),
       ),
-      // مدة الضغط: 120ms في كل أنواع الأزرار (نفس AppMotion.fast اللي
-      // Pressable بيستخدمه)، فالنوع الخام والنوع اللي بيلفّه Pressable
-      // بيردّوا في نفس اللحظة.
-      animationDuration: const Duration(milliseconds: 120),
+      // مدة الضغط: motion.fast في كل أنواع الأزرار (نفس اللي Pressable
+      // بيرجّع بيه)، فالنوع الخام والنوع اللي بيلفّه Pressable بيردّوا في
+      // نفس اللحظة.
+      animationDuration: motion.fast,
       // طبقة الضغط: نفس `pressedOverlay` اللي Pressable بيرسمها — لون
       // واحد للضغط في التطبيق كله.
       overlayColor: WidgetStateProperty.resolveWith<Color?>(

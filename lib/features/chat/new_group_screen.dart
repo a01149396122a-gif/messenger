@@ -6,6 +6,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../design/app_motion.dart';
@@ -618,7 +619,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
         child: SizedBox(
           width: double.infinity,
           height: Sizes.touchTargetMin,
-          child: FilledButton(
+          child: AppFilledButton(
             onPressed: _picked.isEmpty
                 ? null
                 : () => setState(() {
@@ -744,7 +745,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
           child: SizedBox(
             width: double.infinity,
             height: Sizes.touchTargetMin,
-            child: FilledButton(
+            child: AppFilledButton(
               onPressed: _busy ? null : _create,
               child: _busy
                   ? const SizedBox(

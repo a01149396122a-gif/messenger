@@ -9,6 +9,7 @@ import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../data/app_version.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 import '../settings/settings_widgets.dart';
@@ -290,7 +291,7 @@ class _SignInScreenState extends State<SignInScreen> {
               SizedBox(height: sheetContext.spacing.md),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: AppFilledButton(
                   onPressed: () => Navigator.of(sheetContext).pop(),
                   child: const Text('تمام'),
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import './app_filled_button.dart';
 
 /// حالة فاضية موحّدة: دايرة بلون العلامة + أيقونة + عنوان + شرح + زرار اختياري.
 ///
@@ -75,7 +76,7 @@ class AppEmptyState extends StatelessWidget {
             ),
             if (actionLabel != null && onAction != null) ...<Widget>[
               const SizedBox(height: Space.u24),
-              FilledButton(
+              AppFilledButton(
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),

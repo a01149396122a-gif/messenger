@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/permission_service.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 
@@ -137,7 +138,7 @@ class PermissionDialog extends StatelessWidget {
                   if (primaryLabel != null && onPrimary != null) ...<Widget>[
                     const SizedBox(width: Space.u8),
                     Expanded(
-                      child: FilledButton(
+                      child: AppFilledButton(
                         onPressed: onPrimary,
                         style: FilledButton.styleFrom(
                           minimumSize:

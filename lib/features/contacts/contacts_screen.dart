@@ -11,6 +11,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../data/supabase_chat_repository.dart';
@@ -395,7 +396,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       : () => Navigator.of(dialogContext).pop(),
                   child: const Text('إلغاء'),
                 ),
-                FilledButton(
+                AppFilledButton(
                   // حفظ = نجاح (بيقفل) أو خطأ (تحت الحقل) أو سبينر. مفيش
                   // ضغطة بتعدي من غير رد.
                   onPressed: saving ? null : submit,
@@ -570,7 +571,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('إلغاء'),
           ),
-          FilledButton(
+          AppFilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('حذف'),
           ),

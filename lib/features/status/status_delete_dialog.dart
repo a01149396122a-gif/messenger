@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/tokens.dart';
@@ -89,7 +90,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                     Expanded(
                       child: SizedBox(
                         height: 48,
-                        child: FilledButton(
+                        child: AppFilledButton(
                           onPressed: () {
                             HapticFeedback.heavyImpact();
                             Navigator.of(context).pop(true);

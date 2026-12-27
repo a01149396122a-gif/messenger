@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'share_service.dart';
 import 'dart:js_interop';
 import 'dart:typed_data';
 import 'dart:js_interop_unsafe';
@@ -165,15 +167,25 @@ Future<bool> shareText(String text) async {
     final data = <String, String>{'text': body}.jsify();
     final result = navigator.callMethod<JSAny?>('share'.toJS, data);
     if (result.isA<JSPromise>()) {
-      // سقف زمني: لو المتصفح فتح شيت النظام وعلق (أو الوعد ما اتحلّش)،
-      // الضغطة ما تفضلش معلّقة للأبد من غير أي رد للمستخدم.
-      await (result as JSPromise).toDart.timeout(
-        const Duration(seconds: 90), // design-lint: ok (مهلة، مش حركة)
-        onTimeout: () => null,
-      );
+      // سقف زمني: على ديسكتوب كروم `navigator.share` موجود بس الشيت مش
+      // بيفتح والوعد ما بيتردّش — الضغطة كانت بتفضل معلّقة ٩٠ ثانية وبعدها
+      // ترجّع **true**، فالواجهة تفكر إن المشاركة نجحت وما تعملش حاجة:
+      // زرار ميّت. دلوقتي المهلة بترجّع false، فاللي بينادي بينسخ النص
+      // ويوري توست بدل السكوت.
+      try {
+        await (result as JSPromise).toDart.timeout(
+          const Duration(seconds: 10), // design-lint: ok (مهلة، مش حركة)
+        );
+      } on TimeoutException {
+        return webShareSucceeded(settled: false, aborted: false);
+      }
     }
-    return true;
+    return webShareSucceeded(settled: true, aborted: false);
   } catch (error) {
-    return error.toString().contains('AbortError');
+    // AbortError = المستخدم قفل الشيت: مش فشل. أي خطأ تاني = فشل.
+    return webShareSucceeded(
+      settled: false,
+      aborted: error.toString().contains('AbortError'),
+    );
   }
 }

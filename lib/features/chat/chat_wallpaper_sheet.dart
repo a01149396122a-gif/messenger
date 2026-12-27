@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../data/chat_wallpaper_store.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/chat_wallpaper.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
@@ -172,7 +173,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                 ),
                 SizedBox(width: context.spacing.md),
                 Expanded(
-                  child: FilledButton(
+                  child: AppFilledButton(
                     onPressed: () => Navigator.of(context).pop(_value),
                     child: const Text('تم'),
                   ),

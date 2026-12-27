@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
@@ -288,7 +289,7 @@ class _ReportScreenState extends State<ReportScreen> {
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(
               Space.u24, Space.u16, Space.u24, 0),
-          child: FilledButton(
+          child: AppFilledButton(
             onPressed: _canSend ? _submit : null,
             child: _sending
                 ? const SizedBox(

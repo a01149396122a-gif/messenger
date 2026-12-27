@@ -9,6 +9,7 @@ import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
 import '../../data/sticker_pack_sink.dart';
 import '../../data/sticker_store.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 
@@ -392,7 +393,7 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
           SizedBox(height: context.spacing.sm),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: AppFilledButton(
               key: const ValueKey<String>('sticker-save'),
               onPressed: _saving || _image == null
                   ? null

@@ -6,6 +6,7 @@ import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../profile/change_username_dialog.dart';
 import '../profile/delete_account_screen.dart';
@@ -136,7 +137,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('تمام'),
             ),
-            FilledButton(
+            AppFilledButton(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: code));
                 if (!dialogContext.mounted) return;

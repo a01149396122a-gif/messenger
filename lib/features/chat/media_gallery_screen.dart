@@ -314,6 +314,8 @@ class _ChipStrip extends StatelessWidget {
               color: selected
                   ? c.accentGold.withValues(alpha: Opacities.a16)
                   : Colors.transparent, // design-lint: ok
+              // كبسولة: تبويب/شيب في المعرض، مش زرار نص (قاعدة الاستدارة:
+              // 12 للأزرار اللي بتحمل نص، وكبسولة للأيقونة والشيبس والحبوب).
               shape: StadiumBorder(
                 side: BorderSide(
                   color: selected ? c.accentGold : c.border,

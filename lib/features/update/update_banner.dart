@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 
@@ -136,7 +137,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
               // مرن: على شاشة ١٦٦px الأيقونة + الزرار + علامة الإغلاق
               // كانوا بيفيضوا ٤٠px.
               Flexible(
-                child: FilledButton(
+                child: AppFilledButton(
                   onPressed: _opening ? null : () => _open(update),
                   style: FilledButton.styleFrom(
                     // جوه Row: العرض اللانهائي بيكسر التخطيط.
@@ -147,9 +148,13 @@ class _UpdateBannerState extends State<UpdateBanner> {
                     padding: const EdgeInsets.symmetric(horizontal: Space.u16),
                     backgroundColor: colors.primary,
                     foregroundColor: colors.onPrimary,
-                    disabledBackgroundColor: colors.primary,
-                    disabledForegroundColor: colors.onPrimary,
-                    shape: const StadiumBorder(),
+                    disabledBackgroundColor: colors.card,
+                    disabledForegroundColor: colors.textDisabled,
+                    // استدارة الزرار الأساسي r12 زي باقي التطبيق
+                    // (كانت كبسولة كاملة).
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Radii.r12),
+                    ),
                     textStyle: context.typography.button,
                   ),
                   child: _opening

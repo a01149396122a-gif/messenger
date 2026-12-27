@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 
@@ -300,12 +301,15 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
                 Expanded(
                   child: SizedBox(
                     height: Sizes.touchTargetMin,
-                    child: FilledButton(
+                    child: AppFilledButton(
                       onPressed: _busy ? null : _done,
                       style: FilledButton.styleFrom(
                         backgroundColor: context.colors.accentGold,
                         foregroundColor: context.colors.onAccentGold,
-                        shape: const StadiumBorder(),
+                        // استدارة الزرار الأساسي r12 (كانت كبسولة).
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Radii.r12),
+                        ),
                         textStyle: context.texts.labelLarge
                             ?.merge(context.typography.button),
                       ),

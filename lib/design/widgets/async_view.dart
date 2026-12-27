@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import './app_filled_button.dart';
 
 /// حالة واحدة بس في أي لحظة: **خطأ** أو **تحميل** أو **فاضي** أو **بيانات**.
 ///
@@ -79,7 +80,7 @@ class AsyncView extends StatelessWidget {
             ),
             if (onRetry != null) ...<Widget>[
               SizedBox(height: context.spacing.sm),
-              FilledButton(
+              AppFilledButton(
                 onPressed: onRetry,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(Sizes.touchTargetMin),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/chat_repository.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../config/oauth.dart';
@@ -218,13 +219,13 @@ class _GroupInviteSheetState extends State<_GroupInviteSheet> {
               SizedBox(height: context.spacing.sm),
             ],
             if (code == null)
-              FilledButton(
+              AppFilledButton(
                 key: const ValueKey<String>('group_invite_create'),
                 onPressed: _busy ? null : _create,
                 child: const Text('إنشاء رابط'),
               )
             else ...<Widget>[
-              FilledButton(
+              AppFilledButton(
                 key: const ValueKey<String>('group_invite_copy'),
                 onPressed: _busy ? null : _copy,
                 child: const Text('نسخ الرابط'),

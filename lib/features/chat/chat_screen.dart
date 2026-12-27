@@ -843,10 +843,6 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// رسايل المحادثة دي المستنية النت.
   int _outboxCount = 0;
-  /// فيه صف في الطابور اتحاول إرساله وفشل (أو مفيش نت). نص الشريط بييجي
-  /// من حالة الطابور دي، مش من حالة الاتصال: الاتصال ممكن يقول «أونلاين»
-  /// والسيرفر رافض — و«بتتبعت دلوقتي» ساعتها كذب على المستخدم.
-  int _outboxAttempted = 0;
 
   /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
   /// "حاول تاني" بدل ما تفضل تعيد بصمت.
@@ -2420,9 +2416,6 @@ class _ChatScreenState extends State<ChatScreen>
     setState(() {
       _outboxCount = pending.where((e) => !e.failed).length;
       _outboxFailed = pending.where((e) => e.failed).length;
-      _outboxAttempted = pending.any((e) => !e.failed && e.attempts > 0)
-          ? 1
-          : (pending.isEmpty ? 0 : _outboxAttempted);
       // بعد reload الرسايل المؤقتة مش موجودة في الذاكرة: من غير ما نرجّعها
       // المستخدم بيفتح المحادثة ومالقاش الرسالة اللي كان بعتها — يعني
       // ضياع في نظره حتى لو هي في الطابور.
@@ -4692,10 +4685,7 @@ class _ChatScreenState extends State<ChatScreen>
             nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
           );
           if (!mounted) return;
-          setState(() {
-            _outboxCount = _outboxCount + 1;
-            _outboxAttempted = 1;
-          });
+          setState(() => _outboxCount = _outboxCount + 1);
           _syncOutboxRetryTimer();
           _toast(rateLimit.message);
           return;
@@ -4747,10 +4737,7 @@ class _ChatScreenState extends State<ChatScreen>
           : 'الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
       return;
     }
-    setState(() {
-      _outboxCount = _outboxCount + 1;
-      _outboxAttempted = 1;
-    });
+    setState(() => _outboxCount = _outboxCount + 1);
     _syncOutboxRetryTimer();
     // الأعداد من الطابور نفسه: ممكن العنصر كان في الطابور كـfailed
     // واتشال وأتضاف تاني، فالعدّاد اليدوي بيبقى غلط.
@@ -4759,9 +4746,6 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         _outboxCount = pending.where((e) => !e.failed).length;
         _outboxFailed = pending.where((e) => e.failed).length;
-        _outboxAttempted = pending.any((e) => !e.failed && e.attempts > 0)
-            ? 1
-            : (pending.isEmpty ? 0 : _outboxAttempted);
         // الرسالة دي بقت في الطابور فعلًا: الساعة عليها صح.
         _queuedIds.add(clientId);
       });
@@ -4818,9 +4802,6 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() {
         _outboxCount = pending.where((e) => !e.failed).length;
         _outboxFailed = pending.where((e) => e.failed).length;
-        _outboxAttempted = pending.any((e) => !e.failed && e.attempts > 0)
-            ? 1
-            : (pending.isEmpty ? 0 : _outboxAttempted);
       });
       _syncOutboxRetryTimer();
     } catch (_) {
@@ -10307,9 +10288,9 @@ class _ChatScreenState extends State<ChatScreen>
     return OutboxBar(
       failed: _outboxFailed,
       pending: _outboxCount,
-      // «مستنية» = صف في الطابور اتحاول وفشل (أو مفيش نت خالص).
-      // «بتتبعت دلوقتي» = الصف لسه ما اتحاولش والنت شغال.
-      offline: pending > 0 && (offline || _outboxAttempted > 0),
+      // الشريط كان بيقول «مستنية النت» على أي طابور، حتى والنت شغال
+      // والرسايل بتتبعت بحد سرعة السيرفر (٣٠/دقيقة).
+      offline: offline,
       onRetry: _retryFailedOutbox,
       onRetryPending: _retryOutboxNow,
     );

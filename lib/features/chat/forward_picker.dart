@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
@@ -286,7 +287,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
               child: Row(
                 children: <Widget>[
                   Expanded(
-                    child: FilledButton.icon(
+                    child: AppFilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: context.colors.accentGold,
                         foregroundColor: context.colors.onAccentGold,

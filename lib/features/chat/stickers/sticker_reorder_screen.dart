@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../data/sticker_import_service.dart';
 import '../../../data/sticker_store.dart';
 import '../../../design/app_motion.dart';
+import '../../../design/widgets/app_filled_button.dart';
 import '../../../theme/app_theme.dart';
 import '../../../theme/tokens.dart';
 import '../cached_media_image.dart';
@@ -116,7 +117,7 @@ class _StickerReorderScreenState extends State<StickerReorderScreen> {
               ),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: AppFilledButton(
                   key: const Key('sticker-reorder-save'),
                   onPressed: () => Navigator.of(context).pop(
                     List<StickerItem>.of(_items),

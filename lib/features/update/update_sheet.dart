@@ -8,6 +8,7 @@ import '../../data/app_update.dart';
 import '../../data/update_downloader.dart';
 import '../../data/update_installer.dart';
 import '../../data/update_prefs.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
@@ -383,7 +384,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         );
       case _Phase.verifying:
       case _Phase.installing:
-        return FilledButton(
+        return AppFilledButton(
           onPressed: null,
           style: _goldStyle(context),
           child: SizedBox(
@@ -396,7 +397,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
           ),
         );
       case _Phase.blocked:
-        return FilledButton(
+        return AppFilledButton(
           onPressed: _openPermission,
           style: _goldStyle(context),
           child: const Text('افتح الإعدادات'),
@@ -405,7 +406,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
       case _Phase.failed:
       case _Phase.idle:
         final resume = _received > 0 && _phase == _Phase.idle;
-        return FilledButton(
+        return AppFilledButton(
           onPressed: _start,
           style: _goldStyle(context),
           child: Text(resume ? 'كمّل التنزيل' : 'نزّل التحديث'),

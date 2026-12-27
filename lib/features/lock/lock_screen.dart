@@ -6,6 +6,7 @@ import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../design/numerals.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../core/haptics/app_haptics.dart';
@@ -553,7 +554,7 @@ class _RecoveryFormState extends State<_RecoveryForm> {
           ),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: AppFilledButton(
               onPressed: _busy ? null : _recover,
               child: _busy
                   ? const SizedBox(

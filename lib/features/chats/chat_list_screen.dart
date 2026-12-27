@@ -8,6 +8,7 @@ import '../../design/app_motion.dart';
 import '../../data/app_lock_service.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
+import '../../design/widgets/app_filled_button.dart';
 import 'starred_screen.dart';
 import '../../data/chat_lists_prefs.dart';
 import '../../data/chat_lock_store.dart';
@@ -2906,6 +2907,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         excludeSemantics: true,
         child: Material(
           color: context.colors.card,
+          // كبسولة عن قصد (قاعدة الاستدارة): 12 للأزرار اللي بتحمل نص،
+          // وكبسولة للأيقونة والشيبس والحبوب. شريط البحث حبّة مش زرار نص
+          // — وواتساب بيسيبه كبسولة كمان.
           borderRadius: BorderRadius.circular(Radii.pill),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -3499,7 +3503,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
               ),
               SizedBox(height: context.spacing.xl),
-              FilledButton(onPressed: _load, child: Text('جرّب تاني')),
+              AppFilledButton(onPressed: _load, child: Text('جرّب تاني')),
             ],
           ),
         ),
@@ -3607,7 +3611,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                     ?.copyWith(color: context.colors.textSecondary),
               ),
               SizedBox(height: context.spacing.md),
-              FilledButton(
+              AppFilledButton(
                 onPressed: () => setState(() => _showArchived = true),
                 child: const Text('افتح الأرشيف'),
               ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/network_status.dart';
 import '../../data/permission_service.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/tokens.dart';
 import '../../theme/call_tokens.dart';
 import '../../design/widgets/design.dart';
@@ -438,7 +439,7 @@ class CallView extends StatelessWidget {
                           runSpacing: Space.u8,
                           children: <Widget>[
                             if (onRetry != null)
-                              FilledButton.icon(
+                              AppFilledButton.icon(
                                 onPressed: onRetry,
                                 icon: const Icon(Icons.refresh_rounded),
                                 label: const Text('جرّب المايك تاني'),
@@ -791,7 +792,7 @@ class _EndedActions extends StatelessWidget {
       runSpacing: Space.u8,
       children: <Widget>[
         if (state.offersAction && onRetry != null)
-          FilledButton.icon(
+          AppFilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('جرّب تاني'),

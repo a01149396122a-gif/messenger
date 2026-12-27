@@ -759,8 +759,11 @@ class _VideoBubbleState extends State<VideoBubble>
     const maxHeight = 320.0;
     final videoWidth = maxHeight * ratio < width ? maxHeight * ratio : width;
     final videoHeight = videoWidth / ratio;
+    // **الفقاعة بتاخد عرض الفيديو نفسه.** كانت بتاخد العرض الكامل (٢٢٠ أو
+    // أوسع على الويب) والفيديو بيتحط جوّاها بنسبته، فبتسيب مساحة خضراء
+    // فاضية جنبه والأدوات بترسم فيها وشريط التقدم بيطلع بره حدود الفيديو.
     return SizedBox(
-      width: width,
+      width: videoWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[

@@ -37,6 +37,7 @@ import 'data/account_state.dart';
 import 'data/draft_store.dart';
 import 'data/link_preview_service.dart';
 import 'data/privacy_presence_cache.dart';
+import 'design/widgets/app_filled_button.dart';
 import 'features/account/account_state_gate.dart';
 import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/invite_lock_banner.dart';
@@ -751,7 +752,7 @@ class _ErrorScreen extends StatelessWidget {
               const SizedBox(height: Space.u12),
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: Space.u16),
-              FilledButton(onPressed: onRetry, child: const Text('جرّب تاني')),
+              AppFilledButton(onPressed: onRetry, child: const Text('جرّب تاني')),
             ],
           ),
         ),

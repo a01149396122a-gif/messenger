@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../data/message_delivery.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
@@ -238,7 +239,7 @@ class _MessageInfoSheetState extends State<_MessageInfoSheet> {
               padding: const EdgeInsetsDirectional.only(top: Space.u16),
               child: SizedBox(
                 height: Space.u48,
-                child: FilledButton.tonalIcon(
+                child: AppFilledButton.tonalIcon(
                   key: const Key('message_info_star'),
                   onPressed: _busy ? null : _toggleStar,
                   icon: Icon(

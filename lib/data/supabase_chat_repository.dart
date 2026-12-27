@@ -49,9 +49,9 @@ import '../core/flags/feature_flags.dart';
 /// [ChatSummary.fromMap] لازم يتضاف هنا، وإلا القيمة بترجع null.
 const String kChatListColumns = 'id,type,title,'
     'photo_url,members,my_role,seq,last_message_at,'
-    'last_message_text,last_message_type,last_sender_id,last_read_seq,'
+    'last_message_text,last_message_type,last_sender_id,'
     'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
-    'send_permission,add_permission,disappearing_seconds,wallpaper';
+    'send_permission,add_permission,disappearing_seconds';
 // **ممنوع ترجع `display_name`/`avatar_url`/`username`/`user_id`/`role` هنا.**
 // دي مش أعمدة في الـview `chat_list` — مكانها جوه `members` JSON (كل عضو
 // ليه كائن) و`role` اسمه في الـview `my_role`. PostgREST بيرفض الاستعلام

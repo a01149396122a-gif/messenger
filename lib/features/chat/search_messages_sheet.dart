@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../design/widgets/app_empty_state.dart';
@@ -477,7 +478,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                       ),
                     ),
                     SizedBox(height: context.spacing.sm),
-                    FilledButton(
+                    AppFilledButton(
                       onPressed: () => unawaited(_run(_query.text)),
                       child: const Text('جرّب تاني'),
                     ),

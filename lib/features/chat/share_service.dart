@@ -44,6 +44,15 @@ ShareOutcome decideShareOutcome({
   return ShareOutcome.failed;
 }
 
+/// قرار نتيجة مشاركة نص على الويب (`navigator.share`).
+///
+/// **المهلة مش نجاح.** على ديسكتوب كروم `navigator.share` موجود بس الشيت
+/// مش بيفتح والوعد ما بيتردّش؛ الكود القديم كان بيستنى ٩٠ ثانية وبعدين
+/// يرجّع `true`، فالواجهة تفكر المشاركة نجحت وما تعملش حاجة — زرار ميّت.
+/// و«المستخدم قفل الشيت» (AbortError) مش فشل كمان.
+bool webShareSucceeded({required bool settled, required bool aborted}) =>
+    settled || aborted;
+
 /// الرسالة اللي بتظهر لما مشاركة الملف مش متاحة. مفيش مشاركة لينك
 /// تلقائية — المستخدم هو اللي يقرر ينسخ اللينك أو ينزّل الملف.
 const String shareUnsupportedMessage =

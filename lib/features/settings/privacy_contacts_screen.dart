@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException;
 
 import '../../data/chat_repository.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../../design/widgets/app_empty_state.dart';
@@ -108,7 +109,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                 TextButton(
                     onPressed: () => Navigator.pop(dialog),
                     child: const Text('إلغاء')),
-                FilledButton(
+                AppFilledButton(
                     onPressed: () => Navigator.pop(
                         dialog, entered.trim().replaceFirst(RegExp(r'^@'), '')),
                     child: const Text('إضافة')),

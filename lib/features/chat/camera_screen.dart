@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/chat_repository.dart';
 import '../../data/media_service.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
@@ -179,7 +180,7 @@ class _CameraScreenState extends State<CameraScreen> {
                   const SizedBox(height: Space.u16),
                   const Text('صوّر صورة وابعتها في أي محادثة'),
                   const SizedBox(height: Space.u16),
-                  FilledButton.icon(
+                  AppFilledButton.icon(
                     onPressed: _preparing ? null : _capture,
                     icon: _preparing
                         ? const SizedBox(

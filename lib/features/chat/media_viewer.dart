@@ -1378,6 +1378,7 @@ class _MediaViewerState extends State<MediaViewer>
         message != null && _reactions[message.id] == emoji;
     return InkWell(
       key: ValueKey<String>('viewer-react-$emoji'),
+      // كبسولة: زرار إيموجي أيقوني في العارض، مش زرار نص (قاعدة الاستدارة).
       borderRadius: BorderRadius.circular(Radii.pill),
       onTap: () => unawaited(_react(emoji)),
       child: Container(
@@ -1415,6 +1416,7 @@ class _MediaViewerState extends State<MediaViewer>
           for (final emoji in _pickerEmojis)
             InkWell(
               key: ValueKey<String>('viewer-pick-$emoji'),
+              // كبسولة: زرار إيموجي أيقوني، زي اللي فوقه (قاعدة الاستدارة).
               borderRadius: BorderRadius.circular(Radii.pill),
               onTap: () => unawaited(_react(emoji)),
               child: Padding(

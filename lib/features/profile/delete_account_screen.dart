@@ -6,6 +6,7 @@ import '../../data/draft_store.dart';
 import '../../data/local_message_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/outbox.dart';
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 
@@ -220,7 +221,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 width: Sizes.borderWidth,
               ),
             ),
-            child: FilledButton(
+            child: AppFilledButton(
             onPressed: (_canDelete && !_busy) ? _delete : null,
             style: FilledButton.styleFrom(
               backgroundColor: Colors.transparent,

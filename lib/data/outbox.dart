@@ -605,7 +605,13 @@ class Outbox {
   /// بترجع `false` لو الكتابة فشلت (مساحة خلصت مثلًا). من غير ما نرجع
   /// الفشل، الرسالة كانت بتفضل في الذاكرة بس والمستخدم فاكرها محفوظة،
   /// وأول قفل للتطبيق بتضيع في صمت.
-  Future<bool> _flushToDisk() async {
+  /// معرّفات اتشالت في الجلسة دي.
+  ///
+  /// لازمة عشان الدمج: الكتابة بتقرا اللي على القرص وتضمّه، فصف اتشال هنا
+  /// (أو اتبعت) مش المفروض يرجع تاني لمجرد إن تاب تاني لسه شايفه.
+  final Set<String> _removedIds = <String>{};
+
+  Future<bool> _flushToDisk({bool merge = true}) async {
     if (_writesBlocked) return false;
     final epoch = _userEpoch;
     final snapshot = List<OutboxItem>.from(_items);
@@ -617,9 +623,25 @@ class Outbox {
       try {
         final store = await _resolveStore();
         if (epoch != _userEpoch) return;
-        await store.write(jsonEncode(snapshot.map((e) => e.toJson()).toList()));
+        // **قراءة-دمج-كتابة، مش كتابة كاملة.** الطابور مفتاح واحد في
+        // التخزين، وكل تاب (أو نافذة) كان بيكتب ليسته فوق ليستة التاني:
+        // صفوف تاب تختفي لما تاب تاني يكتب — رسايل بتضيع بلا إشارة.
+        final List<OutboxItem> payload =
+            merge ? await _mergedWithDisk(store, snapshot) : snapshot;
+        if (epoch != _userEpoch) return;
+        await store.write(jsonEncode(payload.map((e) => e.toJson()).toList()));
         if (epoch != _userEpoch) return;
         _lastWriteError = null;
+        // صفوف جت من تاب تاني: بنضمّها للذاكرة كمان عشان تتصرف من هنا.
+        if (merge && payload.length > snapshot.length) {
+          final Set<String> live =
+              _items.map((OutboxItem e) => e.clientMsgId).toSet();
+          for (final OutboxItem row in payload) {
+            if (live.contains(row.clientMsgId)) continue;
+            if (_removedIds.contains(row.clientMsgId)) continue;
+            _items.add(row);
+          }
+        }
       } catch (e) {
         // لو الكتابة فشلت، الرسالة لسه في الذاكرة والمحاولة الجاية هتكتب تاني
         ok = false;
@@ -628,6 +650,50 @@ class Outbox {
     });
     await _writeLock;
     return ok;
+  }
+
+  /// بيدمج اللي في الذاكرة مع اللي على القرص بالـ`clientMsgId`.
+  ///
+  /// الأحدث بيكسب: اللي محاولاته أكتر (يعني اتحاول بعده) — وبعدين اللي
+  /// معانا هنا. الصفوف اللي اتشالت في الجلسة دي مش بترجع.
+  Future<List<OutboxItem>> _mergedWithDisk(
+    OutboxStore store,
+    List<OutboxItem> mine,
+  ) async {
+    String? raw;
+    try {
+      raw = await store.read();
+    } catch (_) {
+      // مش قادرين نقرا: منكتبش حاجة غلط، والكتابة نفسها هتفشل/تتعاد.
+      return mine;
+    }
+    if (raw == null || raw.trim().isEmpty) return mine;
+    final List<OutboxItem> theirs;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! List) return mine;
+      theirs = decoded
+          .whereType<Map>()
+          .map((Map m) => OutboxItem.fromJson(Map<String, dynamic>.from(m)))
+          .whereType<OutboxItem>()
+          .toList();
+    } catch (_) {
+      // المحتوى على القرص مش مقروء: منمسحوش ومنكتبش فوقه بليستة ناقصة.
+      return mine;
+    }
+    final Map<String, OutboxItem> byId = <String, OutboxItem>{};
+    for (final OutboxItem t in theirs) {
+      if (_removedIds.contains(t.clientMsgId)) continue;
+      byId[t.clientMsgId] = t;
+    }
+    for (final OutboxItem m in mine) {
+      final OutboxItem? other = byId[m.clientMsgId];
+      byId[m.clientMsgId] =
+          (other != null && other.attempts > m.attempts) ? other : m;
+    }
+    final List<OutboxItem> out = byId.values.toList()
+      ..sort((OutboxItem a, OutboxItem b) => a.createdAt.compareTo(b.createdAt));
+    return out;
   }
 
   /// كل العمليات بتتصفّ: enqueue و remove مش بيتنافسوا على نفس الليستة.
@@ -681,6 +747,8 @@ class Outbox {
             .toList(growable: false);
         _items.removeWhere((e) => e.clientMsgId == clientMsgId);
         if (_items.length == before) return;
+        // عشان الدمج ما يرجّعهوش من نسخة تاب تاني.
+        _removedIds.add(clientMsgId);
         // الملف المحلي بيتشال بعد الحذف، وبس لو مفيش عنصر تاني في الطابور
         // بيشاور على نفس المسار (نفس الصورة في رسالتين). قبل كده كان
         // بيفضل على الجهاز للأبد بعد ما المستخدم يشيل الرسالة.
@@ -903,6 +971,7 @@ class Outbox {
     final epoch = ++_userEpoch;
     final stale = _liveLocalPaths();
     _items = <OutboxItem>[];
+    _removedIds.clear();
     // الخروج من الحساب بيسيب ملفات وسائط على الجهاز: بتتشال مع الطابور،
     // وإلا حساب خرج يفضل مساب وراه صوره في مجلد التطبيق.
     for (final path in stale) {

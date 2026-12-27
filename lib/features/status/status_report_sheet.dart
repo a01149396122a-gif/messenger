@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
+import '../../design/widgets/app_filled_button.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/tokens.dart';
@@ -134,7 +135,7 @@ class _ReportSheetState extends State<_ReportSheet> {
               child: SizedBox(
                 width: double.infinity,
                 height: 48,
-                child: FilledButton(
+                child: AppFilledButton(
                   onPressed: _sending ? null : _submit,
                   style: FilledButton.styleFrom(
                     backgroundColor: t.dangerFill,

@@ -489,8 +489,10 @@ class _PrimaryButton extends StatelessWidget {
           minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
           backgroundColor: context.colors.primary,
           foregroundColor: context.colors.onPrimary,
-          disabledBackgroundColor: context.colors.primary,
-          disabledForegroundColor: context.colors.onPrimary,
+          // التعطيل الموحّد: كارت + نص معطّل (كان أخضر زي الشغّال،
+          // فالزرار المعطّل كان بيبان جاهز للدوس).
+          disabledBackgroundColor: context.colors.card,
+          disabledForegroundColor: context.colors.textDisabled,
           textStyle: context.texts.labelLarge?.merge(context.typography.button),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(Radii.r12),

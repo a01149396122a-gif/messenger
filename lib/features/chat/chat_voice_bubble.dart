@@ -223,6 +223,7 @@ class ChatVoiceBubble extends StatelessWidget {
         // وقت التحميل مفيش دوس: كان كل دوسة بتكرر onToggle وتبدأ محاولة
         // تنزيل/تشغيل جديدة فوق اللي شغالة.
         onTap: loading ? null : onToggle,
+        // كبسولة: زرار تشغيل أيقوني جوه حبّة الصوت، مش زرار نص (قاعدة الاستدارة).
         borderRadius: BorderRadius.circular(context.radii.pill),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
