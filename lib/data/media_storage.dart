@@ -453,7 +453,8 @@ class B2MediaStorage implements MediaStorage {
       // الفقاعة بتتشال فورًا وقت الضغط، والباقي بيتجاهل.
       cancel?.throwIfCancelled();
       if (!response.ok) {
-        _throwPutError(response.status, response.body, media.size);
+        _throwPutError(response.status, response.body, media.size,
+            limit: _limitFor(media));
       }
     } else {
       // عميل مخصص للرفع ده: لما نلغيه (close(force: true)) السوكت
@@ -479,7 +480,7 @@ class B2MediaStorage implements MediaStorage {
         if (response.statusCode < 200 || response.statusCode >= 300) {
           if (response.statusCode == 413) {
             await response.drain<void>();
-            throw MediaTooLarge(media.size);
+            throw MediaTooLarge(media.size, limit: _limitFor(media));
           }
           String body = '';
           try {
@@ -489,7 +490,8 @@ class B2MediaStorage implements MediaStorage {
           } catch (_) {
             // جسم مش مقروء: بنكمّل بالحالة بس.
           }
-          _throwPutError(response.statusCode, body, media.size);
+          _throwPutError(response.statusCode, body, media.size,
+              limit: _limitFor(media));
         }
         await response.drain<void>();
       } finally {
@@ -542,8 +544,13 @@ class B2MediaStorage implements MediaStorage {
     }
   }
 
-  Never _throwPutError(int status, String body, int size) {
-    if (status == 413) throw MediaTooLarge(size);
+  /// حد النوع للمرفق — نفس جدول `MediaService.limitFor` (صور ٢٠٠،
+  /// فيديو ١٥٠، مستند ٥٠، صوت ٢٥، نص ٥) عشان رسالة الخطأ تقول الرقم الصح.
+  static int _limitFor(PickedMedia media) =>
+      MediaService.limitFor(mime: media.mime, isVideo: media.isVideo);
+
+  Never _throwPutError(int status, String body, int size, {int? limit}) {
+    if (status == 413) throw MediaTooLarge(size, limit: limit);
     final lower = body.toLowerCase();
     if (status == 403 &&
         (lower.contains('storage_cap_exceeded') ||
@@ -566,7 +573,13 @@ class B2MediaStorage implements MediaStorage {
       final code = details is Map ? details['error'] : null;
       if (error.status == 413) {
         final verifiedSize = details is Map ? details['size'] : null;
-        throw MediaTooLarge(verifiedSize is int ? verifiedSize : size);
+        // `media-upload-url` بيرجّع حد النوع نفسه (`limit_bytes`) مع الـ413،
+        // فبنستخدمه في الرسالة بدل ما نقول الرقم الأعلى لأي ملف.
+        final limitBytes = details is Map ? details['limit_bytes'] : null;
+        throw MediaTooLarge(
+          verifiedSize is int ? verifiedSize : size,
+          limit: limitBytes is int ? limitBytes : null,
+        );
       }
       if (error.status == 400 && code == 'missing_size') {
         throw const MediaUploadRejected(

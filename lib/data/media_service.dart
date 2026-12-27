@@ -66,14 +66,18 @@ class CameraPermissionDenied implements Exception {
 
 /// الملف أكبر من حد الباكت.
 ///
-/// الحدود اللايف في `media-upload-url` لكل نوع: صورة 15 ميجا، صوت 25،
-/// مستند 50، نص 5، فيديو 150. أي حاجة أكبر بترجع 413 بعد ما البايتات
-/// تتحوّل على الشبكة كلها، فالفحص هنا بيحصل قبل أول بايت والرسالة بتوصل
-/// للمستخدم مفهومة.
+/// الحدود اللايف في `media-upload-url` لكل نوع (`_shared/media_limits.ts`):
+/// صورة 200 ميجا، فيديو 150، مستند 50، صوت 25، نص 5. أي حاجة أكبر بترجع
+/// 413 بعد ما البايتات تتحوّل على الشبكة كلها، فالفحص هنا بيحصل قبل أول
+/// بايت والرسالة بتوصل للمستخدم مفهومة.
+///
+/// [limit] هو الحد اللي الملف اتقاس عليه (حد نوعه، مش أوسع سقف). من غيره
+/// الرسالة كانت بتقول «٢٠٠ ميجا» لفيديو حدّه ١٥٠ — رقم غلط في وش المستخدم.
 class MediaTooLarge implements Exception {
-  const MediaTooLarge(this.size);
+  const MediaTooLarge(this.size, {this.limit});
 
   final int size;
+  final int? limit;
 }
 
 /// مرفق جاهز للرفع: الملف على الجهاز + بياناته.
@@ -284,7 +288,9 @@ class MediaService {
         throw UnsupportedMediaType(picked.name);
       }
       final size = await picked.length();
-      if (size > maxUploadBytes) throw MediaTooLarge(size);
+      if (size > maxUploadBytes) {
+        throw MediaTooLarge(size, limit: maxUploadBytes);
+      }
       return PickedMedia.fromBytes(
         bytes: await picked.readAsBytes(),
         name: picked.name,
@@ -303,7 +309,9 @@ class MediaService {
       // الحجم الأول قبل التحويل: HEIC كبير كان بيتحوّل JPEG على الفاضي
       // وبعدين upload() يرفضه.
       final originalSize = await file.length();
-      if (originalSize > maxUploadBytes) throw MediaTooLarge(originalSize);
+      if (originalSize > maxUploadBytes) {
+        throw MediaTooLarge(originalSize, limit: maxUploadBytes);
+      }
       // (الصورة قبل التحويل حدها الأقصى العام: التحويل بيصغّرها.)
       final converted = await ImageCompressor.toJpeg(
         file: file,
@@ -320,7 +328,7 @@ class MediaService {
         } catch (_) {
           // اتمسح خلاص
         }
-        throw MediaTooLarge(converted.size);
+        throw MediaTooLarge(converted.size, limit: maxUploadBytes);
       }
       final stamp = DateTime.now().millisecondsSinceEpoch;
       return PickedMedia(
@@ -338,7 +346,8 @@ class MediaService {
     final mime = _mimeOf(picked.name) ?? 'image/jpeg';
     final size = await file.length();
     // الحد بيتحسب من النوع مش رقم واحد للكل (صورة ٢٠٠، صوت ٢٥، مستند ٥٠).
-    if (size > limitFor(mime: mime, isVideo: false)) throw MediaTooLarge(size);
+    final int imageLimit = limitFor(mime: mime, isVideo: false);
+    if (size > imageLimit) throw MediaTooLarge(size, limit: imageLimit);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final String ext = switch (mime) {
       'image/png' => 'png',
@@ -598,13 +607,13 @@ class MediaService {
       var mime = _mimeOf(picked.name);
       final isVideo = VideoMedia.mimeFor(picked.name) != null;
       final maxBytes = limitFor(mime: mime, isVideo: isVideo);
-      if (picked.size > maxBytes) throw MediaTooLarge(picked.size);
+      if (picked.size > maxBytes) throw MediaTooLarge(picked.size, limit: maxBytes);
       final stream = picked.readStream;
       if (stream == null) return null;
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in stream) {
         if (bytes.length + chunk.length > maxBytes) {
-          throw MediaTooLarge(bytes.length + chunk.length);
+          throw MediaTooLarge(bytes.length + chunk.length, limit: maxBytes);
         }
         bytes.add(chunk);
       }
@@ -872,8 +881,9 @@ class MediaService {
         name = _nameWithExtension(picked.name, mime);
       }
       final bool isVideo = VideoMedia.isVideoMime(mime);
-      if (bytes.lengthInBytes > limitFor(mime: mime, isVideo: isVideo)) {
-        throw MediaTooLarge(bytes.lengthInBytes);
+      final int bytesLimit = limitFor(mime: mime, isVideo: isVideo);
+      if (bytes.lengthInBytes > bytesLimit) {
+        throw MediaTooLarge(bytes.lengthInBytes, limit: bytesLimit);
       }
       return PickedMedia.fromBytes(
         bytes: bytes,
@@ -895,7 +905,8 @@ class MediaService {
       name = _nameWithExtension(picked.name, mime);
     }
     final bool isVideo = VideoMedia.isVideoMime(mime);
-    if (size > limitFor(mime: mime, isVideo: isVideo)) throw MediaTooLarge(size);
+    final int fileLimit = limitFor(mime: mime, isVideo: isVideo);
+    if (size > fileLimit) throw MediaTooLarge(size, limit: fileLimit);
     return PickedMedia(
       file: file,
       name: name,
@@ -912,7 +923,7 @@ class MediaService {
       final mime = VideoMedia.mimeFor(picked.name);
       if (mime == null) throw UnsupportedMediaType(picked.name);
       final size = await picked.length();
-      if (size > maxVideoBytes) throw MediaTooLarge(size);
+      if (size > maxVideoBytes) throw MediaTooLarge(size, limit: maxVideoBytes);
       return PickedMedia.fromBytes(
         bytes: await picked.readAsBytes(),
         name: picked.name,
@@ -1015,8 +1026,10 @@ class MediaService {
           'الصورة دي مش بتتفتح — يمكن تكون تالفة. جرّب صورة تانية.',
         );
       }
-      if (payload.size > limitFor(mime: payload.mime, isVideo: payload.isVideo)) {
-        throw MediaTooLarge(payload.size);
+      final int payloadLimit =
+          limitFor(mime: payload.mime, isVideo: payload.isVideo);
+      if (payload.size > payloadLimit) {
+        throw MediaTooLarge(payload.size, limit: payloadLimit);
       }
       onProgress?.call(0);
       // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
@@ -1182,7 +1195,10 @@ class MediaService {
   static String permanentUploadMessage(Object error) {
     if (error is MediaUploadRejected) return error.message;
     if (error is MediaStorageFull) return MediaStorageFull.message;
-    return 'الملف أكبر من ${Ar.number(maxUploadMb)} ميجا — مش هينفع يتبعت';
+    final int? typeLimit = error is MediaTooLarge ? error.limit : null;
+    final int limit = typeLimit != null && typeLimit > 0 ? typeLimit : maxUploadBytes;
+    return 'الملف أكبر من ${Ar.number(limit ~/ (1024 * 1024))} ميجا — '
+        'مش هينفع يتبعت';
   }
 }
 

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_service.dart';
+import 'package:messenger/data/video_media.dart';
 import 'package:messenger/data/media_storage.dart';
 
 /// تخزين وهمي: بيرجّع اللي اتحددله ويسجّل النداءات.
@@ -135,6 +136,17 @@ void main() {
 
       expect(MediaService.isPermanentUploadError(error), isTrue);
       expect(MediaService.permanentUploadMessage(error), contains('٢٠٠'));
+    });
+
+    test('الرسالة بتقول حد نوع الملف مش أوسع سقف', () {
+      // فيديو حدّه ١٥٠: الرسالة لازم تقول ١٥٠ مش ٢٠٠، وإلا المستخدم بيفضل
+      // يحاول بملف أقل من الرقم اللي اتقاله.
+      const video = MediaTooLarge(160 * 1024 * 1024,
+          limit: VideoMedia.maxBytes);
+      expect(MediaService.permanentUploadMessage(video), contains('١٥٠'));
+      const doc = MediaTooLarge(60 * 1024 * 1024,
+          limit: MediaService.docMaxBytes);
+      expect(MediaService.permanentUploadMessage(doc), contains('٥٠'));
     });
 
     test('خطأ شبكة عادي مش فشل دائم', () {
