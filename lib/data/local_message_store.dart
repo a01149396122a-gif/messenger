@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute, kIsWeb, visibleForTesting
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/models/message.dart';
+import 'message_delivery.dart';
 import 'perf_log.dart';
 import 'sync_limits.dart';
 import 'wall_clock.dart';
@@ -33,6 +34,13 @@ class LocalMessageStore {
   String _key(String chatId) => 'msgs_v2_${_scope}_$chatId';
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
   String _hiddenKey(String chatId) => 'hidden_v1_${_scope}_$chatId';
+
+  /// أعلى `seq` اتخفت في المحادثة («حذف عندي»).
+  ///
+  /// المخفي بيتخزن كمعرّفات بس، والقايمة عندها `chats.seq` ومش عندها
+  /// معرّف آخر رسالة — فمن غير الرقم ده الصف ما يعرفش إن آخر رسالة
+  /// بيعرضها هي نفسها اللي اتخفت، ويفضل يعرضها بعد الحذف.
+  String _hiddenSeqKey(String chatId) => 'hseq_v1_${_scope}_$chatId';
 
   /// آخر `cleared_seq` عرفناه للمحادثة (مسح المحادثة عندي).
   ///
@@ -223,6 +231,22 @@ class LocalMessageStore {
     }
   }
 
+  /// أعلى `seq` اتعمل عليه «حذف عندي» في المحادثة (صفر = مفيش).
+  ///
+  /// القايمة بتقارنه بـ`chat.seq`: لو قدّره أو عدّاه، يبقى آخر رسالة في
+  /// الصف مخفية، والمعاينة لازم تبقى اللي قبلها.
+  Future<int> loadHiddenSeq(String chatId) async {
+    final key = _hiddenSeqKey(chatId);
+    final scope = _scope;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return 0;
+      return prefs.getInt(key) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// بيسجّل رسايل اتخفت على السيرفر — بيتنادى بعد نجاح النداء بس.
   ///
   /// قبل النجاح مفيش تسجيل: لو السيرفر رفض (أو النت قطع)، الرسالة لسه
@@ -245,8 +269,57 @@ class LocalMessageStore {
           ? list.sublist(list.length - maxHiddenPerChat)
           : list;
       await prefs.setString(key, jsonEncode(capped));
+      await _rememberHiddenSeq(prefs, chatId, fresh);
     } catch (_) {
       // الكاش مش حرج: أسوأ حالة إن الرسالة ترجع في الفتحة الجاية.
+    }
+  }
+
+  /// بيسجّل أعلى `seq` للرسايل اللي اتخفت دلوقتي.
+  ///
+  /// **لازم يتنادى قبل ما اللقطة تتكتب**: اللقطة بتتحفظ من المعروض،
+  /// فالرسالة المخفية بتتشال منها بعد ثانيتين (أو عند قفل الشات). في
+  /// اللحظة دي هي لسه على القرص، فبنقرا منها رقمها. لو ما لقيناهاش
+  /// (حذف من فتحة قديمة، أو اللقطة اتكتبت الأول) منسجّلش حاجة — أسوأ
+  /// حالة إن الصف يفضل زي ما هو، مش رقم غلط.
+  Future<void> _rememberHiddenSeq(
+    SharedPreferences prefs,
+    String chatId,
+    Set<String> ids,
+  ) async {
+    final raw = prefs.getString(_key(chatId));
+    if (raw == null || raw.isEmpty) return;
+    final seq = _maxSeqOfIds(raw, ids);
+    if (seq <= 0) return;
+    final key = _hiddenSeqKey(chatId);
+    if (seq <= (prefs.getInt(key) ?? 0)) return;
+    await prefs.setInt(key, seq);
+  }
+
+  /// أعلى `seq` بين الرسايل اللي معرّفاتها في [ids] جوه لقطة خام.
+  ///
+  /// قراءة مباشرة من الـJSON من غير تحويل لـ[ChatMessage]: الحفظ ده
+  /// بيحصل في نص «حذف عندي»، ومش مستاهل نبني ٢٠٠ رسالة عشان رقم واحد.
+  static int _maxSeqOfIds(String raw, Set<String> ids) {
+    if (ids.isEmpty) return 0;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return 0;
+      var max = 0;
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final id = item['id'];
+        if (id is! String || !ids.contains(id)) continue;
+        final seq = item['seq'];
+        if (seq is! num) continue;
+        final value = seq.toInt();
+        // أرقام محلية (لسه ما وصلتش السيرفر) مش رسايل اتخفت.
+        if (value <= 0 || value >= localSeqFloor) continue;
+        if (value > max) max = value;
+      }
+      return max;
+    } catch (_) {
+      return 0;
     }
   }
 
@@ -269,6 +342,9 @@ class LocalMessageStore {
           ? list.sublist(list.length - maxHiddenPerChat)
           : list;
       await prefs.setString(key, jsonEncode(capped));
+      // هنا الرسالة المخفية لسه في اللقطة على القرص (المستني بيتحفظ مع
+      // المعروض)، فده أوثق مكان لتسجيل رقمها.
+      await _rememberHiddenSeq(prefs, chatId, fresh);
     } catch (_) {
       // التخزين مش حرج: أسوأ حالة إن الرسالة ترجع لو التطبيق اتقفل في
       // المهلة — وده اللي كان بيحصل دايمًا قبل كده.
@@ -566,6 +642,7 @@ class LocalMessageStore {
     final key = _key(chatId);
     final revKey = _revKey(chatId);
     final hiddenKey = _hiddenKey(chatId);
+    final hiddenSeqKey = _hiddenSeqKey(chatId);
     final hintKey = _hintKey(chatId);
     final pendingKey = _pendingHideKey(chatId);
     final clearedKey = _clearedKey(chatId);
@@ -575,10 +652,10 @@ class LocalMessageStore {
     _purgeGeneration[chatId] = (_purgeGeneration[chatId] ?? 0) + 1;
     final previous = _writeQueue[key] ?? Future<bool>.value(false);
     final queued = previous.then(
-      (_) => _removeKeys(
-          key, revKey, hiddenKey, hintKey, pendingKey, clearedKey, scope),
-      onError: (Object _) => _removeKeys(
-          key, revKey, hiddenKey, hintKey, pendingKey, clearedKey, scope),
+      (_) => _removeKeys(key, revKey, hiddenKey, hiddenSeqKey, hintKey,
+          pendingKey, clearedKey, scope),
+      onError: (Object _) => _removeKeys(key, revKey, hiddenKey, hiddenSeqKey,
+          hintKey, pendingKey, clearedKey, scope),
     );
     _writeQueue[key] = queued;
     try {
@@ -593,6 +670,7 @@ class LocalMessageStore {
     String key,
     String revKey,
     String hiddenKey,
+    String hiddenSeqKey,
     String hintKey,
     String pendingKey,
     String clearedKey,
@@ -604,6 +682,7 @@ class LocalMessageStore {
       await prefs.remove(key);
       await prefs.remove(revKey);
       await prefs.remove(hiddenKey);
+      await prefs.remove(hiddenSeqKey);
       await prefs.remove(hintKey);
       await prefs.remove(pendingKey);
       await prefs.remove(clearedKey);
@@ -627,6 +706,7 @@ class LocalMessageStore {
               k.startsWith('msgs_v2_') ||
               k.startsWith('rev_v1_') ||
               k.startsWith('hidden_v1_') ||
+              k.startsWith('hseq_v1_') ||
               k.startsWith('hint_v1_'))
           .toList();
       for (final key in keys) {

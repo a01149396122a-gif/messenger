@@ -53,6 +53,7 @@ import '../../data/web_links_stub.dart'
 import '../chat/share_target_picker.dart';
 import '../../data/saved_chat.dart';
 import 'chat_list_preview.dart';
+import 'local_preview_source.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
@@ -117,6 +118,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// مسودات مكتوبة ومش مبعوتة — بتتعرض في مكان آخر رسالة.
   Map<String, String> _drafts = <String, String>{};
   final DraftStore _draftStore = DraftStore();
+
+  /// معاينات مبنية من الكاش المحلي بدل صف السيرفر: «حذف عندي» لآخر
+  /// رسالة، أو رسالة في الكاش أحدث من الصف. الصف بيقراها لو موجودة.
+  Map<String, ChatPreviewOverride> _localPreviews =
+      <String, ChatPreviewOverride>{};
+  final LocalPreviewSource _previewSource = LocalPreviewSource();
+  bool _previewsRunning = false;
+  bool _previewsDirty = false;
 
   /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
   bool _showArchived = false;
@@ -410,6 +419,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         }
         _sortChats(current);
       });
+      unawaited(_syncLocalPreviews(current));
     } finally {
       _applyingChanges = false;
       if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
@@ -1284,6 +1294,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _loading = false;
       });
       unawaited(PerfLog.mark('boot_list_cached'));
+      unawaited(_syncLocalPreviews(cached));
     } catch (_) {
       // الكاش رفاهية: فشله مش بيمنع التحميل من السيرفر
     }
@@ -1361,6 +1372,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
       unawaited(_ensureSavedChat(chats));
       unawaited(_loadDrafts());
+      unawaited(_syncLocalPreviews(chats));
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;
       // مفيش نت: بنعرض آخر قايمة محفوظة بدل شاشة خطأ فاضية، ومعاها
@@ -1659,7 +1671,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (!mounted) return;
       // قبل كده: `_load(silent: true)` — تحميل القايمة كلها من السيرفر وإعادة
       // بناء كل صف، مع إن اللي بيتغيّر فعليًا هو صف المحادثة اللي رجعنا منها.
-      unawaited(_refreshChatAfterOpen(chat.id));
+      // المعاينة بتتحسب بعد تحديث الصف (اللي بيعمل قراءة شبكة): «حذف
+      // عندي» بيتكتب على القرص في اللحظة اللي الشات بيتقفل فيها، فالقراءة
+      // بعده بتلاقيه.
+      unawaited(_refreshChatAfterOpen(chat.id).whenComplete(() {
+        final rows = _chats;
+        if (rows != null) unawaited(_syncLocalPreviews(rows));
+      }));
       unawaited(_loadDrafts());
       unawaited(_loadBlocked());
     });
@@ -1708,6 +1726,49 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _sortChats(current);
     });
     unawaited(ChatListCache.instance.save(widget.me.id, current));
+  }
+
+  /// معاينات الصفوف من الكاش المحلي (شوف [LocalPreviewSource]).
+  ///
+  /// بتتنادى بعد تحميل القايمة وبعد الرجوع من شات (هناك بيحصل «حذف عندي»).
+  /// لو نداء جه وهي شغالة، ما بتفتحش شغل متراكم: بتعلّم إن فيه تحديث
+  /// وبتلف تاني في الآخر — دفعة realtime من عشرين محادثة كانت هتفتح
+  /// عشرين دورة على نفس الملفات.
+  Future<void> _syncLocalPreviews(List<ChatSummary> chats) async {
+    if (_previewsRunning) {
+      _previewsDirty = true;
+      return;
+    }
+    _previewsRunning = true;
+    try {
+      do {
+        _previewsDirty = false;
+        final rows = List<ChatSummary>.of(chats);
+        final next = <String, ChatPreviewOverride>{};
+        for (final chat in rows) {
+          if (!mounted) return;
+          final preview = await _previewSource.resolve(chat);
+          if (preview != null) next[chat.id] = preview;
+        }
+        if (!mounted) return;
+        if (_samePreviews(next, _localPreviews)) continue;
+        setState(() => _localPreviews = next);
+      } while (_previewsDirty && mounted);
+    } finally {
+      _previewsRunning = false;
+    }
+  }
+
+  static bool _samePreviews(
+    Map<String, ChatPreviewOverride> a,
+    Map<String, ChatPreviewOverride> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final MapEntry<String, ChatPreviewOverride> entry in a.entries) {
+      final ChatPreviewOverride? other = b[entry.key];
+      if (other == null || !entry.value.sameAs(other)) return false;
+    }
+    return true;
   }
 
   /// نفس الصف اللي على الشاشة؟ المقارنة على اللي بيتعرض بس.
@@ -2711,6 +2772,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       meId: widget.me.id,
       saved: saved,
       draft: draft,
+      // الكاش المحلي بيعرف حاجات السيرفر ما يعرفهاش (رسالة مخفية
+      // «حذف عندي»، أو رسالة لسه ما وصلتش للصف) — لو عنده بديل، هو الصح.
+      local: _localPreviews[chat.id],
     );
 
     final unread = _unreadOf(chat);

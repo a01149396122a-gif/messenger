@@ -66,6 +66,30 @@ String? _stripLeadingSender(String preview, String senderName) {
   return null;
 }
 
+/// معاينة الصف لما الكاش المحلي عنده الرسالة الصح بدل صف السيرفر.
+///
+/// القايمة بتاخد آخر رسالة من السيرفر، والسيرفر مش شايف «حذف عندي» ولا
+/// الرسايل اللي لسه في الكاش. اللي بيبني المعاينة بياخد البديل ده لو
+/// موجود بدل حقول الصف — نفس النص، نفس النوع، نفس المرسل، عشان «أنت:»
+/// واسم المرسل في الجروب يفضلوا صح.
+class ChatPreviewOverride {
+  const ChatPreviewOverride({
+    required this.text,
+    required this.type,
+    required this.senderId,
+  });
+
+  final String text;
+  final String? type;
+  final String? senderId;
+
+  bool sameAs(ChatPreviewOverride? other) =>
+      other != null &&
+      other.text == text &&
+      other.type == type &&
+      other.senderId == senderId;
+}
+
 /// سطر المعاينة اللي تحت اسم المحادثة في القايمة.
 ///
 /// اتشال من `_buildTile` عشان يتّختبر لوحده: العيب اللي كان فيه
@@ -76,12 +100,13 @@ String chatListSubtitle({
   required String meId,
   required bool saved,
   String draft = '',
+  ChatPreviewOverride? local,
 }) {
   final preview = messagePreviewText(
-    type: chat.lastMessageType,
-    content: chat.lastMessageText,
+    type: local?.type ?? chat.lastMessageType,
+    content: local?.text ?? chat.lastMessageText,
   );
-  final mine = chat.lastSenderId == meId;
+  final mine = (local?.senderId ?? chat.lastSenderId) == meId;
   final trimmedDraft = draft.trim();
   if (trimmedDraft.isNotEmpty) return 'مسودة: $trimmedDraft';
   // الرسالة المحذوفة في القايمة: واتساب بيقول «تم حذف هذه الرسالة» من غير
@@ -97,7 +122,7 @@ String chatListSubtitle({
   // المجموعة فكان بيطلع «حساب محذوف: خرج من المجموعة».
   if (chat.lastMessageType == 'system') return preview;
   final String senderName =
-      chat.isGroup ? chat.nameOf(chat.lastSenderId ?? '') : '';
+      chat.isGroup ? chat.nameOf(local?.senderId ?? chat.lastSenderId ?? '') : '';
   // في المجموعة: المعاينة ممكن تيجي وفيها اسم المرسل من السيرفر، فبنشيله
   // عشان مايتكررش مرتين.
   final String body = (!mine && senderName.isNotEmpty)
