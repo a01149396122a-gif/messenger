@@ -9,8 +9,9 @@ import 'package:messenger/features/settings/appearance_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// الوضع الفاتح: ظاهر في «المظهر» بس مقفول ومكتوب تحته «سيتوفر قريبًا»،
-/// والضغط عليه مبيغيّرش الوضع.
+/// الوضع الفاتح مؤجل بقرار من المستخدم: **مش معروض خالص** في «المظهر» —
+/// لا شغال ولا معطّل، ومفيش «سيتوفر قريبًا». زرار مش شغال أسوأ من زرار
+/// مش موجود.
 Future<void> _loadFonts() async {
   final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
       File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
@@ -36,8 +37,7 @@ void main() {
     ThemeModeService.instance.mode.value = ThemeMode.dark;
   });
 
-  testWidgets('الوضع الفاتح ظاهر ومقفول ومكتوب تحته «سيتوفر قريبًا»',
-      (tester) async {
+  testWidgets('الوضع الفاتح مش معروض خالص، والباقي شغال', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -52,17 +52,14 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // الصف ظاهر بنفس شكل باقي الصفوف.
-    expect(find.text('فاتح'), findsOneWidget);
-    expect(find.text('سيتوفر قريبًا'), findsOneWidget);
+    // لا خيار ولا وعد: مفيش «فاتح» ومفيش «سيتوفر قريبًا».
+    expect(find.text('فاتح'), findsNothing,
+        reason: 'خيار الوضع الفاتح معروض وهو مؤجل');
+    expect(find.text('سيتوفر قريبًا'), findsNothing,
+        reason: 'وعد بخيار مش موجود');
 
-    // الضغط عليه مبيغيّرش الوضع.
-    await tester.tap(find.text('فاتح'));
-    await tester.pumpAndSettle();
-    expect(ThemeModeService.instance.mode.value, ThemeMode.dark,
-        reason: 'الوضع الفاتح مش جاهز — الضغط عليه مبيعملش حاجة');
-
-    // باقي الخيارات شغالة زي ما هي.
+    // الخيارين الموجودين شغالين فعلًا.
+    expect(find.text('داكن'), findsOneWidget);
     await tester.tap(find.text('حسب النظام'));
     await tester.pumpAndSettle();
     expect(ThemeModeService.instance.mode.value, ThemeMode.system);

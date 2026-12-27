@@ -55,10 +55,9 @@ class AppearanceScreen extends StatelessWidget {
                 const SettingsSectionLabel('ألوان التطبيق'),
                 SettingsCard(
                   children: <Widget>[
-                    // الوضع الفاتح مقفول: `AppTheme.colors()` بياخد الأسطح
-                    // من الباليتة مهما كان الـbrightness، فاختيار «فاتح»
-                    // كان بيحفظ ويسيب الشاشات داكنة — زرار ميّت. هنرجّعه
-                    // لما يبقى ليه باليتة فاتحة حقيقية.
+                    // الوضع الداكن و«حسب النظام» بس. الفاتح مؤجل: مفيش
+                    // خيار معطّل ولا «سيتوفر قريبًا» — الخيار مش موجود
+                    // خالص، لأن زرار مش شغال أسوأ من زرار مش موجود.
                     for (final option in <ThemeMode>[
                       ThemeMode.dark,
                       ThemeMode.system,
@@ -67,13 +66,9 @@ class AppearanceScreen extends StatelessWidget {
                         value: option,
                         groupValue: mode,
                         title: ThemeModeService.label(option),
-                        // الوضع الفاتح مفتوح: `AppTheme.light()` جاهز،
-                        // والخيار كان مقفول بـ«سيتوفر قريبًا».
-                        subtitle: switch (option) {
-                          ThemeMode.dark => 'الافتراضي — أريح للعين بالليل',
-                          ThemeMode.light => 'خلفية فاتحة وتباين أعلى في النور',
-                          ThemeMode.system => 'بيتبع إعداد الموبايل',
-                        },
+                        subtitle: option == ThemeMode.dark
+                            ? 'الافتراضي — أريح للعين بالليل'
+                            : 'بيتبع إعداد الموبايل',
                         onSelected: (value) =>
                             ThemeModeService.instance.set(value),
                       ),
