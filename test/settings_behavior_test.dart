@@ -99,6 +99,16 @@ void main() {
     expect(find.text('الخصوصية'), findsOneWidget);
     await tester.tap(find.text('الحساب'));
     await tester.pumpAndSettle();
+    // «حذف حسابي» آخر الشاشة تحت «منطقة الخطر»: القايمة بتبني اللي في
+    // الشاشة بس، فلازم ننزل عليه الأول.
+    if (find.text('حذف حسابي').evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text('حذف حسابي'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('حذف حسابي'));
     await tester.pumpAndSettle();
     expect(find.byType(DeleteAccountScreen), findsOneWidget);

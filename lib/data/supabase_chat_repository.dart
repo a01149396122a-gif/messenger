@@ -29,6 +29,7 @@ import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import '../domain/models/message.dart';
 import 'message_columns.dart';
+import 'perf_log.dart';
 import '../domain/models/privacy_settings.dart';
 import 'status_privacy_signal.dart';
 import '../domain/models/profile_card.dart';
@@ -945,7 +946,18 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   Future<BootSnapshot?> _fetchBootSnapshot() async {
+    // قياس النداء نفسه من جوه الكلاينت: `boot_list` بيقيس من أول `main`
+    // لحد ما القايمة تجهز، فمش بيقول النداء خد قد إيه ولا الوقت ده راح
+    // فين. الرقمين دول (النداء + الفك) بيحسموا هل الوقت شبكة/توكن ولا
+    // شغل محلي.
+    final Stopwatch rpcWatch = Stopwatch()..start();
     final raw = await _db.rpc('boot_snapshot');
+    rpcWatch.stop();
+    unawaited(PerfLog.record('boot_snapshot_rpc', rpcWatch.elapsedMilliseconds));
+    // من هنا لقياس الفك لوحده (من غير زمن النداء).
+    rpcWatch
+      ..reset()
+      ..start();
     if (raw is! Map) return null;
     final map = Map<String, dynamic>.from(raw);
     final chats = <ChatSummary>[];
@@ -980,6 +992,7 @@ class SupabaseChatRepository implements ChatRepository {
         flags[id] = ChatFlags.fromMap(flagMap);
       }
     }
+    unawaited(PerfLog.record('boot_snapshot_parse', rpcWatch.elapsedMilliseconds));
     return BootSnapshot(chats: chats, flags: flags);
   }
 

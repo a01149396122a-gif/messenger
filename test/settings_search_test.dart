@@ -54,6 +54,19 @@ Future<void> _loadFonts() async {
   }
 }
 
+/// صف في الإعدادات ممكن يكون تحت الشاشة: القايمة بتبني اللي في الشاشة بس،
+/// فـ`find.descendant` مش بيلاقي صف مش مبني. بننزل عليه الأول.
+Future<void> _scrollTo(WidgetTester tester, String label) async {
+  final Finder target = find.text(label);
+  if (target.evaluate().isNotEmpty) return;
+  await tester.scrollUntilVisible(
+    target,
+    220,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -97,6 +110,7 @@ void main() {
     Finder row(String t) => find.descendant(
         of: find.byType(SettingsTile), matching: find.text(t));
     expect(row('الخصوصية'), findsOneWidget);
+    await _scrollTo(tester, 'المظهر');
     expect(row('المظهر'), findsOneWidget);
 
     await tester.tap(find.byTooltip('بحث في الإعدادات'));
@@ -105,6 +119,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'المظهر');
     await tester.pumpAndSettle();
 
+    await _scrollTo(tester, 'المظهر');
     expect(row('المظهر'), findsOneWidget, reason: 'الصف المطابق لازم يفضل');
     expect(row('الخصوصية'), findsNothing,
         reason: 'الصفوف اللي مش مطابقة بتتشال');
@@ -155,6 +170,7 @@ void main() {
         find.descendant(
             of: find.byType(SettingsTile), matching: find.text('الخصوصية')),
         findsOneWidget);
+    await _scrollTo(tester, 'المظهر');
     expect(
         find.descendant(
             of: find.byType(SettingsTile), matching: find.text('المظهر')),
