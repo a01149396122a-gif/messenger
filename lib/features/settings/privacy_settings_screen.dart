@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design/app_motion.dart';
 
@@ -36,8 +35,12 @@ const Map<int, String> kDefaultDisappearingChoices = <int, String>{
 class PrivacySettingsScreen extends StatefulWidget {
   const PrivacySettingsScreen({super.key, required this.repository, this.userId});
 
-  /// صاحب الإعدادات. بيتحط في مفتاح التذكير عشان حسابين على نفس الجهاز
-  /// مايورّثوش اختيار بعض.
+  /// صاحب الإعدادات.
+  ///
+  /// **بقى مش مستخدم:** كان بيدخل في مفتاح «آخر ظهور مفتكر» المحلي، والمفتاح
+  /// ده اتشال مع ربط القراءة بآخر ظهور. الاختيارات كلها على السيرفر، فمفيش
+  /// حاجة محلية تتفرّق بالحساب. سايبه في التوقيع لحد ما يتشال من النداء
+  /// الوحيد في `settings_screen.dart` (تغيير في ملف تالت، لوحده).
   final String? userId;
 
   final ChatRepository repository;
@@ -178,46 +181,6 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     );
   }
 
-  /// مفتاح آخر ظهور المفتكر في التخزين المحلي (لكل حساب على حدة).
-  String get _rememberKey =>
-      'privacy.last_seen_before_receipts.${widget.userId ?? 'me'}';
-
-  Future<void> _rememberLastSeen(PrivacyScope scope) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (scope == PrivacyScope.nobody) {
-        await prefs.remove(_rememberKey);
-      } else {
-        await prefs.setString(_rememberKey, privacyScopeToDb(scope));
-      }
-    } catch (_) {
-      // مفيش تخزين: بنكمل من غير التذكير — الأسوأ إن آخر ظهور يفضل مقفول.
-    }
-  }
-
-  /// الاختيار المفتكر — قراءة بس. المسح بيحصل بعد نجاح الحفظ في [_save]:
-  /// قبل كده كان بيتشال هنا، ولو الحفظ رمی كان الاختيار القديم بيضيع
-  /// خلاص، والمستخدم يلاقي آخر ظهور رجع «محدش» من غير ما يعرف ليه.
-  Future<PrivacyScope?> _rememberedLastSeen() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_rememberKey);
-      if (raw == null) return null;
-      return privacyScopeFromDb(raw);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _forgetRememberedLastSeen() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_rememberKey);
-    } catch (_) {
-      // مفيش تخزين: مفيش حاجة تتشال.
-    }
-  }
-
   Future<void> _save(PrivacySettings next, String field) async {
     if (!mounted) return;
     // اختيار تاني والحفظ شغال: بيتحفظ كـ«اللي بعده» بدل ما يتشال في
@@ -226,36 +189,16 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       _queuedSave = (next, field);
       return;
     }
-    // واتساب بيربط الاتنين: أول ما تقفل علامات القراءة، آخر ظهور بيتقفل
-    // كمان — إنت مابتشوفش آخر ظهور حد، وحد مابيشوف آخر ظهورك.
-    var target = next;
-    var fields = <String>{field};
-    // بيتحط صح لما نرجّع اختيار آخر ظهور المفتكر (تحت).
-    var restoreRemembered = false;
-    if (field == 'read_receipts') {
-      if (!next.readReceipts) {
-        // **مستقلين.** قبل كده قفل علامات القراءة كان بيقفل آخر ظهور
-        // لوحده (تقليد لواتساب)، فالمستخدم يلاقي «محدش» مقفولة عليه من
-        // غير ما يطلبها. بقى القفل مابيغيّرش آخر ظهور خالص؛ بنفتكر
-        // القيمة بس عشان لو رجع فتح القراءة ترجع زي ما كانت.
-        await _rememberLastSeen(_privacy.lastSeen);
-        fields = <String>{'read_receipts'};
-      } else {
-        final PrivacyScope? remembered = await _rememberedLastSeen();
-        if (remembered != null) {
-          target = next.copyWith(lastSeen: remembered);
-          fields = <String>{'read_receipts', 'last_seen'};
-          // المفتاح بيتشال بعد نجاح الحفظ بس (تحت)، مش قبل المحاولة.
-          restoreRemembered = true;
-        }
-      }
-    }
+    // **علامات القراءة وآخر ظهور مستقلين.** كان هنا ربط على طريقة واتساب
+    // (قفل القراءة يقفل آخر ظهور)، واتشال: المستخدم كان بيلاقي «محدش»
+    // مقفولة عليه من غير ما يطلبها. وفضل وراه كود بيحفظ «آخر ظهور مفتكر»
+    // وقت القفل ويرجّعه لما القراءة تتفتح — يعني اللي يغيّر آخر ظهور وهو
+    // القفل مقفول، رجوعه يفتح القراءة بيمسح اختياره ويرجّع القديم من غير
+    // ما يعرف. الحقل اللي بيتحفظ هو اللي المستخدم غيّره وبس.
     setState(() => _saving = true);
     try {
-      await widget.repository.savePrivacySettings(target, only: fields);
-      next = target;
+      await widget.repository.savePrivacySettings(next, only: <String>{field});
       if (mounted) setState(() => _privacy = next);
-      if (restoreRemembered) await _forgetRememberedLastSeen();
     } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -421,12 +364,14 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                             SettingsKitSwitch(
                               icon: Icons.done_all_rounded,
                               title: 'علامات القراءة',
-                              // الشرح بيقول الربط صريح: إطفاء القراءة بيقفل
-                              // آخر ظهور كمان، مش إعداد تاني مخفي.
+                              // الشرح بيقول اللي بيحصل بالظبط: القراءة بس.
+                              // **مفيش وعد بأن آخر ظهور بيتقفل** — الإعدادين
+                              // مستقلين، والنص القديم كان بيوعد بحماية مش
+                              // موجودة.
                               subtitle: _privacy.readReceipts
                                   ? 'لما تقرا رسالة، الطرف التاني بيعرف'
-                                  : 'القراءات مش بتتبعت لحد، وآخر ظهورك مقفول '
-                                      'وانت كمان مش شايف آخر ظهور حد',
+                                  : 'القراءات مش بتتبعت لحد، ومابتعرفش مين '
+                                      'قرا رسايلك. آخر ظهور ليك إعداد لوحده.',
                               value: _privacy.readReceipts,
                               onChanged: _saving
                                   ? null

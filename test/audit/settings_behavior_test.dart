@@ -148,15 +148,13 @@ void main() {
       // مفاتيح مش من مفاتيح الإقلاع بس ليها معنى تاني:
       // - `notif.hide_preview` مقلوب (true = المعاينة مخفية).
       // - `chat.list_chips` قايمة JSON مش بوليان.
-      // - `privacy.last_seen_before_receipts.*` تذكير محلي للخصوصية (السيرفر هو المصدر).
       const inverted = <String>{'notif.hide_preview'};
       const jsonKeys = <String>{'chat.list_chips'};
       final unknown = changed
           .where((k) =>
               !bootKeys.contains(k) &&
               !inverted.contains(k) &&
-              !jsonKeys.contains(k) &&
-              !k.startsWith('privacy.last_seen_before_receipts'))
+              !jsonKeys.contains(k))
           .toList();
       final persisted = changed.where((k) {
         if (jsonKeys.contains(k)) {
@@ -247,26 +245,50 @@ void main() {
     }
   });
 
-  testWidgets('privacy: علامات القراءة بتقفل آخر ظهور وبترجّعه', (t) async {
+  // علامات القراءة وآخر ظهور **مستقلين**.
+  //
+  // قبل كده القفل كان بيقفل آخر ظهور كمان ويرجّعه لما تتفتح، من غير ما
+  // المستخدم يطلب. والأسوأ: اللي يغيّر آخر ظهور وهو القفل مقفول، رجوعه
+  // يفتح القراءة كان بيمسح اختياره ويرجّع القديم. النص في الشاشة كان لسه
+  // بيوعد بالربط ده كمان، فاتصلّح مع الكود.
+  testWidgets('privacy: علامات القراءة مستقلة عن آخر ظهور', (t) async {
+    // سطح طويل: سويتش القراءة تحت كذا كارت، وعلى ٦٠٠ بكسل الضغطة كانت
+    // بتقع بره الشاشة من غير ما تنفّذ حاجة (وده اللي خلّى التست القديم
+    // يطبع FAIL من غير ما حد ياخد باله).
+    t.view.physicalSize = const Size(412, 1200);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
     final r = repo();
     r.privacy = r.privacy.copyWith(lastSeen: PrivacyScope.contacts);
     await _pump(t, PrivacySettingsScreen(repository: r));
-    final sw = find.byType(Switch).first;
-    await t.tap(sw, warnIfMissed: false);
+
+    final Finder sw = find.byType(Switch).first;
+    await t.ensureVisible(sw);
     await _settle(t);
-    final prefs = await SharedPreferences.getInstance();
-    final remembered = prefs.getString('privacy.last_seen_before_receipts.me');
-    // ignore: avoid_print
-    print('PRIVACY|read-receipts-off|'
-        '${!r.privacy.readReceipts && r.privacy.lastSeen == PrivacyScope.nobody ? "PASS" : "FAIL"}'
-        '|readReceipts=${r.privacy.readReceipts}'
-        '|lastSeen=${r.privacy.lastSeen}|remembered=$remembered');
-    await t.tap(find.byType(Switch).first, warnIfMissed: false);
+    await t.tap(sw);
     await _settle(t);
+    // الضغطة وصلت والحفظ اتنفّذ فعلًا — قبل أي كلام عن القيم.
+    expect(r.calls, contains('savePrivacySettings'));
+    expect(r.privacy.readReceipts, isFalse);
+    // آخر ظهور ما اتلمسش، ومفيش `last_seen` اتبعت للسيرفر.
+    expect(r.privacy.lastSeen, PrivacyScope.contacts);
+    expect(r.savedPrivacyFields, <String>{'read_receipts'});
+    // والنص مابيوعدش بحماية مش موجودة.
+    expect(find.textContaining('آخر ظهورك مقفول'), findsNothing);
+
+    // المستخدم غيّر آخر ظهور بنفسه (أو من جهاز تاني) وهو القفل مقفول.
+    r.privacy = r.privacy.copyWith(lastSeen: PrivacyScope.nobody);
+
+    await t.ensureVisible(find.byType(Switch).first);
+    await _settle(t);
+    await t.tap(find.byType(Switch).first);
+    await _settle(t);
+    expect(r.privacy.readReceipts, isTrue);
+    // فتح القراءة ما يرجّعش اختيار قديم مكان اختياره الجديد.
+    expect(r.privacy.lastSeen, PrivacyScope.nobody);
+    expect(r.savedPrivacyFields, <String>{'read_receipts'});
     // ignore: avoid_print
-    print('PRIVACY|read-receipts-on|'
-        '${r.privacy.readReceipts && r.privacy.lastSeen == PrivacyScope.contacts ? "PASS" : "FAIL"}'
-        '|readReceipts=${r.privacy.readReceipts}|lastSeen=${r.privacy.lastSeen}');
+    print('PRIVACY|independent|PASS|lastSeen=${r.privacy.lastSeen}');
   });
 
   testWidgets('privacy: الرسائل المختفية الافتراضية', (t) async {
