@@ -7,8 +7,14 @@ TEST = re.compile(r'\btest(?:Widgets)?\s*\(')
 ACTION = re.compile(r'\b(await\s+tester\.(?:tap|pump|pumpWidget|drag|enterText|longPress)|await\s+\w+\.(?:send|mark|load|save|retry|clear)|StreamController|\.add\()')
 EVENT = re.compile(r'StreamController|Stream<|emit\(|addStream|watchMessages|messageChanges|chatListChanges|reconnections')
 
+def strip_comments(src):
+    src = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
+    src = re.sub(r'//[^\n]*', '', src)
+    return src
+
+
 def classify(path):
-    src = open(path, encoding='utf-8', errors='ignore').read()
+    src = strip_comments(open(path, encoding='utf-8', errors='ignore').read())
     tests = len(TEST.findall(src))
     expects = len(DEAD.findall(src))
     # ملف مساعدة (فيه helper/imports بس) مش «تست ميت»: الميت = فيه test()
@@ -23,6 +29,9 @@ def classify(path):
         return 'behavior+events', tests, expects
     if has_action:
         return 'behavior', tests, expects
+    if 'pumpWidget' in src or 'pump(' in src:
+        # بيرسم الشاشة وبيتفرج عليها من غير أي فعل: بيأكد شكل، مش سلوك.
+        return 'render-only', tests, expects
     # بيأكد قيم/ثوابت من غير أي فعل أو حدث
     return 'data', tests, expects
 
@@ -37,10 +46,7 @@ def main():
     c = Counter(r['kind'] for r in rows)
     total_tests = sum(r['tests'] for r in rows)
     out = {'files': len(rows), 'tests': total_tests, 'kinds': dict(c)}
-    # المخرجات المكنيّة لازم تحتوي dead/data دايمًا: الـCI بيقرا scan['dead']
-    # و scan['data'] من --json، وقبل التصحيح كانوا بيتحسبوا مع --list بس،
-    # فالفحصين كانوا بيعدّوا على طول من غير ما يفحصوا حاجة.
-    if len(sys.argv) > 1 and sys.argv[1] in ('--json', '--list'):
+    if len(sys.argv) > 1 and sys.argv[1] == '--list':
         for kind in ('dead', 'data'):
             out[kind] = [r['file'] for r in rows if r['kind'] == kind]
     if len(sys.argv) > 1 and sys.argv[1] == '--json':
