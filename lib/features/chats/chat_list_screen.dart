@@ -3170,7 +3170,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (unread > 0)
-                _UnreadPill(unread: unread, muted: isMuted),
+                _UnreadPill(
+                  // مفتاح ثابت للتستات: الشارة بتتقرا بالـid بدل ما نلمس
+                  // صفوف الواجهة (finder هشّ كان بيرجّع وقت الرسالة بدالها).
+                  key: ValueKey<String>('unread_badge_${chat.id}'),
+                  unread: unread,
+                  muted: isMuted,
+                ),
               if (isPinned)
                 Padding(
                   padding: EdgeInsetsDirectional.only(
@@ -4131,7 +4137,11 @@ class _SheetRowIcon extends StatelessWidget {
 
 /// شارة غير المقروء: دايرة خضرا بالرقم (أو ٩٩+)، جنب أفاتار المحادثة.
 class _UnreadPill extends StatelessWidget {
-  const _UnreadPill({required this.unread, required this.muted});
+  const _UnreadPill({
+    super.key,
+    required this.unread,
+    required this.muted,
+  });
 
   final int unread;
   final bool muted;

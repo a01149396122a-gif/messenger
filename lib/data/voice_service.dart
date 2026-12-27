@@ -3,7 +3,8 @@ import '../core/design_tokens/voice_tokens.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kIsWeb, visibleForTesting;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -191,6 +192,12 @@ class VoiceService {
   /// مشغول. قبل كده كلهم كانوا بيرجعوا false ورسالة واحدة («محتاج إذن
   /// الميكروفون») — أو ولا حاجة خالص.
   Future<VoiceStartResult> startDetailed() async {
+    final forced = debugStartResult;
+    if (forced != null) {
+      _recording = forced == VoiceStartResult.ok;
+      _startedAt = _recording ? DateTime.now() : null;
+      return forced;
+    }
     if (_recording) return VoiceStartResult.ok;
     if (kIsWeb) return _startWeb();
     try {
@@ -328,8 +335,28 @@ class VoiceService {
     return VoiceStartResult.failed;
   }
 
+  /// خطاف للاختبارات: لو موجود، [stop] بيرجّعه بدل ما يسأل الميك الحقيقي.
+  ///
+  /// من غيره مفيش طريقة تعمل fake recorder: الحزمة `record` بتفتح قناة
+  /// منصة، والتستات بتبقى إما بتتخطى التسجيل أو بتفترض إنه نجح — وده
+  /// السبب اللي خلّى «رسالة صوت فاضية» تعدي لكل التستات وتوصل للمستخدم.
+  @visibleForTesting
+  static Future<RecordedVoice?> Function()? debugStopOverride;
+
+  /// خطاف للاختبارات: لو موجود، [startDetailed] بيرجّعه ويعلّم إن التسجيل
+  /// شغال من غير ما يفتح الميك الحقيقي. محتاجينه عشان نختبر مسار
+  /// «سجّل → وقف → إرسال» كامل من الشاشة، مش من الخدمة لوحدها.
+  @visibleForTesting
+  static VoiceStartResult? debugStartResult;
+
   /// بيوقف التسجيل ويرجع الملف. بيرجع null لو مفيش تسجيل أو حصل خطأ.
   Future<RecordedVoice?> stop() async {
+    final override = debugStopOverride;
+    if (override != null) {
+      _recording = false;
+      _startedAt = null;
+      return override();
+    }
     if (!_recording) return null;
     if (kIsWeb) return _stopWeb();
     final started = _startedAt;
