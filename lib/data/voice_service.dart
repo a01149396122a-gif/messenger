@@ -321,7 +321,13 @@ class VoiceService {
       'notallowederror',
       'permission denied',
       'permission_denied',
-      'not allowed'
+      'not allowed',
+      // صفحة مش https أو iframe مش سامح بالميك: المتصفح بيرمي
+      // SecurityError. مش فشل عابر — إعادة المحاولة مش هتنجح.
+      'securityerror',
+      // المستخدم قفل نافذة الإذن من غير ما يختار.
+      'permissiondismissed',
+      'permission dismissed',
     ])) {
       return VoiceStartResult.denied;
     }
@@ -337,7 +343,10 @@ class VoiceService {
       // هتتغير بإعادة المحاولة.
       'no supported',
       'notsupported',
-      'not implemented'
+      'not implemented',
+      // متصفح قديم مفيهوش MediaRecorder أصلاً.
+      'mediarecorder is not defined',
+      'mediarecorder is undefined'
     ])) {
       return VoiceStartResult.unsupported;
     }

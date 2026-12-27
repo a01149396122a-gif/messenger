@@ -581,19 +581,24 @@ class MediaService {
   /// مش جاهز لدفعة.
   Future<List<PickedMedia>> pickFiles({bool multiple = true}) async {
     // خطّاف الاختبار: منتقي المستندات native (file_picker) ومش بيتحط في
-    // تست. الحقن هنا بيعدّي نفس المسار بعد الاختيار: النوع، الاسم، فحص
-    // الحجم، وبعدها الرفع والإرسال زي ما هما.
+    // تست. الحقن بيوقف عند الاختيار بس — بيرجّع [PlatformFile] خام زي
+    // اللي المنتقي بيرجّعه، وبعدها نفس المسار الحقيقي: النوع من الامتداد
+    // أو من البايتات، الاسم، فحص الحجم، وبعده الرفع والإرسال.
     final hook = debugDocumentPicker;
-    if (hook != null) return hook(multiple);
-    // بنفلتر من الواجهة نفسها كمان، مش بس في الرفع.
-    final result = await FilePicker.platform.pickFiles(
-      withData: false,
-      withReadStream: kIsWeb,
-      allowMultiple: multiple,
-      type: FileType.custom,
-      allowedExtensions: allowedExtensions,
-    );
-    final files = result?.files ?? const <PlatformFile>[];
+    final List<PlatformFile> files;
+    if (hook != null) {
+      files = await hook(multiple) ?? const <PlatformFile>[];
+    } else {
+      // بنفلتر من الواجهة نفسها كمان، مش بس في الرفع.
+      final result = await FilePicker.platform.pickFiles(
+        withData: false,
+        withReadStream: kIsWeb,
+        allowMultiple: multiple,
+        type: FileType.custom,
+        allowedExtensions: allowedExtensions,
+      );
+      files = result?.files ?? const <PlatformFile>[];
+    }
     final out = <PickedMedia>[];
     Object? lastError;
     StackTrace? lastStack;
@@ -997,12 +1002,14 @@ class MediaService {
 
   /// خطّاف اختبار: بديل منتقي **المستندات** (ملفات من الجهاز).
   ///
-  /// ده المنتقي الوحيد اللي مالوش بديل: `FilePicker` native على أندرويد
-  /// وسطح المكتب، والأتمتة ما بتوصلهوش. الاختبار بيحقن ملف حقيقي من
-  /// `/downloads`، وباقي المسار (فحص النوع والحجم، الرفع، الرسالة) بيتنفّذ
-  /// زي ما هو — فالعيب اللي في المسار بيتكشف، واللي في المنتقي نفسه لأ.
+  /// `FilePicker` native على أندرويد وسطح المكتب، والأتمتة ما بتوصلهوش.
+  /// الخطّاف بيرجّع [PlatformFile] خام — نفس اللي المنتقي بيرجّعه — وبعدها
+  /// [pickFiles] بيكمّل على المسار الحقيقي: النوع من الامتداد أو من
+  /// البايتات، الاسم النضيف، فحص الحجم، والرفع. يعني التست بيثبت السلوك،
+  /// مش إن الخطّاف اتنادى.
   @visibleForTesting
-  static Future<List<PickedMedia>> Function(bool multiple)? debugDocumentPicker;
+  static Future<List<PlatformFile>?> Function(bool multiple)?
+      debugDocumentPicker;
 
   /// خطّاف اختبار: بديل كاميرا النظام، للصورة أو للفيديو.
   @visibleForTesting

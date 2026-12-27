@@ -108,6 +108,14 @@ class StickerImportService {
 
   static const String bucket = 'stickers';
 
+  /// خطّاف اختبار: بديل اختيار ملفات الملصقات من الجهاز.
+  ///
+  /// `FilePicker` native على أندرويد وسطح المكتب، فمفيش أتمتة توصله.
+  /// الاختبار بيحقن ملفات حقيقية من `/downloads`، وباقي المسار (فحص
+  /// البصمة RIFF/WEBP، النسخ، الرفع) بيتنفّذ زي ما هو.
+  @visibleForTesting
+  static Future<List<StickerCandidate>?> Function()? debugStickerPicker;
+
   SupabaseClient? get _db {
     final injected = _client;
     if (injected != null) return injected;
@@ -127,6 +135,10 @@ class StickerImportService {
   ///
   /// بيرجع null لو المستخدم قفل الاختيار من غير ما ياخد حاجة.
   Future<List<StickerCandidate>?> pickCandidates() async {
+    // خطّاف الاختبار: المنتقي native (مجلد/ملفات) ومش بيتحط في تست.
+    // الحقن هنا بيعدّي نفس مسار الاستيراد بعده بالظبط.
+    final hook = debugStickerPicker;
+    if (hook != null) return hook();
     final fromFolder = await _pickFolder();
     if (fromFolder != null && fromFolder.isNotEmpty) return fromFolder;
     return _pickFiles();

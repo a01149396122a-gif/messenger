@@ -3780,7 +3780,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ),
       );
     }
-    if (chats == null || chats.isEmpty) {
+    // الشريحة المختارة بتكسب على «مفيش محادثات لسه»: على حساب جديد كان
+    // اختيار «غير مقروءة» مالوش أي أثر ظاهر — نفس الحالة العامة بالظبط،
+    // فالمستخدم بيحس إن الفلتر مش شغال. الحالة العامة لشريحة «الكل» بس.
+    if (chats == null ||
+        (chats.isEmpty && _listFilter == ChatListFilter.all)) {
       return Center(
         child: Padding(
           padding: EdgeInsets.all(context.spacing.xxl),

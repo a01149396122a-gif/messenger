@@ -24,12 +24,40 @@ void main() {
       expect(text, isNot(contains('جرّب تاني')));
     });
 
-    test('صيغة مش مدعومة: بيقول المتصفح مش بيسجل، مش «جرّب تاني»', () {
+    test('صيغة مش مدعومة: رسالة الجهاز، ومفيش كلام متصفح بره الويب', () {
       final text = voiceRecorderErrorText(
         'Bad state: MediaRecorder: no supported audio type in this browser',
       );
-      expect(text, contains('مش متاح في المتصفح'));
+      // التستات بتشتغل بـ kIsWeb = false، يعني منصة مش متصفح: النص لازم
+      // يقول إن الجهاز مش بيدعم النوع، وممنوع يقول «جرّب كروم أو سفاري».
+      expect(text, contains('الجهاز مش بيدعم'));
+      expect(text, isNot(contains('كروم')));
       expect(text, isNot(contains('جرّب تاني')));
+    });
+
+    test('SecurityError (صفحة مش https أو iframe): إذن، مش فشل عابر', () {
+      final text = voiceRecorderErrorText(
+        'SecurityError: getUserMedia is not allowed in this context',
+      );
+      expect(text, anyOf(contains('إذن'), contains('المتصفح')));
+      expect(text, isNot(contains('جرّب تاني')));
+      expect(VoiceService.classifyStartError('SecurityError: blocked'),
+          VoiceStartResult.denied);
+    });
+
+    test('متصفح قديم مفيهوش MediaRecorder: مش مدعوم، مش فشل عابر', () {
+      expect(
+        VoiceService.classifyStartError(
+            'ReferenceError: MediaRecorder is not defined'),
+        VoiceStartResult.unsupported,
+      );
+    });
+
+    test('إذن اتقفل من غير اختيار (dismissed): إذن', () {
+      expect(
+        VoiceService.classifyStartError('NotAllowedError: Permission dismissed'),
+        VoiceStartResult.denied,
+      );
     });
 
     test('فشل عابر: الحالة الوحيدة اللي فيها «جرّب تاني»', () {

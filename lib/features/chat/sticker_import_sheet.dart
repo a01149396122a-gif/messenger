@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
@@ -399,7 +399,16 @@ class PickedWastickers {
 
 /// بيختار ملف حزمة واحد من الجهاز. null معناها المستخدم قفل من غير اختيار
 /// (أو الملف أكبر من الحد — الرسالة بتظهر في الشاشة اللي نادت).
+/// خطّاف اختبار: بديل اختيار ملف `.wastickers` من الجهاز.
+///
+/// المنتقي native، فالأتمتة ما بتوصلهوش. الحقن هنا بيعدّي نفس المسار بعده:
+/// قراءة البايتات، فحص الحجم، وفك الحزمة.
+@visibleForTesting
+Future<PickedWastickers?> Function()? debugWastickersPicker;
+
 Future<PickedWastickers?> pickWastickersFile(BuildContext context) async {
+  final hook = debugWastickersPicker;
+  if (hook != null) return hook();
   FilePickerResult? result;
   try {
     // withData: true مقصود: على أندرويد ١١+ الملف بييجي من منتقي النظام

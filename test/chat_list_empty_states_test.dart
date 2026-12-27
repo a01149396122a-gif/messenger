@@ -114,4 +114,26 @@ void main() {
     expect(find.text('مفيش مجموعات'), findsOneWidget);
     await _close(tester);
   });
+
+  testWidgets('حساب جديد (صفر محادثات) + «غير مقروءة»: حالة الشريحة هي اللي تظهر',
+      (WidgetTester tester) async {
+    final FakeRepository repo = FakeRepository(chats: <ChatSummary>[]);
+    await _pumpList(tester, repo);
+
+    await tester.tap(find.text('غير مقروءة'));
+    await _settle(tester);
+
+    expect(find.text('مفيش حاجة غير مقروءة'), findsOneWidget);
+    expect(find.text('مفيش محادثات لسه'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('حساب جديد + شريحة «الكل»: الحالة العامة هي اللي تظهر',
+      (WidgetTester tester) async {
+    final FakeRepository repo = FakeRepository(chats: <ChatSummary>[]);
+    await _pumpList(tester, repo);
+
+    expect(find.text('مفيش محادثات لسه'), findsOneWidget);
+    await _close(tester);
+  });
 }
