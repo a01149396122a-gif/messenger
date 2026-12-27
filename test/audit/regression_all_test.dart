@@ -43,11 +43,32 @@ class FileResult {
   final String file;
   int passed = 0;
   final List<String> failed = <String>[];
+
+  /// سبب فشل كل تست: الاسم لوحده مش بيقول حاجة، واللوج كان بيطلّع قايمة
+  /// أسماء من غير سبب فمحدش يقدر يشخّص من الـCI.
+  final Map<String, String> reasons = <String, String>{};
   bool loadFailed = false;
   int milliseconds = 0;
 
   int get ran => passed + failed.length;
   bool get ok => failed.isEmpty && !loadFailed;
+
+  /// أول سطر من سبب الفشل، مقطوع، ومكتوب جنب اسم التست.
+  String _reasonFor(String name) {
+    final String? reason = reasons[name];
+    if (reason == null) return '';
+    final List<String> lines = reason
+        .split('\n')
+        .map((String l) => l.trim())
+        .where((String l) => l.isNotEmpty)
+        .take(3)
+        .toList();
+    if (lines.isEmpty) return '';
+    final String joined = lines.join(' | ');
+    final String cut =
+        joined.length > 300 ? '${joined.substring(0, 300)}…' : joined;
+    return ' ← $cut';
+  }
 
   String get line {
     final String short = file.replaceFirst('test/audit/', '');
@@ -55,7 +76,7 @@ class FileResult {
         ? ''
         : failed.isEmpty
             ? ' — الملف مااتحمّلش'
-            : ' — الفاشلين: ${failed.map((String f) => '«$f»').join(', ')}';
+            : ' — الفاشلين: ${failed.map((String f) => '«$f»${_reasonFor(f)}').join(', ')}';
     final String secs = '${(milliseconds / 1000).toStringAsFixed(0)}s';
     return '▸ $short: $ran تست — ${ok ? 'أخضر' : 'أحمر'} ($secs)$tail';
   }
@@ -103,6 +124,14 @@ Future<FileResult> _runFile(String file) async {
       if (event['type'] == 'testStart') {
         final Map<String, dynamic> t = event['test'] as Map<String, dynamic>;
         names[t['id'] as int] = t['name'] as String;
+      } else if (event['type'] == 'error') {
+        // السبب بييجي في حدث `error` منفصل، مش جوه `testDone`. من غيره
+        // الحارس بيطلّع أسماء من غير سبب ومحدش يقدر يشخّص من الـCI.
+        final String? name = names[event['testID']];
+        final String? error = event['error'] as String?;
+        if (name != null && error != null && error.trim().isNotEmpty) {
+          result.reasons[name] = error;
+        }
       } else if (event['type'] == 'testDone' && event['hidden'] != true) {
         final String name = names[event['testID']] ?? '؟';
         if (event['result'] == 'success') {
@@ -159,8 +188,10 @@ void main() {
         print(result.line);
         expect(result.loadFailed, isFalse,
             reason: 'الملف $short مااتحمّلش (مشكلة بناء أو كومبايلر)');
-        expect(result.failed, isEmpty,
-            reason: 'الملف $short فيه تستات فاشلة');
+        expect(
+            result.failed, isEmpty,
+            reason: 'الملف $short فيه تستات فاشلة:\n'
+                '${result.failed.map((String f) => '• «$f»${result._reasonFor(f)}').join('\n')}');
       },
       timeout: const Timeout(Duration(minutes: 10)),
     );
