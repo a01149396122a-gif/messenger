@@ -6854,12 +6854,15 @@ class _ChatScreenState extends State<ChatScreen>
     final path = message.attachmentPath;
     // التحميل التلقائي مقفول والميديا مش على الجهاز: مربع «نزّل» بدل صورة
     // هتفضل فاضية.
-    // الصور بتنزل لوحدها زي واتساب: مربع «نزّل» مكان الصورة مش زي واتساب،
-    // والمستخدم بيشوف مستطيل رمادي بدل صورته. البوابة تفضل للفيديو
-    // والملفات الكبيرة.
-    if (!message.isImage) _ensureMediaGate(message);
-    final _ManualMediaState? manual =
-        message.isImage ? null : _manualMedia[message.id];
+    //
+    // البوابة لكل الأنواع — والصور كمان. كانت الصور مستثناة عشان «تنزل
+    // لوحدها زي واتساب»، بس الاستثناء ده كان بيتخطى إعداد المستخدم كمان:
+    // اللي قافل التحميل التلقائي للصور (توفير باقة) كان التطبيق بينزّل
+    // صوره بالعافية، ومكانش شايف زرار «نزّل» خالص. البوابة نفسها بتسأل
+    // `MediaDownloadPreferences.permits` — فالإعداد مفتوح = تنزيل فوري
+    // من غير مربع، ومقفول = المربع.
+    _ensureMediaGate(message);
+    final _ManualMediaState? manual = _manualMedia[message.id];
     if (manual != null) {
       return _manualMediaBox(message, manual, width: box.width, height: box.height);
     }

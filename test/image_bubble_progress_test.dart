@@ -92,6 +92,19 @@ void main() {
     MediaCache.debugResolver = null;
   });
 
+  testWidgets('التحميل التلقائي مفتوح: مفيش مربع «نزّل» على الصورة',
+      (tester) async {
+    // الطرف التاني للإصلاح: البوابة بقت للصور كمان، فلازم نتأكد إنها
+    // مابتظهرش لما الإعداد مفتوح — الصورة بتنزل لوحدها زي الأول.
+    await AutoDownloadSettings.instance.setNetworks(
+        MediaKind.images, MediaNetwork.values.toSet());
+    await _openChat(tester, <ChatMessage>[_image('i1', 1)]);
+    // المربع ممكن يظهر لحظة كحاوية للنسبة أثناء التنزيل التلقائي، بس
+    // مفيش زرار «نزّل» مستني دوسة: التنزيل بدأ لوحده.
+    expect(find.text('نزّل'), findsNothing,
+        reason: 'زرار «نزّل» ظهر والتحميل التلقائي مفتوح');
+  });
+
   testWidgets('مربع «نزّل» بيقول النوع والحجم', (tester) async {
     await _openChat(tester, <ChatMessage>[_image('i1', 1)]);
 
