@@ -80,6 +80,13 @@ void main() {
           'https://x.dev/m/?join=abc');
     });
 
+    test('رابط الدعوة على الويب مفيهوش # والكود في الـquery', () {
+      final String link = webInviteLink('https://h.github.io/messenger-web/#/', 'abc');
+      expect(link, 'https://h.github.io/messenger-web/?join=abc');
+      expect(link.contains('#'), isFalse);
+      expect(Uri.parse(link).queryParameters['join'], 'abc');
+    });
+
     test('اللينك الجاي من أندرويد', () {
       final IncomingIntent intent = IncomingIntent.fromMap(<String, dynamic>{
         'kind': IncomingIntent.linkKind,

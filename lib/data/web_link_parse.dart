@@ -20,22 +20,39 @@ String? chatIdFromWebUrl(String url) {
 }
 
 /// عنوان التطبيق اللي شغال دلوقتي على الويب: المجلد اللي فيه الصفحة، من غير
-/// query ولا hash.
+/// query ولا hash — ولا `?` ولا `#` فاضيين في آخره.
 ///
 /// التطبيق بيتنشر تحت مسارات مختلفة (`/messenger-web/`،
 /// `/messenger-web/preview/`، وبعدين دومين مخصص)، و`kWebAppUrl` ثابت على
 /// عنوان واحد — فاللينك اللي بيتبني منه بيفتح نسخة تانية (أو الصفحة الرئيسية
-/// اللي بترمي الـhash وترجّع قايمة المحادثات). بناخد المجلد من `Uri.base`:
-/// نفس الحساب اللي بيعمله `googleWebRedirectUrl` لرجوع جوجل.
+/// اللي بترمي الـhash وترجّع قايمة المحادثات). بناخد المجلد من `Uri.base`.
+///
+/// **بنبني النص بنفسنا مش بـ`Uri.replace`:** هناك `query: ''` و
+/// `fragment: ''` بيسيبوا الفاصلين في العنوان (`?#`)، وأي حاجة تتضاف بعدهم
+/// بتقع جوه الـfragment — بناء ٢٩٥ طلّع `…/messenger-web/?#?chat=<id>`،
+/// والـ`chat` كان جوه الـhash و`location.search` فاضي، فالرابط رجع للقايمة.
 String webAppBaseUrlFrom(Uri base) {
   final String path = base.path;
-  final String dir = path.isEmpty
-      ? '/'
-      : path.endsWith('/')
-          ? path
-          : path.substring(0, path.lastIndexOf('/') + 1);
-  return base.replace(path: dir, query: '', fragment: '').toString();
+  final String dir;
+  if (path.isEmpty || path.endsWith('/')) {
+    dir = path.isEmpty ? '/' : path;
+  } else {
+    // آخر جزء مفيهوش نقطة = مجلد (`/preview`)، وفيه نقطة = ملف
+    // (`index.html`) فالمجلد هو اللي قبله.
+    final String last = path.substring(path.lastIndexOf('/') + 1);
+    dir = last.contains('.')
+        ? path.substring(0, path.lastIndexOf('/') + 1)
+        : '$path/';
+  }
+  final String scheme = base.scheme.isEmpty ? 'https' : base.scheme;
+  final String port = base.hasPort ? ':${base.port}' : '';
+  return '$scheme://${base.host}$port$dir';
 }
+
+/// يشيل أي `#` أو `?` من عنوان قبل ما نضيف الـquery عليه، عشان ما يبقاش
+/// `?#?chat=` (اللي بيحوّل الـquery لـfragment).
+String _withoutQueryAndFragment(String url) =>
+    url.split('#').first.split('?').first;
 
 /// رابط محادثة على الويب من الدومين + الـid.
 ///
@@ -43,8 +60,9 @@ String webAppBaseUrlFrom(Uri base) {
 /// وقبل ما شاشة القايمة تقراه — اتأكدت على النسخة المنشورة: `#/chat/<id>`
 /// بيوصل للقايمة، و`?chat=<id>` بيفتح المحادثة نفسها. والـquery بيفضل.
 String webChatLink(String baseUrl, String chatId) {
-  final base = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
-  return '$base?chat=$chatId';
+  final String clean = _withoutQueryAndFragment(baseUrl);
+  final String base = clean.endsWith('/') ? clean : '$clean/';
+  return '$base?chat=${Uri.encodeQueryComponent(chatId)}';
 }
 
 /// كود دعوة المجموعة من رابط ويب: `https://<الدومين>/#/join/<code>`،
@@ -73,8 +91,9 @@ String? inviteCodeFromWebUrl(String url) {
 /// رابط دعوة المجموعة على الويب من الدومين + الكود (نفس سبب `?join=` في
 /// [webChatLink]).
 String webInviteLink(String baseUrl, String code) {
-  final base = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
-  return '${base}?join=$code';
+  final String clean = _withoutQueryAndFragment(baseUrl);
+  final String base = clean.endsWith('/') ? clean : '$clean/';
+  return '$base?join=${Uri.encodeQueryComponent(code)}';
 }
 
 /// رابط الدعوة اللي بيتنسخ: على الموبايل سكيم بيفتح التطبيق، وعلى الويب

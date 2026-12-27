@@ -65,6 +65,36 @@ void main() {
       expect(link, 'https://h.github.io/messenger-web/preview/?chat=c-7');
       expect(chatIdFromWebUrl(link), 'c-7');
     });
+
+    test('الرابط مفيهوش # خالص والـid جوه الـquery', () {
+      // بناء ٢٩٥ طلّع `…/messenger-web/?#?chat=<id>`: الـid وقع جوه الـhash
+      // و`location.search` فضل فاضي. الحارس ده بيمنع رجوعه.
+      for (final String url in <String>[
+        'https://h.github.io/messenger-web/',
+        'https://h.github.io/messenger-web/#/chat/c-1',
+        'https://h.github.io/messenger-web/preview/#/',
+        'https://h.github.io/messenger-web/preview/?chat=c-2',
+        'https://chat.example.com/',
+      ]) {
+        final String link = webChatLink(webAppBaseUrlFrom(Uri.parse(url)), 'c-1');
+        expect(link.contains('#'), isFalse, reason: 'فيه # في: $link');
+        final Uri parsed = Uri.parse(link);
+        expect(parsed.hasQuery, isTrue, reason: 'الـquery مش في مكانه: $link');
+        expect(parsed.hasFragment, isFalse, reason: 'فيه fragment: $link');
+        expect(parsed.queryParameters['chat'], 'c-1', reason: 'الـid مش في الـquery: $link');
+      }
+    });
+
+    test('المسار من غير سلاش أخير بيفضل مجلد', () {
+      expect(
+        webAppBaseUrlFrom(Uri.parse('https://h.github.io/messenger-web/preview')),
+        'https://h.github.io/messenger-web/preview/',
+      );
+      expect(
+        webAppBaseUrlFrom(Uri.parse('https://h.github.io/messenger-web/index.html')),
+        'https://h.github.io/messenger-web/',
+      );
+    });
   });
 
   group('بناء رابط المحادثة', () {
