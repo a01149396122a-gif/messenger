@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/design_tokens.dart';
@@ -26,12 +27,45 @@ abstract final class ChatFontLoader {
   static Future<void>? _loading;
   static bool _loaded = false;
 
+  /// تست: بديل لتحميل الملف الحقيقي.
+  @visibleForTesting
+  static Future<void> Function()? debugLoad;
+
+  /// تست: إرجاع الحالة لحالتها الأولى.
+  @visibleForTesting
+  static void debugReset() {
+    _loading = null;
+    _loaded = false;
+    debugLoad = null;
+  }
+
   /// الخط جاهز للرسم؟
   static bool get isLoaded => _loaded;
+
+  /// سقف انتظار الفتح. الشات مش هيقف أطول من كده عشان خط.
+  static const Duration openWaitLimit = Duration(milliseconds: 1200); // design-lint: ok (مهلة، مش حركة)
+
+  /// نسخة آمنة تستخدمها مسارات فتح الشات.
+  ///
+  /// - الخط جاهز؟ بترجع فورًا (الحالة العادية).
+  /// - لسه بيتحمّل؟ بترجع **نفس** الـfuture المشترك، فمفيش تحميل تاني.
+  /// - فشل أو طال أكتر من [limit]؟ الفتح بيكمل بخط الواجهة زي ما كان،
+  ///   من غير أي خطأ ومن غير ما نمنع المستخدم من دخول الشات.
+  static Future<void> readyForChat({Duration limit = openWaitLimit}) async {
+    if (_loaded) return;
+    try {
+      await ensureLoaded().timeout(limit);
+    } catch (_) {
+      // فشل التحميل أو المهلة: مفيش خط، بس الشات بيفتح.
+    }
+  }
 
   /// بيحمّل الخط مرة واحدة. النداءات المتكررة بترجع نفس الـfuture.
   static Future<void> ensureLoaded() {
     if (_loaded) return Future<void>.value();
+    // تست: تحميل تحت السيطرة (نجاح/فشل/تعليق) من غير ملف حقيقي.
+    final Future<void> Function()? debug = debugLoad;
+    if (debug != null) return _loading ??= debug();
     // الاختبارات بتحمّل الخط بنفسها؛ التحميل هنا بيسيب إعادة تخطيط معلّقة
     // بعد ما الشجرة تتشال (شوف `chat_font_loader_io.dart`).
     if (runningUnderFlutterTest) return Future<void>.value();
