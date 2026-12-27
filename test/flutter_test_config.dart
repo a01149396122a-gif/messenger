@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'permission_channel_mock.dart';
 import 'record_channel_mock.dart';
 
 /// بيشتغل قبل كل اختبار في المشروع.
@@ -24,6 +25,9 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   if (!kIsWeb) await _loadAppFonts();
   // شاشة المحادثة بتبني مسجّل الصوت وبلجنه مش موجود في بيئة الاختبار.
   mockRecordChannel(inTest: false);
+  // قناة الأذونات: من غيرها مؤقت ٩٠ ثانية بيفضل معلّق وكل تست شاشة قايمة
+  // بيفشل بـ«A Timer is still pending».
+  mockPermissionChannel();
   await testMain();
 }
 
