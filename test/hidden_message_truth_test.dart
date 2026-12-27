@@ -103,7 +103,12 @@ void main() {
     await tester.longPressAt(Offset(r.left + 6, r.top + 4));
     await _settle(tester);
     await tester.pumpAndSettle();
+    // بند القايمة بيفتح دايلوج التأكيد (مش بينفّذ على طول) — القرار
+    // النهائي جوه الدايلوج، والتست القديم كان بيقف عند القايمة.
     await tapMessageMenuLabel(tester, 'حذف عندي');
+    await _settle(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete_for_me')));
     await _settle(tester);
     await tester.pumpAndSettle();
 

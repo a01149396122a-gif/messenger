@@ -1,5 +1,13 @@
+import 'link_probe.dart';
+
 /// نسخة الأجهزة (أندرويد/آيفون/سطح المكتب): مفيش إشارة شبكة من النظام،
 /// والطابور بيعتمد على المحاولة الدورية والرجوع من الخلفية.
-void start(void Function(bool online) onChange) {
+void start(void Function(bool online) onChange, void Function() onRecheck) {
   onChange(true);
 }
+
+/// فحص حقيقي على الأجهزة: طلب HEAD خفيف على نقطة صحة السيرفر.
+///
+/// إشارة النظام مش موجودة (من غير بلجن)، وسوكيت الريل تايم مش دليل —
+/// بيفضل مفتوح والنت مقطوع، وبيقع والنت شغال.
+Future<bool> probe() => probeLink();

@@ -34,6 +34,14 @@ class LocalMessageStore {
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
   String _hiddenKey(String chatId) => 'hidden_v1_${_scope}_$chatId';
 
+  /// «حذف عندي» اتطلب والمهلة لسه ما خلصتش.
+  ///
+  /// الطلب بيوصل السيرفر بعد مهلة التراجع (٦ ثواني)، ولو التطبيق اتقفل أو
+  /// اتعمله reload في النص المؤقت بيموت والطلب ما بيتبعتش — فالرسالة ترجع
+  /// تاني في الفتحة الجاية كأن المستخدم ما داسش. المعرّفات دي بتتكمّل في
+  /// أول فتحة.
+  String _pendingHideKey(String chatId) => 'pendhide_v1_${_scope}_$chatId';
+
   /// بصمة صغيرة عن آخر لقطة محفوظة: مع أي revision اتكتبت، وأعلى seq فيها،
   /// وعدد رسايلها.
   ///
@@ -219,6 +227,68 @@ class LocalMessageStore {
       await prefs.setString(key, jsonEncode(capped));
     } catch (_) {
       // الكاش مش حرج: أسوأ حالة إن الرسالة ترجع في الفتحة الجاية.
+    }
+  }
+
+  /// بيسجّل «حذف عندي» لسه في مهلة التراجع (بيتكمّل في أول فتحة).
+  Future<void> addPendingHide(String chatId, Iterable<String> ids) async {
+    final fresh = ids.where((id) => id.isNotEmpty).toSet();
+    if (fresh.isEmpty) return;
+    final key = _pendingHideKey(chatId);
+    final scope = _scope;
+    final purge = _purgeGeneration[chatId] ?? 0;
+    final epoch = _globalPurge;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return;
+      if ((_purgeGeneration[chatId] ?? 0) != purge) return;
+      if (_globalPurge != epoch) return;
+      final all = _decodeHidden(prefs.getString(key))..addAll(fresh);
+      final list = all.toList();
+      final capped = list.length > maxHiddenPerChat
+          ? list.sublist(list.length - maxHiddenPerChat)
+          : list;
+      await prefs.setString(key, jsonEncode(capped));
+    } catch (_) {
+      // التخزين مش حرج: أسوأ حالة إن الرسالة ترجع لو التطبيق اتقفل في
+      // المهلة — وده اللي كان بيحصل دايمًا قبل كده.
+    }
+  }
+
+  /// بيشيل معرّفات من المستني (اتنفذت، اتراجعت، أو السيرفر رفضها).
+  Future<void> removePendingHide(String chatId, Iterable<String> ids) async {
+    final gone = ids.where((id) => id.isNotEmpty).toSet();
+    if (gone.isEmpty) return;
+    final key = _pendingHideKey(chatId);
+    final scope = _scope;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return;
+      final all = _decodeHidden(prefs.getString(key));
+      if (all.isEmpty) return;
+      final before = all.length;
+      all.removeAll(gone);
+      if (all.length == before) return;
+      if (all.isEmpty) {
+        await prefs.remove(key);
+        return;
+      }
+      await prefs.setString(key, jsonEncode(all.toList()));
+    } catch (_) {
+      // زي فوق: مش حرج.
+    }
+  }
+
+  /// «حذف عندي» مستني يتكمّل في المحادثة دي.
+  Future<Set<String>> loadPendingHides(String chatId) async {
+    final key = _pendingHideKey(chatId);
+    final scope = _scope;
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return <String>{};
+      return _decodeHidden(prefs.getString(key));
+    } catch (_) {
+      return <String>{};
     }
   }
 
@@ -446,14 +516,16 @@ class LocalMessageStore {
     final revKey = _revKey(chatId);
     final hiddenKey = _hiddenKey(chatId);
     final hintKey = _hintKey(chatId);
+    final pendingKey = _pendingHideKey(chatId);
     final scope = _scope;
     // المسح بياخد رقم جديد: أي حفظ بدأ قبله وما كتبش لسه بيتلغي، وإلا
     // رسايل محادثة خرجت منها (أو حساب اتسجّل خروجه) بترجع للقرص بعد المسح.
     _purgeGeneration[chatId] = (_purgeGeneration[chatId] ?? 0) + 1;
     final previous = _writeQueue[key] ?? Future<bool>.value(false);
     final queued = previous.then(
-      (_) => _removeKeys(key, revKey, hiddenKey, hintKey, scope),
-      onError: (Object _) => _removeKeys(key, revKey, hiddenKey, hintKey, scope),
+      (_) => _removeKeys(key, revKey, hiddenKey, hintKey, pendingKey, scope),
+      onError: (Object _) =>
+          _removeKeys(key, revKey, hiddenKey, hintKey, pendingKey, scope),
     );
     _writeQueue[key] = queued;
     try {
@@ -469,6 +541,7 @@ class LocalMessageStore {
     String revKey,
     String hiddenKey,
     String hintKey,
+    String pendingKey,
     String scope,
   ) async {
     try {
@@ -478,6 +551,7 @@ class LocalMessageStore {
       await prefs.remove(revKey);
       await prefs.remove(hiddenKey);
       await prefs.remove(hintKey);
+      await prefs.remove(pendingKey);
       return true;
     } catch (_) {
       return false;

@@ -491,6 +491,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         PresenceService.instance.start(() => _repository.touchLastSeen());
       }
       unawaited(PushService.instance.retryIfNeeded());
+      // الشبكة بتتغيّر والتطبيق في الخلفية من غير ما حد يقولنا: بنفحصها
+      // بنفسنا. من غير كده الحالة تفضل «أوفلاين» من حدث قديم، والطابور
+      // ما بيتفرّغش والرسايل المستنية بتقعد مكانها.
+      unawaited(NetworkStatus.instance.probeNow());
       // المؤقّتات بتقف في الخلفية: أول حاجة بعد الرجوع هي محاولة تصريف
       // فورية بدل ما الطابور يستنى الدورة الجاية.
       OutboxFlusher.resumeNow();

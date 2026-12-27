@@ -1630,6 +1630,7 @@ class _ChatScreenState extends State<ChatScreen>
     // كلهم.
     final revisionFuture = _store.loadRevision(widget.chat.id);
     final hiddenFuture = _store.loadHidden(widget.chat.id);
+    final pendingFuture = _store.loadPendingHides(widget.chat.id);
     final hintFuture = _store.loadHint(widget.chat.id);
     // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
     // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
@@ -1651,10 +1652,15 @@ class _ChatScreenState extends State<ChatScreen>
     // المخفي لازم يبقى في الذاكرة قبل أي رسالة تدخل: الكاش بيفلتر بنفسه،
     // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
     final hidden = await hiddenFuture;
+    final pendingHides = await pendingFuture;
     if (!mounted) return;
     _hidden
       ..clear()
-      ..addAll(hidden);
+      ..addAll(hidden)
+      // «حذف عندي» مستني من فتحة سابقة: بيتحسب مخفي من أول فريم عشان ما
+      // يلمع ويختفي، والنداء للسيرفر بيتكمّل تحت.
+      ..addAll(pendingHides);
+    if (pendingHides.isNotEmpty) unawaited(_settlePendingHides(pendingHides));
     // البصمة: لو لسه متطابقة مع الـrevision المقروء، يعني فيه لقطة فيها
     // رسايل ظاهرة اتحفظت معاه. ساعتها نعرف afterSeq/afterRevision قبل
     // الفك، فالاستعلام بيطلع بالقيم اللي الكود القديم كان هيطلعها بالظبط
@@ -1922,6 +1928,10 @@ class _ChatScreenState extends State<ChatScreen>
         .listen(
       (incoming) {
         if (!mounted) return;
+        // أول دفعة في شات من غير كاش = تحميل تاريخ المحادثة، مش وصول
+        // لحظي — قياسها بيطلّع بالساعات. بنقيس اللي بعدها بس.
+        final hadSeen = _maxSeenSeq > 0;
+        ChatMessage? newestInbound;
         setState(() {
           // أول إصدار = أول صفحة وصلت (ولو فاضية، دي إجابة كمان).
           _firstPageArrived = true;
@@ -1938,7 +1948,16 @@ class _ChatScreenState extends State<ChatScreen>
             // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
             if (m.seq > _maxSeenSeq) _fresh[m.id] = Duration.zero;
             _put(m);
-            if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
+            if (m.seq > _maxSeenSeq) {
+              // أحدث رسالة واردة جديدة في الدفعة — بنقيسها بعد الحلقة.
+              // الدفعة ممكن تحتوي كذا رسالة (رجوع من أوفلاين)، وأقدمهم
+              // مش هو اللي المستخدم حاسس بتأخيره.
+              if (m.senderId != widget.me.id &&
+                  (newestInbound == null || m.seq > newestInbound!.seq)) {
+                newestInbound = m;
+              }
+              _maxSeenSeq = m.seq;
+            }
           }
           // الرسالة رجعت من السيرفر: نشيل نسختها المؤقتة.
           //
@@ -1957,6 +1976,16 @@ class _ChatScreenState extends State<ChatScreen>
           _trimHeld();
           _error = null;
         });
+        // زمن وصول الرسالة الواردة: من وقت إنشائها على السيرفر لحد ما
+        // دخلت الليستة (نفس فكرة `bubble` في الإرسال). قياس واحد لكل
+        // دفعة — المخزن ١٠٠ قياس بس، والرسايل مش المفروض تاكله.
+        final arrived = newestInbound;
+        if (hadSeen && arrived != null) {
+          unawaited(PerfLog.record(
+            'inbound',
+            DateTime.now().difference(arrived.createdAt).inMilliseconds,
+          ));
+        }
         // رسالة نظام = حاجة في المجموعة اتغيّرت (عضو، دور، أو إعداد
         // «من يقدر يبعت»). بنقرا الإعداد تاني بدل ما نستنى إعادة فتح الشات.
         if (incoming.any((m) => m.type == 'system')) {
@@ -2076,7 +2105,34 @@ class _ChatScreenState extends State<ChatScreen>
   ///
   /// مفيش شرط على [_bySeq]: الشات اللي اتفتح أوفلاين من غير كاش بيبدأ
   /// فاضي، والفحص ده هو اللي بيرجّعه أول ما النت يرجع (بـafterSeq = 0).
+  /// حارس التزاحم على `_pollHead`: إشارة جاية وprobe شغال ما بتفتحش probe
+  /// تاني — بتتأجل لآخر النافذة.
+  ///
+  /// السبب: أكتر من إشارة (realtime، إعادة اتصال، رجوع التطبيق) كانت
+  /// بتفتح probe لكل واحدة، فالإرسال الواحد كان بيطلّع ٢–٣ طلبات `messages`
+  /// GET. الحارس مش بيغيّر منطق السحب — بس بيمنع التزاحم (زي
+  /// `_ceilingsInFlight` بالظبط).
+  bool _probeInFlight = false;
+  bool _probeRerun = false;
+
   Future<void> _pollHead() async {
+    if (!mounted) return;
+    if (_probeInFlight) {
+      _probeRerun = true;
+      return;
+    }
+    _probeInFlight = true;
+    try {
+      do {
+        _probeRerun = false;
+        await _pollHeadOnce();
+      } while (_probeRerun && mounted);
+    } finally {
+      _probeInFlight = false;
+    }
+  }
+
+  Future<void> _pollHeadOnce() async {
     if (!mounted) return;
     List<ChatMessage> probe;
     try {
@@ -5409,11 +5465,16 @@ class _ChatScreenState extends State<ChatScreen>
       final count =
           await widget.repository.deleteMyMessages(<String>[message.id]);
       // صفر = الإخفاء ما اتحفظش: منسجلش حاجة، والرسالة تفضل في الكاش
-      // (اللقطة بتشمل المستني) فترجع تبان زي ما هي.
-      if (count <= 0) return;
+      // (اللقطة بتشمل المستني) فترجع تبان زي ما هي. السيرفر رد، فالمعرّف
+      // بيتشال من المستني — إعادة المحاولة مش هتغيّر حاجة.
+      if (count <= 0) {
+        await _store.removePendingHide(widget.chat.id, <String>[message.id]);
+        return;
+      }
       // الشاشة اتقفلت: مفيش setState ولا حفظ مجدول، بس الطقم لازم يتكتب
       // وإلا الرسالة ترجع من الكاش في الفتحة الجاية.
       await _store.addHidden(widget.chat.id, <String>[message.id]);
+      await _store.removePendingHide(widget.chat.id, <String>[message.id]);
     } catch (error, stack) {
       if (!isOfflineError(error)) {
         CrashReporting.record(
@@ -5422,7 +5483,32 @@ class _ChatScreenState extends State<ChatScreen>
           reason: 'chat.commitDeleteForMeSilently',
         );
       }
+      // شبكة: المعرّف بيفضل مستني، و[_settlePendingHides] بتحاول في أول
+      // فتحة للشات.
     }
+  }
+
+  /// بيكمّل «حذف عندي» اللي التطبيق اتقفل قبل ما يبعته للسيرفر.
+  ///
+  /// المعرّفات بتيجي من المخزن وبتتحسب مخفية من أول فريم، فالرسالة ما
+  /// بترجعش للشاشة في النص. لو النداء فشل بشبكة بيسيبها مستنية للفتحة
+  /// الجاية؛ ولو السيرفر رد (حتى بصفر) بنسجّلها مخفية ونشيلها من المستني —
+  /// المستخدم طلب إخفاها، وإعادة المحاولة على رسالة السيرفر رافضها أو
+  /// مش لاقيها مش هتنجح.
+  Future<void> _settlePendingHides(Set<String> ids) async {
+    if (ids.isEmpty) return;
+    final list = ids.toList();
+    try {
+      await widget.repository.deleteMyMessages(list);
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'chat.settlePendingHides');
+      }
+      return;
+    }
+    if (!mounted) return;
+    await _store.addHidden(widget.chat.id, list);
+    await _store.removePendingHide(widget.chat.id, list);
   }
 
   /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
@@ -5926,6 +6012,10 @@ class _ChatScreenState extends State<ChatScreen>
       _bySeq.remove(message.seq);
     });
     _pendingDeletes[message.id] = (message: message, forEveryone: false);
+    // المهلة بتعيش في الذاكرة بس: لو التطبيق اتقفل في الست ثواني، الطلب
+    // كان يضيع والرسالة ترجع في الفتحة الجاية. بنسجّله على القرص فورًا
+    // عشان [_settlePendingHides] تكمّله أول ما الشات يتفتح تاني.
+    unawaited(_store.addPendingHide(widget.chat.id, <String>[message.id]));
     // مش «اتشالت»: السيرفر لسه ما ردّش. النجاح بيتقال بعد ردّه
     // ([_commitDeleteForMe])، والفشل بيرجّع الرسالة ويقول السبب.
     _toast(
@@ -5935,6 +6025,9 @@ class _ChatScreenState extends State<ChatScreen>
         if (!mounted) return;
         _deleteTimers.remove(message.id)?.cancel();
         _pendingDeletes.remove(message.id);
+        unawaited(
+          _store.removePendingHide(widget.chat.id, <String>[message.id]),
+        );
         setState(() => _putUnlessNewer(message));
       },
     );
@@ -5955,14 +6048,27 @@ class _ChatScreenState extends State<ChatScreen>
       // فبنقول «اتشالت» ونسجلها مخفية وهي هترجع بعد إعادة الفتح.
       if (count <= 0) {
         if (!mounted) return;
+        // السيرفر رد (بصفر): مفيش فايدة من إعادة المحاولة، فالمعرّف
+        // بيتشال من المستني والرسالة بترجع زي ما هي.
+        unawaited(
+          _store.removePendingHide(widget.chat.id, <String>[message.id]),
+        );
         setState(() => _putUnlessNewer(message));
         _toast('الحذف عندي ما تمّش — الرسالة لسه موجودة');
         return;
       }
       _rememberHidden(<String>[message.id]);
+      unawaited(
+        _store.removePendingHide(widget.chat.id, <String>[message.id]),
+      );
       if (mounted) _toast('اتشالت من عندك');
     } catch (e) {
       if (!mounted) return;
+      // فشل والشات مفتوح: المستخدم شاف الرسالة رجعت، فما ينفعش تختفي
+      // لوحدها في فتحة تانية — المعرّف بيتشال من المستني.
+      unawaited(
+        _store.removePendingHide(widget.chat.id, <String>[message.id]),
+      );
       // الإرجاع أولًا، وبعده رسالة بالسبب الحقيقي: قبل كده الرسالة كانت
       // ترجع بصمت بعد ~٦ ثواني ومعاها «حصل خطأ غير متوقع» — المستخدم
       // يشوف حذفها رجع من غير ما يعرف ليه.
