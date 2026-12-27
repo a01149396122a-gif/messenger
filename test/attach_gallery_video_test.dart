@@ -21,6 +21,15 @@ import 'fake_repository.dart';
 /// الاختبارات دي بتثبت إن الفيديو اللي بيتختار بيوصل رسالة فيديو مبعوتة
 /// (مش إن شيت اتفتح): المسار كامل — شريحة ← منتقي ← معاينة ← رفع ←
 /// `sendMessage` بميتاداتا فيديو ← فقاعة فيديو في الشات.
+
+/// فقاعة الفيديو بتجدول فريمات (شيمر التحميل)، فـpumpAndSettle بيضرب
+/// timeout عليها. بنقدّم وقت محدود بدل ما نستنى سكون مش هيحصل.
+Future<void> settleVideo(WidgetTester tester, {int frames = 12}) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -127,7 +136,7 @@ void main() {
     expect(find.byTooltip('إرسال'), findsOneWidget,
         reason: 'الفيديو لازم يعدي على المعاينة قبل الإرسال');
     await tester.tap(find.byTooltip('إرسال'));
-    await tester.pumpAndSettle();
+    await settleVideo(tester);
 
     expect(uploaded, <String>['clip.mp4'], reason: 'الفيديو اترفع');
     expect(repo.sent, hasLength(1), reason: 'رسالة واحدة اتبعتت');

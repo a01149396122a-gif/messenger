@@ -61,7 +61,7 @@ void main() {
     var stillScheduling = 0;
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final sheet = find.text('المعرض');
+      final sheet = find.text('الصور ومقاطع الفيديو');
       if (sheet.evaluate().isEmpty) continue;
       final top = tester.getTopLeft(sheet.first).dy;
       if (lastTop != null && (top - lastTop).abs() < 0.5 && settleFrame < 0) {
@@ -77,16 +77,16 @@ void main() {
     print('SH|after|hasScheduledFrame=${tester.binding.hasScheduledFrame}');
     expect(settleFrame, greaterThanOrEqualTo(0),
         reason: 'شرائح المرفقات مظهرتش بعد الضغط على «مرفقات»');
-    expect(find.text('ملفات وصوت'), findsOneWidget);
+    expect(find.text('مستند'), findsOneWidget);
     expect(find.text('إرفاق'), findsNothing,
         reason: 'المرفقات بقت شرائح مش بوتوم شيت');
     // قفل الشيت وقياسه: اختيار «ملفات وصوت» بيقفل الشرائح.
-    await tester.tap(find.text('ملفات وصوت'));
+    await tester.tap(find.text('مستند'));
     await tester.pump();
     var closeFrame = -1;
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      if (find.text('المعرض').evaluate().isEmpty) {
+      if (find.text('الصور ومقاطع الفيديو').evaluate().isEmpty) {
         closeFrame = i;
         break;
       }

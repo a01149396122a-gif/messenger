@@ -92,15 +92,15 @@ void main() {
     // ignore: avoid_print
     print('MT|sheet-open|frames=$sheetFrames|ms=${sheetFrames * 16}|pre=$attachBefore');
     // ignore: avoid_print
-    print('MT|sheet-open|visible=${find.text('المعرض').evaluate().length}');
-    expect(find.text('المعرض'), findsOneWidget, reason: 'شرائح المرفقات مظهرتش');
+    print('MT|sheet-open|visible=${find.text('الصور ومقاطع الفيديو').evaluate().length}');
+    expect(find.text('الصور ومقاطع الفيديو'), findsOneWidget, reason: 'شرائح المرفقات مظهرتش');
 
     // ٣) قفل الشيت (اختيار ملف).
-    await tester.tap(find.text('ملفات وصوت'));
+    await tester.tap(find.text('مستند'));
     final closeFrames = await _framesToSettle(tester);
     // ignore: avoid_print
     print('MT|sheet-close|frames=$closeFrames|ms=${closeFrames * 16}');
-    expect(find.text('المعرض'), findsNothing, reason: 'الشرائح فضلت مفتوحة');
+    expect(find.text('الصور ومقاطع الفيديو'), findsNothing, reason: 'الشرائح فضلت مفتوحة');
     // نسيب توست المنتقي (مفيش بلاجن في التست) ينتهي قبل ما التست يقفل.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();

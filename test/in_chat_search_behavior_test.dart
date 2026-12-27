@@ -57,7 +57,19 @@ List<ChatMessage> _fixture() => <ChatMessage>[
           metadata: _media('d.pdf', 'application/pdf')),
       _m('link', 7, 'friend', 'لينك الشغل https://example.com/x', 'text',
           const Duration(hours: 2)),
-      _m('today', 8, 'me', 'الشغل النهاردة', 'text', const Duration(hours: 1)),
+      // «النهاردة» = دلوقتي بالظبط: دايمًا في اليوم الحالي (ففلتر «تاريخ»
+      // بيطلعها) ودايمًا الأحدث (فترتيب نتايج البحث ثابت). قبل كده كانت
+      // «قبل ساعة»، ولو التست اشتغل بين ١٢ و١ بالليل بتقع في اليوم اللي
+      // فات والاختبار بيفشل حسب ساعة التشغيل.
+      ChatMessage(
+        id: 'today',
+        chatId: 'chat-1',
+        seq: 8,
+        senderId: 'me',
+        content: 'الشغل النهاردة',
+        type: 'text',
+        createdAt: DateTime.now(),
+      ),
     ];
 
 /// مش pumpAndSettle: فقاعات الصور/الفيديو بتعمل شيمر بيلف للأبد في الاختبار.
@@ -135,10 +147,16 @@ String _counter(WidgetTester tester) {
 
 /// الفقاعة اللي عليها حلقة التحديد، ونصّها (لو ليها نص).
 List<String> _highlighted(WidgetTester tester) {
-  final Finder rings = find.byWidgetPredicate((Widget w) =>
-      w is Container &&
-      w.decoration is BoxDecoration &&
-      ((w.decoration! as BoxDecoration).boxShadow?.isNotEmpty ?? false));
+  // الحلقة بتترسم كـboxShadow بـspreadRadius (chat_screen.dart:10086-10093)،
+  // وظلال الكروت بتترسم بـblurRadius وspread = صفر. الفلتر على spread
+  // بيمنع أي ظل تاني إنه يتحسب «تحديد نتيجة».
+  final Finder rings = find.byWidgetPredicate((Widget w) {
+    if (w is! Container || w.decoration is! BoxDecoration) return false;
+    final List<BoxShadow>? shadows =
+        (w.decoration! as BoxDecoration).boxShadow;
+    return shadows != null &&
+        shadows.any((BoxShadow s) => s.spreadRadius > 0);
+  });
   final List<String> out = <String>[];
   for (final Element e in rings.evaluate()) {
     final List<String> texts = <String>[];
@@ -146,6 +164,11 @@ List<String> _highlighted(WidgetTester tester) {
       el.visitChildren(walk);
       final Widget w = el.widget;
       if (w is Text && (w.data ?? '').isNotEmpty) texts.add(w.data!);
+      // نص الفقاعة بيتعرض بـRichText (تظليل كلمة البحث جوه النص)، مش Text.
+      if (w is RichText) {
+        final String plain = w.text.toPlainText();
+        if (plain.isNotEmpty) texts.add(plain);
+      }
     }
 
     walk(e);
@@ -157,8 +180,13 @@ List<String> _highlighted(WidgetTester tester) {
 bool _highlightedContains(WidgetTester tester, String needle) =>
     _highlighted(tester).any((String t) => t.contains(needle));
 
+/// البحث بيتفتح من ⋮ «خيارات المحادثة» → «بحث في المحادثة»
+/// (chat_screen.dart:11950، القيمة 'search' → `_enterSearchMode`). التولتيب
+/// القديم «دوّر في المحادثة» بقى جوّه شيت الرسايل القديم بس، مش في الهيدر.
 Future<void> _openSearch(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('دوّر في المحادثة').first);
+  await tester.tap(find.byTooltip('خيارات المحادثة').first);
+  await _settle(tester);
+  await tester.tap(find.text('بحث في المحادثة').last);
   await _settle(tester);
 }
 
@@ -303,7 +331,16 @@ void main() {
     await _openSearch(tester);
     await _query(tester, 'الشغل');
     expect(_counter(tester), '١ من ٥');
-    final List<String> first = _highlighted(tester);
+    // `_jumpToSeq` غير متزامنة (chat_screen.dart:3033) فالفقاعة مش مبنية في
+    // نفس الفريم اللي العدّاد بيتغيّر فيه، والحلقة نفسها بتعيش
+    // `highlightHold` = ٦٠٠ms بس بعد ما تتحط (chat_screen.dart:3126-3131).
+    // فالانتظار الثابت إما بيسبق الحلقة أو بيعدّيها. بنقدّم فريمات صغيرة
+    // ونسجّل أول ما تظهر.
+    List<String> first = <String>[];
+    for (var i = 0; i < 20 && first.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      first = _highlighted(tester);
+    }
     expect(first.any((String t) => t.contains('الشغل النهاردة')), isTrue,
         reason: 'أول نتيجة (الأحدث) هي اللي بتتحدد');
 

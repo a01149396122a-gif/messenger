@@ -16,6 +16,13 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent / ".github" / "test_failures_baseline.txt"
 LINE = re.compile(r"(test/[A-Za-z0-9_./-]+\.dart): .*\[E\]")
 
+# ملفات «runner»: بتشغّل ملفات تست تانية جوه عمليات منفصلة، فكل فشل جوه ملف
+# تابع بيتحسب مرتين — مرة في ملفه ومرة في الـrunner. عدّ مزدوج = بوابة بتقول
+# «فشلين» على فشل واحد، فبنستثنيهم من العدّ خالص.
+RUNNER_FILES = {
+    "test/audit/regression_all_test.dart",
+}
+
 
 def load_baseline() -> dict[str, int]:
     out: dict[str, int] = {}
@@ -33,7 +40,10 @@ def load_baseline() -> dict[str, int]:
 def count_failures(text: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     for m in LINE.finditer(text):
-        counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+        path = m.group(1)
+        if path in RUNNER_FILES:
+            continue
+        counts[path] = counts.get(path, 0) + 1
     return counts
 
 

@@ -9,8 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
 
-/// شرائح المرفقات (فريم ١٠٨): المعرض / ملفات وصوت / كاميرا فوق مربع الكتابة،
-/// مش بوتوم شيت.
+/// ورقة المرفقات: بوتوم شيت فيها «الصور ومقاطع الفيديو / مستند / الكاميرا /
+/// مقطع صوتي» (attach_sheet.dart) — زي واتساب، مش شرائح فوق الكومبوزر.
+///
+/// الملف ده كان بيحرس التصميم القديم (شرائح فوق الكومبوزر + BottomSheet
+/// findsNothing). التصميم ده اتشال وبقى الشيت هو الصح، فالتستات اتعادت على
+/// الشيت. اللقطتين القديمتين (attach_chips / attach_chips_hint) كانوا
+/// بيصوّروا التصميم اللي اتشال، فاتشالوا مع صورهم.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
@@ -49,42 +54,39 @@ void main() {
     }
   }
 
-  testWidgets('زر المرفقات بيفتح شرائح، مش شيت', (tester) async {
-    await openChat(tester);
-    expect(find.text('المعرض'), findsNothing);
-    await tester.tap(find.byTooltip('مرفقات').first);
-    await tester.pumpAndSettle();
-    expect(find.text('المعرض'), findsOneWidget);
-    expect(find.text('ملفات وصوت'), findsOneWidget);
-    expect(find.text('كاميرا'), findsOneWidget);
-    expect(find.byType(BottomSheet), findsNothing,
-        reason: 'المرفقات بقت شرائح مش بوتوم شيت');
-  });
-
-  testWidgets('الشرائح فوق مربع الكتابة (تحته في الشجرة يعني فوقه على الشاشة)',
+  testWidgets('زر المرفقات بيفتح ورقة المرفقات (شيت زي واتساب)',
       (tester) async {
     await openChat(tester);
+    expect(find.text('الصور ومقاطع الفيديو'), findsNothing);
     await tester.tap(find.byTooltip('مرفقات').first);
     await tester.pumpAndSettle();
-    final Rect chips = tester.getRect(find.text('المعرض'));
-    final Rect field = tester.getRect(find.byType(TextField).first);
-    expect(chips.bottom <= field.top, isTrue,
-        reason: 'الشرائح مش فوق مربع الكتابة: ${chips.bottom} > ${field.top}');
+    expect(find.text('الصور ومقاطع الفيديو'), findsOneWidget);
+    expect(find.text('مستند'), findsOneWidget);
+    expect(find.text('الكاميرا'), findsOneWidget);
+    expect(find.text('مقطع صوتي'), findsOneWidget);
   });
 
-  testWidgets('الدوسة على «المعرض» بتشتغل حتى والتلميح ظاهر', (tester) async {
+  testWidgets('اختيار بند بيقفل الورقة', (tester) async {
+    await openChat(tester);
+    await tester.tap(find.byTooltip('مرفقات').first);
+    await tester.pumpAndSettle();
+    expect(find.text('مستند'), findsOneWidget);
+    await tester.tap(find.text('مستند'));
+    await tester.pumpAndSettle();
+    expect(find.text('مستند'), findsNothing,
+        reason: 'الورقة فضلت مفتوحة بعد ما البند اتنفّذ');
+  });
+
+  testWidgets('الدوسة على «الصور ومقاطع الفيديو» بتشتغل والتلميح ظاهر',
+      (tester) async {
     await openChat(tester, dismissHint: false);
     await tester.tap(find.byTooltip('مرفقات').first);
     await tester.pumpAndSettle();
-    final Rect chip = tester.getRect(
-        find.ancestor(of: find.text('المعرض'), matching: find.byType(InkWell)).first);
-    debugPrint('DIAG chipRect=$chip');
-    await tester.tapAt(Offset(chip.left + 8, chip.center.dy));
+    await tester.tap(find.text('الصور ومقاطع الفيديو'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    debugPrint('DIAG afterTap chips=${find.text('ملفات وصوت').evaluate().length}');
-    expect(find.text('ملفات وصوت'), findsNothing,
-        reason: 'onTap ماشتغلش — الشريحة زينة');
+    expect(find.text('الصور ومقاطع الفيديو'), findsNothing,
+        reason: 'البند زينة — الدوسة ماعملتش حاجة');
   });
 
   testWidgets('التلميح فوق مربع الكتابة من غير تراكب', (tester) async {
@@ -97,24 +99,6 @@ void main() {
         reason: 'التلميح فوق مربع الكتابة: ${banner.bottom} > ${field.top}');
   });
 
-  testWidgets('التلميح بيرجع فوق الشرائح (نقرة سريعة على المايك) من غير تراكب',
-      (tester) async {
-    await openChat(tester, dismissHint: false);
-    await tester.tap(find.byTooltip('مرفقات').first);
-    await tester.pumpAndSettle();
-    expect(find.text('اضغط مطوّلًا على المايك عشان تسجل'), findsNothing,
-        reason: 'التلميح لازم يختفي عند أول تفاعل');
-    await tester.tap(find.byKey(const ValueKey<String>('mic')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-    final Finder hintText = find.text('اضغط مطوّلًا على المايك عشان تسجل');
-    expect(hintText, findsOneWidget, reason: 'النقرة السريعة بترجّع التلميح');
-    final Rect banner = tester.getRect(hintText);
-    final Rect chips = tester.getRect(find.text('المعرض'));
-    expect(banner.bottom <= chips.top, isTrue,
-        reason: 'التلميح فوق الشرائح: ${banner.bottom} > ${chips.top}');
-  });
-
   testWidgets('الكتابة بترجّع التلميح يختفي', (tester) async {
     await openChat(tester, dismissHint: false);
     expect(find.text('اضغط مطوّلًا على المايك عشان تسجل'), findsOneWidget);
@@ -124,32 +108,4 @@ void main() {
         reason: 'أول حرف = تفاعل، والتلميح بيمشي');
   });
 
-  testWidgets('SHOT شرائح المرفقات', (tester) async {
-    await openChat(tester);
-    await tester.tap(find.byTooltip('مرفقات').first);
-    await tester.pumpAndSettle();
-    await expectLater(find.byType(MaterialApp),
-        matchesGoldenFile('shots/qa/attach_chips.png'));
-  });
-
-  testWidgets('SHOT التلميح + الشرائح', (tester) async {
-    await openChat(tester, dismissHint: false);
-    await tester.tap(find.byTooltip('مرفقات').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('mic')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-    await expectLater(find.byType(MaterialApp),
-        matchesGoldenFile('shots/qa/attach_chips_hint.png'));
-  });
-
-  testWidgets('الزر بيفتح ويقفل الشرائح', (tester) async {
-    await openChat(tester);
-    await tester.tap(find.byTooltip('مرفقات').first);
-    await tester.pumpAndSettle();
-    expect(find.text('ملفات وصوت'), findsOneWidget);
-    await tester.tap(find.byTooltip('مرفقات').first);
-    await tester.pumpAndSettle();
-    expect(find.text('ملفات وصوت'), findsNothing);
-  });
 }

@@ -190,6 +190,9 @@ Future<FakeRepository> _openChat(
 }
 
 /// بيفتح شرائح المرفقات.
+/// بيفتح ورقة المرفقات (AttachSheet — بوتوم شيت زي واتساب، مش شرائح
+/// فوق الكومبوزر: chat_screen.dart:11624). البند اللي بيفتح المعرض اسمه
+/// «الصور ومقاطع الفيديو» (attach_sheet.dart:167).
 Future<void> _chips(WidgetTester tester) async {
   await tester.tap(find.byTooltip('مرفقات').first);
   await _idle(tester);
@@ -283,7 +286,7 @@ void main() {
     MediaService.debugGalleryPicker = () async => _fakeImage('photo.png');
 
     await _chips(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.text('الصور ومقاطع الفيديو'));
     await _idle(tester);
     await _sendFromPreview(tester);
 
@@ -302,7 +305,7 @@ void main() {
     MediaService.debugGalleryPicker = () async => _fakeVideo('clip.mp4');
 
     await _chips(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.text('الصور ومقاطع الفيديو'));
     await _idle(tester);
     await _sendFromPreview(tester);
 
@@ -324,7 +327,7 @@ void main() {
     };
 
     await _chips(tester);
-    await tester.tap(find.text('كاميرا'));
+    await tester.tap(find.text('الكاميرا'));
     await _idle(tester);
     await tester.tap(find.text('صورة'));
     await _idle(tester);
@@ -346,7 +349,7 @@ void main() {
     };
 
     await _chips(tester);
-    await tester.tap(find.text('كاميرا'));
+    await tester.tap(find.text('الكاميرا'));
     await _idle(tester);
     await tester.tap(find.text('فيديو'));
     await _idle(tester);

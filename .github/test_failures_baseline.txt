@@ -1,21 +1,22 @@
 # بيسلاين فشل السويت — أساس المقارنة، مش تسامح.
 #
-# المصدر: test.yml run 52168837344 على 48d112d2، 2026-12-27 (أول سويت كاملة بعد رفع المهلة).
+# المصدر: test.yml run 52168837344 على 48d112d2، 2026-12-27.
 # السطر الختامي للـrun: +2949 ~159 -363: Some tests failed
-# الأسطر اللي فيها [E]: 363 فشل في 149 ملف.
+# العدّ ده فريد: 353 فشل في 148 ملف.
+# ملفات الـrunner (زي test/audit/regression_all_test.dart) مستثناة من العدّ —
+# لأنها بتشغّل ملفات تانية فكل فشل كان بيتحسب مرتين. الرقم الخام في اللوج ٣٦٣.
 #
 # القاعدة: ملف جديد في القائمة، أو رقم أكبر من رقمه هنا = البوابة تفشل.
 # رقم أقل = تحسّن: حدّث الملف.
 #
-# total_failures_named 363
-# total_failures_reported 363
-# files 149
+# total_failures_unique 353
+# total_failures_raw 363
+# files 148
 
 20 test/audit/groups_stickers_parity_test.dart
 13 test/audit_shots_test.dart
 13 test/settings_shots_test.dart
 12 test/ux_friction_test.dart
-10 test/audit/regression_all_test.dart
 10 test/p27_parity_shots_test.dart
 9 test/fix_round_shots_test.dart
 8 test/chat_states_shots_test.dart
