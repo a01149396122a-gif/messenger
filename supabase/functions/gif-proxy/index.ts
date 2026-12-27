@@ -23,7 +23,11 @@ const CORS: Record<string, string> = {
 };
 
 const GIPHY = "https://api.giphy.com/v1/gifs";
-const CACHE_SECONDS = 60;
+// المفتاح Beta بحد ١٠٠ طلب/ساعة: الترندينج ٥ دقايق، والبحث ١٠ دقايق
+// لكل استعلام. من غير ده التاب بيستهلك الحد في دقايق.
+const TTL_TRENDING = 300;
+const TTL_SEARCH = 600;
+const MAX_CACHE_ENTRIES = 200;
 const MAX_LIMIT = 30;
 
 type GifItem = {
@@ -104,8 +108,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // «بحث» بكلمة فاضية = ترندينج، زي واتساب.
   const search = action === "search" && query.length > 0;
   const cacheKey = `${search ? `q:${query}` : "trending"}|${limit}|${offset}`;
+  const ttl = search ? TTL_SEARCH : TTL_TRENDING;
   const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < CACHE_SECONDS * 1000) {
+  if (hit && Date.now() - hit.at < ttl * 1000) {
     return json(hit.body);
   }
 
@@ -143,7 +148,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (item) items.push(item);
   }
 
-  const body = { items, nextOffset: offset + items.length };
+  // العميل بيحسب hasMore كـ (offset + limit < nextOffset)، يعني بيعامل
+  // nextOffset كإجمالي مش كإزاحة تالية. لو رجّعنا offset+items.length
+  // الترقيم بيقف بعد أول صفحة. فبنرجّع total_count بتاع Giphy.
+  const pagination = payload.pagination;
+  const totalCount =
+    pagination && typeof pagination === "object" &&
+    typeof (pagination as Record<string, unknown>).total_count === "number"
+      ? ((pagination as Record<string, unknown>).total_count as number)
+      : offset + items.length;
+
+  const body = { items, nextOffset: totalCount };
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
   cache.set(cacheKey, { at: Date.now(), body });
   return json(body);
 });

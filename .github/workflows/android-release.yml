@@ -10,7 +10,47 @@ on:
       - 'v*'
 
 jobs:
+  # ============================================================
+  # البوابة اللي كانت ناقصة: `v*` كان بيبني وينشر APK من أي كوميت، من غير
+  # ما حد يتأكد إن الكوميت ده اتفحص أصلًا. الشرط مش فرع معيّن — الشرط إن
+  # الكوميت نفسه (نفس الـSHA) عنده رن ناجح لـtest.yml.
+  #
+  # الفشل مقفول: لو الـAPI رجع خطأ، البوابة بتفشل — مش بتعدّي.
+  # ملاحظة: كوميت مش بيفعّل test.yml (زي تعديل .md بس) مش هينفع منه APK،
+  # لحد ما حد يشغّل test.yml عليه بـworkflow_dispatch وينجح.
+  # ============================================================
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: الكوميت ده عدّى test.yml؟
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          url="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/test.yml/runs?head_sha=${SHA}&per_page=100"
+          code=$(curl -sS -o /tmp/runs.json -w '%{http_code}' \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "Accept: application/vnd.github+json" "$url")
+          if [ "$code" != "200" ]; then
+            echo "::error::مش قادر أقرأ رنّات test.yml (HTTP ${code}). البوابة بتفشل مقفولة — مش هبني APK من غير دليل."
+            head -c 400 /tmp/runs.json || true
+            exit 1
+          fi
+          total=$(jq -r '.total_count' /tmp/runs.json)
+          ok=$(jq -r '[.workflow_runs[] | select(.conclusion == "success")] | length' /tmp/runs.json)
+          echo "test.yml على ${SHA}: إجمالي ${total} — ناجح ${ok}"
+          jq -r '.workflow_runs[] | "  \(.id)  \(.status)  \(.conclusion // "-")  \(.event)"' /tmp/runs.json || true
+          if [ "$ok" -eq 0 ]; then
+            echo "::error::مفيش رن أخضر لـtest.yml على الكوميت ${SHA}. مفيش APK من كوميت مش متفحص — شغّل test.yml عليه واستنى ينجح."
+            exit 1
+          fi
   apk:
+    needs: preflight
     runs-on: ubuntu-latest
     permissions:
       contents: write
