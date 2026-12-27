@@ -1,0 +1,36 @@
+name: Mutation pairs (does each bug test actually fail without the fix?)
+
+# مش على كل PR — الوقت مش مستاهل. nightly + يدوي.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *'
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Prove each bug test fails without its fix
+        run: python3 .github/scripts/mutation_check.py
+
+      - name: Upload weak pairs report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-weak-pairs
+          path: test/mutation/weak.txt
+          if-no-files-found: ignore
