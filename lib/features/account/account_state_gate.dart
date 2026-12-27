@@ -28,7 +28,12 @@ class _AccountStateGateState extends State<AccountStateGate> {
   @override
   void initState() {
     super.initState();
-    unawaited(AccountStateService.instance.refresh());
+    // بعد أول إطار: فحص الحظر مش شرط لرسم القايمة، وكان بيبعت طلب في نفس
+    // لحظة طلب القايمة على شبكة مشغولة. السيرفر هو اللي بيمنع المحظور من
+    // أي حاجة أصلاً — دي بوابة عرض بس.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(AccountStateService.instance.refresh());
+    });
   }
 
   @override

@@ -274,7 +274,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (mounted && _error != null) unawaited(_load(silent: true));
     });
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
-    unawaited(PushService.instance.start(widget.me.id, widget.repository));
+    // بعد أول إطار: التسجيل مش شرط لرسم القايمة، وطلب `register_device_token`
+    // كان بيتبعت في نفس لحظة طلب القايمة.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(PushService.instance.start(widget.me.id, widget.repository));
+      }
+    });
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
     // أو مقفول خالص (getInitialMessage بترجّعها مرة واحدة عند الفتح).
     _pushOpenSub = PushService.instance.chatOpens.listen(_openFromPush);
@@ -553,6 +559,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _toast('المحادثة دي مش موجودة');
       return;
     }
+    await ChatFontLoader.readyForChat();
+    if (!mounted) return;
     await Navigator.of(context).push(
       appChatPageRoute<void>(
         // التكبير بقى على مستوى التطبيق كله (AppTextScale في app.dart).
@@ -1194,6 +1202,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (intent.partial) {
       _toast('بعض الملفات كانت كبيرة أوي واتخطّت');
     }
+    await ChatFontLoader.readyForChat();
+    if (!mounted) return;
     await Navigator.of(context).push(
       appChatPageRoute<void>(
         (_) => BlockSemantics(
@@ -1678,7 +1688,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return _pushChat(chat);
   }
 
-  Future<void> _pushChat(ChatSummary chat) {
+  Future<void> _pushChat(ChatSummary chat) async {
+    // الخط قبل الرسم: لو لسه بيتحمّل بنستناه (نفس الـfuture المشترك، مش
+    // تحميل تاني)، وبسقف — فشل التحميل مش بيمنع الفتح.
+    await ChatFontLoader.readyForChat();
+    if (!mounted) return;
     // «غير مقروء» اليدوية بتتشال بمجرد الفتح: العلامة كانت بتتحط ومحدش
     // بيشيلها أبدًا، فالشارة تفضل على المحادثة للأبد حتى والسيرفر بيقول
     // صفر غير مقروء.

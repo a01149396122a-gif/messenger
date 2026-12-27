@@ -527,6 +527,7 @@ class CallService {
   Timer? _heartbeatTimer;
   StreamSubscription<Map<String, dynamic>>? _incomingSub;
   Timer? _incomingTimer;
+  Timer? _bootWatchTimer;
   String? _lastRungId;
   bool _foreground = true;
 
@@ -650,7 +651,7 @@ class CallService {
     // بيبعت الحدث لاشتراك واحد بس: الاشتراك التاني بيفضل من غير أحداث
     // خالص، والمكالمة الواردة مكانتش توصل للمستقبل أبدًا.
     _incomingSub = UserRealtime.instance.calls.listen(_onUserCallEvent);
-    _startIncomingWatch();
+    _startIncomingWatchAfterBoot();
     // التطبيق كان مقفول ومكالمة رنّت وخلصت: شاشة النظام بتبقى فاضلة معلّقة.
     unawaited(reconcileCallkitScreens());
     // قرار من شاشة النظام وصل قبل الجلسة: بننفّذه دلوقتي.
@@ -692,6 +693,24 @@ class CallService {
   /// أول قراءة دايمًا فورية، وكل إعادة اتصال بتسرّع القراءة ٢٠ ثانية
   /// لحد ما الاشتراك يتأكد — فلو البث ضاع والمكالمة لسه بترن، الاحتياطي
   /// بيلقطها في نفس النافذة القديمة.
+  /// أول قراءة لجدول المكالمات بعد الإقلاع، مش في نصه.
+  ///
+  /// البث على قناة المستخدم هو المسار الأساسي للمكالمة الواردة، والقراءة
+  /// دي شبكة أمان للرنين اللي بدأ قبل ما التطبيق يفتح. كانت بتتبعت في نفس
+  /// لحظة طلب القايمة: في قياس بناء ٣٠٣ على الويب كانت آخر طلب في الإقلاع
+  /// وخلص عند ٦٢٠٨ مللي — يعني ~٣ ثواني بعد ما القايمة ظهرت — وبنتاخد
+  /// الشبكة من اللي الشاشة مستنياه. تأجيلها ١٫٥ ثانية بيحوّلها لشغل خلفية.
+  ///
+  /// الثمن: رنين بدأ قبل الفتح بيظهر متأخر ١٫٥ ثانية. البث المباشر
+  /// (المكالمة اللي بتيجي والتطبيق فاتح) مش متأثر خالص.
+  void _startIncomingWatchAfterBoot() {
+    _bootWatchTimer?.cancel();
+    _bootWatchTimer = Timer(const Duration(milliseconds: 1500), () { // design-lint: ok (مهلة شبكة، مش حركة)
+      _bootWatchTimer = null;
+      _startIncomingWatch();
+    });
+  }
+
   void _startIncomingWatch() {
     _incomingTimer?.cancel();
     if (!_foreground) return;
@@ -845,6 +864,8 @@ class CallService {
   }
 
   Future<void> stopListening() async {
+    _bootWatchTimer?.cancel();
+    _bootWatchTimer = null;
     _incomingTimer?.cancel();
     _incomingTimer = null;
     await _incomingSub?.cancel();

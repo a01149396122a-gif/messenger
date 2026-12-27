@@ -16,6 +16,7 @@ import 'data/chat_list_cache.dart';
 import 'data/account_wipe_guard.dart';
 import 'data/app_version.dart';
 import 'data/chat_repository.dart';
+import 'data/invite_state_cache.dart';
 import 'data/outbox_flusher.dart';
 import './domain/models/app_user.dart';
 import 'data/local_message_store.dart';
@@ -289,6 +290,17 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   static const Duration _profileTimeout = Duration(seconds: 12); // design-lint: ok (مهلة شبكة)
 
   Future<AppUser?> _profileWithCache(String uid) async {
+    // الكاش الأول: صف البروفايل مش بيتغير كل فتحة، وسؤاله في الإقلاع كان
+    // أبطأ طلب في الموجة الأولى (٧٨٥ مللي في قياس بناء ٣٠٣) ومعاه طلب
+    // `profiles` تاني في نفس اللحظة — الاتنين بياخدوا الشبكة من اللقطة اللي
+    // الشاشة مستنياها. لو عندنا نسخة محفوظة مكتملة، القايمة بتبدأ بيها
+    // فورًا والسؤال بيتبعت بعد أول إطار ويحدّث لو اتغير حاجة.
+    final cached = await ProfileCache.instance.load(uid);
+    if (cached != null && cached.onboarded) {
+      unawaited(PerfLog.mark('boot_profile_cached'));
+      unawaited(_refreshProfileAfterBoot(uid));
+      return cached;
+    }
     try {
       final profile = await _repository.getProfile(uid).timeout(_profileTimeout);
       _profileFailed = false;
@@ -299,9 +311,36 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _profileFailed = true;
       // المهلة زي انقطاع الشبكة: بنكمل بنسخة محفوظة بدل ما نعلّق الشاشة.
       if (!isOfflineError(e) && e is! TimeoutException) rethrow;
-      final cached = await ProfileCache.instance.load(uid);
       if (cached == null) rethrow;
       return cached;
+    }
+  }
+
+  /// قراءة البروفايل من السيرفر **بعد** أول إطار، لما نكون فتحنا بالكاش.
+  ///
+  /// مش بنستخدم `_loadProfile(force: true)` هنا: دي بتعيد تشغيل الإقلاع
+  /// كله (ومعاها طلب لقطة تاني). بنحدّث `_fastProfile` بس، والقايمة
+  /// بتعيد البناء من غير ما تتبني من الأول.
+  Future<void> _refreshProfileAfterBoot(String uid) async {
+    try {
+      // أول إطار خلص؟ بنستنى الفريم الحالي بدل مؤقت عشوائي.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _user?.id != uid) return;
+      final profile = await _repository.getProfile(uid).timeout(_profileTimeout);
+      unawaited(PerfLog.mark('boot_profile_bg'));
+      if (profile == null) return;
+      unawaited(ProfileCache.instance.save(profile));
+      if (!mounted || _user?.id != uid) return;
+      if (!profile.onboarded) {
+        // البروفايل على السيرفر مش مكتمل (نادر: الكاش كان مكتمل): بنعيد
+        // المسار من أوله عشان شاشة استكمال البروفايل تظهر.
+        _profileFailed = false;
+        setState(() => _loadProfile(force: true));
+        return;
+      }
+      setState(() => _fastProfile = profile);
+    } catch (_) {
+      // فشل الشبكة: الكاش المعروض هو الصح، والرجوع للشبكة بيعيد القراءة.
     }
   }
 
@@ -321,12 +360,37 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   /// يرجع. ولو المستخدم داس «بعدين» قبل كده، الشاشة الكاملة ما ترجعش
   /// تاني حتى بعد reload — الكود يفضل متاح من الإعدادات.
   Future<bool?> _inviteGate(String userId) async {
+    // الفحص ده مش شرط لرسم القايمة، وكان أبطأ طلب في الموجة الأولى
+    // (٨٥٨ مللي في قياس بناء ٣٠٣) وأغلب الظن السبب إنه أول نداء PostgREST
+    // بعد الجلسة. الدالة نفسها رخيصة (اتنين EXISTS على جدولين مفهرسين)،
+    // والنتيجة مش بتتغير: الحساب اللي فعّل الكود بيفضل مفعّل. فبناخد
+    // المحفوظة فورًا، وإعادة التحقق بتحصل في الخلفية.
+    final cached = await InviteStateCache.instance.load(userId);
+    if (cached == true) {
+      unawaited(_refreshInviteGate(userId));
+      return true;
+    }
     final activated = await _auth.inviteActivated().catchError((Object e) {
       if (isOfflineError(e)) return true;
       throw e;
     });
+    if (activated != null) {
+      unawaited(InviteStateCache.instance.save(userId, activated));
+    }
     if (activated != false) return activated;
     return !(await invitePromptDismissed(userId));
+  }
+
+  /// إعادة التحقق من كود الدعوة بعد أول إطار (من غير ما توقف أي شاشة).
+  Future<void> _refreshInviteGate(String userId) async {
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final activated = await _auth.inviteActivated();
+      if (activated == null) return;
+      // بنحدّث الكاش بس: إلغاء التفعيل مش مسار موجود، والصلاحية الحقيقية
+      // على السيرفر بتتحقق مع كل استعلام.
+      await InviteStateCache.instance.save(userId, activated);
+    } catch (_) {}
   }
 
   /// مخرج شاشة الإقلاع: إعادة تحميل نظيفة.
@@ -446,7 +510,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // بلاغ التسليم: «الرسالة وصلت لجهازي» — من غيرها العلامة التانية
       // في واتساب (✓✓ رمادي) ملهاش مصدر حقيقة.
       DeliveryMarker.instance.start(repository: _repository, uid: user.id);
-      PresenceService.instance.start(() => _repository.touchLastSeen());
+      // نبضة «أنا هنا» الأولى بعد أول إطار: النبضة كل ٥ دقايق، فتأخير أول
+      // واحدة لجزء من الثانية مش بيغيّر حاجة، وبيحرّر الشبكة لطلب القايمة.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _user?.id == user.id) {
+          PresenceService.instance.start(() => _repository.touchLastSeen());
+        }
+      });
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
       unawaited(CallService.instance.listenForIncoming());
@@ -576,7 +646,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         // البروفايل لسه في السكة: لو فيه نسخة محفوظة على الجهاز بنفتح
         // القايمة بيها على طول. القايمة في نفس مكان الشجرة في الحالتين،
         // فحالتها (وسكرولها) ما بتتبنيش من الأول لما البيانات توصل.
-        final me = profile ?? _fastProfile;
+        //
+        // `_fastProfile` الأول لو بتاعة نفس المستخدم: هي اللي بتتحدّث من
+        // السيرفر بعد أول إطار، والبروفايل اللي جوه `snap` ممكن يكون
+        // النسخة القديمة اللي فتحنا بيها.
+        final AppUser? fast = _fastProfile;
+        final me = (fast != null && fast.id == user.id) ? fast : profile;
         if (me == null || me.id != user.id) {
           return BootLoadingScreen(onRetry: _retryBoot);
         }
