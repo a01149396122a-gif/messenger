@@ -2375,13 +2375,34 @@ class _ChatScreenState extends State<ChatScreen>
     // واقف في آخر الشات دلوقتي؟ يبقى اللي محمّل هو اللي شايفه. غير كده
     // (طالع فوق، أو سايب الشات) الرسايل المحمّلة مش قراءة.
     if (_atBottom) _read.sawUpTo(_latestSeq);
-    final seq = _read.target;
-    if (seq <= 0 || seq <= _lastReadSent) return;
-    _lastReadSent = seq;
+    // مفيش رسايل محمّلة (أول فتح على جروب كبير قبل ما الصفحة الأولى توصل):
+    // بنعلّم لحد سقف المحادثة اللي معانا بدل ما نرجع من غير أي نداء.
+    final int target = _read.target > 0
+        ? _read.target
+        : (_atBottom ? widget.chat.seq : 0);
+    if (target <= 0 || target <= _lastReadSent) return;
+    _lastReadSent = target;
     try {
-      await widget.repository.markRead(chatId: widget.chat.id, seq: seq);
+      int applied =
+          await widget.repository.markRead(chatId: widget.chat.id, seq: target);
+      // سباق مع وصول آخر رسالة: `mark_read` بيرجّع الرقم اللي **قبل**
+      // أحدث رسالة (٨٢ والسقف ٨٣)، والسيرفر بيسجّله زي ما هو — فالشارة
+      // تفضل «١» لحد ما نداء تاني يجي. بنقرا السقف من السيرفر نفسه، ولو
+      // لسه فوق اللي اتسجل بنعيد بالرقم ده (بحد أقصى مرتين).
+      int ceiling = 0;
+      try {
+        ceiling = (await widget.repository.fetchCeilings(widget.chat.id)).read;
+      } catch (_) {
+        ceiling = 0;
+      }
+      for (var attempt = 0; ceiling > applied && attempt < 2; attempt++) {
+        final int again = await widget.repository
+            .markRead(chatId: widget.chat.id, seq: ceiling);
+        if (again <= applied) break;
+        applied = again;
+      }
       _readRetryCount = 0;
-      _read.committed(seq);
+      _read.committed(applied > 0 ? applied : target);
     } catch (error, stack) {
       // نت أو صلاحيات — إعادة محاولة واحدة قريبة، مش استنى الدورة.
       _lastReadSent = 0;
