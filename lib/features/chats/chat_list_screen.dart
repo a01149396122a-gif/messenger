@@ -573,6 +573,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// build الـrelease على الويب، فسطر في الكونسول مش دليل ولا وسيلة متابعة.
   void _diag(String message) {
     debugPrint(message);
+    // أسطر النجاح بتفضل في الكونسول بس: الجدول بقى للأخطاء (شوف
+    // ClientLogPolicy) — ٥٤٠ سطر نجاح كانوا بيدفنوا ٤١٤ خطأ حقيقي.
+    final bool isError = message.contains('ERROR') || message.contains('FAIL');
+    if (!isError) return;
     final repo = widget.repository;
     if (repo is SupabaseChatRepository) repo.logDiagnostic(message);
   }

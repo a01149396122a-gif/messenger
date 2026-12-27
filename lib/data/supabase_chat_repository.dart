@@ -10,6 +10,8 @@ import 'ar_text.dart';
 import 'auto_download_settings.dart';
 import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
+import 'app_version.dart';
+import 'client_log_policy.dart';
 import 'send_rate_limit.dart';
 import 'saved_chat.dart';
 import 'crash_reporting.dart';
@@ -781,15 +783,22 @@ class SupabaseChatRepository implements ChatRepository {
           rows = await read();
         }
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
-        _logReadDiagnostic('chat_list rows=${parsed.length} offset=$offset '
-            'first=${parsed.isEmpty ? '-' : parsed.first['id']}');
+        _logReadDiagnostic(
+          'chat_list rows=${parsed.length} offset=$offset '
+          'first=${parsed.isEmpty ? '-' : parsed.first['id']}',
+          screen: 'chat_list',
+        );
         _rememberChatPage(uid, offset + limit, parsed);
         _chatsRecent[key] = (at: DateTime.now(), rows: parsed);
         return parsed;
       } catch (e) {
         final code = e is PostgrestException ? e.code : null;
         final details = e is PostgrestException ? e.details : null;
-        _logReadDiagnostic('chat_list ERROR code=$code message=$e details=$details');
+        _logReadDiagnostic(
+          'chat_list ERROR code=$code message=$e details=$details',
+          screen: 'chat_list',
+          isError: true,
+        );
         rethrow;
       } finally {
         if (identical(_chatsInFlight[key], future)) _chatsInFlight.remove(key);
@@ -1093,10 +1102,11 @@ class SupabaseChatRepository implements ChatRepository {
       return value;
     } catch (e) {
       if (_isMissingMarkChatRead(e)) {
-        _logReadDiagnostic('mark_chat_read chat=$chatId MISSING $e');
+        _logReadDiagnostic('mark_chat_read chat=$chatId MISSING $e',
+            isError: true);
         return -1;
       }
-      _logReadDiagnostic('mark_chat_read chat=$chatId ERROR $e');
+      _logReadDiagnostic('mark_chat_read chat=$chatId ERROR $e', isError: true);
       rethrow;
     }
   }
@@ -1106,26 +1116,30 @@ class SupabaseChatRepository implements ChatRepository {
   /// المشكلة تتقفل.
   /// نسخة عامة: شاشات بتشتغل مع `ChatRepository` المجرّد بتستخدمها لما
   /// تبقى هي صاحب الرسالة التشخيصية (زي «قراءة الكل»).
-  void logDiagnostic(String message) => _logReadDiagnostic(message);
+  void logDiagnostic(String message) =>
+      _logReadDiagnostic(message, isError: true);
 
-  void _logReadDiagnostic(String message) {
-    // نسخة release مابتكتبش تشخيص على السيرفر: كل سطر كان بيكلف رحلة كاملة
-    // (~٣٠٠ مللي شبكة) وبيزاحم مسار القراءة اللي هو أصلاً بيعاني. debug
-    // و profile بيفضلوا يكتبوا عشان نقدر نشخّص لما نحتاج.
-    if (kReleaseMode) {
-      debugPrint(message);
-      return;
-    }
+  void _logReadDiagnostic(
+    String message, {
+    String screen = 'mark_read',
+    bool isError = false,
+  }) {
+    debugPrint(message);
+    // **الأخطاء بس تطلع للسيرفر** (شوف [ClientLogPolicy]): أسطر النجاح زي
+    // `chat_list rows=50` كانت بتملا الجدول وتغرق العيب الحقيقي.
+    if (!ClientLogPolicy.shouldUpload(isError: isError)) return;
     try {
       final uid = _db.auth.currentUser?.id;
-      unawaited(_db.from('client_error_logs').insert(<String, dynamic>{
-        'user_id': uid,
-        'app_build': const int.fromEnvironment('APP_BUILD', defaultValue: 0),
-        'screen_name': 'mark_read',
-        'error_message': message.length > 3900
-            ? message.substring(0, 3900)
-            : message,
-      }).then((_) {}, onError: (Object _) {}));
+      unawaited(_db
+          .from('client_error_logs')
+          .insert(ClientLogPolicy.row(
+            message: message,
+            screen: screen,
+            build: AppVersion.buildNumber,
+            isError: isError,
+            userId: uid,
+          ))
+          .then((_) {}, onError: (Object _) {}));
     } catch (_) {
       // التشخيص ما بيكسرش القراءة أبدًا.
     }

@@ -13,6 +13,7 @@ import 'data/boot_reload.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_list_cache.dart';
 import 'data/account_wipe_guard.dart';
+import 'data/app_version.dart';
 import 'data/chat_repository.dart';
 import 'data/outbox_flusher.dart';
 import './domain/models/app_user.dart';
@@ -198,6 +199,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     AppLockService.instance.locked.addListener(_onLockChanged);
     unawaited(SelfSetupChannel.logFullScreenIntent());
     _user = _auth.currentUser;
+    // رقم البناء لسجلات الأخطاء: من غيره كل صف بيقول app_build: 0.
+    unawaited(AppVersion.warmUp());
     _loadProfile();
     // أول ما الشبكة ترجع بنعيد تحميل البروفايل لو كان فشل: من غير كده
     // المستخدم قاعد على شاشة خطأ والرسايل المستنية محفوظة ومش بتتبعت.

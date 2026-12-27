@@ -12,6 +12,8 @@ import '../domain/models/privacy_settings.dart';
 import '../domain/models/status.dart';
 import 'status_mute_service.dart';
 import 'status_repository.dart';
+import 'app_version.dart';
+import 'client_log_policy.dart';
 
 /// هل الخطأ معناه «العمود مش موجود»؟ 42703 من Postgres، أو PGRST204 من
 /// schema cache بتاع PostgREST. بنستخدمها عشان نشر الحالة يفضل شغال لو
@@ -71,24 +73,24 @@ class SupabaseStatusRepository implements StatusRepository {
   }
 
   /// تشخيص مؤقت لمسار الحالات (شوف [_logStatusDiagnostic]).
-  void _logStatusDiagnostic(String message) {
-    // نفس قاعدة [_logReadDiagnostic]: مفيش كتابة تشخيص في نسخة release.
-    if (kReleaseMode) {
-      debugPrint(message);
-      return;
-    }
+  void _logStatusDiagnostic(String message, {bool isError = false}) {
+    debugPrint(message);
+    // نفس قاعدة [_logReadDiagnostic]: الأخطاء بس، ومفيش كتابة في release.
+    if (!ClientLogPolicy.shouldUpload(isError: isError)) return;
     try {
       final uid = _db.auth.currentUser?.id;
-      unawaited(_db.from('client_error_logs').insert(<String, dynamic>{
-        'user_id': uid,
-        'app_build': const int.fromEnvironment('APP_BUILD', defaultValue: 0),
-        'screen_name': 'statuses_read',
-        'error_message': message.length > 3900
-            ? message.substring(0, 3900)
-            : message,
-      }).then((_) {}, onError: (Object _) {}));
+      unawaited(_db
+          .from('client_error_logs')
+          .insert(ClientLogPolicy.row(
+            message: message,
+            screen: 'statuses_read',
+            build: AppVersion.buildNumber,
+            isError: isError,
+            userId: uid,
+          ))
+          .then((_) {}, onError: (Object _) {}));
     } catch (_) {
-      // التشخيص ما بيكسرش القراءة.
+      // التشخيص ما بيكسر القراءة.
     }
   }
 
