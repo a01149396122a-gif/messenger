@@ -19,3 +19,7 @@ Future<bool> shareMedia({
     false;
 
 Future<bool> shareText(String text) async => false;
+
+
+/// غير الويب: مفيش تاب جديد. الزرار مش بيظهر أصلًا (شوف media_viewer).
+Future<bool> openMediaInNewTab(String url) async => false;

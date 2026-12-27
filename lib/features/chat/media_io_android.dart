@@ -123,3 +123,7 @@ Future<bool> shareMedia({
     _android.share(path: filePath, fileName: fileName, text: text);
 
 Future<bool> shareText(String text) => _android.shareText(text);
+
+
+/// غير الويب: مفيش تاب جديد. العنصر ما بيظهرش على الموبايل.
+Future<bool> openMediaInNewTab(String url) async => false;

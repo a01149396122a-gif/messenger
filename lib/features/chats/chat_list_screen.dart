@@ -2306,6 +2306,25 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   /// نص الشريحة: الاسم + العدّاد لو فيه عدّاد («غير مقروءة ٩٩+»).
+  /// نص «مفيش نتايج» بيتبع الفلتر: «مفيش صورة…» مش «مفيش رسالة…».
+  ///
+  /// قبل كده كان نص واحد لكل الفلاتر — المستخدم يفلتر «صور» وياخد
+  /// «مفيش رسالة فيها الكلمة دي»، اللي بيوحي إن الفلتر ما اتطبقش.
+  String _noHitsText() {
+    switch (_hitsType) {
+      case 'text':
+        return 'مفيش رسالة نصية فيها الكلمة دي';
+      case 'image':
+        return 'مفيش صورة فيها الكلمة دي';
+      case 'file':
+        return 'مفيش ملف فيه الكلمة دي';
+      case 'voice':
+        return 'مفيش تسجيل صوتي فيه الكلمة دي';
+      default:
+        return 'مفيش رسالة فيها الكلمة دي';
+    }
+  }
+
   String _chipLabel(ChatListChip chip) {
     final count = _chipCount(chip);
     if (count <= 0) return chip.label;
@@ -2417,7 +2436,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (_hits.isEmpty) {
       items.add(Padding(
         padding: EdgeInsets.all(context.spacing.lg),
-        child: Text('مفيش رسالة فيها الكلمة دي', style: texts.bodySmall),
+        child: Text(_noHitsText(), style: texts.bodySmall),
       ));
       return items;
     }

@@ -35,6 +35,30 @@ Future<Uint8List?> _fetchBytes(String url) async {
   }
 }
 
+/// فتح الميديا في تاب جديد — مسار بديل للتنزيل.
+///
+/// ليه: التنزيل على الويب بيعمل `fetch` للّينك الموقّع الأول عشان يبني
+/// blob. لو الـfetch فشل (CORS، تحويل، ملف أكبر من السقف) مفيش أي محاولة
+/// تنزيل خالص — والمستخدم كان بياخد توست بيقول «افتحها في تاب جديد»
+/// ومفيش في الواجهة حاجة اسمها كده. ده بيفتحها فعلًا: المتصفح بيعرض
+/// الملف في تاب جديد، والمستخدم يحفظه من هناك من غير ما نلمس البايتات.
+Future<bool> openMediaInNewTab(String url) async {
+  if (url.isEmpty) return false;
+  try {
+    final anchor = web.document.createElement('a') as web.HTMLAnchorElement
+      ..href = url
+      ..target = '_blank'
+      ..rel = 'noopener noreferrer'
+      ..style.display = 'none';
+    web.document.body?.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<bool> saveMediaToDevice({
   required String? url,
   required String? filePath,

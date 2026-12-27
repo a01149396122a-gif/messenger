@@ -163,7 +163,16 @@ const double _kCanvasFade = 0.9;
 const double _dismissFling = 700;
 
 /// أفعال قائمة ⋮ في العارض.
-enum _ViewerAction { edit, share, forward, star, viewInChat, createSticker, delete }
+enum _ViewerAction {
+  edit,
+  share,
+  forward,
+  star,
+  viewInChat,
+  createSticker,
+  openInNewTab,
+  delete,
+}
 
 class _MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
@@ -510,6 +519,23 @@ class _MediaViewerState extends State<MediaViewer>
     _zoomAnim.forward(from: 0);
   }
 
+  /// «فتح في تاب جديد» من قائمة ⋮ (الويب بس).
+  Future<void> _openInNewTab() async {
+    final int index = _safeIndex;
+    var url = _urls[index];
+    final item = _current;
+    if ((url == null || url.isEmpty) && widget.resolveUrl != null) {
+      url = await widget.resolveUrl!(item.path);
+      if (mounted && url != null) setState(() => _urls[index] = url);
+    }
+    if (url == null || url.isEmpty) {
+      if (mounted) _toast('اللينك لسه مش جاهز — جرّب تاني');
+      return;
+    }
+    final opened = await media_io.openMediaInNewTab(url);
+    if (mounted && !opened) _toast('المتصفح منع فتح تاب جديد');
+  }
+
   /// بتحفظ/تنزّل العنصر الحالي وترجّع النتيجة.
   ///
   /// الرسالة الناجحة جزء من العملية: قبل كده الضغط على أيقونة التحميل كان
@@ -535,7 +561,17 @@ class _MediaViewerState extends State<MediaViewer>
       );
       if (!mounted) return ok;
       if (!ok) {
-        _toast('مش قادر أنزّل الصورة — جرّب تفتحها في تاب جديد');
+        // المسار البديل: نفتحها في تاب جديد بدل توست بيقول «افتحها في
+        // تاب جديد» ومفيش في الواجهة حاجة اسمها كده.
+        final opened = url != null && url.isNotEmpty
+            ? await media_io.openMediaInNewTab(url)
+            : false;
+        if (!mounted) return opened;
+        if (opened) {
+          _toast('اتفتحت في تاب جديد — احفظها من هناك');
+          return true;
+        }
+        _toast('مش قادر أنزّل الصورة — جرّب من تاب جديد أو شبكة تانية');
         return false;
       }
       _toast('بدأ تنزيل $fileName');
@@ -1043,6 +1079,16 @@ class _MediaViewerState extends State<MediaViewer>
       if (message != null && widget.onEdit != null)
         _menuItem(context, _ViewerAction.edit, 'تعديل', Icons.edit_outlined),
       _menuItem(context, _ViewerAction.share, 'مشاركة', Icons.share_outlined),
+      // على الويب: مسار بديل للتنزيل لما الـfetch يتفوّت (CORS، تحويل،
+      // ملف كبير). المتصفح بيعرض الملف في تاب جديد والمستخدم يحفظه من
+      // هناك — من غير ما نلمس البايتات.
+      if (kIsWeb)
+        _menuItem(
+          context,
+          _ViewerAction.openInNewTab,
+          'فتح في تاب جديد',
+          Icons.open_in_new_rounded,
+        ),
       if (message != null && widget.onForward != null)
         _menuItem(
           context,
@@ -1120,6 +1166,8 @@ class _MediaViewerState extends State<MediaViewer>
         unawaited(runMessageAction(widget.onEdit));
       case _ViewerAction.share:
         unawaited(_share());
+      case _ViewerAction.openInNewTab:
+        unawaited(_openInNewTab());
       case _ViewerAction.forward:
         unawaited(runMessageAction(widget.onForward));
       case _ViewerAction.star:
