@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -795,8 +796,10 @@ class ArabicCupertinoDelegate
   bool isSupported(Locale locale) => true;
 
   @override
-  Future<CupertinoLocalizations> load(Locale locale) async =>
-      const ArabicCupertinoLocalizations();
+  Future<CupertinoLocalizations> load(Locale locale) =>
+      SynchronousFuture<CupertinoLocalizations>(
+        const ArabicCupertinoLocalizations(),
+      );
 
   @override
   bool shouldReload(ArabicCupertinoDelegate old) => false;
