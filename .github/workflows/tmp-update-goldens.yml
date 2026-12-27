@@ -14,7 +14,13 @@ jobs:
           channel: 'stable'
           cache: true
       - run: flutter pub get
-      - run: flutter test --update-goldens test/audit_shots_test.dart test/settings_shots_test.dart
+      # call_ui_shots_test: اللقطتين call_ui_dark/light فيها سطر «مشفرة
+      # ومؤمنة بالكامل • <اسم التطبيق>» في تذييل شاشة المكالمة.
+      # help_screen_test **مش هنا**: اللقطة audit/help.png مش بتعرض اسم
+      # التطبيق أصلاً (الصف بتاعه تحت حد الشاشة)، وفشلها الحالي (6.59%،
+      # 21684px) سببه شريط علوي مختلف ومش من الاسم — توليدها هنا بيحط
+      # الفرق ده في اللقطة من غير داعي.
+      - run: flutter test --update-goldens test/audit_shots_test.dart test/settings_shots_test.dart test/call_ui_shots_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: goldens
