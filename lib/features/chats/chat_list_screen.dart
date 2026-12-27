@@ -243,6 +243,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _messageChanges = (widget.messageChanges ?? UserRealtime.instance.messages).listen((event) {
       final chatId = event['chat_id'];
       if (chatId is! String || chatId.isEmpty || !_appActive) return;
+      // العدّاد من الحدث نفسه قبل ما نقرا السيرفر.
+      //
+      // الحدث جاي بـ`seq` الرسالة الجديدة، والقايمة بتعرض
+      // `unread_count = seq - my_last_read_seq` من السيرفر. لو استنينا
+      // قراءة الصف، برست رسايل بيفضل العدّاد متأخر (شوف: ٣ رسايل ورا
+      // بعض = الشارة فضلت «١»). العدّاد هنا بيتحسب من الـseq اللي في
+      // إيدينا، وقراءة الصف بعد كده بتأكّده أو بتصحّحه.
+      _bumpUnreadFromEvent(chatId, event);
       _changedChatIds.add(chatId);
       _flashRow(chatId);
       _scheduleChatChanges();
@@ -464,9 +472,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (current == null) return;
       setState(() {
         for (final entry in loaded.entries) {
+          var prevUnread = 0;
+          for (final ChatSummary chat in current) {
+            if (chat.id == entry.key) {
+              prevUnread = chat.unreadCount;
+              break;
+            }
+          }
           current.removeWhere((chat) => chat.id == entry.key);
-          final updated = entry.value;
-          if (updated != null) current.add(updated);
+          ChatSummary? updated = entry.value;
+          if (updated != null) {
+            // القراءة أقدم من آخر حدث شفناه؟ مالناش دعوة ننزّل العدّاد:
+            // السيرفر لسه مالحقش يحدّث صف المحادثة.
+            final int floor = _unreadSeqFloor[entry.key] ?? 0;
+            if (updated.seq <= floor && prevUnread > updated.unreadCount) {
+              updated = updated.copyWith(unreadCount: prevUnread);
+            }
+            current.add(updated);
+          }
         }
         _sortChats(current);
       });
@@ -475,6 +498,36 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _applyingChanges = false;
       if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
     }
+  }
+
+  /// عدّاد غير المقروء من حدث الرسالة نفسه.
+  ///
+  /// [event] فيه `seq` الرسالة و`sender_id`. بنحسب
+  /// `seq - my_last_read_seq` ونحطه لو أكبر من الموجود — يعني الشارة
+  /// بتزيد مع كل رسالة فورًا بدل ما تستنى قراءة الصف. رسايلي أنا مش
+  /// «وارد» فمش بتزوّد العدّاد. والقايمة مش ظاهرة (شات مفتوح فوقها)
+  /// مش بتتلمس: الرجوع بيعمل تحميل كامل.
+  /// أعلى `seq` شفناه في حدث لكل محادثة. القراءة اللي بترجع أقدم من كده
+  /// (السيرفر لسه مالحقش) مابتنزّلش العدّاد اللي حسبناه من الحدث.
+  final Map<String, int> _unreadSeqFloor = <String, int>{};
+
+  void _bumpUnreadFromEvent(String chatId, Map<String, dynamic> event) {
+    final chats = _chats;
+    if (chats == null) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final senderId = event['sender_id'];
+    if (senderId is String && senderId == widget.me.id) return;
+    final rawSeq = event['seq'];
+    if (rawSeq is! num) return;
+    final int index = chats.indexWhere((ChatSummary c) => c.id == chatId);
+    if (index < 0) return;
+    final ChatSummary chat = chats[index];
+    final int eventSeq = rawSeq.toInt();
+    final int floor = _unreadSeqFloor[chatId] ?? 0;
+    if (eventSeq > floor) _unreadSeqFloor[chatId] = eventSeq;
+    final int unread = eventSeq - chat.myLastReadSeq;
+    if (unread <= chat.unreadCount) return;
+    setState(() => chats[index] = chat.copyWith(unreadCount: unread));
   }
 
   /// إبراز صف وصلته رسالة: بيقفل لوحده، ومفيش أنيميشن متكرر.
