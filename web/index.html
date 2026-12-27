@@ -140,8 +140,36 @@
     <div class="logo">Kokly</div>
     <div class="ring"></div>
     <div class="hint" id="boot-hint">بنجهّز التطبيق…</div>
-    <button class="retry" id="boot-retry" onclick="location.reload()">جرّب تاني</button>
+    <button class="retry" id="boot-retry" onclick="bootRetry()">جرّب تاني</button>
   </div>
+
+  <script>
+    // إعادة تحميل نظيفة من الغلاف.
+    //
+    // `location.reload()` لوحده بيرجّع نفس الملفات اللي الـservice worker
+    // خزّنها، فلو الكاش بايظ الصفحة بتفشل بنفس السبب تاني. بنمسح كاشنا
+    // (`rasael-<رقم البناء>` زي web/sw.js) قبل التحميل — ومسح كاش حد تاني
+    // على نفس الأصل غلط، فبنمسح اللي بالاسم ده بس.
+    function bootRetry() {
+      var done = false;
+      function reload() {
+        if (done) return;
+        done = true;
+        location.reload();
+      }
+      // سقف: لو مسح الكاش علّق، الضغطة ما تفضلش من غير نتيجة.
+      setTimeout(reload, 1500);
+      try {
+        if (!window.caches) { reload(); return; }
+        caches.keys().then(function (names) {
+          var mine = names.filter(function (n) { return n.indexOf('rasael-') === 0; });
+          return Promise.all(mine.map(function (n) { return caches.delete(n); }));
+        }).then(reload, reload);
+      } catch (e) {
+        reload();
+      }
+    }
+  </script>
 
   <script>
     // 1) إخفاء شاشة التحميل عند أول إطار حقيقي من Flutter (مش عند تحميل

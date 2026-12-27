@@ -84,7 +84,7 @@ class MessengerApp extends StatelessWidget {
         supportedLocales: const <Locale>[Locale('ar')],
         localizationsDelegates: <LocalizationsDelegate<dynamic>>[
           ArabicMaterialLocalizations.delegate,
-          _ArabicCupertinoLocalizations.delegate,
+          ArabicCupertinoLocalizations.delegate,
           DefaultWidgetsLocalizations.delegate,
         ],
         debugShowCheckedModeBanner: false,
@@ -777,27 +777,27 @@ class _ErrorScreen extends StatelessWidget {
 /// Cupertino مش مستخدم في الواجهة، لكن MaterialApp بيطبع Warning (وبيفشّل
 /// التستات) لو مفيش delegate بيدعم العربية. الـdelegate الافتراضي بيدعم
 /// en بس، فبنلفّ واحد بيقول «مدعوم» وبيرجّع نفس النصوص الافتراضية.
-class _ArabicCupertinoLocalizations extends DefaultCupertinoLocalizations {
-  const _ArabicCupertinoLocalizations();
+class ArabicCupertinoLocalizations extends DefaultCupertinoLocalizations {
+  const ArabicCupertinoLocalizations();
 
   static const LocalizationsDelegate<CupertinoLocalizations> delegate =
-      _ArabicCupertinoDelegate();
+      ArabicCupertinoDelegate();
 
   @override
   String get backButtonLabel => 'رجوع';
 }
 
-class _ArabicCupertinoDelegate
+class ArabicCupertinoDelegate
     extends LocalizationsDelegate<CupertinoLocalizations> {
-  const _ArabicCupertinoDelegate();
+  const ArabicCupertinoDelegate();
 
   @override
   bool isSupported(Locale locale) => true;
 
   @override
   Future<CupertinoLocalizations> load(Locale locale) async =>
-      const _ArabicCupertinoLocalizations();
+      const ArabicCupertinoLocalizations();
 
   @override
-  bool shouldReload(_ArabicCupertinoDelegate old) => false;
+  bool shouldReload(ArabicCupertinoDelegate old) => false;
 }

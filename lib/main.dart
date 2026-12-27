@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'data/app_lock_service.dart';
 import 'data/app_settings.dart';
+import 'data/boot_reload.dart';
 import 'data/theme_mode_service.dart';
 import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
@@ -26,6 +28,45 @@ import 'core/perf/image_cache_budget.dart';
 import 'core/settings/app_settings_store.dart';
 import 'core/settings/notification_alerts.dart';
 import 'design/keyboard_inset.dart';
+
+/// سقف اللي قبل `runApp`.
+///
+/// ١٥ ثانية: أطول من أي إقلاع طبيعي حتى على نت بطيء، وأقصر من إن المستخدم
+/// يحس إن التطبيق مات.
+const Duration kBootDeadline = Duration(seconds: 15); // design-lint: ok (سقف إقلاع مقصود)
+
+/// Supabase اتهيّأت خلاص. «جرّب تاني» بيعيد التهيئة من غير ما ينادي
+/// `Supabase.initialize` تاني (النداء التاني مش مضمون في المكتبة).
+bool _supabaseReady = false;
+
+/// بيسابق [steps] بسقف زمني.
+///
+/// بيرجّع نتيجة [steps] لو خلصت قبل [limit]، و`null` لو عدّى السقف أو رمت.
+/// **ما بيلغيش [steps]**: الشغل اللي لسه شغال بيكمّل في الخلفية بعد ما
+/// الإقلاع يعدّي — ده المقصود بالظبط: التطبيق يفتح، والخطوة تخلص لوحدها.
+@visibleForTesting
+Future<T?> runBootWithDeadline<T>(
+  Future<T> Function() steps, {
+  Duration limit = kBootDeadline,
+}) {
+  final completer = Completer<T?>();
+  final timer = Timer(limit, () {
+    if (!completer.isCompleted) completer.complete(null);
+  });
+  Future<T>.sync(steps).then(
+    (T value) {
+      timer.cancel();
+      if (!completer.isCompleted) completer.complete(value);
+    },
+    onError: (Object error, StackTrace stack) {
+      // خطأ مش إقلاع متوقف: [_bootBeforeRunApp] بتمسك أخطاءها بنفسها،
+      // وده شبكة أمان لو حاجة طلعت من غيرها.
+      timer.cancel();
+      if (!completer.isCompleted) completer.complete(null);
+    },
+  );
+  return completer.future;
+}
 
 Future<void> main() async {
   final coldStart = DateTime.now();
@@ -55,6 +96,30 @@ Future<void> main() async {
     return;
   }
 
+  // كل اللي قبل `runApp` بيسابق مؤقت. قبل كده كان `await` ورا التاني من
+  // غير سقف، فأي خطوة بتعلّق كانت بتسيب المستخدم على شاشة النظام للأبد:
+  // `runApp` عمره ما بيتنفذ، فمفيش واجهة ولا زرار ولا طريق للرجوع.
+  final bool? booted = await runBootWithDeadline(_bootBeforeRunApp);
+  if (booted == true) {
+    _startApp();
+  } else if (booted == null) {
+    // عدّى السقف ومش عارفين مين اللي علّق. منفتحش التطبيق على طول: لو
+    // اللي علّق هو قفل التطبيق، الفتح معناه فتح مكشوف. شاشة فيها زرار
+    // أحسن من انتظار مفتوح، والمستخدم ليه طريق يرجع منه.
+    runApp(
+      BootFailedApp(
+        detail: 'التهيئة اتأخرت أكتر من ${kBootDeadline.inSeconds} ثانية',
+        onRetry: _retryBoot,
+      ),
+    );
+  }
+  // `false`: شاشة الفشل اتعرضت خلاص جوه [_bootBeforeRunApp].
+}
+
+/// كل اللي لازم يخلص قبل أول إطار.
+///
+/// `true` = كمّل للتطبيق، `false` = شاشة فشل اتعرضت خلاص.
+Future<bool> _bootBeforeRunApp() async {
   // فايربيز: الإشعارات + تسجيل الأخطاء. بيتعمل قبل Supabase عشان أي خطأ
   // في الإقلاع (Supabase نفسه مثلًا) يتبعت لـ Crashlytics.
   // معالج إشعارات الخلفية لازم يتسجل قبل runApp.
@@ -77,21 +142,24 @@ Future<void> main() async {
   // Supabase: من غيرها مفيش تطبيق أصلًا. أي استثناء هنا كان بيطلع قبل
   // `runApp`، فالمستخدم بيشوف شاشة فاضية من غير رسالة ومن غير أي طريق
   // للرجوع. بقى بيقع على شاشة بتقول السبب.
-  try {
-    await Supabase.initialize(
-      url: SupabaseConfig.supabaseUrl,
-      // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey
-      // (نفس المفتاح القديم اللي اسمه anon key).
-      publishableKey: SupabaseConfig.supabaseAnonKey,
-      // سقف زمني على كل طلب: من غير كده أي اتصال «بيعلّق» بيسيب الشاشة على
-      // سبينر للأبد (١٦٧ نداء شبكة، ٨ بس عليهم مهلة). التفاصيل في
-      // `timed_http_client.dart`.
-      httpClient: createSupabaseHttpClient(),
-    );
-  } catch (error, stack) {
-    debugPrint('[boot] supabase init failed: $error\n$stack');
-    runApp(BootFailedApp(detail: '$error'));
-    return;
+  if (!_supabaseReady) {
+    try {
+      await Supabase.initialize(
+        url: SupabaseConfig.supabaseUrl,
+        // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey
+        // (نفس المفتاح القديم اللي اسمه anon key).
+        publishableKey: SupabaseConfig.supabaseAnonKey,
+        // سقف زمني على كل طلب: من غير كده أي اتصال «بيعلّق» بيسيب الشاشة
+        // على سبينر للأبد (١٦٧ نداء شبكة، ٨ بس عليهم مهلة). التفاصيل في
+        // `timed_http_client.dart`.
+        httpClient: createSupabaseHttpClient(),
+      );
+      _supabaseReady = true;
+    } catch (error, stack) {
+      debugPrint('[boot] supabase init failed: $error\n$stack');
+      runApp(BootFailedApp(detail: '$error', onRetry: _retryBoot));
+      return false;
+    }
   }
 
   // إشعارات الرسايل: القناة بس. إذن الإشعارات (أندرويد 13+) بيتطلب
@@ -100,7 +168,19 @@ Future<void> main() async {
   // الإشعارات مش شرط للإقلاع: لو فشلت، التطبيق بيفتح من غير إشعارات
   // بدل ما يقف.
   try {
-    await NotificationService.instance.init();
+    // **مش `await`.** ده اللي كان بيعلّق الإقلاع: على الويب `_initWeb`
+    // بينتظر `web_notify.requestPermission()`، ووعد المتصفح ده ممكن ما
+    // يتردّش عليه خالص (تاب في الخلفية، إذن مرفوض بصمت) — فالتطبيق كان
+    // بيفضل على شاشة التحميل للأبد. الإشعارات مش شرط إقلاع، فبتكمّل لوحدها
+    // بعد ما التطبيق يفتح.
+    unawaited(
+      NotificationService.instance.init().catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        debugPrint('[boot] notifications init failed: $error\n$stack');
+      }),
+    );
     // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
     NotificationService.instance.onOpenChat = PushService.instance.openChat;
     // مكالمات: اشتراك CallKit بيتعمل في app.dart جوه دورة حياة التطبيق،
@@ -153,14 +233,30 @@ Future<void> main() async {
     ]);
   } catch (error, stack) {
     debugPrint('[boot] local settings failed: $error\n$stack');
-    runApp(BootFailedApp(detail: '$error'));
-    return;
+    runApp(BootFailedApp(detail: '$error', onRetry: _retryBoot));
+    return false;
   }
+  return true;
+}
+
+/// بيدخل التطبيق. بيتنادى من الإقلاع العادي ومن «جرّب تاني».
+void _startApp() {
   runApp(const MessengerApp());
   // أنواع تنبيهات الإشعارات مالهاش لازمة لأول إطار: مش بتتقرا غير وقت
   // عرض إشعار، والمستهلك نفسه بينادي `load()` قبل ما يستخدمها
   // (`notification_service.dart`)، فالتأجيل هنا مش بيفقد حاجة.
   unawaited(NotificationAlertStore.instance.load().catchError((Object _) {}));
+}
+
+/// «جرّب تاني» من شاشة فشل الإقلاع.
+///
+/// ويب: إعادة تحميل نظيفة ([cleanBootReload]) — بتمسح كاش الـservice
+/// worker الأول، لأن `location.reload()` لوحده بيرجّع نفس الملفات المتكاشة
+/// فالإقلاع بيفشل بنفس السبب تاني.
+/// موبايل: بنعيد التهيئة ونكمّل للتطبيق من غير ما نقفل العملية.
+Future<void> _retryBoot() async {
+  if (await cleanBootReload()) return;
+  if (await _bootBeforeRunApp()) _startApp();
 }
 
 /// شاشة بتظهر لو بيانات Supabase لسه مكانها فاضي.
@@ -175,8 +271,12 @@ class SetupNeededApp extends StatelessWidget {
       // نفس سبب app.dart: شاشة الطوارئ دي كمان لازم تعلن عربي.
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar')],
+      // نفس delegates التطبيق الرئيسي، ومنها [ArabicCupertinoLocalizations]:
+      // الـdelegate الافتراضي بيدعم `en` بس، و`MaterialApp` بيطبع Warning
+      // (وبيفشّل التستات) لما اللغة عربي.
       localizationsDelegates: <LocalizationsDelegate<dynamic>>[
         ArabicMaterialLocalizations.delegate,
+        ArabicCupertinoLocalizations.delegate,
         DefaultWidgetsLocalizations.delegate,
       ],
       theme: AppTheme.dark(),
@@ -219,12 +319,36 @@ class SetupNeededApp extends StatelessWidget {
 /// قبل كده كان الاستثناء بيطلع قبل `runApp`، والمستخدم بيشوف شاشة فاضية
 /// من غير رسالة ومن غير أي طريق للرجوع. الشكل هنا نفس أسلوب
 /// [SetupNeededApp] عن قصد: نفس الخط والاتجاه والألوان.
-class BootFailedApp extends StatelessWidget {
-  const BootFailedApp({super.key, required this.detail});
+class BootFailedApp extends StatefulWidget {
+  const BootFailedApp({super.key, required this.detail, this.onRetry});
 
   /// نص الاستثناء — بيتعرض صغير تحت عشان لو المشكلة كمّلت، المستخدم
   /// يبعتها في صورة ونعرف السبب من غير لوج من الكمبيوتر.
   final String detail;
+
+  /// إعادة المحاولة. الويب بيعيد تحميل الصفحة من الشبكة بعد مسح الكاش،
+  /// والموبايل بيعيد التهيئة. `null` = من غير زرار.
+  final Future<void> Function()? onRetry;
+
+  @override
+  State<BootFailedApp> createState() => _BootFailedAppState();
+}
+
+class _BootFailedAppState extends State<BootFailedApp> {
+  bool _busy = false;
+
+  Future<void> _retry() async {
+    final retry = widget.onRetry;
+    if (retry == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await retry();
+    } finally {
+      // المحاولة فشلت ولسه على نفس الشاشة: الزرار يرجع يشتغل. لو التطبيق
+      // فتح، الشاشة اتشالت و`mounted` بتبقى false.
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -232,8 +356,10 @@ class BootFailedApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar')],
+      // نفس سبب [SetupNeededApp].
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         ArabicMaterialLocalizations.delegate,
+        ArabicCupertinoLocalizations.delegate,
         DefaultWidgetsLocalizations.delegate,
       ],
       theme: AppTheme.dark(),
@@ -255,17 +381,27 @@ class BootFailedApp extends StatelessWidget {
                   ),
                   const SizedBox(height: Space.u12),
                   const Text(
-                    'حصل خطأ وأنا بجهّز التطبيق. اقفله من قائمة المهام وافتحه '
-                    'تاني. لو المشكلة كمّلت، ابعت الصورة دي.',
+                    'حصل خطأ وأنا بجهّز التطبيق. جرّب تاني، ولو المشكلة '
+                    'كمّلت اقفله من قائمة المهام وافتحه تاني وابعت الصورة دي.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                   ),
                   const SizedBox(height: Space.u18),
                   SelectableText(
-                    detail,
+                    widget.detail,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12, height: 1.5), // design-lint: ok (نص تشخيصي صغير مقصود)
                   ),
+                  if (widget.onRetry != null) ...<Widget>[
+                    const SizedBox(height: Space.u18),
+                    FilledButton.icon(
+                      onPressed: _busy ? null : () => unawaited(_retry()),
+                      icon: _busy
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) // design-lint: ok (مؤشر صغير جوه الزرار)
+                          : const Icon(Icons.refresh),
+                      label: Text(_busy ? 'بنجرّب…' : 'جرّب تاني'),
+                    ),
+                  ],
                 ],
               ),
             ),
