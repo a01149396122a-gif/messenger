@@ -226,9 +226,12 @@ jobs:
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           mkdir -p e2e-artifacts
           adb -s emulator-5554 logcat -d -v time > e2e-artifacts/logcat-5554.txt 2>&1 || true
+          # buffer الكراش بيفضل فيه الـfatal حتى لو الـbuffer الدوري اتلف.
+          adb -s emulator-5554 logcat -d -b crash -v time > e2e-artifacts/crash-5554.txt 2>&1 || true
+          adb -s emulator-5554 shell ls -la /data/tombstones > e2e-artifacts/tombstones-5554.txt 2>&1 || true
           adb -s emulator-5556 logcat -d -v time > e2e-artifacts/logcat-5556.txt 2>&1 || true
           # أسطر الكراش بس في ملخص الـrun: أسرع حاجة تتقري.
-          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-5554.txt; then
+          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-5554.txt e2e-artifacts/crash-5554.txt; then
             echo "### 🔴 كراش في اللوج (emulator-5554)" >> "$GITHUB_STEP_SUMMARY"
             grep -A15 "FATAL EXCEPTION" e2e-artifacts/logcat-5554.txt | head -40 >> "$GITHUB_STEP_SUMMARY" || true
           fi
