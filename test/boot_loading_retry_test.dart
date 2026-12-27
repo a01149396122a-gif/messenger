@@ -36,6 +36,21 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   });
 
+  testWidgets('نص «بياخد وقت أطول» بيظهر ومعاه زرار — مش رسالة بلا مخرج',
+      (tester) async {
+    await tester.pumpWidget(_app(BootLoadingScreen(onRetry: () async {})));
+    // ١٠ ثواني: النص بيقول إن التحميل بياخد وقت أطول.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.textContaining('بياخد وقت أطول'), findsOneWidget,
+        reason: 'النص مظهرش — التست بيسأل عن حالة مش موجودة');
+    expect(find.text('جرّب تاني'), findsOneWidget,
+        reason: 'رسالة بتقول فيه مشكلة من غير أي إجراء');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
+  });
+
   testWidgets('بعد المهلة بيظهر مخرج «جرّب تاني» وبينفّذ إعادة المحاولة',
       (tester) async {
     var retries = 0;
@@ -47,7 +62,9 @@ void main() {
       find.text('بنجهّز التطبيق… التحميل بياخد وقت أطول من المعتاد.'),
       findsOneWidget,
     );
-    expect(find.text('جرّب تاني'), findsNothing);
+    // النص ده بيقول للمستخدم إن فيه مشكلة، فالزرار بيبقى معاه — مفيش
+    // رسالة «فيه مشكلة» من غير مخرج (كان قبل كده بيظهر بعد ١٥ ثانية).
+    expect(find.text('جرّب تاني'), findsOneWidget);
 
     await tester.pump(BootLoadingScreen.retryAfter);
     expect(find.text('جرّب تاني'), findsOneWidget);

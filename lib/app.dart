@@ -755,7 +755,14 @@ class _BootLoadingScreenState extends State<BootLoadingScreen> {
   void _startTimers() {
     _slowTimer = Timer(const Duration(seconds: 10), // design-lint: ok (مؤقت)
         () {
-      if (mounted) setState(() => _slow = true);
+      if (!mounted) return;
+      // النص «بياخد وقت أطول» بيقول للمستخدم إن فيه مشكلة — فلازم يبقى
+      // معاه مخرج في نفس اللحظة. قبل كده الزرار كان بيظهر بعد ١٥ ثانية،
+      // يعني ٥ ثواني رسالة بلا إجراء (نفس عيب غلاف الويب بالظبط).
+      setState(() {
+        _slow = true;
+        _canRetry = true;
+      });
     });
     _retryTimer = Timer(BootLoadingScreen.retryAfter, () {
       if (mounted) setState(() => _canRetry = true);

@@ -6838,8 +6838,15 @@ class _ChatScreenState extends State<ChatScreen>
       width: box.width,
       height: box.height,
       fit: box.fit,
-      // الصورة بتنزل من غير سؤال، فمفيش حالة «مش منزّلة» تمنع التحميل.
-      alwaysLoad: true,
+      // **البوّابة هي اللي بتقرر، مش الفقاعة.**
+      //
+      // كان `alwaysLoad: true` هنا، وده كان بيعدّي إعداد «التنزيل التلقائي»
+      // بالكامل: صورة جاية في الشات كانت بتتنزّل من الشبكة من غير أي دوس
+      // حتى لو المستخدم قافل الصور (أو قافل الشبكة دي). مع `false`
+      // `CachedMediaImage` بيقرا الكاش الأول، ولو الصورة مش موجودة
+      // و`MediaDownloadPreferences` مش سامحة بيسيب زرار «نزّل» بدل ما
+      // يسحب من باقة المستخدم.
+      alwaysLoad: false,
       overlay: overlayWithBadge,
       // وضع التحديد بياخد الأولوية: الدوس بيحدد بدل ما يفتح العارض.
       onTap: () => _selecting
