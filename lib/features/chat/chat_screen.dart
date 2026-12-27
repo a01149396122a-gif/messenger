@@ -1569,6 +1569,10 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // الصفحة رجعت للفوكس: لو منتقي الويب لسه معلّق، العملية خلصت أو
+      // اتلغت — من غير السطر ده الحالة بتفضل مستنية للأبد.
+      final Completer<void>? pending = _webPickerReturn;
+      if (pending != null && !pending.isCompleted) pending.complete();
       _listen();
       // المؤقتات اللي اتقفلت في الخلفية ترجع تشتغل.
       _startLiveTimers();
@@ -7601,6 +7605,41 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// المنتقي مفتوح دلوقتي، ولسه مستنيين ردّه (الويب).
+  Completer<void>? _webPickerReturn;
+
+  /// بنستنى المنتقي مع حاجز أمان.
+  ///
+  /// على الويب المنتقي مدخل ملف في المتصفح: لو المستخدم قفله من غير اختيار،
+  /// مفيش حدث `change` بيوصل والـFuture بيفضل معلّق. الحل: أول ما الصفحة
+  /// ترجع للفوكس (`resumed`) والـfuture لسه معلّق، بنعتبر العملية خلصت —
+  /// مع مهلة قصيرة (٣٠٠ مللي) عشان الاختيار اللي بيوصل بعد الفوكس بلحظة
+  /// ما يضيعش. وعلى أندرويد/غيره المنتقي بيرجع `null` عادي، فمفيش حارس
+  /// زيادة — بس مهلة ٣٠ ثانية كشبكة أمان.
+  Future<T?> _awaitPicker<T>(Future<T?> future) async {
+    final Future<T?> guarded;
+    if (kIsWeb) {
+      final Completer<void> returned = Completer<void>();
+      _webPickerReturn = returned;
+      guarded = Future.any<T?>(<Future<T?>>[
+        future,
+        returned.future.then<T?>(
+          (_) => Future<T?>.delayed(
+            const Duration(milliseconds: 300),
+            () => null,
+          ),
+        ),
+      ]);
+    } else {
+      guarded = future;
+    }
+    try {
+      return await guarded.timeout(kPickerTimeout, onTimeout: () => null);
+    } finally {
+      _webPickerReturn = null;
+    }
+  }
+
   Future<void> _pickAndSend({required bool image}) async {
     if (!widget.chat.canWrite) {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
@@ -7622,12 +7661,17 @@ class _ChatScreenState extends State<ChatScreen>
     final List<PickedMedia> picked;
     try {
       if (image) {
-        final one = await MediaService.instance.pickImage();
+        final one = await _awaitPicker<PickedMedia>(
+          MediaService.instance.pickImage(),
+        );
         picked = one == null ? const <PickedMedia>[] : <PickedMedia>[one];
       } else {
         // مدير الملفات بقى بيسمح باختيار متعدد: نفس المسار، وكل ملف
         // بياخد معاينته وتعليقه قبل الإرسال.
-        picked = await MediaService.instance.pickFiles();
+        picked = await _awaitPicker<List<PickedMedia>>(
+              MediaService.instance.pickFiles(),
+            ) ??
+            const <PickedMedia>[];
       }
     } on ImageFormatUnsupported catch (e) {
       _toast(e.message);
@@ -7867,7 +7911,10 @@ class _ChatScreenState extends State<ChatScreen>
     List<PickedMedia> picked = const <PickedMedia>[];
     try {
       // اختيار متعدد: المستخدم بيعلّم على اللي عايزه في المعرض مرة واحدة.
-      picked = await MediaService.instance.pickGalleryMediaMulti();
+      picked = await _awaitPicker<List<PickedMedia>>(
+            MediaService.instance.pickGalleryMediaMulti(),
+          ) ??
+          const <PickedMedia>[];
     } on ImageFormatUnsupported catch (e) {
       _toast(e.message);
       return;
