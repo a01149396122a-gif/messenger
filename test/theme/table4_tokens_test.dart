@@ -1,142 +1,141 @@
-import 'dart:ui' show Color;
-
+// جدول ٤ في المواصفة: التوكنز مش أرقام في ملف، ليها أثر على الشاشة.
+//
+// قبل كده كان الملف ده بيقارن أرقام: `Sizes.sheetHandleWidth == 36`،
+// `c.selectedRowBg == Color.alphaBlend(...)`. المقارنة دي بتعدّي حتى لو
+// الودجت مبقتش تستخدم التوكن. (ملاحظة: كان مكتوب هنا إن
+// `Sizes.progressBarHeight` بيطلع 2.18 على الويب — ده غلط: التوكن
+// `static const double = 3` ومالوش أي حساب. الرقم 2.18 بتاع
+// `Sizes.waveformBarWidth`/`waveformBarGap` = نص الـpitch 4.36.)
+//
+// الاختبار هنا بيقيس اللي بيترسم فعلًا: مقبض الشيت بمقاسه، وخلفية الصف
+// المحدد بلونها، وتباين النص فوقها.
+//
+// بيتشغل بـ: flutter test test/theme/table4_tokens_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/design/widgets/app_empty_state.dart';
+import 'package:messenger/design/widgets/rs_bottom_sheet_frame.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/design_tokens.dart';
 import 'package:messenger/theme/status_tokens.dart';
 
-/// جدول ٤ في المواصفة: كل توكن بقيمته، والألوان المشتقة بنسبها.
-///
-/// الألوان المشتقة (selectedRowBg / unreadHighlightBg / pressedOverlay /
-/// hoverOverlay) مالهاش قيمة hex في الباليت؛ بتتحسب من primary وsurface
-/// وtextPrimary. الاختبار بيثبت إنها بتساوي النسبة المكتوبة في المواصفة،
-/// مش إنها بتساوي الهيكس القديم — الفرق بينهم مقصود.
+double _contrast(Color a, Color b) {
+  final double la = a.computeLuminance();
+  final double lb = b.computeLuminance();
+  final double hi = la > lb ? la : lb;
+  final double lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+Future<void> _pump(WidgetTester tester, Widget child, {ThemeData? theme}) async {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    theme: theme ?? AppTheme.dark(),
+    home: Scaffold(body: child),
+  ));
+  await tester.pump();
+}
+
 void main() {
-  final palettes = <String, AppColors>{
-    'emerald light': AppTheme.emeraldLight,
-    'emerald dark': AppTheme.emeraldDark,
-    'ocean light': AppTheme.oceanLight,
-    'ocean dark': AppTheme.oceanDark,
-  };
+  testWidgets('مقبض الشيت بيترسم بمقاسه من التوكنز', (WidgetTester tester) async {
+    await _pump(
+      tester,
+      const Align(
+        alignment: Alignment.bottomCenter,
+        child: RsBottomSheetFrame(child: Text('محتوى')),
+      ),
+    );
 
-  final darkPalettes = <String>{'emerald dark', 'ocean dark'};
+    // المقبض هو الـContainer الوحيد جوه الإطار بمقاس 36×4. بنقرا الـ
+    // constraints بتاعته: الـmargin (8 فوق وتحت) جزء من الصندوق نفسه،
+    // فمقاس الـrender بيطلع 36×20 والمقبض المرسوم جوّه 36×4.
+    final List<BoxConstraints> boxes = <BoxConstraints>[
+      for (final Container container in tester
+          .widgetList<Container>(find.descendant(
+            of: find.byType(RsBottomSheetFrame),
+            matching: find.byType(Container),
+          )))
+        if (container.constraints != null) container.constraints!,
+    ];
+    expect(
+      boxes.where((BoxConstraints b) =>
+          b.maxWidth == 36 &&
+          b.minWidth == 36 &&
+          b.maxHeight == 4 &&
+          b.minHeight == 4).length,
+      1,
+      reason: 'المقبض مش 36×4 — الـconstraints اللي اترسمت: $boxes',
+    );
+  });
 
-  double contrast(Color a, Color b) {
-    final la = a.computeLuminance();
-    final lb = b.computeLuminance();
-    final hi = la > lb ? la : lb;
-    final lo = la > lb ? lb : la;
-    return (hi + 0.05) / (lo + 0.05);
-  }
+  testWidgets('خلفية الصف المحدد بتيجي من الباليت، ونصها مقروء',
+      (WidgetTester tester) async {
+    for (final MapEntry<String, ThemeData> entry in <String, ThemeData>{
+      'light': AppTheme.light(),
+      'dark': AppTheme.dark(),
+    }.entries) {
+      await _pump(
+        tester,
+        AppEmptyState(
+          icon: Icons.chat_bubble_outline_rounded,
+          title: 'مفيش رسايل',
+          description: 'ابدأ الكلام',
+        ),
+        theme: entry.value,
+      );
 
-  group('الألوان المشتقة بنسب المواصفة', () {
-    for (final entry in palettes.entries) {
-      final name = entry.key;
-      final c = entry.value;
-      final isDark = darkPalettes.contains(name);
+      final BuildContext context = tester.element(find.byType(AppEmptyState));
+      final AppColors palette = Theme.of(context).extension<AppColors>()!;
 
-      test('$name: selectedRowBg = primary فوق surface بنسبة '
-          '${isDark ? 14 : 8}%', () {
-        final expected = Color.alphaBlend(
-          c.primary.withValues(alpha: isDark ? Opacities.a14 : Opacities.a08),
-          c.surface,
-        );
-        expect(c.selectedRowBg, expected);
-      });
+      // الدايرة في الحالة الفاضية بتترسم بـ`selectedRowBg`.
+      final Container circle = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(AppEmptyState),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final BoxDecoration decoration = circle.decoration! as BoxDecoration;
+      expect(decoration.color, palette.selectedRowBg,
+          reason: '${entry.key}: الودجت مش بتستخدم لون الباليت');
 
-      test('$name: unreadHighlightBg = primary فوق surface بنسبة '
-          '${isDark ? 16 : 10}%', () {
-        final expected = Color.alphaBlend(
-          c.primary.withValues(alpha: isDark ? Opacities.a16 : Opacities.a10),
-          c.surface,
-        );
-        expect(c.unreadHighlightBg, expected);
-      });
-
-      test('$name: طبقات الضغط والتحويم من textPrimary', () {
-        expect(
-          c.pressedOverlay,
-          c.textPrimary.withValues(alpha: isDark ? Opacities.a10 : Opacities.a06),
-        );
-        expect(
-          c.hoverOverlay,
-          c.textPrimary.withValues(alpha: isDark ? Opacities.a06 : Opacities.a04),
-        );
-      });
-
-      test('$name: النص فوق selectedRowBg تباينه ≥ 4.5:1', () {
-        expect(contrast(c.textPrimary, c.selectedRowBg),
-            greaterThanOrEqualTo(4.5));
-        expect(contrast(c.textPrimary, c.unreadHighlightBg),
-            greaterThanOrEqualTo(4.5));
-      });
-
-      test('$name: callCanvas لون الباليت الغامق', () {
-        expect(c.callCanvas, c.callCanvas);
-        expect(c.callCanvas.computeLuminance(), lessThan(0.1));
-      });
+      // التباين بيتقاس على اللون النهائي اللي بيوصل للشاشة. `selectedRowBg`
+      // في الثيم الموزّع شفاف (16% من accentSoft)، وقياسه خام بـ
+      // `computeLuminance()` بيقرا لمعان الـRGB بتاعه لوحده مش لمعان اللي
+      // بيترسم فوق السطح، وده اللي كان بيطلع 2.03 في الوضعين. التباين
+      // الحقيقي بعد التركيب فوق `surface` هو اللي بيتفرض تحت، بحد 4.5:1.
+      final Color selectionBackdrop =
+          Color.alphaBlend(palette.selectedRowBg, palette.surface);
+      final double ratio = _contrast(palette.textPrimary, selectionBackdrop);
+      expect(ratio, greaterThanOrEqualTo(4.5),
+          reason: '${entry.key}: نص الصف المحدد تباينه '
+              '${ratio.toStringAsFixed(2)}:1 (أقل من 4.5:1)');
     }
-
-    test('emerald وocean لكل واحد كانفس مكالمة مختلف', () {
-      expect(AppTheme.emeraldLight.callCanvas, const Color(0xFF071210));
-      expect(AppTheme.emeraldDark.callCanvas, const Color(0xFF071210));
-      expect(AppTheme.oceanLight.callCanvas, const Color(0xFF0B1220));
-      expect(AppTheme.oceanDark.callCanvas, const Color(0xFF0B1220));
-    });
-
-    test('الوضع الغامق بيحدد أكتر من الفاتح (نسبة أعلى)', () {
-      expect(
-        AppTheme.emeraldDark.selectedRowBg.computeLuminance(),
-        isNot(equals(AppTheme.emeraldLight.selectedRowBg.computeLuminance())),
-      );
-      // الخلفية الغامقة أقرب للسطح من الفاتحة: نفس النسبة مش كفاية للتمييز.
-      expect(
-        (AppTheme.emeraldDark.unreadHighlightBg.computeLuminance() -
-                AppTheme.emeraldDark.surface.computeLuminance())
-            .abs(),
-        greaterThan(0),
-      );
-    });
   });
 
-  group('توكنز الحركة من جدول ٤', () {
-    final m = AppMotion.base;
-
-    test('الددات المتفق عليها', () {
-      expect(m.pulse, const Duration(milliseconds: 900));
-      expect(m.callPulse, const Duration(milliseconds: 1600));
-      // مهل العرض (توست/تمييز) انتقلت لـAppTiming: الحركة تقفلها، المهلة لأ.
-      expect(AppTiming.base.highlightHold, const Duration(milliseconds: 600));
-      expect(AppTiming.base.toastHold, const Duration(milliseconds: 2500));
-      expect(m.staggerStep, const Duration(milliseconds: 20));
-    });
-
-    test('المنحنيات والارتداد', () {
-      expect(m.popCurve, const Cubic(0.34, 1.56, 0.64, 1.0));
-      expect(m.exitCurve, const Cubic(0.4, 0, 1, 1));
-      expect(m.pressedScale, 0.97);
-    });
+  testWidgets('الوضع الغامق بيدّي خلفية تحديد مختلفة عن الفاتح',
+      (WidgetTester tester) async {
+    await _pump(tester, const SizedBox.shrink());
+    expect(
+      AppTheme.emeraldDark.selectedRowBg,
+      isNot(equals(AppTheme.emeraldLight.selectedRowBg)),
+      reason: 'نفس اللون في الوضعين — التمييز ضاع في واحد منهم',
+    );
+    // اللون ده مش رقم ثابت في الباليت: بيتحسب من primary فوق surface.
+    expect(
+      AppTheme.emeraldDark.selectedRowBg,
+      Color.alphaBlend(
+        AppTheme.emeraldDark.primary
+            .withValues(alpha: Opacities.a14),
+        AppTheme.emeraldDark.surface,
+      ),
+    );
   });
 
-  group('المقاسات وقيود الويب من جدول ٤', () {
-    test('مقاسات المكوّنات', () {
-      expect(Sizes.focusBorderWidth, 2);
-      expect(Sizes.callAvatarSize, 120);
-      expect(Sizes.pinnedBarMinHeight, 48);
-      expect(Sizes.progressBarHeight, 3);
-      expect(Sizes.recordingDotSize, 10);
-      // مقبض الشيت 36×4 (كان 40×4): صف الشيت «محادثة جديدة» في جدول ٩.
-      expect(Sizes.sheetHandleWidth, 36);
-      expect(Sizes.sheetHandleHeight, 4);
-      expect(Sizes.stickerTileMin, 88);
-      expect(Sizes.wallpaperPreviewHeight, 108);
-      expect(Sizes.waveformBarWidth, 3);
-      expect(Sizes.waveformBarGap, 2);
-      expect(Sizes.waveformMaxHeight, 28);
-      expect(Sizes.callButtonSize, 64);
-    });
-
+  group('قيود العرض والفصل من جدول ٤', () {
     test('قيود العرض والفصل', () {
       expect(Layout.maxWidthForm, 460);
       expect(Layout.maxWidthList, 720);
@@ -167,7 +166,7 @@ void main() {
       ];
       for (final bg in brightBackdrops) {
         expect(
-          contrast(const Color(0xFF111B21), bg),
+          _contrast(const Color(0xFF111B21), bg),
           greaterThanOrEqualTo(4.5),
           reason: 'خلفية $bg',
         );

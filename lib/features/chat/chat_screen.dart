@@ -876,6 +876,12 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// رسايل المحادثة دي المستنية النت.
   int _outboxCount = 0;
+  /// فيه رسالة دخلت الطابور بسبب **انقطاع نت** (مش رفض سيرفر ولا rate limit).
+  /// `NetworkStatus` ممكن يقول «متصل» وإحنا لسه بناخد أخطاء شبكة (بلجن
+  /// الشبكة بيتأخر، والويب بيعتمد على `navigator.onLine`)، فالشريط كان
+  /// بيقول «بتتبعت دلوقتي» لرسالة مش بتتبعت خالص. العلم ده بيتشال أول ما
+  /// الشبكة ترجع فعلًا.
+  bool _queuedOffline = false;
 
   /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
   /// "حاول تاني" بدل ما تفضل تعيد بصمت.
@@ -1091,6 +1097,7 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted) return;
       _online.value = online;
       if (!online) return;
+      _queuedOffline = false;
       unawaited(_flushAfterReconnect());
       // رجع النت والشات لسه فاضي (اتفتح أوفلاين من غير كاش): بنسحب على
       // طول بدل ما نستنى دورة الفحص (٣٠ ثانية) والرسايل موجودة على
@@ -4947,7 +4954,10 @@ class _ChatScreenState extends State<ChatScreen>
           : 'الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
       return;
     }
-    setState(() => _outboxCount = _outboxCount + 1);
+    setState(() {
+      _outboxCount = _outboxCount + 1;
+      _queuedOffline = true;
+    });
     _syncOutboxRetryTimer();
     // الأعداد من الطابور نفسه: ممكن العنصر كان في الطابور كـfailed
     // واتشال وأتضاف تاني، فالعدّاد اليدوي بيبقى غلط.
@@ -8150,6 +8160,7 @@ class _ChatScreenState extends State<ChatScreen>
           thumb: thumb,
           replyTo: replyTo,
           duration: duration,
+          clientMsgId: clientId,
         );
       } else {
         _failUpload('فشل رفع الفيديو — ${AuthService.arabicError(e)}');
@@ -8320,6 +8331,7 @@ class _ChatScreenState extends State<ChatScreen>
     required File? thumb,
     String? replyTo,
     Duration? duration,
+    String? clientMsgId,
   }) async {
     String? thumbLocal;
     if (thumb != null) {
@@ -8346,6 +8358,7 @@ class _ChatScreenState extends State<ChatScreen>
       text: VideoMedia.displayName(media.name),
       type: 'file',
       replyTo: replyTo,
+      clientMsgId: clientMsgId,
       extra: <String, dynamic>{
         ...?_replyMetadata(replyTo),
         if (thumbLocal != null) 'thumb_local': thumbLocal,
@@ -8390,8 +8403,14 @@ class _ChatScreenState extends State<ChatScreen>
     required String type,
     String? replyTo,
     Map<String, dynamic>? extra,
+    String? clientMsgId,
   }) async {
-    final clientId = newClientMessageId();
+    // الـid اللي الفقاعة المؤقتة اتعملت بيه هو نفسه اللي بيتحفظ في الطابور:
+    // لو المحاولة الأولى وصلت للسيرفر والرد ضاع، إعادة الإرسال من الطابور
+    // بتروح بنفس الـclient_msg_id فالسيرفر بيمنع التكرار. قبل كده كان
+    // `newClientMessageId()` بيتنادي هنا، فالطابور بيبعت id جديد والضمانة
+    // اللي في `_sendMedia`/`_sendVideo` بتضيع بالظبط في حالة انقطاع النت.
+    final clientId = clientMsgId ?? newClientMessageId();
     String? stashed;
     try {
       final dir = Directory(
@@ -8436,6 +8455,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
     setState(() {
       _outboxCount = _outboxCount + 1;
+    _queuedOffline = true;
       _replyingTo = null;
     });
     _toast('مفيش نت — الملف هيتبعت لوحده لما يرجع');
@@ -8684,6 +8704,7 @@ class _ChatScreenState extends State<ChatScreen>
           text: _typedOrName(caption, media),
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
+          clientMsgId: clientId,
           extra: <String, dynamic>{
             ...?_replyMetadata(replyTo),
             // الطابور بيرفع المصغّرة مع الأصل لما النت يرجع (نفس مسار
@@ -12284,7 +12305,8 @@ class _ChatScreenState extends State<ChatScreen>
           // بانر الانقطاع بس هو اللي بيتبني لما الشبكة تتغير.
           ValueListenableBuilder<bool>(
             valueListenable: _online,
-            builder: (context, online, _) => _outboxBar(offline: !online),
+            builder: (context, online, _) =>
+                _outboxBar(offline: !online || _queuedOffline),
           ),
           // سطر «بيكتب…» هو اللي بيتبني لما حد يكتب، مش القايمة.
           ValueListenableBuilder<Map<String, DateTime>>(
