@@ -69,6 +69,19 @@ ASSET_COUNT=$(find "$SRC/assets" -type f | wc -l)
 [ "$ASSET_COUNT" -ge 20 ] || { echo "FAIL: أصول البناء $ASSET_COUNT ملف بس (بناء ناقص)"; exit 1; }
 echo "assets: $ASSET_COUNT ملف، الأصول كاملة"
 
+# ── بوابة النشر ─────────────────────────────────────────────────────────
+# البريفيو هو المسار اللي بيتنشر فعلًا (deploy_web.sh للجذر بس ومربوط بـmain)،
+# فالبوابة لازم تكون هنا وإلا تبقى بوابة على مسار مش مستخدم.
+# المخرج الطارئ: RELEASE_GATE_BYPASS=1 — والسبب يتكتب في وصف النشر.
+if [ "${RELEASE_GATE_BYPASS:-0}" = "1" ]; then
+  echo "⚠️  RELEASE_GATE_BYPASS=1 — بوابة النشر اتخطّت. السبب لازم يتكتب في وصف النشر." >&2
+else
+  python3 scripts/release_gate.py --new-bundle "$SRC/main.dart.js" || {
+    echo "خطأ: بوابة النشر رفضت البناء — مفيش نشر بريفيو. (المخرج الطارئ: RELEASE_GATE_BYPASS=1)" >&2
+    exit 1
+  }
+fi
+
 # ١) خدمة Flutter الفاضية مالهاش لازمة: تسجيلها هو اللي بيعمل timeout ٤ ثواني
 #    وبيسيب SW قديم شغال. بنمسحها، والحارس تحت بيفشل النشر لو رجعت.
 rm -f "$DST/flutter_service_worker.js"
