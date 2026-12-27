@@ -724,6 +724,87 @@ class SupabaseChatRepository implements ChatRepository {
     _chatPageCursors['$uid:$end'] = (at: at, id: id);
   }
 
+  /// مفتاح الصفحة اللي بعد [offset]: آخر صف اتقرأ عند الحد ده.
+  ///
+  /// المطابقة بالظبط هي الحالة العادية (الصفحة اللي قبلها سجّلت مفتاحها).
+  /// لو مش موجودة — القايمة اتبنت من `boot_snapshot`، أو صف اتضاف من البث
+  /// فبقى العدّاد المحلي مش مطابق لعدد اللي اتقرأ من السيرفر — بنجيب صف
+  /// الحدود نفسه بنداء صف واحد ونكمّل منه بالـkeyset. نداء صغير بدل صفحة
+  /// OFFSET بتكرر محادثة وتسقط التانية.
+  Future<({String at, String id})?> _chatCursorAt(
+    String uid,
+    int offset,
+  ) async {
+    if (offset <= 0) return null;
+    final exact = _chatPageCursors['$uid:$offset'];
+    if (exact != null) return exact;
+    try {
+      final rows = await _db
+          .from('chat_list')
+          .select('id,last_message_at')
+          .order('last_message_at', ascending: false)
+          .order('id', ascending: false)
+          .range(offset - 1, offset - 1);
+      if (rows.isNotEmpty) {
+        final row = rows.first;
+        final at = row['last_message_at'];
+        final id = row['id'];
+        if (at is String && id is String) {
+          final cursor = (at: at, id: id);
+          _chatPageCursors['$uid:$offset'] = cursor;
+          return cursor;
+        }
+      }
+    } catch (_) {
+      // نت أو صلاحيات: بنرجع لـOFFSET زي الأول بدل ما نوقف الترقيم.
+    }
+    return null;
+  }
+
+  /// بيسجّل آخر صف في أول صفحة جاية من `boot_snapshot` كأساس للصفحة
+  /// اللي بعدها (نفس دور [_rememberChatPage] في مسار `chat_list`).
+  ///
+  /// اللقطة لازم تكون أول الصفحة بترتيب القايمة نفسه عشان الصف الأخير
+  /// فيها يكون اللي بعده على طول. لو الترتيب مختلف — مثبّت مرفوع فوق، أو
+  /// وقت راجع لورا — مانسجّلش حاجة، والترقيم يكمّل بـOFFSET زي الأول بدل
+  /// ما نسقط محادثات.
+  void _rememberBootPage(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty) return;
+    ({String at, String id})? boundary;
+    DateTime? boundaryAt;
+    DateTime? previousAt;
+    for (final row in rows) {
+      final at = row['last_message_at'];
+      final id = row['id'];
+      if (id is! String) return;
+      if (at is! String) {
+        // محادثة من غير رسايل: وقتها فاضي وترتيب السيرفر بيحطها في الأول
+        // (NULLS FIRST). ظهورها بعد صف ليه وقت معناه إن الترتيب مش ترتيب
+        // القايمة.
+        if (previousAt != null) return;
+        continue;
+      }
+      final parsed = DateTime.tryParse(at);
+      if (parsed == null) return;
+      if (previousAt != null && parsed.isAfter(previousAt)) return;
+      previousAt = parsed;
+      // آخر صف في ترتيب القايمة: أقدم وقت، وعند التساوي أصغر id.
+      final current = boundary;
+      final currentAt = boundaryAt;
+      final bool older = current == null ||
+          currentAt == null ||
+          parsed.isBefore(currentAt) ||
+          (parsed.isAtSameMomentAs(currentAt) && id.compareTo(current.id) < 0);
+      if (older) {
+        boundary = (at: at, id: id);
+        boundaryAt = parsed;
+      }
+    }
+    if (boundary == null) return;
+    final uid = _db.auth.currentUser?.id ?? '';
+    _chatPageCursors['$uid:${rows.length}'] = boundary;
+  }
+
   Future<List<Map<String, dynamic>>> _chatRows({
     required int offset,
     required int limit,
@@ -733,10 +814,9 @@ class SupabaseChatRepository implements ChatRepository {
     // قبل ما السيرفر يرد.
     final uid = _db.auth.currentUser?.id ?? '';
     final key = '$uid:$offset:$limit';
-    // الصفحة اللي بعد الأولى بتكمّل من آخر صف في اللي قبلها. لو مش معروف
-    // (أول ترقيم بعد فتح التطبيق بلا تحميل أول، أو مقاس صفحة اتغيّر)
-    // بنرجع لـOFFSET مرة واحدة، واللي بعدها بيكمّل بالـkeyset.
-    final cursor = offset > 0 ? _chatPageCursors['$uid:$offset'] : null;
+    // الصفحة اللي بعد الأولى بتكمّل من آخر صف في اللي قبلها بالـkeyset.
+    // المفتاح بيتحدد جوه الطلب نفسه ([_chatCursorAt]): لو مش مسجّل من
+    // الصفحة اللي قبلها بندوّر على صف الحدود بنفسه بدل ما نرجع لـOFFSET.
     final existing = _chatsInFlight[key];
     if (existing != null) return existing;
     final recent = _chatsRecent[key];
@@ -747,6 +827,7 @@ class SupabaseChatRepository implements ChatRepository {
     late final Future<List<Map<String, dynamic>>> future;
     future = () async {
       try {
+        final cursor = await _chatCursorAt(uid, offset);
         // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
         var query = _db.from('chat_list').select(kChatListColumns);
         if (cursor != null) {
@@ -863,17 +944,25 @@ class SupabaseChatRepository implements ChatRepository {
     final map = Map<String, dynamic>.from(raw);
     final chats = <ChatSummary>[];
     final chatRows = map['chats'];
+    final parsedRows = <Map<String, dynamic>>[];
     if (chatRows is List) {
       for (final row in chatRows) {
         if (row is! Map) continue;
+        final mapRow = Map<String, dynamic>.from(row);
         try {
-          chats.add(ChatSummary.fromMap(Map<String, dynamic>.from(row)));
+          chats.add(ChatSummary.fromMap(mapRow));
+          parsedRows.add(mapRow);
         } catch (_) {
           // صف واحد بايظ ما يمنعش القايمة كلها — بيرجع للمسار القديم لو
           // القايمة طلعت فاضية.
         }
       }
     }
+    // اللقطة هي أول صفحة القايمة: بنسجّل آخر صف فيها أساسًا للصفحة اللي
+    // بعدها زي ما مسار `chat_list` بيسجّل. من غير كده أول «حمّل المزيد»
+    // بعد فتح التطبيق بيرجع لـOFFSET على عمود بيتغيّر مع كل رسالة — نفس
+    // العيب اللي الـkeyset بيقفله.
+    _rememberBootPage(parsedRows);
     final flags = <String, ChatFlags>{};
     final flagRows = map['flags'];
     if (flagRows is List) {
