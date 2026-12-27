@@ -107,19 +107,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: تطبيق المخطط
+      - name: سكيما للاختبار
         env:
           DB_URL: postgresql://postgres:postgres@localhost:54322/postgres
         run: |
           set -euo pipefail
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/000a_schema.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/000b_private_schema_push_config.sql
-          # ملفات _ROLLBACK بتلغي الباتشات اللي قبلها — مستثناة.
-          files=$(ls supabase/patch_*.sql | grep -v '_ROLLBACK\.sql$' | sort -V)
-          for f in $files; do
-            echo "== $f"
-            psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
-          done
+          if [ -f supabase/tests/fixtures/schema.sql ]; then
+            echo "بنستخدم fixture السكيما (نسخة سكيما فقط من القاعدة الحقيقية)."
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/schema.sql
+            echo "### السكيما: من fixture" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::مفيش fixture — إعادة بناء من الباتشات، ومعروفة إنها مش بتعدّي (٥ ملفات). شوف supabase/tests/fixtures/README.md"
+            echo "### السكيما: إعادة بناء من الباتشات (مش مدعومة)" >> "$GITHUB_STEP_SUMMARY"
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/000a_schema.sql
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/000b_private_schema_push_config.sql
+            # ملفات _ROLLBACK بتلغي الباتشات اللي قبلها — مستثناة.
+            files=$(ls supabase/patch_*.sql | grep -v '_ROLLBACK\.sql$' | sort -V)
+            for f in $files; do
+              echo "== $f"
+              psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+            done
+          fi
 
       - name: RLS + RPC
         env:

@@ -85,16 +85,24 @@ begin
   end if;
 end $$;
 
--- ── ٣) anon: صفر ────────────────────────────────────────────────────────
+-- ── ٣) anon: صفر أو ممنوع ───────────────────────────────────────────────
+-- مهم: anon مالوش أي grant على messages، فالمتوقع مش «صفر صف» — المتوقع
+-- إن الاستعلام نفسه يرمي 42501. التست القديم كان بيفترض صفر، فبيقع على
+-- الاستثناء بدل ما يعدّي.
 do $$
 declare n int;
 begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   set local role anon;
-  select count(*) into n from public.messages;
-  if n <> 0 then
-    raise exception 'anon شاف % رسالة', n;
-  end if;
+  begin
+    select count(*) into n from public.messages;
+    if n <> 0 then
+      raise exception 'anon شاف % رسالة', n;
+    end if;
+  exception
+    when insufficient_privilege then
+      raise notice 'OK: anon ممنوع تمامًا (42501)';
+  end;
 end $$;
 
 -- ── ٤) mark_chat_read: العضو بس، والناتج بيساوي آخر seq ────────────────
@@ -224,18 +232,24 @@ begin
 end $$;
 
 -- ── ١١) الحذف: مفيش DELETE مباشر على الرسايل (حذف ناعم بس) ──────────────
+-- النتيجتين المقبولتين: صفر صف، أو 42501. الاتنين معناهم «ممنوع».
 do $$
 declare n int;
 begin
   perform set_config('request.jwt.claims',
     '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
   set local role authenticated;
-  delete from public.messages
-   where chat_id = '00000000-0000-0000-0000-0000000000c1';
-  get diagnostics n = row_count;
-  if n <> 0 then
-    raise exception 'الحذف المباشر مسح % رسالة — المفروض صفر (حذف ناعم)', n;
-  end if;
+  begin
+    delete from public.messages
+     where chat_id = '00000000-0000-0000-0000-0000000000c1';
+    get diagnostics n = row_count;
+    if n <> 0 then
+      raise exception 'الحذف المباشر مسح % رسالة — المفروض صفر (حذف ناعم)', n;
+    end if;
+  exception
+    when insufficient_privilege then
+      raise notice 'OK: الحذف المباشر ممنوع (42501)';
+  end;
 end $$;
 
 -- ── ١٢) دُفعة إرسال: seq بيزيد واحد واحد ────────────────────────────────
