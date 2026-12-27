@@ -4,11 +4,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/errors/app_failure.dart';
 import '../../data/chat_repository.dart';
 import '../../data/external_link.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
+import '../../data/send_rate_limit.dart';
 import '../../domain/models/message.dart';
+import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
@@ -172,24 +175,81 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     _toast('مش قادر أشارك الملف');
   }
 
+  /// «حذف للجميع» لكل المحدد.
+  ///
+  /// **قبل كده كان بيحذف على طول من غير أي سؤال**، والمسار العادي في
+  /// المحادثة بيسأل دايمًا. تحديد غلطة واحدة هنا كان كفاية إن صور تتشال من
+  /// عند كل اللي في المحادثة، ومفيش تراجع (الحذف للجميع بيتنفّذ فورًا).
   Future<void> _deleteSelected() async {
     final ids = _selected.toList(growable: false);
     if (ids.isEmpty) return;
-    try {
-      for (final id in ids) {
+    final bool? confirmed = await _confirmDeleteSelected(ids.length);
+    if (confirmed != true || !mounted) return;
+    var deleted = 0;
+    Object? firstError;
+    for (final id in ids) {
+      try {
         await widget.repository
             .deleteMessage(chatId: widget.chatId, messageId: id);
+        deleted++;
+      } catch (error) {
+        // بنكمّل الباقي: عنصر أقدم من نافذة الحذف ما يمنعش اللي جواها.
+        firstError ??= error;
       }
-    } catch (_) {
-      if (mounted) _toast('مش قادر أحذف — جرّب تاني');
-      return;
     }
     if (!mounted) return;
+    // أي محاولة حصلت = نعيد القراءة، وإلا المحذوف يفضل معروض كأنه موجود.
     setState(() {
       _selected.clear();
       _reloadToken++;
     });
-    _toast('اتحذف');
+    if (firstError == null) {
+      _toast('اتحذف');
+      return;
+    }
+    // **بنقول الحقيقة.** «مش قادر أحذف» بعد ما جزء اتحذف فعلًا كانت رسالة
+    // مضلّلة: المستخدم إما يحسب مفيش حاجة اتشالت أو يحسب كله اتشال.
+    final SendRateLimit? rate = SendRateLimit.from(firstError);
+    final String reason = rate != null
+        ? 'حذفت بسرعة أكتر من المسموح — ${rate.message}'
+        : deletionFailureMessage(firstError, what: 'الحذف للجميع');
+    _toast(
+      deleted == 0
+          ? reason
+          : 'اتحذف ${Ar.number(deleted)} من ${Ar.number(ids.length)} — $reason',
+    );
+  }
+
+  /// تأكيد الحذف الجماعي، وبيعرض العدد.
+  Future<bool?> _confirmDeleteSelected(int count) {
+    return showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(
+          count == 1 ? 'حذف للجميع' : 'حذف ${Ar.number(count)} عناصر للجميع',
+        ),
+        content: Text(
+          count == 1
+              ? 'هيتشال من عندك وعند كل اللي في المحادثة. مفيش تراجع.'
+              : 'هيتشالوا من عندك وعند كل اللي في المحادثة. مفيش تراجع.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'حذف',
+              style: TextStyle(
+                color: Theme.of(dialogContext).colorScheme.error,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
