@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -120,7 +121,9 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   /// وضع التحديد مملوك للشاشة الأم: الشريط العلوي هو اللي بيتحول، والتبويب
   /// بيقرأ منه ويعرض العلامات. لو التبويب كان مالك الحالة، الشريط كان لازم
   /// يسمع له — وده اللي بيكسر لما المستخدم يتنقل بين التبويبات.
-  final Set<String> _selected = <String>{};
+  /// **الترتيب محفوظ:** `LinkedHashSet` بيرجّع العناصر بترتيب ما
+  /// اتضافت، فالمشاركة تعرف مين أول واحد المستخدم اختاره.
+  final Set<String> _selected = LinkedHashSet<String>();
 
   /// العناصر المحمّلة في كل تبويب (بترفعها التبويبات) — المشاركة محتاجة
   /// مسار الملف، والمسار مش موجود في الـid.
@@ -140,10 +143,18 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     });
   }
 
+  /// أول عنصر **اتحدد** — بترتيب التحديد، مش بترتيب الشبكة.
+  ///
+  /// قبل كده كان بيلف على العناصر المحمّلة (الأحدث الأول) وبيرجّع أول واحد
+  /// منها موجود في التحديد. يعني اللي يحدد الأقدم الأول وبعده الأحدث كان
+  /// بيتبعت له الأحدث — عكس اللي اختاره. الاختيار نفسه محفوظ بترتيبه في
+  /// [_selected]، فبندوّر بيه هو الأول.
   ChatMessage? get _firstSelected {
-    for (final entry in _loaded.entries) {
-      for (final message in entry.value) {
-        if (_selected.contains(message.id)) return message;
+    for (final id in _selected) {
+      for (final entry in _loaded.entries) {
+        for (final message in entry.value) {
+          if (message.id == id) return message;
+        }
       }
     }
     return null;
