@@ -6929,6 +6929,25 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// شارة «GIF» على أي بديل للصورة (مربع تنزيل يدوي / فشل / منتهية).
+  ///
+  /// قبل كده الشارة كانت بتركب على مسار الصورة المنزّلة بس، فأول ما المستخدم
+  /// يشوف الصورة قبل ما تتحمّل (أو التحميل التلقائي مقفول) الشارة كانت
+  /// بتختفي — يعني الصورة المتحركة كانت بتبان صورة ساكنة عادية.
+  Widget _withGifBadge(ChatMessage message, Widget child) {
+    if (message.metadata?['animated'] != true) return child;
+    return Stack(
+      children: <Widget>[
+        child,
+        const PositionedDirectional(
+          top: Space.u6,
+          end: Space.u6,
+          child: _GifBadge(),
+        ),
+      ],
+    );
+  }
+
   /// فقاعة الصورة وهي بتترفع: الملف المحلي بمقاس الصندوق الحقيقي،
   /// وفوقه نسبة الرفع. مفيش سبينر على مربع فاضي.
   Widget _pendingImageBubble(ChatMessage message, {Widget? overlay}) {
@@ -7044,7 +7063,11 @@ class _ChatScreenState extends State<ChatScreen>
     _ensureMediaGate(message);
     final _ManualMediaState? manual = _manualMedia[message.id];
     if (manual != null) {
-      return _manualMediaBox(message, manual, width: box.width, height: box.height);
+      return _withGifBadge(
+        message,
+        _manualMediaBox(message, manual,
+            width: box.width, height: box.height),
+      );
     }
     if (path == null) {
       // رسالة صورة من غير مسار: كانت بتترسم أيقونة غامقة على خلفية غامقة
@@ -7056,11 +7079,14 @@ class _ChatScreenState extends State<ChatScreen>
         debugPrint('chat image without path: ${message.id}');
       }
       _markMediaFailed(message.id);
-      return _manualMediaBox(
+      return _withGifBadge(
+        message,
+        _manualMediaBox(
         message,
         const _ManualMediaState(failure: VideoFailureReason.unknown),
         width: box.width,
         height: box.height ?? box.width,
+        ),
       );
     }
     // صورتك انت: الملف موجود على جهازك أصلًا، فمفيش أي سبب تسأل «نزّل»

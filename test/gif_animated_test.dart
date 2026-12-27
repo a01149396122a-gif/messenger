@@ -158,7 +158,9 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    await tester.tap(find.text('المعرض'));
+    // شيت المرفقات بقى شبكة أيقونات من غير نص («المعرض» اتشال في التصميم
+    // الجديد)، فبندوس على أيقونة المعرض نفسها.
+    await tester.tap(find.byIcon(Icons.photo_library_rounded).first);
     await _settle(tester);
     expect(find.byTooltip('إرسال'), findsOneWidget);
     await tester.tap(find.byTooltip('إرسال'));
