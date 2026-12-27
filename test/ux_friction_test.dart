@@ -20,6 +20,34 @@ import 'fake_status_repository.dart';
 
 Widget app(Widget home) => MaterialApp(theme: AppTheme.dark(), home: home);
 
+/// ضغطة مطولة على محادثة بقت بتدخل وضع التحديد (زي واتساب)، وشيت الخيارات
+/// بقى ورا زرار ⋮ «خيارات المحادثة» في هيدر التحديد (chat_list_screen.dart:2821).
+/// الدالة دي بتوصّل الاختبار للشيت من غير ما تكرر الخطوتين في كل تست.
+Future<void> openChatActions(WidgetTester tester, String title) async {
+  if (find.byTooltip('خيارات المحادثة').evaluate().isEmpty) {
+    await tester.longPress(find.text(title));
+    await tester.pumpAndSettle();
+  }
+  final more = find.byTooltip('خيارات المحادثة').evaluate().isNotEmpty
+      ? find.byTooltip('خيارات المحادثة')
+      : find.byIcon(Icons.more_vert);
+  if (more.evaluate().isNotEmpty) {
+    await tester.tap(more.first);
+    await tester.pumpAndSettle();
+  }
+}
+
+/// بعد إجراء من شيت الخيارات، وضع التحديد بيفضل شغّال (الشيت مش بيقفل
+/// التحديد). الهيدر العادي (زرار الأرشيف مثلاً) مش بيبان وإنت في وضع
+/// التحديد، فبنقفل التحديد صريح زي ما المستخدم بيعمل.
+Future<void> exitSelection(WidgetTester tester) async {
+  final close = find.byTooltip('إلغاء التحديد');
+  if (close.evaluate().isNotEmpty) {
+    await tester.tap(close.first);
+    await tester.pumpAndSettle();
+  }
+}
+
 /// أول فتحة للتطبيق بتطلع سؤال إعفاء البطارية؛ بنقفله عشان نوصل للشاشة.
 Future<void> settleHome(WidgetTester tester) async {
   await tester.pumpAndSettle();
@@ -128,7 +156,7 @@ void main() {
     await settleHome(tester);
     expect(find.text('٢'), findsOneWidget);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     expect(find.text('تحديد كمقروء'), findsOneWidget);
     expect(find.text('اكتم ٨ ساعات'), findsOneWidget);
@@ -151,7 +179,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     await tester.tap(find.text('اكتم ٨ ساعات'));
     await tester.pumpAndSettle();
@@ -160,7 +188,7 @@ void main() {
     // لسماعة مشطوبة).
     expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
     await tester.tap(find.text('ثبّت المحادثة'));
@@ -178,7 +206,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     expect(find.text('اكتم دائماً'), findsOneWidget);
     await tester.tap(find.text('اكتم دائماً'));
@@ -186,7 +214,7 @@ void main() {
     expect(repo.calls, contains('setChatMute:chat-1'));
     // العلامة بانت في الصف على طول، والكتم بيفضل مفتوح مش بيقفل بعد ٨ ساعات.
     expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
     expect(find.text('اكتم دائماً'), findsNothing);
@@ -208,7 +236,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     // الشيت بيتسكرول، فمفيش بند بيتقص ولا الشاشة بتطفح.
     expect(find.text('امسح المحادثة عندي'), findsOneWidget);
@@ -226,7 +254,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('امسح المحادثة عندي'));
     await tester.pumpAndSettle();
@@ -252,7 +280,7 @@ void main() {
     // مفيش زرار أرشيف قبل ما يكون فيه حاجة مؤرشفة.
     expect(find.byTooltip('المؤرشفة'), findsNothing);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('أرشفة'));
     await tester.pumpAndSettle();
@@ -263,6 +291,7 @@ void main() {
     // اختفت من القايمة الرئيسية والمجموعة لسه.
     expect(find.text('سارة'), findsNothing);
     expect(find.text('الشلة'), findsOneWidget);
+    await exitSelection(tester);
 
     // زرار الأرشيف بان، وبيفتح شاشة المؤرشفة.
     await tester.tap(find.byTooltip('المؤرشفة'));
@@ -271,7 +300,7 @@ void main() {
     expect(find.text('الشلة'), findsNothing);
 
     // الرجوع من الأرشيف.
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('رجّعها للقايمة'));
     await tester.pumpAndSettle();
@@ -280,8 +309,12 @@ void main() {
     expect(repo.calls, contains('setChatArchived:chat-1:false'));
     expect(find.text('مفيش محادثات مؤرشفة'), findsOneWidget);
 
-    // رجوع للقايمة الرئيسية: سارة موجودة تاني.
-    await tester.tap(find.byTooltip('رجوع للمحادثات'));
+    // رجوع للقايمة الرئيسية: الأرشيف بقى مفتاح في نفس الهيدر (مفيش شاشة
+    // منفصلة ولا زرار رجوع)، وجوّه الأرشيف نفس الزرار tooltip بتاعه
+    // «رجّعها للقايمة» (chat_list_screen.dart:3306)، فبنقلبه بيه.
+    // الرجوع من الأرشيف: الحالة الفاضية فيها طريق خروج صريح
+    // «ارجع للمحادثات» (وزرار الهيدر بقى «الأرشيف» شريحة في الفلاتر).
+    await tester.tap(find.text('ارجع للمحادثات'));
     await tester.pumpAndSettle();
     expect(find.text('سارة'), findsOneWidget);
   });
@@ -330,7 +363,7 @@ void main() {
     await settleHome(tester);
     expect(find.text('١'), findsNothing);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     expect(find.text('تحديد كغير مقروء'), findsOneWidget);
     await tester.tap(find.text('تحديد كغير مقروء'));
@@ -355,7 +388,11 @@ void main() {
 
     expect(find.text('شلة الشغل'), findsOneWidget);
 
-    await tester.tap(find.text('وصف المجموعة'));
+    // تعديل الوصف بقى من ⋮ «المزيد» في هيدر معلومات المجموعة
+    // (group_info_screen.dart:1720)، والحوار نفسه عنوانه «وصف المجموعة».
+    await tester.tap(find.byTooltip('المزيد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تعديل الوصف'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'شلة الشغل والقهوة');
     await tester.tap(find.text('حفظ'));
@@ -375,7 +412,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await tester.longPress(find.text('سارة'));
+    await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('أرشفة'));
     await tester.pumpAndSettle();
@@ -409,36 +446,37 @@ void main() {
     // البحث رجع فاضي والقايمة رجعت.
     expect(find.text('مفيش محادثة بالاسم ده'), findsNothing);
     expect(find.text('سارة'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byType(TextField).first).controller?.text,
-        isEmpty);
+    // «امسح البحث» بيخرج من وضع البحث كمان (مش بيمسح النص بس): شريط
+    // البحث بيتقفل، فمفيش حقل نص على الشاشة أصلاً.
+    expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {
+  testWidgets('الإعدادات: مفيش صف «اللغة» بلا إجراء', (tester) async {
     final repo = FakeRepository();
     await tester.pumpWidget(app(SettingsScreen(
         repository: repo, auth: AuthService(), me: repo.me)));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('اللغة'), 200);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('اللغة'));
-    await tester.pumpAndSettle();
-
-    // مفيش شاشة فاضية: الصف بيقول الحقيقة في مكانه.
+    // «اللغة» اتشالت من الإعدادات عن قصد: التطبيق عربي بس، والصف كان
+    // شكله إعداد من غير أي إجراء (settings_screen.dart:836). الاختبار
+    // بيحرس القرار: الصف ميرجعش كزينة، ومفيش شاشة لغة فاضية.
+    expect(find.text('اللغة'), findsNothing);
+    expect(find.text('العربية فقط حاليًا'), findsNothing);
     expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsNothing);
     expect(find.text('الإعدادات'), findsOneWidget);
-    // الصف بقى معلوماتي ومابيفتحش شاشة، ونصه «العربية فقط حاليًا».
-    expect(find.text('العربية فقط حاليًا'), findsOneWidget);
-    expect(find.textContaining('مفيش لغات تانية'), findsNothing);
   });
 
-  testWidgets('الإشعارات: مفيش أدوات تشخيص للمطور', (tester) async {
+    testWidgets('الإشعارات: مفيش أدوات تشخيص للمطور', (tester) async {
     await tester.pumpWidget(app(const NotificationsSettingsScreen()));
     await tester.pumpAndSettle();
 
     expect(find.text('قياس التأخير'), findsNothing);
     expect(find.text('آخر إشعار'), findsNothing);
     expect(find.text('قياس تأخير الإشعارات'), findsNothing);
+    // الشاشة مش كلها مبنية مرة واحدة: قسم «الإشعارات في الخلفية» تحت
+    // الطية، فلازم ننزل له قبل ما نتأكد إنه مش مكرر.
+    await tester.scrollUntilVisible(find.text('الإشعارات في الخلفية'), 200);
+    await tester.pumpAndSettle();
     // عنوان القسم مش مكرر بنفس نص الصف.
     expect(find.text('الإشعارات في الخلفية'), findsOneWidget);
     expect(find.text('مش بتوصلك إشعارات؟'), findsOneWidget);
