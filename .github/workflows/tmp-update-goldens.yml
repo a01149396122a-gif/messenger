@@ -20,7 +20,15 @@ jobs:
       # التطبيق أصلاً (الصف بتاعه تحت حد الشاشة)، وفشلها الحالي (6.59%،
       # 21684px) سببه شريط علوي مختلف ومش من الاسم — توليدها هنا بيحط
       # الفرق ده في اللقطة من غير داعي.
-      - run: flutter test --update-goldens test/audit_shots_test.dart test/settings_shots_test.dart test/call_ui_shots_test.dart
+      #
+      # (٢٠٢٦-١٢-٢٧) خمس تستات كانت **برّه** الوركفلو خالص، فلقطاتها
+      # كانت بتفضل قديمة مع أي تغيير شكل ومحدش بيرجّعها:
+      #   media_shots_test      → shots/media/now.png (استدارة الميديا)
+      #   design_pass_shots_test→ ١٨ dp_status* + ١٢ dp_chats*
+      #   all_screens_shots_test→ s_chats_*/s_chat_* (شريط الحالات والقايمة)
+      #   chat_redesign_shots_test → light/dark/emerald* (شاشة المحادثة)
+      #   chat_states_shots_test   → حالات شاشة المحادثة
+      - run: flutter test --update-goldens test/audit_shots_test.dart test/settings_shots_test.dart test/call_ui_shots_test.dart test/media_shots_test.dart test/design_pass_shots_test.dart test/all_screens_shots_test.dart test/chat_redesign_shots_test.dart test/chat_states_shots_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: goldens
