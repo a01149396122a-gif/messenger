@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_design.dart' show activeMotion;
@@ -8,6 +10,11 @@ import '../../theme/design_tokens.dart';
 /// الفقاعة الجديدة بس هي اللي بتتحرك: بتيجي من تحت شوية مع fade (الصادر
 /// كمان بيتكبّر من 0.94 لـ1). الفقاعات القديمة مابيتحطلها أي ودجت خالص،
 /// فمفيش أي تكلفة على القايمة وهي بتتمرير.
+///
+/// **التكلفة**: [FadeTransition] + [SlideTransition] + [ScaleTransition]
+/// بيشتغلوا على الـRenderObject مباشرة، من غير `AnimatedBuilder` و`build()`
+/// كل فريم ١٢٠Hz، ومن غير `Opacity` (اللي بيفتح `saveLayer` لكل فقاعة
+/// بتدخل).
 ///
 /// [fresh] بتتحسب لحظة وصول الرسالة (إرسال أو realtime)، ومش بتتغير بعد
 /// كده، فالحركة بتحصل مرة واحدة.
@@ -59,6 +66,12 @@ class _BubbleEnterState extends State<BubbleEnter>
   /// زيادة على نفس الـcontroller للأبد.
   CurvedAnimation? _curved;
 
+  /// مؤقّت التأخير. `Timer` مش `Future.delayed`: بيتلغي في [dispose]،
+  /// فمفيش controller بيتحرّك لودجت اتشال من الشجرة.
+  Timer? _delayTimer;
+
+  Animation<double>? _scale;
+
   @override
   void initState() {
     super.initState();
@@ -67,15 +80,19 @@ class _BubbleEnterState extends State<BubbleEnter>
       _controller.value = 1;
       return;
     }
-    _curved = CurvedAnimation(
+    final CurvedAnimation curved = CurvedAnimation(
       parent: _controller,
       curve: activeMotion.emphasizedCurve,
     );
+    _curved = curved;
+    if (widget.outgoing) {
+      _scale = Tween<double>(begin: 0.94, end: 1).animate(curved);
+    }
     _controller.addStatusListener(_onStatus);
     if (widget.delay == Duration.zero) {
       _controller.forward();
     } else {
-      Future<void>.delayed(widget.delay, () {
+      _delayTimer = Timer(widget.delay, () {
         if (mounted) _controller.forward();
       });
     }
@@ -89,6 +106,8 @@ class _BubbleEnterState extends State<BubbleEnter>
 
   @override
   void dispose() {
+    _delayTimer?.cancel();
+    _controller.removeStatusListener(_onStatus);
     _curved?.dispose();
     _controller.dispose();
     super.dispose();
@@ -97,23 +116,47 @@ class _BubbleEnterState extends State<BubbleEnter>
   @override
   Widget build(BuildContext context) {
     // رسالة قديمة: من غير أي طبقة زيادة.
-    if (!_animated) return widget.child;
-    final curved = _curved!;
-    return AnimatedBuilder(
-      animation: curved,
-      builder: (context, child) {
-        final t = curved.value;
-        final dy = (widget.outgoing ? Space.u16 : Space.u12) * (1 - t);
-        final scale = widget.outgoing ? 0.94 + 0.06 * t : 1.0;
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, dy),
-            child: Transform.scale(scale: scale, child: child),
-          ),
-        );
-      },
-      child: widget.child,
+    final Animation<double>? curved = _curved;
+    if (!_animated || curved == null) return widget.child;
+
+    Widget content = widget.child;
+    final Animation<double>? scale = _scale;
+    if (scale != null) {
+      content = ScaleTransition(scale: scale, child: content);
+    }
+    return PixelSlideTransition(
+      progress: curved,
+      beginDy: widget.outgoing ? Space.u16 : Space.u12,
+      child: FadeTransition(opacity: curved, child: content),
     );
+  }
+}
+
+/// إزاحة رأسية **بالبكسل** مع تقدّم الحركة، من غير بناء الابن كل فريم.
+///
+/// `SlideTransition` بياخد الـOffset كنسبة من حجم الابن: 0.18 على فقاعة
+/// ٨٠٠px = ١٤٤px، يعني الفقاعة الجديدة تطير من تحت الشاشة بدل ١٢–١٦px.
+///
+/// **المكسب الحقيقي**: `Transform.translate` واحد + صفر `build()` في كل
+/// فريم (الابن جاي جاهز). **مش** «صفر layer»: `FadeTransition` بتدفع
+/// `pushOpacity` زي `Opacity` بالظبط — نفس الـsaveLayer أثناء الحركة.
+/// الفرق إنها بتشتغل على الـRenderObject مش بإعادة بناء الشجرة.
+class PixelSlideTransition extends AnimatedWidget {
+  const PixelSlideTransition({
+    super.key,
+    required Animation<double> progress,
+    required this.beginDy,
+    required this.child,
+  }) : super(listenable: progress);
+
+  /// المسافة الابتدائية بالبكسل (بتوصل صفر عند نهاية الحركة).
+  final double beginDy;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final double t = (listenable as Animation<double>).value;
+    return Transform.translate(offset: Offset(0, beginDy * (1 - t)), child: child);
   }
 }

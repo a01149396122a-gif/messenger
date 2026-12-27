@@ -678,10 +678,13 @@ class _MediaViewerState extends State<MediaViewer>
       // الخلفية نفسها هي الكانفس (mediaCanvas): بتبهت مع السحب فيبان
       // الشات اللي ورا. السكافولد نفسه شفاف عشان ده يبان.
       backgroundColor: Colors.transparent,
-      body: Opacity(
-        opacity: 1 - _kCanvasFade * _dragProgress,
-        child: Container(
-          color: c.mediaCanvas,
+      // الخلفية هي اللي بتبهت مع السحب (زي واتساب) — مش `Opacity` على
+      // الشاشة كلها، اللي كان بيفتح saveLayer على 1224×2720 في كل فريم
+      // سحب على Mali-G57 MC2. الصورة والتحكم بيفضلوا واضحين.
+      body: Container(
+        color: c.mediaCanvas.withValues(
+          alpha: (1 - _kCanvasFade * _dragProgress).clamp(0.0, 1.0),
+        ),
           child: SafeArea(
         // CallbackShortcuts برّه الـFocus: مفاتيح الكيبورد بتطلع من الـfocus
         // node اللي عليه التركيز لفوق، فلو كان جوه ماكانش هيشوفها.
@@ -849,7 +852,6 @@ class _MediaViewerState extends State<MediaViewer>
               ],
             ),
           ),
-        ),
         ),
         ),
       ),

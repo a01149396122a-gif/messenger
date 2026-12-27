@@ -10,18 +10,22 @@ import '../../theme/design_tokens.dart';
 /// أول [maxCount] عنصر بس بيتحركوا: القايمة الطويلة مش محتاجة تكلفة
 /// أنيميشن لكل صف، واللي تحت بيظهر وهو بيتسكرول زي العادي.
 ///
+/// **التكلفة**: controller واحد لكل صف بيتحرك، و[FadeTransition] +
+/// [SlideTransition] بيرسموا من غير استدعاء `build()` كل فريم — مش
+/// `AnimatedSlide` + `AnimatedOpacity` (اتنين controllers و`setState` كل
+/// فريم، وأغلفة بتفضل في الشجرة للأبد).
+///
 /// بيتقفل تمامًا (مفيش ودجت زيادة ولا مؤقت) لما:
 /// - الحركة مقفولة (`activeMotion.locked`)، أو
-/// - النظام طالب تقليل الحركة ([MediaQuery.disableAnimationsOf]).
-///
-/// وبيتحسب مرة واحدة لكل عنصر: بعد أول ظهور العنصر مش بيرجع يتحرك مهما
-/// حصل إعادة بناء للقايمة.
+/// - النظام طالب تقليل الحركة ([MediaQuery.disableAnimationsOf])، أو
+/// - [enabled] بتبقى `false` (الصفوف جاية من الكاش: القايمة تفتح فورًا).
 class StaggerIn extends StatefulWidget {
   const StaggerIn({
     super.key,
     required this.index,
     required this.child,
     this.maxCount = 12,
+    this.enabled = true,
   });
 
   /// ترتيب العنصر في القايمة.
@@ -32,6 +36,12 @@ class StaggerIn extends StatefulWidget {
   /// آخر عنصر بيشارك في التدرّج.
   final int maxCount;
 
+  /// `false` = الصف يظهر على طول من غير أي حركة.
+  ///
+  /// بيتحط `false` لما القايمة تترسم من الكاش: المستخدم مستني يشوف
+  /// محادثاته، مش يشوفها بتتدرّج.
+  final bool enabled;
+
   /// الخطوة بين عنصر والتالي: ٢ × [AppMotion.staggerStep] = ٤٠ms.
   static Duration stepOf(AppMotion motion) => motion.staggerStep * 2;
 
@@ -39,57 +49,70 @@ class StaggerIn extends StatefulWidget {
   State<StaggerIn> createState() => _StaggerInState();
 }
 
-class _StaggerInState extends State<StaggerIn> {
-  bool _shown = false;
+class _StaggerInState extends State<StaggerIn>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  CurvedAnimation? _curved;
+  Animation<Offset>? _slide;
   Timer? _timer;
+  bool _animate = false;
 
   @override
   void initState() {
     super.initState();
-    _schedule();
+    final AppMotion motion = activeMotion;
+    _animate = widget.enabled &&
+        !motion.locked &&
+        widget.index < widget.maxCount;
+    if (!_animate) return;
+
+    final AnimationController controller = AnimationController(
+      vsync: this,
+      duration: motion.normal,
+    );
+    final CurvedAnimation curved = CurvedAnimation(
+      parent: controller,
+      curve: motion.enterCurve,
+    );
+    _controller = controller;
+    _curved = curved;
+    _slide = Tween<Offset>(
+      begin: Offset(0, motion.staggerSlide),
+      end: Offset.zero,
+    ).animate(curved);
+
+    final Duration delay = StaggerIn.stepOf(motion) * widget.index;
+    if (delay == Duration.zero) {
+      controller.forward();
+    } else {
+      _timer = Timer(delay, () {
+        if (mounted) controller.forward();
+      });
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _curved?.dispose();
+    _controller?.dispose();
     super.dispose();
-  }
-
-  void _schedule() {
-    if (widget.index >= widget.maxCount) {
-      _shown = true;
-      return;
-    }
-    final AppMotion motion = activeMotion;
-    if (motion.locked) {
-      _shown = true;
-      return;
-    }
-    _timer = Timer(StaggerIn.stepOf(motion) * widget.index, () {
-      if (!mounted) return;
-      setState(() => _shown = true);
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final AppMotion motion = context.motion;
+    final Animation<double>? opacity = _curved;
+    final Animation<Offset>? slide = _slide;
     // تقليل الحركة من النظام بيوقف التدرّج حتى لو مفتاح التطبيق مفتوح.
-    if (motion.locked ||
-        MediaQuery.maybeDisableAnimationsOf(context) == true ||
-        widget.index >= widget.maxCount) {
+    if (!_animate ||
+        opacity == null ||
+        slide == null ||
+        MediaQuery.maybeDisableAnimationsOf(context) == true) {
       return widget.child;
     }
-    return AnimatedSlide(
-      offset: _shown ? Offset.zero : Offset(0, motion.staggerSlide),
-      duration: motion.normal,
-      curve: motion.enterCurve,
-      child: AnimatedOpacity(
-        opacity: _shown ? 1 : 0,
-        duration: motion.normal,
-        curve: motion.enterCurve,
-        child: widget.child,
-      ),
+    return SlideTransition(
+      position: slide,
+      child: FadeTransition(opacity: opacity, child: widget.child),
     );
   }
 }

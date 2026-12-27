@@ -825,8 +825,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
   /// 72 (بُعده عن القاع) + 40 (FloatingActionButton.small) + 8 فاصل.
   static const double _fabSpace = 128;
-  int _recSeconds = 0;
-  Timer? _recTimer;
+  /// ثواني التسجيل الجارية لشريط «بنسجل …» (المسار القديم، بيتفعّل بس لو
+  /// `FeatureFlags.voiceLockAndPause` اتقفل). الستريم الحقيقي في الإنتاج هو
+  /// `VoiceRecordController.elapsed`، والعدّاد ده بيتصفّر عند البدء وبس —
+  /// مفيش مؤقّت بيعدّ هنا.
+  final ValueNotifier<int> _recSeconds = ValueNotifier<int>(0);
   bool _sendingVoice = false;
 
   /// كتم/تثبيت المحادثة دي.
@@ -1000,14 +1003,21 @@ class _ChatScreenState extends State<ChatScreen>
   /// ميزانية فك الكاش في الفريم الواحد بالمللي.
   ///
   /// الفك محدود بالوقت مش بعدد ثابت: رسالة تقيلة ورسالة خفيفة مش زي
-  /// بعض، والجهاز البطيء مش زي السريع. ٨ مللي فك + البناء والرسم بيسيبوا
-  /// الفريم تحت ١٦ مللي، و٢٠٠ رسالة بتخلص في كام فريم بدل مهمة واحدة
-  /// طويلة.
-  static const int _cacheDecodeBudgetMs = 8;
+  /// بعض، والجهاز البطيء مش زي السريع. ٢ مللي على إطار ١٢٠Hz (٨.٣٣ms)
+  /// بيسيبوا أكتر من ٦ مللي للبناء والرسم؛ ٨ مللي كانوا بياكلوا ٩٦% من
+  /// الإطار على Helio G200 وأول سكرول بعد الفتح كان بيتقطّع.
+  static const int _cacheDecodeBudgetMs = 2;
 
   /// أقل عدد رسايل بتتفك في أول دفعة حتى لو الميزانية خلصت — أول شاشة
   /// لازم يبقى فيها رسايل، مش فاضية.
   static const int _cacheFirstChunkMin = 4;
+
+  /// أقصى عدد عناصر بنفحصها في الفريم الواحد، حتى لو كلهم اترموا بالفلترة.
+  ///
+  /// لازم في الحلقتين (أول دفعة وتكميل الكاش): الفلترة أرخص من المللي،
+  /// فلو الكاش كله مفلتر الساعة ما بتتحركش والحلقة بتلف على الباقي كله
+  /// في فريم واحد — نفس التقطيع اللي الفك المتدرّج موجود عشان يمنعه.
+  static const int _cacheMaxScanPerFrame = 80;
 
   /// مفتاح رجوع: `--dart-define=CHUNKED_CACHE_DECODE=false` بيرجّع الفك
   /// القديم (كله مرة واحدة) من غير أي تغيير تاني.
@@ -1464,7 +1474,6 @@ class _ChatScreenState extends State<ChatScreen>
     // كده أي مسار إرسال مش بينادي _scheduleRead بيخلّي شارة «غير مقروء»
     // على محادثتك انت.
     unawaited(_flushRead());
-    _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_voiceStateSub?.cancel());
     _voiceTick?.cancel();
@@ -1494,6 +1503,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_typing.dispose());
     _sub?.cancel();
     _ceilings.dispose();
+    _recSeconds.dispose();
     _scroll.dispose();
     _input.dispose();
     _online.dispose();
@@ -1765,40 +1775,46 @@ class _ChatScreenState extends State<ChatScreen>
     var decodeFrom = 0;
     if (kChunkedCacheDecode) {
       final raw = await _store.loadRaw(widget.chat.id);
-      items = raw == null ? null : LocalMessageStore.decodeItems(raw);
+      // `jsonDecode` لنص كبير متزامن على الـUI thread قبل أي فك متدرّج،
+      // فبيتنفّذ في isolate فوق ٤٨ ك.ب. في التستات الفك متزامن
+      // (`LocalMessageStore.debugInlineDecode`) لأن `compute` معلّق تحت
+      // الساعة الوهمية.
+      items = raw == null ? null : await LocalMessageStore.decodeItemsAsync(raw);
     }
     if (items == null) {
       // مفيش كاش، أو النص بايظ، أو المفتاح مقفول: نفس المسار القديم.
       cached = await loadWholeCache();
     } else {
-      final now = WallClock.now();
+      final DateTime now = WallClock.now();
       final watch = Stopwatch()..start();
       var i = items.length;
+      // عدّاد منفصل عن `cached.length`: لو كل الرسايل مفلترة (مخفية/تحت
+      // المسح/منتهية)، `cached.length` يفضل صفر والحلقة كانت بتلف على
+      // الكاش كله (٢٠٠ رسالة) في فريم واحد — نفس التقطيع اللي الفك
+      // المتدرّج موجود عشان يمنعه.
+      var scanned = 0;
       cached = <ChatMessage>[];
       while (i > 0 &&
+          scanned < _cacheMaxScanPerFrame &&
           (cached.length < _cacheFirstChunkMin ||
               watch.elapsedMilliseconds < _cacheDecodeBudgetMs)) {
         i--;
-        final m = LocalMessageStore.decodeItem(items[i]);
-        if (m == null) continue;
-        // نفس فلاتر [LocalMessageStore.load]: المخفي ما يرجعش، واللي وقته
-        // عدّى بيتشال بس لما نكون عارفين المحفوظين.
-        if (_hidden.contains(m.id)) continue;
-        // نفس فلاتر القراءة بتاعة المخزن: تحت المسح، أو فوق سقف السيرفر.
-        if (_clearedSeq > 0 && m.seq > 0 && m.seq <= _clearedSeq) continue;
-        if (_seqCeiling > 0 && m.seq > _seqCeiling && m.localStatus == null) {
-          continue;
-        }
-        if (_starredLoaded && m.isExpiredAt(now) && !_starred.contains(m.id)) {
-          continue;
-        }
-        cached.add(m);
+        scanned++;
+        // **مصدر واحد للفلاتر** ([_keepCached]): الحلقة دي وحلقة التكميل
+        // كانوا نسختين من نفس الشروط، وواحدة اتغيّرت والتانية لأ — فالرسايل
+        // الممسوحة رجعت للشاشة في الفريم التاني.
+        final ChatMessage? m = LocalMessageStore.decodeItem(items[i]);
+        if (!_keepCached(m, now)) continue;
+        cached.add(m!);
       }
       decodeFrom = i;
       cached.sort((a, b) => a.seq.compareTo(b.seq));
       // تشخيص مؤقت (٢٦٠): بيتشال بعد ما نثبت إن الفك على أجزاء شغال.
       debugPrint('[cache] أول فريم: ${cached.length} رسالة من '
           '${items.length} (${watch.elapsedMilliseconds}ms)');
+      // قياس دائم: كم مللي دخلوا في فك الكاش (isolate + أول دفعة). على
+      // الجهاز ده لو الرقم قرب ٨.٣٣ms يبقى الفتح لسه بياكل إطار كامل.
+      unawaited(PerfLog.record('chat_cache_decode', watch.elapsedMilliseconds));
     }
     // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
     // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
@@ -1892,6 +1908,25 @@ class _ChatScreenState extends State<ChatScreen>
     if (target != null) unawaited(_jumpToSeq(messageId: target));
   }
 
+  /// نفس فلاتر الدفعة الأولى: المخفي، وتحت المسح، وفوق سقف السيرفر،
+  /// والمنتهي اللي لسه ما عرفناش لو محفوظ.
+  ///
+  /// **كان ناقص في حلقة التكميل**: كانت بتفلتر `_hidden` بس، فأول ما الفك
+  /// بقى على أكتر من فريم (ميزانية ٢ مللي) بقت رسايل ممسوحة/فوق السقف
+  /// بترجع للشاشة في الفريم التاني — ظهر في `cleared_cache_filter_test`.
+  bool _keepCached(ChatMessage? m, DateTime now) {
+    if (m == null) return false;
+    if (_hidden.contains(m.id)) return false;
+    if (_clearedSeq > 0 && m.seq > 0 && m.seq <= _clearedSeq) return false;
+    if (_seqCeiling > 0 && m.seq > _seqCeiling && m.localStatus == null) {
+      return false;
+    }
+    if (_starredLoaded && m.isExpiredAt(now) && !_starred.contains(m.id)) {
+      return false;
+    }
+    return true;
+  }
+
   /// بتكمّل فك كاش الرسايل بعد أول شاشة، جزء في كل فريم.
   ///
   /// [end] هو آخر عنصر لسه ما اتفكش (الرسايل الأقدم)، و[first] اللي
@@ -1912,17 +1947,24 @@ class _ChatScreenState extends State<ChatScreen>
       final watch = Stopwatch()..start();
       final chunk = <ChatMessage>[];
       var i = next;
-      while (i > 0 && watch.elapsedMilliseconds < _cacheDecodeBudgetMs) {
+      // نفس سقف الحلقة الأولى: الفلترة أرخص من المللي، فالساعة ممكن ما
+      // تتحركش والحلقة تلف على الباقي كله في فريم واحد.
+      var scanned = 0;
+      // الساعة مرة واحدة للفريم، مش نداء لكل عنصر.
+      final DateTime now = WallClock.now();
+      while (i > 0 &&
+          scanned < _cacheMaxScanPerFrame &&
+          watch.elapsedMilliseconds < _cacheDecodeBudgetMs) {
         i--;
-        final m = LocalMessageStore.decodeItem(items[i]);
-        if (m == null || _hidden.contains(m.id)) continue;
-        chunk.add(m);
+        scanned++;
+        final ChatMessage? m = LocalMessageStore.decodeItem(items[i]);
+        if (_keepCached(m, now)) chunk.add(m!);
       }
       // ضمانة تقدم: عنصر واحد على الأقل في الدورة، وإلا اللوب يلف للأبد.
       if (i == next) {
         i = next - 1;
-        final m = LocalMessageStore.decodeItem(items[i]);
-        if (m != null && !_hidden.contains(m.id)) chunk.add(m);
+        final ChatMessage? m = LocalMessageStore.decodeItem(items[i]);
+        if (_keepCached(m, now)) chunk.add(m!);
       }
       next = i;
       if (!mounted) return;
@@ -4615,13 +4657,14 @@ class _ChatScreenState extends State<ChatScreen>
     if (next == _ceilings.value || !mounted) return;
     _ceilings.value = next;
     _readCeiling = next.read;
-    // **ضمانة إضافية**: `_tick` بيسمع `_ceilings` بنفسه، المفروض يكفي.
-    // بس اتشاف في ٢٠٥ إن فقاعات الميديا (صورة/فيديو/ملف) فضلت ✓ واحدة
-    // رمادية بينما فقاعات النص في نفس الشات بقت ✓✓ زرقاء بنفس السقف —
-    // يعني فيه مسار بناء مش بيتأثر بالـnotifier. `setState` هنا بتضمن إن
-    // كل فقاعة مبنية تعيد الرسم مع تغيّر السقف، مهما كان مسارها.
-    // التكلفة: إعادة بناء الشات مرة مع كل إيصال قراءة/تسليم (حدث نادر).
-    setState(() {});
+    // مفيش `setState` هنا: [_tick] بيلفّ نفسه في
+    // `ValueListenableBuilder<ReceiptCeilings>` وبيقرا السقفين من الـ
+    // notifier جوه الباني. يعني اللي بيتعرض بيتحدّث من أي مسار (نص/ميديا/
+    // ملصق)، من غير إعادة بناء الشات كله لكل إيصال.
+    //
+    // قياس على الجهاز: لو الفريم عدّى ٨ مللي (ميزانية ١٢٠Hz) بيتسجل
+    // `receipt_jank` بالرقم. غيابه في اللوج = الإيصال مش بيعمل تقطيع.
+    unawaited(PerfFrames.jank('receipt_jank'));
   }
 
   /// هل فيه سؤال على السقفين شغال دلوقتي؟
@@ -6878,10 +6921,25 @@ class _ChatScreenState extends State<ChatScreen>
     _downloadProgress[messageId]?.value = value.clamp(0.0, 1.0);
   }
 
-  /// للاختبارات: نفس مسار إيصال قراءة/تسليم بالظرف
+  /// للاختبارات: نفس مسار الإيصال بالظرف
   /// ([_applyCeilings] ← setState ← build).
   @visibleForTesting
   void debugApplyReceipt(int seq) => _applyCeilings(delivered: seq, read: seq);
+
+  /// للاختبارات: تسجيل شغّال من غير ميك (شريط التسجيل يظهر).
+  @visibleForTesting
+  void debugSetRecording(bool value, {int seconds = 0}) {
+    setState(() {
+      _recording = value;
+      _recSeconds.value = seconds;
+    });
+  }
+
+  /// للاختبارات: نفس جسم مؤقّت التسجيل بالحرف (ثانية واحدة).
+  @visibleForTesting
+  void debugTickRecSeconds() {
+    _recSeconds.value = _recSeconds.value + 1;
+  }
 
   /// المربع اللي بيقوله «لسه ما نزّلناهوش» أو «بيتنزّل» أو «فشل».
   ///
@@ -9230,11 +9288,14 @@ class _ChatScreenState extends State<ChatScreen>
     // أربع حالات زي واتساب: ✓ = السيرفر حفظها، ✓✓ رمادي = وصلت جهاز الطرف
     // التاني ولسه مفتحهاش، ✓✓ سماوي = قراها. السقفين جايين من السيرفر
     // (`fetchCeilings`) ومن إشارات الـrealtime.
+    return ValueListenableBuilder<ReceiptCeilings>(
+      valueListenable: _ceilings,
+      builder: (BuildContext context, ReceiptCeilings ceilings, Widget? _) {
     final DeliveryState state = deliveryStateOf(
       localStatus: message.localStatus,
       seq: message.seq,
-      deliveredCeiling: _ceilings.value.delivered,
-      readCeiling: _ceilings.value.read,
+      deliveredCeiling: ceilings.delivered,
+      readCeiling: ceilings.read,
     );
     switch (state) {
       case DeliveryState.pending:
@@ -9259,6 +9320,8 @@ class _ChatScreenState extends State<ChatScreen>
       case DeliveryState.read:
         return TickMark(color: c.statusRead, count: 2);
     }
+      },
+    );
   }
 
   /// الطرف التاني في محادثة فردية  /// الطرف التاني في محادثة فردية (null في الجروب أو لو الحساب اتحذف).
@@ -10526,19 +10589,12 @@ class _ChatScreenState extends State<ChatScreen>
       }
       setState(() {
         _recording = true;
-        _recSeconds = 0;
+        _recSeconds.value = 0;
       });
-      _recTimer?.cancel();
-      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-        if (!mounted) return;
-        setState(() => _recSeconds++);
-        // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
-        // والتسجيل بيتوقف لوحده وبيروح للطابور زي أي رسالة.
-        if (_recSeconds >= VoiceService.maxRecording.inSeconds) {
-          _toast('التسجيل طويل — وقفناه عند ١٠ دقايق');
-          unawaited(_finishRecording());
-        }
-      });
+      // مفيش مؤقّت عدّ هنا: `VoiceRecordController` هو اللي بيعدّ
+      // (`elapsed` + `VoiceRecordState.limitReached`)، وهو اللي بيفرض السقف
+      // (`VoiceTokens.maxRecordingMs`). مؤقّت تاني كان بيعدّ نفس الحاجة
+      // لوحده — مصدرين للحقيقة، وواحد منهم بيوصل متأخر.
     } finally {
       // الانتظار خلص: بنقفل الشريط — بس لو المحاولة دي لسه هي الحالية،
       // عشان ما نقفلش شريط محاولة أحدث.
@@ -10557,13 +10613,11 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() => _startingRecording = false);
       return;
     }
-    _recTimer?.cancel();
-    _recTimer = null;
     await VoiceService.instance.cancel();
     if (!mounted) return;
     setState(() {
       _recording = false;
-      _recSeconds = 0;
+      _recSeconds.value = 0;
     });
   }
 
@@ -10584,13 +10638,11 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _finishRecording() async {
-    _recTimer?.cancel();
-    _recTimer = null;
     final clip = await VoiceService.instance.stop();
     if (!mounted) return;
     setState(() {
       _recording = false;
-      _recSeconds = 0;
+      _recSeconds.value = 0;
     });
     if (clip == null) {
       _toast('التسجيل قصير أوي — جرّب تاني');
@@ -11761,7 +11813,10 @@ class _ChatScreenState extends State<ChatScreen>
       sendingText: _sendingText,
       sendingVoice: _sendingVoice,
       voiceUnsupported: _voiceUnsupported,
-      recordingLabel: 'بنسجل ${_durationLabel(_recSeconds)}',
+      recordingLabel: 'بنسجل ${_durationLabel(_recSeconds.value)}',
+      // العدّاد الحيّ: الكومبوزر بيسمعه ويبني سطر التسجيل بس كل ثانية.
+      recordingSeconds: _recSeconds,
+      recordingLabelBuilder: (int seconds) => 'بنسجل ${_durationLabel(seconds)}',
       recordingLimitLabel:
           '${Ar.number(VoiceService.maxRecording.inMinutes)} دقايق بالكتير',
       onKeyEvent: _onComposerKey,

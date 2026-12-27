@@ -11,6 +11,7 @@ import 'app.dart';
 import 'data/app_lock_service.dart';
 import 'data/app_settings.dart';
 import 'data/boot_reload.dart';
+import 'data/chat_font_loader.dart';
 import 'data/theme_mode_service.dart';
 import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
@@ -77,6 +78,10 @@ Future<void> main() async {
   // قياس كيبورد الويب (visualViewport): Flutter مابيبلّغش بارتفاع الكيبورد
   // على الويب، فالشيتات محتاجة الرقم ده من المتصفح نفسه.
   KeyboardInset.start();
+  // خط المحادثة (١٥٩ ك.ب) بيتحمّل وقت التشغيل مش مع أول فريم — بنبدأه
+  // هنا بدل شاشة القايمة، عشان يبقى جاهز قبل ما حد يفتح محادثة. الشات
+  // بيستناه بسقف ١٢٠٠ms لو لسه مش جاهز (تكلفة ثابتة في وش الفتح).
+  ChatFontLoader.kickAtBoot();
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
   WidgetsBinding.instance.addPostFrameCallback((_) {
     PerfLog.record(

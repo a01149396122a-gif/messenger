@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 // MaxLengthEnforcement: من services، ومش مُصدَّر من material.
 import 'package:flutter/services.dart' show MaxLengthEnforcement;
@@ -47,6 +48,8 @@ class ChatComposerBar extends StatelessWidget {
     required this.sendingVoice,
     required this.voiceUnsupported,
     required this.recordingLabel,
+    this.recordingSeconds,
+    this.recordingLabelBuilder,
     required this.recordingLimitLabel,
     required this.onKeyEvent,
     required this.onChanged,
@@ -94,6 +97,13 @@ class ChatComposerBar extends StatelessWidget {
 
   /// «بنسجل 0:12».
   final String recordingLabel;
+
+  /// العدّاد الحيّ للتسجيل. لو متحدد، سطر «بنسجل …» هو اللي بيتبني كل
+  /// ثانية بدل إعادة بناء الشات كله.
+  final ValueListenable<int>? recordingSeconds;
+
+  /// صياغة السطر من العدّاد الحيّ.
+  final String Function(int seconds)? recordingLabelBuilder;
 
   /// «١٠ دقايق بالكتير».
   final String recordingLimitLabel;
@@ -874,16 +884,28 @@ class ChatComposerBar extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: context.spacing.sm),
-                    Text(
-                      recordingLabel,
-                      // أرقام بعرض ثابت: العداد بيتغيّر كل ثانية، ومن غير
-                      // tabularFigures السطر كله بيرجّع ويتقدّم مع كل رقم.
-                      style: context.typography.button.copyWith(
-                        color: context.colors.textPrimary,
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
+                    Builder(
+                      builder: (BuildContext context) {
+                        final TextStyle style =
+                            context.typography.button.copyWith(
+                          color: context.colors.textPrimary,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        );
+                        final ValueListenable<int>? live = recordingSeconds;
+                        final String Function(int seconds)? format =
+                            recordingLabelBuilder;
+                        if (live == null || format == null) {
+                          return Text(recordingLabel, style: style);
+                        }
+                        return ValueListenableBuilder<int>(
+                          valueListenable: live,
+                          builder: (BuildContext context, int seconds,
+                                  Widget? _) =>
+                              Text(format(seconds), style: style),
+                        );
+                      },
                     ),
                     const Spacer(),
                     // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم

@@ -42,12 +42,14 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // الحركة بقت على `FadeTransition` بدل `AnimatedBuilder`: نفس الشرط —
+    // نفس الـAnimation (ونفس المستمع الوحيد على الـcontroller) بين الـrebuilds.
     Listenable curve() => tester
-        .widget<AnimatedBuilder>(find.descendant(
+        .widget<FadeTransition>(find.descendant(
           of: find.byType(BubbleEnter),
-          matching: find.byType(AnimatedBuilder),
+          matching: find.byType(FadeTransition),
         ))
-        .animation;
+        .opacity;
 
     final Listenable first = curve();
     for (int i = 1; i <= 5; i++) {

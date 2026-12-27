@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../design/numerals.dart';
@@ -22,6 +24,17 @@ class AppSettings {
   static const String _videoOriginalKey = 'video_original_v1';
   static const String _imageOriginalKey = 'image_original_v1';
   static const String _pushDiagKey = 'push_diag_v1';
+
+  /// كتابة عدّاد الشبكة على القرص مجمّعة، مش مع كل ملف بينزل.
+  ///
+  /// `SharedPreferences` بيعيد كتابة الملف كله + `fsync` في كل `setInt`،
+  /// والملف بيوصل ~٠.٩ م.ب. تنزيل عشرين صورة ورا بعض كان يعني عشرين كتابة
+  /// على نفس الملف، و`MediaCache` بيستنى الكتابة دي جوه `writeTimeout` (٣
+  /// ثواني) قبل ما يكمّل — يعني تعليق كتابة الكاش.
+  static const Duration networkFlushDelay = Duration(seconds: 15);
+  Timer? _networkFlushTimer;
+  bool _networkDirty = false;
+  Future<void>? _flushInFlight;
 
   /// نغمة الإشعار.
   final ValueNotifier<bool> notificationSound = ValueNotifier<bool>(true);
@@ -151,25 +164,60 @@ class AppSettings {
   }
 
   /// بينادي عليها `MediaCache` بعد كل تنزيل ناجح.
+  ///
+  /// العدّاد في الذاكرة بيتحدّث فورًا (الواجهة بتقرا منه)، والقرص بيتكتب
+  /// مرة واحدة بعد [networkFlushDelay] أو عند [flushNetworkBytes].
   Future<void> addNetworkBytes(int bytes) async {
     if (bytes <= 0) return;
     networkBytes.value = networkBytes.value + bytes;
+    _networkDirty = true;
+    _networkFlushTimer ??= Timer(networkFlushDelay, () {
+      _networkFlushTimer = null;
+      unawaited(flushNetworkBytes());
+    });
+  }
+
+  /// بيكتب العدّاد على القرص دلوقتي (بيتنادى عند `paused` وقبل أي قراءة
+  /// محتاجة رقمه بعد إعادة فتح التطبيق).
+  ///
+  /// كتابة واحدة شغّالة في أي وقت: النداءات المتزامنة بتاخد نفس الـfuture
+  /// بدل ما تفتح كتابات متوازية — كتابة قديمة كانت تقدر تخلص بعد أحدث
+  /// وتكتب رقم أقدم على القرص.
+  Future<void> flushNetworkBytes() {
+    _networkFlushTimer?.cancel();
+    _networkFlushTimer = null;
+    if (!_networkDirty) {
+      return _flushInFlight ?? Future<void>.value();
+    }
+    return _flushInFlight ??= _runNetworkFlush();
+  }
+
+  Future<void> _runNetworkFlush() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_networkKey, networkBytes.value);
+      while (_networkDirty) {
+        // القيمة بتتقرا بعد ما الكتابة اللي قبلها خلصت، فاللي يتكتب دايمًا
+        // الأحدث — وأي زيادة جديدة أثناء الكتابة بتتعالج في اللفة اللي بعدها.
+        _networkDirty = false;
+        final int snapshot = networkBytes.value;
+        await prefs.setInt(_networkKey, snapshot);
+      }
     } catch (_) {
-      // العدد في الذاكرة كفاية للجلسة
+      // الكتابة فشلت: بنعيد المحاولة في الدفعة اللي بعدها.
+      _networkDirty = true;
+    } finally {
+      _flushInFlight = null;
     }
   }
 
   Future<void> resetNetworkBytes() async {
     networkBytes.value = 0;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_networkKey, 0);
-    } catch (_) {
-      // تجاهل
-    }
+    // بنستنى أي كتابة شغّالة الأول، وبعدين بنكتب الصفر — وإلا كانت كتابة
+    // قديمة ممكن تكتب رقم قديم بعد التصفير.
+    final Future<void>? running = _flushInFlight;
+    if (running != null) await running;
+    _networkDirty = true;
+    await flushNetworkBytes();
   }
 
   Future<void> _saveBool(String key, bool value) async {

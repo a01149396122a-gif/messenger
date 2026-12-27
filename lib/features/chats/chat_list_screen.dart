@@ -292,8 +292,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(ChatLockStore.instance.load());
     ChatLockStore.instance.ids.addListener(_onFavouritesChanged);
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
-    unawaited(_primeFromCache());
-    unawaited(_loadDrafts());
+    unawaited(_primeFromCache());    unawaited(_loadDrafts());
     // المحظورين مستقلة تمامًا عن القايمة (الفلاتر بتتطبق في الواجهة)،
     // فبتتبعت مع الموجة الأولى بدل ما تقعد لوحدها بعدها (اتقاس ٦٢٦ مللي
     // في ٣٠٨ كطلب منفرد بين الموجتين).
@@ -347,10 +346,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (!mounted) return;
       NotificationService.instance.attachNativeChatOpener(_openNativeChat);
       unawaited(_askNotificationPermission());
-      // خط الشات (159KB) بيتحمّل هنا مش في الإقلاع: بعد أول إطار، وانت
-      // لسه في القايمة، يعني جاهز قبل ما أي محادثة تتفتح. تفاصيل القياس
-      // في `data/chat_font_loader.dart`.
-      unawaited(ChatFontLoader.ensureLoaded());
+      // خط الشات (159KB) بيبدأ تحميله من الإقلاع (`main.dart` ←
+      // `ChatFontLoader.kickAtBoot`) بعد أول فريم. النداء ده شبكة أمان لو
+      // الإقلاع اتأخر: بياخد نفس الـfuture المشترك، فمفيش تحميل تاني.
+      // `catchError`: `ensureLoaded` بيعيد رمي الفشل عشان `_guard`
+      // يعدّ المحاولات — وهنا مفيش مستخدم للخطأ، فالفتح بيكمّل بخط الواجهة.
+      unawaited(ChatFontLoader.ensureLoaded().catchError((Object _) {}));
     });
   }
 
@@ -1445,10 +1446,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// والاستعلام الواحد بياخد ثانيتين وأكتر على شبكة بطيئة. بالكاش
   /// الشاشة بتفتح على محادثات المستخدم فورًا، والبيانات الحقيقية بتحل
   /// مكانها أول ما توصل.
+  /// القايمة اترسمت مرة من الكاش المحفوظ؟
+  ///
+  /// بعد كده التدرّج بيتقفل: الصفوف اللي جاية من الكاش تظهر فورًا، لأن
+  /// اللي فاتح التطبيق مستني محادثاته مش مستني حركة.
+  bool _primedFromCacheOnce = false;
+
   Future<void> _primeFromCache() async {
     try {
       final cached = await ChatListCache.instance.load(widget.me.id);
       if (!mounted || cached.isEmpty || _chats != null) return;
+      _primedFromCacheOnce = true;
       setState(() {
         _chats = cached;
         _sortChats(cached);
@@ -4088,6 +4096,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 // مقفولة أو النظام طالب تقليل الحركة.
                 StaggerIn(
                   index: listIndex,
+                  // القايمة اللي جاية من الكاش تفتح فورًا: المستخدم مستني
+                  // محادثاته مش يشوفها بتتدرّج. التدرّج لسه بيحصل في أول
+                  // تحميل من السيرفر.
+                  enabled: !_primedFromCacheOnce,
                   child: _buildTile(visible[listIndex]),
                 ),
                 // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).

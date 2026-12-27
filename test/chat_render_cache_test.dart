@@ -82,8 +82,11 @@ void main() {
 
     final int builds = ChatScreen.debugBuildCount - builds0;
     final int displays = ChatScreen.debugDisplayBuilds - displays0;
-    expect(builds, greaterThanOrEqualTo(20),
-        reason: 'الإيصالات لازم تعيد بناء الشاشة (العلامات بتتغيّر)');
+    // الإيصال بيعيد بناء **التك نفسه** (شوف `read_ceiling_rebuild_test`)،
+    // مش الشات كله. الصفر هنا هو المطلوب: أي رقم أكبر = رجوع الـsetState
+    // اللي كان بيعيد رسم القايمة والهيدر والكومبوزر مع كل إيصال.
+    expect(builds, 0,
+        reason: 'الإيصالات لسه بتعيد بناء الشات كله');
     // مفتاح الحساب فيه ثانية واحدة من الساعة (عشان اللي وقته بيخلص)،
     // فدفعة إيصالات ممكن تقع على ثانيتين → سقف ٣ بدل ١.
     expect(displays, lessThanOrEqualTo(3),

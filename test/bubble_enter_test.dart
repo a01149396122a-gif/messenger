@@ -28,18 +28,18 @@ void main() {
 
     // أول فريم: مش ظاهرة بالكامل.
     await tester.pump();
-    final opacity = tester.widget<Opacity>(find.descendant(
+    final opacity = tester.widget<FadeTransition>(find.descendant(
       of: find.byType(BubbleEnter),
-      matching: find.byType(Opacity),
+      matching: find.byType(FadeTransition),
     ));
-    expect(opacity.opacity, lessThan(1));
+    expect(opacity.opacity.value, lessThan(1));
 
     await tester.pumpAndSettle();
-    final settled = tester.widget<Opacity>(find.descendant(
+    final settled = tester.widget<FadeTransition>(find.descendant(
       of: find.byType(BubbleEnter),
-      matching: find.byType(Opacity),
+      matching: find.byType(FadeTransition),
     ));
-    expect(settled.opacity, 1);
+    expect(settled.opacity.value, 1);
   });
 
   testWidgets('فقاعة قديمة: مفيش أي طبقة حركة حواليها', (tester) async {
@@ -81,10 +81,10 @@ void main() {
     ));
     await tester.pump();
 
-    final opacity = tester.widget<Opacity>(find.descendant(
+    final opacity = tester.widget<FadeTransition>(find.descendant(
       of: find.byType(BubbleEnter),
-      matching: find.byType(Opacity),
+      matching: find.byType(FadeTransition),
     ));
-    expect(opacity.opacity, 1);
+    expect(opacity.opacity.value, 1);
   });
 }

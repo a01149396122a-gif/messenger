@@ -15,6 +15,7 @@ import 'data/avatar_store.dart';
 import 'data/chat_list_cache.dart';
 import 'data/account_wipe_guard.dart';
 import 'data/app_version.dart';
+import 'data/app_settings.dart';
 import 'data/chat_repository.dart';
 import 'data/invite_state_cache.dart';
 import 'data/outbox_flusher.dart';
@@ -568,6 +569,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       PresenceService.instance.stop();
+      // عدّاد الشبكة بيتكتب على القرص مجمّع (١٥ ثانية)؛ في الخلفية بنكتبه
+      // دلوقتي بدل ما نستنى مؤقت ممكن ما ينفّذش لو النظام قتل التطبيق.
+      unawaited(AppSettings.instance.flushNetworkBytes());
+      // نفس الحكاية للقياسات: بتتجمّع في الذاكرة، وبنكتبها قبل الخلفية.
+      unawaited(PerfLog.flush());
     } else if (state == AppLifecycleState.resumed) {
       // التطبيق مقفول؟ مفيش نبضة «متصل»: المستخدم قدام شاشة قفل مش قدام
       // التطبيق، والسيرفر كان بيقول للناس إنه موجود. `_onLockChanged`

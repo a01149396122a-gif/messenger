@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../theme/design_tokens.dart';
 import '../../core/haptics/app_haptics.dart';
@@ -129,11 +130,10 @@ class _PressableState extends State<Pressable> {
           final Color tint = overlayColor.withValues(alpha: overlayColor.a * t);
           final BorderRadiusGeometry? radius = widget.borderRadius;
           if (radius == null) {
-            // Fallback: بيصبغ بكسلات الابن المعتمة بس.
-            return ColorFiltered(
-              colorFilter: ColorFilter.mode(tint, BlendMode.srcATop),
-              child: child!,
-            );
+            // Fallback: بيصبغ بكسلات الابن المعتمة بس. الرسم بيتم في
+            // RenderObject ثابت في الشجرة: عند `t == 0` مفيش color-filter
+            // layer خالص (صفر `saveLayer`)، وعند الضغط بس بيتفتح.
+            return PressableTintOverlay(color: tint, child: child!);
           }
           return DecoratedBox(
             position: DecorationPosition.foreground,
@@ -156,6 +156,79 @@ class _PressableState extends State<Pressable> {
         curve: motion.standardCurve,
         child: content,
       ),
+    );
+  }
+}
+
+/// طبقة الصبغة اللي بتشتغل من غير `ColorFiltered` ثابت في الشجرة.
+///
+/// `ColorFiltered` بيبني `RenderColorFiltered` اللي `alwaysNeedsCompositing`
+/// بتاعته `true` دايمًا، يعني `saveLayer` لكل زرار/صف في الشاشة حتى وهو
+/// ساكن واللون شفاف تمامًا — على Mali-G57 MC2 ده يطير ميزانية الإطار
+/// (8.33ms على 120Hz) في أي قايمة فيها عشرات العناصر دي.
+///
+/// هنا الرسم بيتم في `paint`: مفيش layer غير لما الصبغة تبقى ليها ألفا
+/// فعلية، والشجرة ما بتتغيّرشش بين السكون والضغط (ده اللي كان بيخلي الضغطة
+/// تتاكل — انظر `KNOWN_BUGS.md` عيب #١).
+class PressableTintOverlay extends SingleChildRenderObjectWidget {
+  const PressableTintOverlay({
+    super.key,
+    required this.color,
+    required super.child,
+  });
+
+  final Color color;
+
+  @override
+  RenderPressableTintOverlay createRenderObject(BuildContext context) =>
+      RenderPressableTintOverlay(color);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderPressableTintOverlay renderObject,
+  ) {
+    renderObject.color = color;
+  }
+}
+
+/// الـRenderObject اللي بيرسم الصبغة بس لما تكون ظاهرة.
+class RenderPressableTintOverlay extends RenderProxyBox {
+  RenderPressableTintOverlay(this._color);
+
+  Color _color;
+
+  Color get color => _color;
+
+  set color(Color value) {
+    if (_color == value) return;
+    final bool compositingChanged = (_color.a > 0) != (value.a > 0);
+    _color = value;
+    if (compositingChanged) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  /// هل الصبغة دي محتاجة layer دلوقتي؟ (للاختبارات وللتشخيص)
+  bool get needsLayer => _color.a > 0;
+
+  @override
+  bool get alwaysNeedsCompositing => _color.a > 0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final RenderBox? child = this.child;
+    if (child == null) return;
+    if (_color.a == 0) {
+      // السكون: مفيش layer، ومفيش رسم إضافي.
+      layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    layer = context.pushColorFilter(
+      offset,
+      ColorFilter.mode(_color, BlendMode.srcATop),
+      super.paint,
+      oldLayer: layer as ColorFilterLayer?,
     );
   }
 }

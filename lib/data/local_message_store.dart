@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show compute, kIsWeb, visibleForTesting
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/models/message.dart';
+import 'chat_font_loader_io.dart'
+    if (dart.library.js_interop) 'chat_font_loader_web.dart';
 import 'message_delivery.dart';
 import 'perf_log.dart';
 import 'sync_limits.dart';
@@ -433,6 +435,27 @@ class LocalMessageStore {
     }
   }
 
+  /// نفس [decodeItems] بس برّه الـUI thread لما النص يكبر.
+  ///
+  /// `jsonDecode` لنص ٨٥ ك.ب على الـUI thread بياكل جزء كبير من إطار
+  /// ١٢٠Hz (٨.٣٣ms) قبل ما الفك المتدرّج يبدأ أصلًا. نفس عتبة [_decode]
+  /// (٤٨ ك.ب) عشان السلوك يبقى متسق: تحتها الفك رخيص، فوقها isolate.
+  static Future<List<Object?>?> decodeItemsAsync(String raw) {
+    if (kIsWeb || raw.length <= inlineDecodeBytes || debugInlineDecode) {
+      return Future<List<Object?>?>.value(decodeItems(raw));
+    }
+    return compute(decodeItems, raw);
+  }
+
+  /// تست: الفك المتزامن بدل الـisolate.
+  ///
+  /// `compute` بيرد على الـevent loop الحقيقي، والـ`testWidgets` بتمشي على
+  /// ساعة وهمية — فالـfuture بيعلق في التست من غير ما يكون فيه أي عيب في
+  /// الإنتاج. في التستات بنفك متزامن، والـisolate بيتغطّى في تست لوحده
+  /// بـ`tester.runAsync`.
+  @visibleForTesting
+  static bool debugInlineDecode = runningUnderFlutterTest;
+
   /// بيحوّل عنصر خام واحد لرسالة. `null` لو العنصر مش بالشكل المتوقع —
   /// عنصر بايظ واحد ما يفشّلش باقي الكاش.
   static ChatMessage? decodeItem(Object? item) {
@@ -470,9 +493,13 @@ class LocalMessageStore {
         WallClock.now().difference(pendingSince) > writeTimeout;
     if (stuck) {
       stalledWrites++;
-      unawaited(
-        PerfLog.record('cache_write_stalled', writeTimeout.inMilliseconds),
-      );
+      // القياس الحقيقي مش السقف: الرقم كان دايمًا ٣٠٠٠ (السقف نفسه)، فما
+      // كانش بيقول الكتابة وقفت قد إيه ولا على أنهي محادثة. بقى بيسجل
+      // الانتظار الفعلي + حجم اللقطة اللي مستنية.
+      final int waited =
+          WallClock.now().difference(pendingSince!).inMilliseconds;
+      unawaited(PerfLog.record('cache_write_stalled', waited));
+      unawaited(PerfLog.record('cache_write_stalled_msgs', messages.length));
     }
     final previous =
         (pending == null || stuck) ? Future<bool>.value(false) : pending;
@@ -518,6 +545,16 @@ class LocalMessageStore {
       final raw = await _encode(trimmed);
       // فحص تاني بعد الـawait: المسح ممكن يكون حصل وهو بيفك الترميز.
       if (_globalPurge != epoch) return false;
+      // نفس المحتوى موجود على القرص خلاص؟ مفيش داعي نكتبه تاني.
+      //
+      // `SharedPreferences` بيحتفظ بكل المفاتيح في ملف واحد وبيعيد كتابته
+      // + fsync في كل `setString`، فالكتابة المتكررة بلقطة مش متغيّرة
+      // بتكلّف إعادة كتابة الملف كله (كل محادثات الكاش) من غير أي فايدة.
+      // مقارنة نص ٤٠–٨٠ ك.ب في الذاكرة أرخص بمراتب.
+      if (prefs.getString(key) == raw) {
+        _writtenGeneration[key] = generation;
+        return true;
+      }
       final ok = await prefs.setString(key, raw);
       if (ok) _writtenGeneration[key] = generation;
       if (!ok) return false;
@@ -528,20 +565,26 @@ class LocalMessageStore {
       try {
         final hintKey = _hintKey(chatId);
         if (revision <= 0) {
-          await prefs.remove(hintKey);
+          // `remove` على مفتاح مش موجود برضه بيعيد كتابة الملف.
+          if (prefs.getString(hintKey) != null) {
+            await prefs.remove(hintKey);
+          }
         } else {
           var maxSeq = 0;
           for (final m in trimmed) {
             if (m.seq > maxSeq) maxSeq = m.seq;
           }
-          await prefs.setString(
-            hintKey,
-            jsonEncode(<String, int>{
-              'r': revision,
-              'm': maxSeq,
-              'n': trimmed.length,
-            }),
-          );
+          final String hint = jsonEncode(<String, int>{
+            'r': revision,
+            'm': maxSeq,
+            'n': trimmed.length,
+          });
+          // البصمة بتتغيّر مع كل revision، لكن لقطات كتير متتالية على نفس
+          // الـrevision بتحصل (كتابة، إيصال، إخفاء) — كل واحدة كانت بتعيد
+          // كتابة الملف كله.
+          if (prefs.getString(hintKey) != hint) {
+            await prefs.setString(hintKey, hint);
+          }
         }
       } catch (_) {
         // الكاش شغال من غير بصمة.
