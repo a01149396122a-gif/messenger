@@ -19,10 +19,32 @@ String? chatIdFromWebUrl(String url) {
   return null;
 }
 
+/// عنوان التطبيق اللي شغال دلوقتي على الويب: المجلد اللي فيه الصفحة، من غير
+/// query ولا hash.
+///
+/// التطبيق بيتنشر تحت مسارات مختلفة (`/messenger-web/`،
+/// `/messenger-web/preview/`، وبعدين دومين مخصص)، و`kWebAppUrl` ثابت على
+/// عنوان واحد — فاللينك اللي بيتبني منه بيفتح نسخة تانية (أو الصفحة الرئيسية
+/// اللي بترمي الـhash وترجّع قايمة المحادثات). بناخد المجلد من `Uri.base`:
+/// نفس الحساب اللي بيعمله `googleWebRedirectUrl` لرجوع جوجل.
+String webAppBaseUrlFrom(Uri base) {
+  final String path = base.path;
+  final String dir = path.isEmpty
+      ? '/'
+      : path.endsWith('/')
+          ? path
+          : path.substring(0, path.lastIndexOf('/') + 1);
+  return base.replace(path: dir, query: '', fragment: '').toString();
+}
+
 /// رابط محادثة على الويب من الدومين + الـid.
+///
+/// **`?chat=` مش `#/chat/`:** التطبيق بيشيل الـhash من العنوان بعد الإقلاع
+/// وقبل ما شاشة القايمة تقراه — اتأكدت على النسخة المنشورة: `#/chat/<id>`
+/// بيوصل للقايمة، و`?chat=<id>` بيفتح المحادثة نفسها. والـquery بيفضل.
 String webChatLink(String baseUrl, String chatId) {
   final base = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
-  return '${base}#/chat/$chatId';
+  return '$base?chat=$chatId';
 }
 
 /// كود دعوة المجموعة من رابط ويب: `https://<الدومين>/#/join/<code>`،
@@ -48,10 +70,11 @@ String? inviteCodeFromWebUrl(String url) {
   return null;
 }
 
-/// رابط دعوة المجموعة على الويب من الدومين + الكود.
+/// رابط دعوة المجموعة على الويب من الدومين + الكود (نفس سبب `?join=` في
+/// [webChatLink]).
 String webInviteLink(String baseUrl, String code) {
   final base = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
-  return '${base}#/join/$code';
+  return '${base}?join=$code';
 }
 
 /// رابط الدعوة اللي بيتنسخ: على الموبايل سكيم بيفتح التطبيق، وعلى الويب

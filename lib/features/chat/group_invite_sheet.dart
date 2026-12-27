@@ -98,7 +98,13 @@ class _GroupInviteSheetState extends State<_GroupInviteSheet> {
     _code = widget.initialCode;
   }
 
-  String get _link => inviteLinkFor(kWebAppUrl, _code ?? '', web: kIsWeb);
+  // نفس قاعدة رابط المحادثة: على الويب من مسار التطبيق الشغال، مش من
+  // الثابت `kWebAppUrl` (اللي بيوصل لنسخة تانية).
+  String get _link => inviteLinkFor(
+        kIsWeb ? webAppBaseUrlFrom(Uri.base) : kWebAppUrl,
+        _code ?? '',
+        web: kIsWeb,
+      );
 
   Future<void> _create() async {
     if (_busy) return;

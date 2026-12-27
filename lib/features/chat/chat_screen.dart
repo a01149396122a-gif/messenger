@@ -20,7 +20,6 @@ import '../../core/errors/app_failure.dart';
 import '../../core/errors/server_messages.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../config/oauth.dart';
 import '../../core/errors/safe_call.dart';
 import '../../data/app_settings.dart';
 import '../../data/app_lock_service.dart';
@@ -11246,8 +11245,12 @@ class _ChatScreenState extends State<ChatScreen>
   /// رابط المحادثة: على الموبايل سكيم بيفتح التطبيق، وعلى الويب رابط
   /// https بيفتح المحادثة في المتصفح.
   Future<void> _copyChatLink() async {
+    // على الويب الرابط بيتبني من مسار التطبيق الشغال (`Uri.base`): النسخة
+    // المنشورة بتشتغل تحت `/messenger-web/preview/`، والثابت `kWebAppUrl`
+    // بيدّي لينك على `/messenger-web/` — نسخة قديمة بترمي الـhash وترجّع
+    // القايمة بدل المحادثة.
     final link = kIsWeb
-        ? webChatLink(kWebAppUrl, widget.chat.id)
+        ? webChatLink(webAppBaseUrlFrom(Uri.base), widget.chat.id)
         : 'messenger://chat/${widget.chat.id}';
     await Clipboard.setData(ClipboardData(text: link));
     if (mounted) _toast('اتنسخ رابط المحادثة');

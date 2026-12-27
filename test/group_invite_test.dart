@@ -77,7 +77,7 @@ void main() {
       expect(inviteLinkFor('https://x.dev/m/', 'abc', web: false),
           'messenger://join/abc');
       expect(inviteLinkFor('https://x.dev/m', 'abc', web: true),
-          'https://x.dev/m/#/join/abc');
+          'https://x.dev/m/?join=abc');
     });
 
     test('اللينك الجاي من أندرويد', () {

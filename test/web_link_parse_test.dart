@@ -34,18 +34,51 @@ void main() {
     });
   });
 
+  group('عنوان التطبيق الشغال على الويب', () {
+    test('بياخد مجلد الصفحة من غير hash ولا query', () {
+      expect(
+        webAppBaseUrlFrom(
+          Uri.parse('https://h.github.io/messenger-web/preview/#/chat/c-1'),
+        ),
+        'https://h.github.io/messenger-web/preview/',
+      );
+      expect(
+        webAppBaseUrlFrom(
+          Uri.parse('https://h.github.io/messenger-web/?chat=c-1'),
+        ),
+        'https://h.github.io/messenger-web/',
+      );
+    });
+
+    test('دومين مخصص على الجذر', () {
+      expect(
+        webAppBaseUrlFrom(Uri.parse('https://chat.example.com/#/chat/c-2')),
+        'https://chat.example.com/',
+      );
+    });
+
+    test('الرابط المبني من المسار الشغال بيرجع نفس المحادثة', () {
+      final base = webAppBaseUrlFrom(
+        Uri.parse('https://h.github.io/messenger-web/preview/#/chat/c-7'),
+      );
+      final link = webChatLink(base, 'c-7');
+      expect(link, 'https://h.github.io/messenger-web/preview/?chat=c-7');
+      expect(chatIdFromWebUrl(link), 'c-7');
+    });
+  });
+
   group('بناء رابط المحادثة', () {
-    test('بيضيف #/chat/<id> للدومين', () {
+    test('بيضيف ?chat=<id> للدومين', () {
       expect(
         webChatLink('https://x.dev/app/', 'c-9'),
-        'https://x.dev/app/#/chat/c-9',
+        'https://x.dev/app/?chat=c-9',
       );
     });
 
     test('بيضيف السلاش لو ناقص', () {
       expect(
         webChatLink('https://x.dev/app', 'c-9'),
-        'https://x.dev/app/#/chat/c-9',
+        'https://x.dev/app/?chat=c-9',
       );
     });
 
