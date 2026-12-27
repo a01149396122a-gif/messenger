@@ -580,6 +580,11 @@ class MediaService {
   /// [multiple] false بيرجّع الاختيار القديم (ملف واحد) — بيستخدمه أي مسار
   /// مش جاهز لدفعة.
   Future<List<PickedMedia>> pickFiles({bool multiple = true}) async {
+    // خطّاف الاختبار: منتقي المستندات native (file_picker) ومش بيتحط في
+    // تست. الحقن هنا بيعدّي نفس المسار بعد الاختيار: النوع، الاسم، فحص
+    // الحجم، وبعدها الرفع والإرسال زي ما هما.
+    final hook = debugDocumentPicker;
+    if (hook != null) return hook(multiple);
     // بنفلتر من الواجهة نفسها كمان، مش بس في الرفع.
     final result = await FilePicker.platform.pickFiles(
       withData: false,
@@ -989,6 +994,15 @@ class MediaService {
   /// خطّاف اختبار: بديل المنتقي المتعدد (اختيار أكتر من ملف مرة واحدة).
   @visibleForTesting
   static Future<List<PickedMedia>> Function()? debugGalleryMultiPicker;
+
+  /// خطّاف اختبار: بديل منتقي **المستندات** (ملفات من الجهاز).
+  ///
+  /// ده المنتقي الوحيد اللي مالوش بديل: `FilePicker` native على أندرويد
+  /// وسطح المكتب، والأتمتة ما بتوصلهوش. الاختبار بيحقن ملف حقيقي من
+  /// `/downloads`، وباقي المسار (فحص النوع والحجم، الرفع، الرسالة) بيتنفّذ
+  /// زي ما هو — فالعيب اللي في المسار بيتكشف، واللي في المنتقي نفسه لأ.
+  @visibleForTesting
+  static Future<List<PickedMedia>> Function(bool multiple)? debugDocumentPicker;
 
   /// خطّاف اختبار: بديل كاميرا النظام، للصورة أو للفيديو.
   @visibleForTesting

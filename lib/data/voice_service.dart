@@ -270,6 +270,11 @@ class VoiceService {
     );
   }
 
+  /// تصنيف خطأ المنصة إلى سبب يفهمه المستخدم — نفس التصنيف اللي
+  /// [startDetailed] بيرجّعه، ومتاح للمسارات التانية اللي بتتعامل مع
+  /// استثناءات المتصفح مباشرة (ماكينة التسجيل في الشات).
+  static VoiceStartResult classifyStartError(Object error) => _classify(error);
+
   /// للاختبارات: نفس التصنيف المستخدم في [startDetailed].
   static VoiceStartResult classifyForTest(Object error) => _classify(error);
 
@@ -327,6 +332,10 @@ class VoiceService {
     if (has(<String>[
       'unsupported',
       'not supported',
+      // المتصفح بيقولها كده: «no supported audio type» — من غير «not»،
+      // فكانت بتقع في «فشل عابر» والرسالة تقول «جرّب تاني» على حاجة مش
+      // هتتغير بإعادة المحاولة.
+      'no supported',
       'notsupported',
       'not implemented'
     ])) {

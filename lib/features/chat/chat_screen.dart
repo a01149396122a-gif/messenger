@@ -120,6 +120,7 @@ import 'voice/voice_temp_file_store_web_stub.dart'
 import 'voice/voice_web_recorder_adapter_stub.dart'
     if (dart.library.js_interop) 'voice/voice_web_recorder_adapter.dart';
 import 'voice/voice_web_mime.dart';
+import 'voice/voice_error_text.dart';
 import 'chat_info_screen.dart';
 import 'chat_voice_bubble.dart';
 import 'voice_progress.dart';
@@ -10347,24 +10348,19 @@ class _ChatScreenState extends State<ChatScreen>
           AppSettingsStore.instance.bitrateMode.value == VoiceBitrateMode.high,
       onReadyToSend: _onVoiceReady,
       onQuickTapHint: () => setState(() => _voiceHint = true),
-      onPermissionDenied: () => _toast('محتاج إذن الميكروفون عشان تسجل صوت'),
+      onPermissionDenied: () => _toast(
+        voiceProblemText(VoiceStartResult.denied),
+      ),
       onRecorderError: (Object error) => _toast(_voiceRecorderError(error)),
     );
   }
 
   /// نص فشل المسجل.
   ///
-  /// على الويب أشهر سبب إن المتصفح مش بيسجل الصيغة اللي المكتبة بتطلبها
-  /// (AAC جوه mp4). الرسالة العامة بتخلي المستخدم يحاول تاني على الفاضي،
-  /// فبنقول له الحقيقة بدل ما الزرار يبان «بيعلق».
-  String _voiceRecorderError(Object error) {
-    if (!kIsWeb) return 'مش قادر أسجل دلوقتي — جرّب تاني';
-    final String text = error.toString().toLowerCase();
-    if (text.contains('not supported') || text.contains('unsupported')) {
-      return 'التسجيل مش متاح في المتصفح ده — جرّب كروم أو سفاري';
-    }
-    return 'مش قادر أسجل دلوقتي — جرّب تاني';
-  }
+  /// بيتصنّف زي `VoiceService` بالظبط: إذن مقفول، مفيش مايك، صيغة مش
+  /// مدعومة، أو فشل عابر. قبل كده كل حاجة ما كانتش «unsupported» كانت
+  /// بترد «جرّب تاني» — والإذن المقفول مش هيتحل بإعادة المحاولة.
+  String _voiceRecorderError(Object error) => voiceRecorderErrorText(error);
 
   /// تسجيل جاهز من الماكينة: بيروح لنفس مسار رفع الصوت القديم بالظبط.
   void _onVoiceReady(RecordedVoicePayload payload) {
@@ -10552,16 +10548,9 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// رسالة واضحة حسب سبب فشل بدء التسجيل.
   void _voiceProblem(VoiceStartResult result) {
-    final message = switch (result) {
-      VoiceStartResult.noDevice => 'مفيش ميك متاح على الجهاز',
-      VoiceStartResult.denied => kIsWeb
-          ? 'الإذن مرفوض — افتح إعدادات المتصفح واسمح بالميك'
-          : 'الإذن مرفوض — افتح إعدادات التطبيق واسمح بالميك',
-      VoiceStartResult.busy => 'الميك مشغول بتطبيق تاني',
-      VoiceStartResult.unsupported => 'التسجيل مش مدعوم في المتصفح ده',
-      VoiceStartResult.failed => 'مش قادر أبدأ التسجيل — جرّب تاني',
-      VoiceStartResult.ok => '',
-    };
+    // النص في `voice_error_text.dart`: نفس النصوص بيستخدمها مسار الماكينة
+    // (`_voiceRecorderError`)، فالحالتين ما يفترقوش في الكلام.
+    final message = voiceProblemText(result);
     if (message.isEmpty) return;
     final canOpenSettings = result == VoiceStartResult.denied && !kIsWeb;
     _toast(
