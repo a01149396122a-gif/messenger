@@ -1,8 +1,8 @@
-// «حذف للجميع» لازم يعلّم الكاش كمان، مش الليستة في الذاكرة بس.
+// «حذف للجميع» بيسيب الصف في مكانه كـtombstone، والكاش بيحفظه كده.
 //
-// «حذف عندي» كان بيسجّل الرسالة في طقم المخفي ([_store.addHidden])،
-// «حذف للجميع» لأ: الرسالة كانت تختفي من الشات وترجع تبان أول ما الشات
-// يتفتح من اللقطة المخزّنة. الاختبار بيقرا التخزين نفسه بعد الحذف.
+// قبل كده كان الصف يتشال من الليستة في الذاكرة بس، فالشات يتفتح من
+// اللقطة المخزّنة والرسالة ترجع تبان. والاختبار بيقرا الكاش نفسه بعد
+// الحذف ويتأكد إن الصف محفوظ محذوف مش مخفي.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/local_message_store.dart';
@@ -40,7 +40,7 @@ void main() {
     );
   });
 
-  testWidgets('حذف للجميع بيكتب الرسالة في مخفي الكاش', (WidgetTester tester) async {
+  testWidgets('حذف للجميع بيسيب tombstone في الكاش (مش بيخفي الصف)', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -77,13 +77,23 @@ void main() {
       reason: 'السيرفر اتنادى فعلًا',
     );
 
-    // **المهم:** الرسالة اتسجلت في مخفي الكاش.
+    // **المهم:** الكاش بيحفظ الصف كـtombstone، مش بيخفيه.
+    //
+    // السلوك اتغيّر بقصد: «حذف للجميع» بيسيب الصف في مكانه بمحتوى فاضي
+    // (زي واتساب)، بدل ما يخفيه — الإخفاء كان بيخلي الشكل يعتمد على
+    // توقيت تحديث السيرفر.
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? hidden =
         prefs.getString('hidden_v1_${LocalMessageStore.currentUser}_chat-1');
-    expect(hidden, isNotNull,
-        reason: 'مخفي الكاش لازم يتكتب بعد حذف للجميع');
-    expect(hidden, contains('m2'),
-        reason: 'الرسالة المحذوفة لازم تتفلتر من الكاش عند الفتح الجاي');
+    expect(hidden, isNull,
+        reason: 'الصف مش بيتخفي — بيفضل tombstone');
+    final List<ChatMessage> cached =
+        await LocalMessageStore().load('chat-1');
+    final ChatMessage tomb =
+        cached.firstWhere((ChatMessage m) => m.id == 'm2');
+    expect(tomb.isDeleted, isTrue,
+        reason: 'الكاش بيحفظ التم حذف هذه الرسالة');
+    expect(tomb.content, isEmpty,
+        reason: 'محتوى الرسالة المحذوفة مش بيتحفظ');
   });
 }

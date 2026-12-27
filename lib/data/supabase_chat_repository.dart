@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kReleaseMode, visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
@@ -9,6 +10,7 @@ import 'ar_text.dart';
 import 'auto_download_settings.dart';
 import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
+import 'send_rate_limit.dart';
 import 'saved_chat.dart';
 import 'crash_reporting.dart';
 import '../domain/models/app_user.dart';
@@ -43,11 +45,18 @@ import '../core/flags/feature_flags.dart';
 /// الـview فيه أعمدة مش مستخدمة في التطبيق (زي `direct_key`)، وكل بايت
 /// زيادة في الرد بيتدفع مع كل صفحة قايمة وكل نداء. أي عمود جديد في
 /// [ChatSummary.fromMap] لازم يتضاف هنا، وإلا القيمة بترجع null.
-const String kChatListColumns = 'id,type,title,display_name,avatar_url,'
-    'photo_url,username,user_id,members,role,my_role,seq,last_message_at,'
+const String kChatListColumns = 'id,type,title,'
+    'photo_url,members,my_role,seq,last_message_at,'
     'last_message_text,last_message_type,last_sender_id,last_read_seq,'
     'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
     'send_permission,add_permission,disappearing_seconds,wallpaper';
+// **ممنوع ترجع `display_name`/`avatar_url`/`username`/`user_id`/`role` هنا.**
+// دي مش أعمدة في الـview `chat_list` — مكانها جوه `members` JSON (كل عضو
+// ليه كائن) و`role` اسمه في الـview `my_role`. PostgREST بيرفض الاستعلام
+// **كله** (٤٠٠، كود 42703) لو عمود واحد مش موجود، فطلب `display_name` كان
+// بيضرب `loadChats` بالكامل: شيت التحويل ما بيفتحش، وبانر «حصل خطأ غير
+// متوقع» في مسارات تانية، وترقيم القايمة واقف عند اللي جاله من
+// `boot_snapshot` (١٠ صفوف).
 
 class SupabaseChatRepository implements ChatRepository {
   SupabaseChatRepository({SupabaseClient? client})
@@ -752,9 +761,25 @@ class SupabaseChatRepository implements ChatRepository {
             // last_message_at (دقيقة واحدة في الداتابيز) بتيجي بترتيب
             // غير ثابت، فحدود الصفحات بتتحرك من طلب لطلب.
             .order('id', ascending: false);
-        final rows = cursor != null
-            ? await ordered.limit(limit)
-            : await ordered.range(offset, offset + limit - 1);
+        // حد السرعة على القراءة (٥٣٤٠٠/429) مش فشل: بنستنى المدة اللي
+        // السيرفر طلبها (بس مش أكتر من ثانيتين في مسار واجهة) وبنحاول
+        // مرة واحدة. قبل كده كان بيطلع للمستخدم كبانر خطأ — وده اللي كان
+        // بيمنع شيت التحويل إنه يفتح أصلًا، وكان بيوقف ترقيم القايمة.
+        Future<List<Map<String, dynamic>>> read() => cursor != null
+            ? ordered.limit(limit)
+            : ordered.range(offset, offset + limit - 1);
+        List<Map<String, dynamic>> rows;
+        try {
+          rows = await read();
+        } catch (e) {
+          final SendRateLimit? rate = SendRateLimit.from(e);
+          if (rate == null) rethrow;
+          final Duration wait = rate.retryAfter > const Duration(seconds: 2)
+              ? const Duration(seconds: 2)
+              : rate.retryAfter;
+          await Future<void>.delayed(wait);
+          rows = await read();
+        }
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
         _logReadDiagnostic('chat_list rows=${parsed.length} offset=$offset '
             'first=${parsed.isEmpty ? '-' : parsed.first['id']}');
@@ -785,8 +810,40 @@ class SupabaseChatRepository implements ChatRepository {
     return ChatSummary.fromMap(Map<String, dynamic>.from(row));
   }
 
+  /// نداء `boot_snapshot` اللي اتبعت بدري (قبل ما شاشة القايمة تتركب).
+  ///
+  /// الشاشة بتتركب بعد قراءة البروفايل من الكاش — ~٣٠٠ مللي بعد أول إطار —
+  /// والنداء كان بيتبعت لحظة التركيب، فبيخلص متأخر بنفس المدة. بنبعته أول
+  /// ما نعرف المستخدم، والشاشة بتستهلكه هنا. النتيجة بتتستهلك مرة واحدة:
+  /// أي نداء بعد كده (سحب للتحديث، إعادة اتصال) بيبعت من جديد.
+  Future<BootSnapshot?>? _primedBoot;
+  String? _primedFor;
+
   @override
-  Future<BootSnapshot?> bootSnapshot() async {
+  void primeBootSnapshot(String uid) {
+    if (_primedFor == uid && _primedBoot != null) return;
+    _primedFor = uid;
+    final Future<BootSnapshot?> primed = _fetchBootSnapshot();
+    // الخطأ بيتبلّع هنا لحد ما الشاشة تستهلكه: لو الشاشة ما ركبتش (خروج،
+    // أو حساب لسه ما اتفعّلش) الـfuture بيفضل من غير مستمع، وخطأ من غير
+    // مستمع بيوصل لـzone كخطأ غير معالج.
+    unawaited(primed.catchError((Object _) => null));
+    _primedBoot = primed;
+  }
+
+  @override
+  Future<BootSnapshot?> bootSnapshot() {
+    final Future<BootSnapshot?>? primed = _primedBoot;
+    final String? uid = _db.auth.currentUser?.id;
+    _primedBoot = null;
+    final String? primedFor = _primedFor;
+    _primedFor = null;
+    // حساب تاني على نفس الجهاز: نتيجة الحساب القديم ما تتعرضش لحساب جديد.
+    if (primed != null && uid != null && uid == primedFor) return primed;
+    return _fetchBootSnapshot();
+  }
+
+  Future<BootSnapshot?> _fetchBootSnapshot() async {
     final raw = await _db.rpc('boot_snapshot');
     if (raw is! Map) return null;
     final map = Map<String, dynamic>.from(raw);
@@ -1052,6 +1109,13 @@ class SupabaseChatRepository implements ChatRepository {
   void logDiagnostic(String message) => _logReadDiagnostic(message);
 
   void _logReadDiagnostic(String message) {
+    // نسخة release مابتكتبش تشخيص على السيرفر: كل سطر كان بيكلف رحلة كاملة
+    // (~٣٠٠ مللي شبكة) وبيزاحم مسار القراءة اللي هو أصلاً بيعاني. debug
+    // و profile بيفضلوا يكتبوا عشان نقدر نشخّص لما نحتاج.
+    if (kReleaseMode) {
+      debugPrint(message);
+      return;
+    }
     try {
       final uid = _db.auth.currentUser?.id;
       unawaited(_db.from('client_error_logs').insert(<String, dynamic>{

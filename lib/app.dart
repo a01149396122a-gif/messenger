@@ -343,6 +343,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
     if (user != null) _hadUser = true;
     _profileFuture = user == null ? null : _profileWithCache(user.id);
+    if (user != null) {
+      // القايمة بتطلب `boot_snapshot` عند تركيبها، والتركيب مستني قراءة
+      // البروفايل من الكاش (~٣٠٠ مللي بعد أول إطار). بنبعته هنا بدري —
+      // نفس النداء بالظبط، بس بدل ما يبدأ عند ~١.٢ ثانية يبدأ مع أول إطار.
+      _repository.primeBootSnapshot(user.id);
+    }
     unawaited(AutoDownloadSettings.instance.load());
     if (user == null) {
       _fastProfile = null;

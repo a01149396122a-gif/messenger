@@ -393,7 +393,9 @@ class _SignInScreenState extends State<SignInScreen> {
                             : 'الدخول بجوجل (هيتظبط قريب)',
                       ),
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
+                        minimumSize: const Size.fromHeight(
+                          Sizes.touchTargetMin,
+                        ),
                         foregroundColor: context.colors.primary,
                         side: BorderSide(color: context.colors.border),
                         shape: RoundedRectangleBorder(

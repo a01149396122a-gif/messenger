@@ -163,7 +163,9 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                     icon: const Icon(Icons.image_outlined, size: 18),
                     label: const Text('صورة من المعرض'),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
+                      minimumSize: const Size.fromHeight(
+                        Sizes.touchTargetMin,
+                      ),
                       foregroundColor: context.colors.primary,
                     ),
                   ),

@@ -41,7 +41,7 @@ class ReplySnapshot {
   /// نص قصير يوصف الرسالة: الصور والملفات والصوت والملصقات ليها كلام
   /// خاص بيها بدل ما تطلع فاضية.
   static String previewOf(ChatMessage message) {
-    if (message.isDeleted) return 'رسالة محذوفة';
+    if (message.isDeleted) return 'تم حذف هذه الرسالة';
     if (message.isSticker) return 'ملصق';
     if (message.isImage) return 'صورة';
     if (message.isVideo) return 'فيديو';

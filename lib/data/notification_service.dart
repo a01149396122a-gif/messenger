@@ -572,7 +572,13 @@ class NotificationService with WidgetsBindingObserver {
     // الخلفية): بيتقرا من الطابور على الجهاز ويتنفّذ ويتأكّد.
     _nativeBridge.listen(retryNativeActions);
     unawaited(_drainNativeActions());
-    await _refreshChats();
+    // قراءة القايمة كلها هنا بتزاحم استعلام الإقلاع: الاتنين بيتبعتوا في
+    // نفس الموجة، والـ`chat_list` ده بيرجّع نفس الصفوف اللي `boot_snapshot`
+    // بيرجّعها بعدها بـ~٣٠٠ مللي. بنأجله لما بعد أول إطار — الإشعارات مش
+    // مستعجلة على ٣٠٠ مللي، والقايمة مستعجلة.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_refreshChats());
+    });
   }
 
   Future<void> stop() => _stopping = _stop();

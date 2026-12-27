@@ -484,6 +484,24 @@ class AppTheme {
       textStyle: WidgetStatePropertyAll<TextStyle>(
         typography.button.copyWith(fontFamily: appFont),
       ),
+      // مدة الضغط: 120ms في كل أنواع الأزرار (نفس AppMotion.fast اللي
+      // Pressable بيستخدمه)، فالنوع الخام والنوع اللي بيلفّه Pressable
+      // بيردّوا في نفس اللحظة.
+      animationDuration: const Duration(milliseconds: 120),
+      // طبقة الضغط: نفس `pressedOverlay` اللي Pressable بيرسمها — لون
+      // واحد للضغط في التطبيق كله.
+      overlayColor: WidgetStateProperty.resolveWith<Color?>(
+        (Set<WidgetState> states) {
+          if (states.contains(WidgetState.pressed)) {
+            return colors.pressedOverlay;
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return colors.primary.withValues(alpha: Opacities.a08);
+          }
+          return null;
+        },
+      ),
     );
 
     return ThemeData(
@@ -553,18 +571,45 @@ class AppTheme {
           fontFamily: appFont,
         ),
       ),
-      filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
-      outlinedButtonTheme: OutlinedButtonThemeData(
+      filledButtonTheme: FilledButtonThemeData(
         style: buttonStyle.merge(
-          OutlinedButton.styleFrom(
-            foregroundColor: colors.textPrimary,
-            side: BorderSide(color: colors.border, width: sizes.borderWidth),
+          FilledButton.styleFrom(
+            // حالة التعطيل الواحدة: كارت + نص معطّل، نفس
+            // settingsPrimaryButton وAppButton (كانت 12% و38% أبيض من M3).
+            disabledBackgroundColor: colors.card,
+            disabledForegroundColor: colors.textDisabled,
           ),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: buttonStyle
+            .merge(
+              OutlinedButton.styleFrom(
+                // الإجراء الثانوي: رمادي واحد للنص والإطار (كان نص أساسي
+                // وإطار شبه شفاف — لونين لنفس الدور).
+                foregroundColor: colors.textSecondary,
+                disabledForegroundColor: colors.textDisabled,
+              ),
+            )
+            .merge(
+              ButtonStyle(
+                side: WidgetStateProperty.resolveWith<BorderSide?>(
+                  (Set<WidgetState> states) => BorderSide(
+                    color: states.contains(WidgetState.disabled)
+                        ? colors.border
+                        : colors.textSecondary,
+                    width: sizes.borderWidth,
+                  ),
+                ),
+              ),
+            ),
+      ),
       textButtonTheme: TextButtonThemeData(
         style: buttonStyle.merge(
-          TextButton.styleFrom(foregroundColor: colors.primary),
+          TextButton.styleFrom(
+            foregroundColor: colors.primary,
+            disabledForegroundColor: colors.textDisabled,
+          ),
         ),
       ),
       // كل هدف لمس 48 على الأقل: زر الأيقونة بياخد نفس الحجم على كل

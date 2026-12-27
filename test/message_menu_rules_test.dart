@@ -151,7 +151,7 @@ void main() {
         deletedAt: DateTime.now().subtract(const Duration(minutes: 1)),
       ),
     );
-    await _openMenu(tester, 'رسالة محذوفة');
+    await _openMenu(tester, 'تم حذف هذه الرسالة');
 
     // واتساب مش بيعرض منيو على رسالة محذوفة — ولا تحديد ولا رد ولا أي بند.
     await expectInMenu(tester, 'حذف للجميع', present: false);

@@ -967,7 +967,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     return ColoredBox(
       color: context.colors.surface,
       child: TabBar(
-        labelColor: context.colors.textPrimary,
+        labelColor: context.colors.primary,
         unselectedLabelColor: context.colors.textSecondary,
         labelStyle: base.copyWith(fontWeight: FontWeight.w600),
         unselectedLabelStyle: base,

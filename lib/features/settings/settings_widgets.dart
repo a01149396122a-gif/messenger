@@ -10,11 +10,11 @@ import '../../design/numerals.dart';
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
 
-/// لون الإجراء الهدّام: مقاس على خلفية الشاشة (8.25:1 داكن، 7.85:1 فاتح).
-Color settingsDanger(BuildContext context) => settingsDark(context)
-    ? const Color(
-        0xFFFF8A94) // design-lint: ok — لون إجراء هدّام مقاس على خلفية الشاشة
-    : const Color(0xFFA31515); // design-lint: ok — نفس اللون في الوضع الفاتح
+/// لون الإجراء الهدّام: `colors.danger` نفسه — أحمر واحد في التطبيق كله.
+///
+/// كان #FF8A94 هنا و#F56071 في المحادثة، فصف «حذف حسابي» كان جنبه زرار
+/// حذف بلون تاني على نفس الشاشة.
+Color settingsDanger(BuildContext context) => context.colors.danger;
 
 /// الـhintText فوق تكبير 1.6 بيتقص جوّه الحقل (النص بيدخل تحت الكلمة
 /// الإرشادية فبتطلع مقطوعة)، فبنشيله ونسيب الحقل فاضي — نفس قاعدة كومبوزر

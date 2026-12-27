@@ -16,7 +16,7 @@ enum AppButtonVariant {
   text,
 }
 
-/// زرار التطبيق الواحد: ثلاثة أنواع، ارتفاع 48، استدارة كاملة، وحالات
+/// زرار التطبيق الواحد: ثلاثة أنواع، ارتفاع 48، استدارة r12، وحالات
 /// معطّل وتحميل.
 class AppButton extends StatelessWidget {
   const AppButton({
@@ -58,15 +58,19 @@ class AppButton extends StatelessWidget {
     final typography = context.typography;
 
     final (background, foreground, border) = switch (variant) {
+      // التعطيل: كارت + نص معطّل — نفس حالة settingsPrimaryButton
+      // وزرارات الثيم، مش لون الحد.
       AppButtonVariant.filled => (
-          _enabled ? tokens.primary : tokens.border,
+          _enabled ? tokens.primary : tokens.card,
           _enabled ? tokens.onPrimary : tokens.textDisabled,
           null,
         ),
+      // الثانوي: رمادي واحد للنص والإطار. الأخضر محجوز للإجراء الأساسي،
+      // ولو الشاشة عايزة إجراء أخضر محدود بإطار بتبعت variant تاني.
       AppButtonVariant.outlined => (
           tokens.surface,
-          _enabled ? tokens.primary : tokens.textDisabled,
-          _enabled ? tokens.primary : tokens.border,
+          _enabled ? tokens.textSecondary : tokens.textDisabled,
+          _enabled ? tokens.textSecondary : tokens.border,
         ),
       // النص لوحده: من غير خلفية، وإلا بيبان كمستطيل على الشاشة.
       AppButtonVariant.text => (
@@ -76,7 +80,7 @@ class AppButton extends StatelessWidget {
         ),
     };
 
-    final radius = BorderRadiusDirectional.circular(Radii.pill);
+    final radius = BorderRadiusDirectional.circular(Radii.r12);
 
     final content = loading
         ? SizedBox.square(
@@ -161,9 +165,9 @@ class AppButton extends StatelessWidget {
     final pressable = Pressable(
       enabled: _enabled,
       haptic: haptic,
-      // الشكل معروف هنا (كبسولة): طبقة الضغط بترسم DecoratedBox بنفس
+      // الشكل معروف هنا (r12): طبقة الضغط بترسم DecoratedBox بنفس
       // الاستدارة بدل color filter.
-      borderRadius: BorderRadius.circular(Radii.pill),
+      borderRadius: BorderRadius.circular(Radii.r12),
       child: button,
     );
     return expanded

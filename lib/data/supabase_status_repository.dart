@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, kReleaseMode;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dart:async';
@@ -72,6 +72,11 @@ class SupabaseStatusRepository implements StatusRepository {
 
   /// تشخيص مؤقت لمسار الحالات (شوف [_logStatusDiagnostic]).
   void _logStatusDiagnostic(String message) {
+    // نفس قاعدة [_logReadDiagnostic]: مفيش كتابة تشخيص في نسخة release.
+    if (kReleaseMode) {
+      debugPrint(message);
+      return;
+    }
     try {
       final uid = _db.auth.currentUser?.id;
       unawaited(_db.from('client_error_logs').insert(<String, dynamic>{

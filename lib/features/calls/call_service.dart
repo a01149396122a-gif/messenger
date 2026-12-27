@@ -538,6 +538,10 @@ class CallService {
 
   /// لحد امتى بنقرا جدول المكالمات بسرعة بعد إعادة اتصال.
   DateTime? _fastPollUntil;
+
+  /// أول لحظة شفنا فيها قناة الـrealtime وهي واقعة (بتتصفّر أول ما ترجع).
+  /// بتحكم الفولباك: ٤ ثواني في أول ٩٠ ثانية، وبعدها ١٥.
+  DateTime? _channelDownSince;
   StreamSubscription<String>? _reconnectSub;
 
   /// كل معالجة إشارة بتتصف ورا اللي قبلها: الترتيب هو اللي بيمنع
@@ -709,10 +713,28 @@ class CallService {
     // «المكالمة بترن بعد قطع الشبكة» يعدّي على المحاكي. تفويت مكالمة
     // واردة أسوأ عطل في التطبيق، فالتغيير ده ما ينزلش قبل إثبات.
     // تفعيله: --dart-define=SLOW_CALL_POLL=true
-    const slowWhenHealthy = bool.fromEnvironment('SLOW_CALL_POLL');
-    final fast = !slowWhenHealthy ||
-        !UserRealtime.instance.isConnected ||
-        (_fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!));
+    // الافتراضي اتقلب: طالما قناة الـrealtime واصلة، مفيش داعي نسأل الجدول
+    // كل ٤ ثواني — ده poll دائم على شبكة موبايل من غير فايدة ٩٩٪ من الوقت.
+    // للرجوع للسلوك القديم: --dart-define=SLOW_CALL_POLL=false
+    const slowWhenHealthy =
+        bool.fromEnvironment('SLOW_CALL_POLL', defaultValue: true);
+    final bool connected = UserRealtime.instance.isConnected;
+    // أول لحظة شفنا فيها القناة واقعة. بتتصفّر أول ما ترجع.
+    if (connected) {
+      _channelDownSince = null;
+    } else {
+      _channelDownSince ??= DateTime.now();
+    }
+    final DateTime? downSince = _channelDownSince;
+    // قناة واقعة: ٤ ثواني في أول ٩٠ ثانية (بنمسك مكالمة جاية بسرعة)، وبعدها
+    // ١٥ ثانية لحد ما ترجع. poll كل ٤ ثواني لوقت غير محدود على شبكة بايظة
+    // هو أسوأ استهلاك في أسوأ وقت.
+    final bool downLong =
+        downSince != null && DateTime.now().difference(downSince).inSeconds >= 90;
+    final bool burst =
+        _fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!);
+    final bool fast =
+        !connected ? !downLong : (!slowWhenHealthy || burst);
     // ومكالمة مفتوحة أصلًا: فيه مؤقت تاني بيقرا نفس الصف كل ١٫٥ ثانية
     // لمتابعة المكالمة نفسها، فالقراءة دي بقت مكرّرة. ١٥ ثانية كفاية
     // لالتقاط مكالمة تانية جاية، وتوفر تلات أرباع الطلبات طول المكالمة.
@@ -721,8 +743,10 @@ class CallService {
     final delay = immediate
         ? Duration.zero
         : inCall
-            ? const Duration(seconds: 15) // design-lint: ok (مهلة شبكة، مش حركة)
-            : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30));  // design-lint: ok (مهلة شبكة، مش حركة)
+            ? const Duration(seconds: 10) // design-lint: ok (مهلة شبكة، مش حركة)
+            : fast
+                ? const Duration(seconds: 4) // design-lint: ok (مهلة شبكة، مش حركة)
+                : Duration(seconds: connected ? 45 : 15); // design-lint: ok (مهلة شبكة، مش حركة)
     _incomingTimer = Timer(delay, () {
       unawaited(_pollIncoming());
       _scheduleIncomingPoll();

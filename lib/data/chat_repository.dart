@@ -264,6 +264,11 @@ abstract class ChatRepository {
   /// ١٠ مللي — فالعدد هو التكلفة. `null` = الدالة مش مطبقة على القاعدة
   /// بعد، واللي بينادي بيرجع للمسار القديم بنداءاته.
   Future<BootSnapshot?> bootSnapshot();
+
+  /// يبعت `boot_snapshot` بدري قبل ما شاشة القايمة تتركب، عشان النداء ما
+  /// يستناش التركيب (اللي بيستنى قراءة البروفايل من الكاش). التنفيذ
+  /// الافتراضي مفيش: أي مستودع تاني بيفضل زي ما هو.
+  void primeBootSnapshot(String uid) {}
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
   Future<void> renameChat({required String chatId, required String title});

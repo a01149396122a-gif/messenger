@@ -97,6 +97,11 @@ void main() {
       reason: 'الحذف بيتنفّذ على طول — مفيش وعد في الذاكرة',
     );
     await tester.pumpAndSettle();
+    // **الصف بيفضل في مكانه كـtombstone** — مش فراغ ومش اختفاء.
+    expect(find.text('ردي أنا'), findsNothing,
+        reason: 'محتوى الرسالة المحذوفة بيتشال');
+    expect(find.text('تم حذف هذه الرسالة'), findsWidgets,
+        reason: 'الصف يفضل ظاهر في مكانه زي واتساب');
   });
 
   testWidgets('فشل الحذف بيرجّع الصف مش بيسيب فراغ', (WidgetTester tester) async {

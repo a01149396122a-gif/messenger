@@ -1306,6 +1306,8 @@ class _ChatScreenState extends State<ChatScreen>
     HardwareKeyboard.instance.removeHandler(_handleEscape);
     _coalesceRebuild?.cancel();
     _coalesceRebuild = null;
+    _ceilingsDebounce?.cancel();
+    _ceilingsDebounce = null;
     _signedUrlsSweep?.cancel();
     _signedUrlsSweep = null;
     _voiceHintTimer?.cancel();
@@ -4264,14 +4266,36 @@ class _ChatScreenState extends State<ChatScreen>
   /// وبيستنى الدورة الجاية، يعني العلامة بتتأخر من غير سبب.
   bool _ceilingsRerun = false;
 
+  /// آخر مرة قرينا السقفين، وأقرب فاصل بين قراءتين.
+  ///
+  /// بعد الإرسال بتوصل إشارات ورا بعضها (صدى رسالتي، تحديث التسليم، تحديث
+  /// القراءة)، وكل إشارة كانت بتعمل رحلتين على السيرفر لنفس الرقمين —
+  /// والرحلة الواحدة ~٣٠٠ مللي. الإشارة اللي جوه النافذة بتتأجل لآخرها
+  /// بدل ما تتبعت على طول، فالتحديث الحقيقي ما بيضيعش، والعدد بيقل.
+  DateTime _ceilingsAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _ceilingsDebounce;
+  static const Duration _ceilingsMinGap = Duration(seconds: 5); // design-lint: ok (توقيت شبكة، مش حركة)
+
   /// بيقرا السقفين مرة واحدة. النداءات المتزاحمة بتتصفّ ورا بعضها
   /// بدل ما تبقى طلبات متوازية على نفس الحاجة.
   Future<void> _refreshCeilings() async {
+    final DateTime now = DateTime.now();
+    final Duration since = now.difference(_ceilingsAt);
+    if (since < _ceilingsMinGap) {
+      _ceilingsDebounce?.cancel();
+      _ceilingsDebounce = Timer(_ceilingsMinGap - since, () {
+        _ceilingsDebounce = null;
+        if (!mounted) return;
+        unawaited(_refreshCeilings());
+      });
+      return;
+    }
     if (_ceilingsInFlight) {
       _ceilingsRerun = true;
       return;
     }
     _ceilingsInFlight = true;
+    _ceilingsAt = now;
     try {
       do {
         _ceilingsRerun = false;
@@ -4372,7 +4396,7 @@ class _ChatScreenState extends State<ChatScreen>
   ///
   /// مسارات الحذف والتعديل بتمسك الرسالة قبل نداء شبكة وبترجّعها بعدين.
   /// لو الطرف التاني عدّل أو مسح في النص، الكتابة العمياء بترجّع النسخة
-  /// القديمة فوق الأحدث — رسالة محذوفة ترجع بنصها القديم، أو «تم تعديل»
+  /// القديمة فوق الأحدث — تم حذف هذه الرسالة ترجع بنصها القديم، أو «تم تعديل»
   /// يطلع فوق شاهد قبر. نفس حماية [_repairMissingMedia] بالظبط.
   void _putUnlessNewer(ChatMessage message) {
     if (_hidden.contains(message.id)) return;
@@ -4384,7 +4408,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   List<ChatMessage> _visible() {
     final now = WallClock.now();
-    // المحذوفة بتفضل في القايمة: المستخدم لازم يشوف «رسالة محذوفة» في مكانها،
+    // المحذوفة بتفضل في القايمة: المستخدم لازم يشوف «تم حذف هذه الرسالة» في مكانها،
     // مش الرسالة تختفي من غير أثر. اللي بيتشال هي المنتهية بس.
     //
     // مفيش `sort` هنا: `_bySeq` بقى SplayTreeMap، فـ`values` بتطلع مرتّبة
@@ -4478,6 +4502,8 @@ class _ChatScreenState extends State<ChatScreen>
   static const Duration _sendTimeout = Duration(seconds: 20); // design-lint: ok (شبكة)
 
   Future<void> _send() async {
+    // قياس الفقاعة: من اللمسة لحد ما الفقاعة تدخل الشجرة.
+    final int tapAtMs = DateTime.now().millisecondsSinceEpoch;
     // الحارس للزرار بس (شكله). لو حاول يبعت وهو مشغول، الرسالة الجديدة
     // لازم تروح — مش تختفي. الدوسة على الفاضي = مفيش نص، سيبها ترجع.
     if (_sendingText && _input.text.trim().isEmpty) return;
@@ -4486,13 +4512,13 @@ class _ChatScreenState extends State<ChatScreen>
     if (_attachChips) _setAttachChips(false);
     setState(() => _sendingText = true);
     try {
-      await _sendNow();
+      await _sendNow(tapAtMs);
     } finally {
       if (mounted) setState(() => _sendingText = false);
     }
   }
 
-  Future<void> _sendNow() async {
+  Future<void> _sendNow(int? tapAtMs) async {
     // نص الـIME لسه بيتكوّن: بنثبّت التركيب الأول وبعدين نبعت النص الكامل.
     //
     // قبل كده كان `return` صامت: المستخدم يدوس إرسال ومايحصلش أي حاجة —
@@ -4564,6 +4590,14 @@ class _ChatScreenState extends State<ChatScreen>
       _replyingTo = null;
       _privateReplyUid = null;
     });
+    // الرقم ده هو الفقاعة نفسها: كل اللي قبله في المسار متزامن، والشبكة
+    // بتبدأ بعده. أي تأخير هنا يعني فريم تقيل، مش طلب.
+    if (tapAtMs != null) {
+      unawaited(PerfLog.record(
+        'bubble',
+        DateTime.now().millisecondsSinceEpoch - tapAtMs,
+      ));
+    }
     _lastSavedDraft = '';
     unawaited(_drafts.clear(widget.chat.id));
     // التمرير لآخر رسالة بعد الإرسال — بنفس المسار الآمن اللي بيحترم
@@ -5098,7 +5132,18 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       chats = await widget.repository.loadChats(limit: 200);
     } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+      if (!mounted) return;
+      // حد السرعة على قراءة المحادثات مش فشل: «استنى شوية» وزرار يعيد
+      // التحويل. قبل كده كان بانر خطأ عام والشيت ما بيفتحش خالص — ميزة
+      // التحويل كانت واقفة تمامًا.
+      final SendRateLimit? rate = SendRateLimit.from(e);
+      _toast(
+        rate != null
+            ? 'السيرفر مشغول شوية — ${rate.message}'
+            : 'مش قادر أحمّل المحادثات — ${AppFailure.from(e).message}',
+        actionLabel: 'حاول تاني',
+        onAction: () => unawaited(_forwardMessage(message)),
+      );
       return;
     }
     chats = chats.where((c) => c.id != widget.chat.id && c.canWrite).toList();
@@ -5247,7 +5292,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// تتفتح — يعني المستخدم شافها اتشذفت وهي راجعة.
   /// الرسايل اللي مستنية مهلة التراجع. النية محفوظة معاها: «للجميع»
   /// ولا «عندي بس». من غيرها كان الخروج من الشات جوه المهلة بيحوّل
-  /// «حذف عندي» لحذف للجميع، فالطرف التاني يشوف «رسالة محذوفة» في
+  /// «حذف عندي» لحذف للجميع، فالطرف التاني يشوف «تم حذف هذه الرسالة» في
   /// حاجة المستخدم قصد يشيلها من عنده هو بس.
   final Map<String, ({ChatMessage message, bool forEveryone})> _pendingDeletes =
       <String, ({ChatMessage message, bool forEveryone})>{};
@@ -5410,22 +5455,52 @@ class _ChatScreenState extends State<ChatScreen>
         chatId: widget.chat.id,
         messageId: message.id,
       );
-      // **الكاش لازم يتعلّم الحذف كمان، مش الليستة في الذاكرة بس.**
-      // «حذف عندي» كان بيعمل كده من الأول؛ «حذف للجميع» لأ — فالرسالة
-      // كانت تختفي من الشات وترجع تبان أول ما الشات يتفتح من اللقطة
-      // المخزّنة (وبعدها الرد من السيرفر هو اللي يشيلها، ولو مفيش رد
-      // تفضل راجعة).
-      _rememberHidden(<String>[message.id]);
+      // **الصف بيفضل في مكانه كـtombstone، مش بيتشال.**
+      //
+      // الشيل كان بيخلي الشكل يعتمد على توقيت تحديث السيرفر: بعض الرسايل
+      // كانت تسيب «تم حذف هذه الرسالة» في مكانها (لما الصف المحذوف يوصل مع
+      // التحديث) وبعضها تسيب فراغ (لما الشيل المحلي يسبق التحديث). واتساب
+      // بيسيب الصف. فبنحوّله هنا: نفس المكان ونفس `seq`، محتوى فاضي،
+      // معلَم محذوف، من غير ميتاداتا (لقطة الرد والـprivate_to بيتشالوا).
+      final ChatMessage tombstone = message.copyWith(
+        content: '',
+        deletedAt: DateTime.now(),
+        metadata: const <String, dynamic>{},
+      );
+      if (mounted) {
+        setState(() => _putUnlessNewer(tombstone));
+        _scheduleCacheSave();
+      }
       // الردود اللي بتقتبس الرسالة دي: الاقتباس بيتعرض من اللمحة المحفوظة
       // في `metadata`، فبتفضل فيها نص الرسالة الأصلية. السيرفر بيكتب
-      // «رسالة محذوفة» في نسخته، والكاش المحلي لازم يعمل نفس الشيء.
+      // «تم حذف هذه الرسالة» في نسخته، والكاش المحلي لازم يعمل نفس الشيء.
       _scrubReplySnapshots(message.id);
       if (mounted) _toast('الرسالة اتحذفت');
     } catch (e) {
       if (!mounted) return;
       setState(() => _putUnlessNewer(message));
-      _toast(deletionFailureMessage(e, what: 'الحذف للجميع'));
+      // حد السرعة (٣٠ حذف في الدقيقة) مش فشل: «استنى شوية». والسيرفر
+      // بيرجّعه 429 أو 500، الاتنين بيتقروا من هنا.
+      final SendRateLimit? rate = SendRateLimit.from(e);
+      _toast(
+        rate != null
+            ? 'حذفت بسرعة أكتر من المسموح — ${rate.message}'
+            : deletionFailureMessage(e, what: 'الحذف للجميع'),
+        // زرار حقيقي مش نص: بيعيد نفس العملية.
+        actionLabel: 'حاول تاني',
+        onAction: () => unawaited(_retryDeleteForEveryone(message)),
+      );
     }
+  }
+
+  /// إعادة محاولة الحذف للجميع من زرار «حاول تاني».
+  ///
+  /// الصف بيتشال تاني (زي الضغطة الأصلية) وبعدها نفس النداء — فالفشل
+  /// المتكرر بيرجّعه بنفس الرسالة، والنجاح بيسيب الـtombstone.
+  Future<void> _retryDeleteForEveryone(ChatMessage message) async {
+    if (!mounted) return;
+    setState(() => _bySeq.remove(message.seq));
+    await _commitDelete(message);
   }
 
   /// بيمسح نص الرسالة المحذوفة من لمحات الردود المحمّلة.
@@ -5441,13 +5516,17 @@ class _ChatScreenState extends State<ChatScreen>
       final Object? snap = meta[replySnapshotKey];
       if (snap is! Map) continue;
       if (snap['id'] != deletedId) continue;
-      if (snap['preview'] == 'رسالة محذوفة') continue;
+      // السيرفر بيكتب الصيغة القديمة في نسخته، فبنقبلها زي الجديدة.
+      if (snap['preview'] == 'تم حذف هذه الرسالة' ||
+          snap['preview'] == 'رسالة محذوفة') {
+        continue;
+      }
       _bySeq[entry.key] = m.copyWith(
         metadata: <String, dynamic>{
           ...meta,
           replySnapshotKey: <String, dynamic>{
             ...Map<String, dynamic>.from(snap),
-            'preview': 'رسالة محذوفة',
+            'preview': 'تم حذف هذه الرسالة',
           },
         },
       );
@@ -8590,7 +8669,7 @@ class _ChatScreenState extends State<ChatScreen>
     double width = clockWidth + 2; // عرض الأرقام في Cairo أوسع شوية من الحساب
     // الرسالة المحذوفة للجميع مالهاش «تم تعديل»: السيرفر بيسجّل
     // deleted_at بس، وedited_at بيفضل null، فالشارة كانت بتطلع على
-    // شاهد القبر وتلبّس على المستخدم إن حد عدّل رسالة محذوفة.
+    // شاهد القبر وتلبّس على المستخدم إن حد عدّل تم حذف هذه الرسالة.
     final bool showEdited = message.editedAt != null && !message.isDeleted;
     if (showEdited) {
       // «تم تعديل» بيتقاس زي الوقت بدل رقم ثابت: النص بيتغيّر مع تكبير
@@ -8645,7 +8724,7 @@ class _ChatScreenState extends State<ChatScreen>
                 style: _metaStyle(c, mine: mine, onColor: onColor),
               ),
               // الرسالة المحذوفة للجميع مالهاش تكات زي واتساب: مفيش ✓
-              // ولا ✓✓ ولا علامة قراءة على «رسالة محذوفة» — التكات معناها
+              // ولا ✓✓ ولا علامة قراءة على «تم حذف هذه الرسالة» — التكات معناها
               // «وصلت/اتقرت» ومفيش محتوى أصلاً. الوقت بيفضل زي ما هو.
               if (mine && !message.isDeleted) ...<Widget>[
                 const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)

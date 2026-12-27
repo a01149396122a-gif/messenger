@@ -49,8 +49,17 @@ class SendRateLimit {
   /// رسالة كان بيضيع كله.
   static bool _looksLikeRateLimit(String raw) {
     if (raw.contains(code)) return true;
-    return raw.contains(_raiseExceptionCode) &&
-        raw.toLowerCase().contains('rate limit');
+    final String lower = raw.toLowerCase();
+    // السيرفر بقى بيرجّع 429 كمان (مش 500 بس)، وأي بروكسي ممكن يرجّعه.
+    // والقاعدة ممكن ترجّع 500 ونص الرسالة هو اللي بيقول rate limit —
+    // الحالتين «استنى»، مش «فشل دائم».
+    if (raw.contains('429')) return true;
+    if (lower.contains('rate limit') ||
+        lower.contains('rate-limit') ||
+        lower.contains('too many requests')) {
+      return true;
+    }
+    return raw.contains(_raiseExceptionCode) && lower.contains('rate limit');
   }
 
   /// errcode الافتراضي لـ`raise exception` من غير `using errcode`.

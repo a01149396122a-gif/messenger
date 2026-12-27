@@ -66,16 +66,14 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                 Row(
                   children: <Widget>[
                     Expanded(
+                      // «إلغاء» نصّي مش محدود بإطار: الحوار فيه إجراء
+                      // ممتلئ واحد بس، والباقي نصي (زي حوار اسم المستخدم).
                       child: SizedBox(
                         height: 48,
-                        child: OutlinedButton(
+                        child: TextButton(
                           onPressed: () => Navigator.of(context).pop(false),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: t.textPrimary,
-                            side: BorderSide(color: t.ringSeen, width: 1.5),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(context.radii.xl),
-                            ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: t.textSecondary,
                           ),
                           child: const Text(
                             'إلغاء',
@@ -100,7 +98,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                             backgroundColor: t.dangerFill,
                             foregroundColor: t.onDangerFill,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(context.radii.xl),
+                              borderRadius: BorderRadius.circular(Radii.r12),
                             ),
                           ),
                           child: const Text(
