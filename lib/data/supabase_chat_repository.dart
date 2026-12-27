@@ -827,7 +827,13 @@ class SupabaseChatRepository implements ChatRepository {
     late final Future<List<Map<String, dynamic>>> future;
     future = () async {
       try {
+        final hadMemCursor = _chatPageCursors['$uid:$offset'] != null;
         final cursor = await _chatCursorAt(uid, offset);
+        // منين جاله المفتاح: mem = صفحة قبلها سجّلته، seek = صف الحدود
+        // اتجاب بنداء واحد، none = مفيش مفتاح فالصفحة راحت OFFSET.
+        final keyset = cursor == null
+            ? 'none'
+            : (hadMemCursor ? 'mem' : 'seek');
         // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
         var query = _db.from('chat_list').select(kChatListColumns);
         if (cursor != null) {
@@ -870,7 +876,7 @@ class SupabaseChatRepository implements ChatRepository {
         }
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
         _logReadDiagnostic(
-          'chat_list rows=${parsed.length} offset=$offset '
+          'chat_list rows=${parsed.length} offset=$offset keyset=$keyset '
           'first=${parsed.isEmpty ? '-' : parsed.first['id']}',
           screen: 'chat_list',
         );
