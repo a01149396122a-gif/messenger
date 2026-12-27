@@ -73,6 +73,10 @@ void main() {
       await tester.drag(find.byType(ListView).last, const Offset(0, -400));
       await tester.pumpAndSettle();
     }
+    // الصف بيبان في الشجرة بس مركزه تحت حدود الشاشة، فبنقرّبه الأول
+    // بدل ما نعتمد على عدد سحبات ثابت.
+    await tester.ensureVisible(find.text('تسجيل الخروج'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();
 
@@ -82,12 +86,15 @@ void main() {
         ?.foregroundColor
         ?.resolve(<WidgetState>{});
 
-    final cancel = colorOf('إلغاء');
-    final signOut = colorOf('خروج');
+    // ديالوج الإعدادات بيقول «لا» / «اخرج» (ديالوج البروفايل بيقول
+    // «إلغاء» / «خروج») — التست كان بيدوّر على صياغة البروفايل جوه
+    // الإعدادات، فمكانش بيلاقيها.
+    final cancel = colorOf('لا');
+    final signOut = colorOf('اخرج');
     expect(signOut, isNotNull);
-    // «إلغاء» بياخد لون الثيم الافتراضي، و«خروج» لون التحذير.
+    // «لا» بياخد لون الثيم الافتراضي، و«اخرج» لون التحذير.
     expect(signOut, isNot(cancel));
-    expect(signOut, settingsDanger(tester.element(find.text('خروج'))));
+    expect(signOut, settingsDanger(tester.element(find.text('اخرج'))));
   });
 
   testWidgets('كاش فاضي بيقول «مفيش حاجة متخزنة» مش «فاضي»',
@@ -103,20 +110,24 @@ void main() {
           repository: repo, auth: AuthService(), me: repo.me),
     ));
     await tester.pumpAndSettle();
-    // الخروج من شاشة الإعدادات، والديالوج نفسه في البروفايل.
-    await tester.tap(find.byTooltip('الإعدادات'));
+    // ديالوج الخروج اللي فيه سطر الكاش بتاع البروفايل نفسه (زرار
+    // «تسجيل خروج» في آخر قايمة البروفايل). المسار القديم كان بيروح
+    // للإعدادات ويفتح ديالوج الإعدادات اللي مفيهوش سطر الكاش.
+    for (var i = 0;
+        i < 6 && find.text('تسجيل خروج').evaluate().isEmpty;
+        i++) {
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -400));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('تسجيل خروج'));
     await tester.pumpAndSettle();
-    // الهيدر الجديد (غلاف + أفاتار) بقى أطول، فالسحب الثابت مش مضمون
-    // يوصّل لصف الخروج على كل مقاس — بنسحب لحد ما الصف يبان.
-    await tester.scrollUntilVisible(
-      find.text('تسجيل الخروج'),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('تسجيل الخروج'));
-    await tester.pumpAndSettle();
-    expect(find.text('مفيش حاجة متخزنة'), findsOneWidget);
+    // السطر موجود مرتين: صف الكاش في البروفايل (تحت الديالوج) وسطر
+    // الخيار جوه الديالوج. المهم اللي جوه الديالوج.
+    expect(
+        find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('مفيش حاجة متخزنة')),
+        findsOneWidget);
     expect(find.text('فاضي'), findsNothing);
 
     await tester.pumpAndSettle();
