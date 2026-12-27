@@ -158,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('تمسح الكاش؟'), findsOneWidget);
-    await tester.tap(find.text('لا'));
+    await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
     expect(find.text('الكاش اتمسح'), findsNothing,
         reason: 'الإلغاء مابيمسحش');

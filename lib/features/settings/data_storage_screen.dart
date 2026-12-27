@@ -164,7 +164,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,

@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.text('اخرج من الأجهزة التانية'));
     await tester.pumpAndSettle();
     expect(find.text('تخرج من الأجهزة التانية؟'), findsOneWidget);
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
     expect(ctx.signOuts, hasLength(1));
     expect(find.text('خرجت من الأجهزة التانية'), findsOneWidget);

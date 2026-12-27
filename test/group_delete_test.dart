@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(_rowKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('لا'));
+    await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
 
     expect(repo.calls.where((c) => c.startsWith('deleteChat')), isEmpty);

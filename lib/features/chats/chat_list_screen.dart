@@ -969,11 +969,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,
-            label: 'اخرج',
+            label: 'خروج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
@@ -1000,7 +1000,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,
@@ -2812,7 +2812,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,

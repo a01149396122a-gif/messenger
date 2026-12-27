@@ -267,7 +267,7 @@ void main() {
     // صف الإشعارات زوّد طول تاب الإعدادات، والشريط المثبّت بيغطي أول
     // الصفوف: الهيلبر بينزّق الصف لتحت قبل الدوس.
     await tapGroupSettingsRow(tester, 'مغادرة المجموعة');
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('leaveChat:group-1'));

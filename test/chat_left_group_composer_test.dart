@@ -86,7 +86,7 @@ void main() {
     repo.member = false;
     await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
 
     // رجعنا للشات: الكومبوزر مقفول وبيقول السبب.

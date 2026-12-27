@@ -439,7 +439,7 @@ void main() {
     await _idle(tester);
     expect(find.text('تخرج من المجموعة؟'), findsOneWidget,
         reason: 'مفيش تأكيد قبل المغادرة');
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await _idle(tester, frames: 14);
     expect(repo.calls.where((c) => c == 'leaveChat:group-1'), isNotEmpty,
         reason: 'المغادرة مانادتش leaveChat');

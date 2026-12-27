@@ -158,7 +158,7 @@ void main() {
 
     // التأكيد بيقول اسم الوارث قبل ما يحصل.
     expect(find.textContaining('الملكية هتتسلّم لـ عمر'), findsOneWidget);
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('leaveChat:group-1:heir=omar'),
@@ -196,7 +196,7 @@ void main() {
     expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
     // صف الإشعارات زوّد طول تاب الإعدادات، فبنتأكد إن صف الخروج ظاهر.
     await tapGroupSettingsRow(tester, 'مغادرة المجموعة');
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('leaveChat:group-1'));
   });

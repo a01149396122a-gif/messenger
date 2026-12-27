@@ -166,7 +166,7 @@ void main() {
     await memberMenu(tester, 'عمر');
     await tester.tap(find.text('تسليم ملكية المجموعة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('لا'));
+    await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
 
     expect(repo.calls.where((c) => c.startsWith('transferChatOwnership')),

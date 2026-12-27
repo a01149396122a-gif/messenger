@@ -681,7 +681,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,
@@ -716,7 +716,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('لا'),
+              child: const Text('إلغاء'),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -738,7 +738,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('لا'),
+              child: const Text('إلغاء'),
             ),
             destructiveTextButton(
               dialogContext,
@@ -888,11 +888,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,
-            label: 'اخرج',
+            label: 'خروج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
@@ -1655,7 +1655,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,

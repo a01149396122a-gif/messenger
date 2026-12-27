@@ -101,7 +101,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(context,
               label: 'امسح',
@@ -327,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,
@@ -530,7 +530,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('لا'),
+              child: const Text('إلغاء'),
             ),
             destructiveTextButton(
               dialogContext,

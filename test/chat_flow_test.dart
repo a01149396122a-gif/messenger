@@ -224,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('اخرج من المجموعة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
 
     expect(repo.left.contains('group-1'), isTrue);

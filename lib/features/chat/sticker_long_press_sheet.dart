@@ -224,7 +224,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                         TextButton(
                           onPressed: () =>
                               Navigator.of(dialogContext).pop(false),
-                          child: const Text('لا'),
+                          child: const Text('إلغاء'),
                         ),
                         TextButton(
                           onPressed: () => Navigator.of(dialogContext).pop(true),

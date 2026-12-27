@@ -140,7 +140,7 @@ void main() {
     await tester.tap(find.byTooltip('حذف'));
     await tester.pumpAndSettle();
     expect(find.text('تمسح ٢ محادثات؟'), findsOneWidget);
-    await tester.tap(find.text('لا'));
+    await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('clearChat')), isFalse,
         reason: '«لا» مابتمسحش');

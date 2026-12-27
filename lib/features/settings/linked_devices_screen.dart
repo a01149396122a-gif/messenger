@@ -153,7 +153,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
           ),
           destructiveTextButton(
             dialogContext,
-            label: 'اخرج',
+            label: 'خروج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
