@@ -68,7 +68,9 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.attach_file_rounded));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('المعرض'));
+    // تصحيح finder مش تصحيح عيب: شيت المرفقات بقى شبكة أيقونات من غير نص،
+    // فبندوس على أيقونة المعرض نفسها (نفس تصحيح تست GIF).
+    await tester.tap(find.byIcon(Icons.photo_library_rounded).first);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
 
