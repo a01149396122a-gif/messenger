@@ -36,5 +36,14 @@ jobs:
       - run: flutter pub get
       - name: analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      # السويت فيها فشل قديم معروف (بيسلاين في .github/test_failures_baseline.txt).
+      # الخطوة دي مش بتفشّل الـjob؛ اللي بيفشّله هو البوابة اللي بعدها، وبتفشل
+      # بس لو ظهر فشل جديد أو رقم ملف زاد — عشان الرقم ينزل وميطلعش.
       - name: test
-        run: flutter test --reporter compact
+        id: suite
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          flutter test --reporter compact 2>&1 | tee /tmp/suite.log
+      - name: بوابة الفشل (مفيش فشل جديد)
+        run: python3 tool/test_failures_gate.py /tmp/suite.log

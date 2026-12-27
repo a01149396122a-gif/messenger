@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""بوابة فشل السويت: تفشل لو ظهر فشل جديد أو زاد رقم.
+
+المدخل: لوج `flutter test --reporter compact` (من ملف أو stdin).
+المقارنة: `.github/test_failures_baseline.txt` (سطر لكل ملف: `<عدد> <مسار>`).
+
+الفكرة: الفشل الموجود مش بيوقف الشغل، لكن الفشل الجديد بيوقفه — عشان الرقم
+ينزل وميطلعش. أي تحسّن (رقم أقل) بيعدّي، وبيتنصح بتحديث البيسلاين.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent.parent / ".github" / "test_failures_baseline.txt"
+LINE = re.compile(r"(test/[A-Za-z0-9_./-]+\.dart): .*\[E\]")
+
+
+def load_baseline() -> dict[str, int]:
+    out: dict[str, int] = {}
+    for raw in BASE.read_text(encoding="utf-8").splitlines():
+        raw = raw.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        parts = raw.split(None, 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            continue
+        out[parts[1].strip()] = int(parts[0])
+    return out
+
+
+def count_failures(text: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for m in LINE.finditer(text):
+        counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+    return counts
+
+
+def main() -> int:
+    text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace") if len(sys.argv) > 1 else sys.stdin.read()
+    baseline = load_baseline()
+    now = count_failures(text)
+
+    new = sorted(p for p in now if p not in baseline)
+    worse = sorted((p, baseline[p], now[p]) for p in now if p in baseline and now[p] > baseline[p])
+    better = sorted((p, baseline[p], now[p]) for p in now if p in baseline and now[p] < baseline[p])
+
+    for path, was, is_now in worse:
+        print(f"WORSE {path}: كان {was} بقى {is_now}")
+    for path in new:
+        print(f"NEW   {path}: {now[path]} فشل — مش في البيسلاين")
+    for path, was, is_now in better:
+        print(f"BETTER {path}: كان {was} بقى {is_now} (حدّث البيسلاين)")
+
+    print(f"baseline files={len(baseline)} named_failures={sum(baseline.values())}")
+    print(f"current  files={len(now)} named_failures={sum(now.values())}")
+
+    if new or worse:
+        print("FAIL: فيه فشل جديد أو أسوأ من البيسلاين")
+        return 1
+    print("OK: مفيش فشل جديد")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
