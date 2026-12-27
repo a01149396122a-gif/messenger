@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -154,21 +155,42 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// مشاركة المحدد — **عنصر واحد بس**.
+  ///
+  /// قبل كده كان بياخد أول عنصر ويسيب الباقي في السكوت، والمستخدم يحسب إن
+  /// التلاتة اتبعتوا. دعم أكتر من ملف شغل أكبر (`shareMedia` بتاخد ملف
+  /// واحد)، فبنقول للمستخدم بدل ما نسكت.
   Future<void> _shareSelected() async {
+    // العدّاد معروف على طول، فالتنبيه بيطلع قبل أي تجهيز للملف: المستخدم
+    // بيعرف إن المشاركة لعنصر واحد من غير ما يستنى تحميل.
+    if (_selected.length > 1) {
+      _toast('المشاركة لعنصر واحد بس — بشارك الأول');
+    }
     final path = _firstSelected?.attachmentPath;
     if (path == null) {
       _toast('مش قادر أجهّز الملف — اتأكد إنه اتحمّل وجرّب تاني');
       return;
     }
-    final file = await MediaCache.instance.get(path);
+    // **على الويب مفيش ملفات محلية:** المشاركة بتقرا البايتس من اللينك
+    // الموقّع، فبعت `url: null` كان بيخليها ترجع فاشلة على طول — يعني
+    // المشاركة من المعرض ما كانتش بتشتغل على الويب خالص. العارض بيعمل
+    // نفس الحاجة (`media_viewer.dart`).
+    //
+    // من غير كاش عن قصد: المشاركة بتحصل مرة واحدة، والكاش اللي في التبويب
+    // (`_signedUrls`) مش في نطاق الشاشة دي أصلًا.
+    final String? url = kIsWeb
+        ? await MediaService.instance.signedUrl(path)
+        : null;
     if (!mounted) return;
-    if (file == null) {
+    final file = kIsWeb ? null : await MediaCache.instance.get(path);
+    if (!mounted) return;
+    if (file == null && !kIsWeb) {
       _toast('مش قادر أجهّز الملف — اتأكد إنه اتحمّل وجرّب تاني');
       return;
     }
     final ok = await media_io.shareMedia(
-      url: null,
-      filePath: file.path,
+      url: url,
+      filePath: file?.path,
       fileName: path.split('/').last,
     );
     if (!mounted || ok) return;
