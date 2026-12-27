@@ -6929,11 +6929,13 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  /// شارة «GIF» على أي بديل للصورة (مربع تنزيل يدوي / فشل / منتهية).
+  /// شارة «GIF» فوق أي شكل للصورة (فقاعة، خلية ألبوم، مربع تنزيل/فشل).
   ///
   /// قبل كده الشارة كانت بتركب على مسار الصورة المنزّلة بس، فأول ما المستخدم
   /// يشوف الصورة قبل ما تتحمّل (أو التحميل التلقائي مقفول) الشارة كانت
-  /// بتختفي — يعني الصورة المتحركة كانت بتبان صورة ساكنة عادية.
+  /// بتختفي. وفي خلية الألبوم الإعداد ده ما كانش بيوصل لشجرة الودجتس أصلاً
+  /// (اتقاس: `ChatImageBubble` موجود، `Text('GIF')` صفر)، فالـStack هنا
+  /// بيضمن إنها تترسم طول ما الخلية موجودة.
   Widget _withGifBadge(ChatMessage message, Widget child) {
     if (message.metadata?['animated'] != true) return child;
     return Stack(
@@ -9644,16 +9646,19 @@ class _ChatScreenState extends State<ChatScreen>
       if (path == null) {
         return ChatMediaBroken(width: cell, height: cell);
       }
-      return ChatImageBubble(
-        path: path,
-        width: cell,
-        height: cell,
-        fit: BoxFit.cover,
-        alwaysLoad: mine,
-        overlay: overlay,
-        onTap: () => unawaited(_showImage(path)),
-        onError: (String? reason) => _markMediaFailed(message.id),
-        onLoaded: () => _clearMediaFailure(message.id),
+      return _withGifBadge(
+        message,
+        ChatImageBubble(
+          path: path,
+          width: cell,
+          height: cell,
+          fit: BoxFit.cover,
+          alwaysLoad: mine,
+          overlay: overlay,
+          onTap: () => unawaited(_showImage(path)),
+          onError: (String? reason) => _markMediaFailed(message.id),
+          onLoaded: () => _clearMediaFailure(message.id),
+        ),
       );
     }
 
