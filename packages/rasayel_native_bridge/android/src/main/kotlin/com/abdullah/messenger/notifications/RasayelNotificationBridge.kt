@@ -90,6 +90,12 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     /// أحسن، وبياكل ذاكرة في عملية الإشعار.
     private const val MAX_AVATAR_PX = 192
 
+    /// حد نص الرسالة، **نفس** `kMaxMessageChars` في
+    /// `lib/data/message_limits.dart` (قيد `messages_content_len` على
+    /// الجدول: ٤٠٠٠ حرف). الرد المباشر من الإشعار مكانش بيفحصه أصلًا،
+    /// فكان بيدخل الطابور والسيرفر يرفضه بقيد check ورسالة غامضة.
+    const val MAX_REPLY_CHARS = 4000
+
     /// معرف إشعار الملخّص. ثابت وبره نطاق معرّفات المحادثات (اللي بتتحسب من
     /// النص) عشان ما يتصادمش معاها.
     private const val SUMMARY_NOTIFICATION_ID = 900001
@@ -565,6 +571,52 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             isGroup = isGroup,
         )
         postFromHistory(context, chatId, entry, playSound = false, avatarBytes = null)
+    }
+
+    /// رد من الإشعار أطول من حد الرسالة: بيترفض قبل ما يدخل الطابور،
+    /// وبنقول السبب في إشعار بدل ما يتحفظ كرسالة فاشلة برسالة خطأ غامضة.
+    ///
+    /// الضغط على الإشعار بيفتح المحادثة عشان المستخدم يبعته من هناك
+    /// (شريط الكتابة بيقصّ وبيقول الحد).
+    fun notifyReplyTooLong(
+        context: Context,
+        chatId: String,
+        chatTitle: String,
+        ownerId: String,
+        maxChars: Int,
+    ) {
+        try {
+            ensureChannels(context)
+            val openIntent = Intent(context, RasayelNotificationTapActivity::class.java).apply {
+                putExtra(EXTRA_CHAT_ID, chatId)
+                putExtra(EXTRA_OWNER_ID, ownerId)
+            }
+            val openPending = PendingIntent.getActivity(
+                context,
+                stableId("too_long:$chatId"),
+                openIntent,
+                immutableFlags(),
+            )
+            val title = if (chatTitle.isBlank()) "الرد" else "الرد على «$chatTitle»"
+            val body = "الرد أطول من $maxChars حرف، فما اتبعتش. " +
+                "افتح المحادثة وابعته من هناك."
+            val notification = NotificationCompat.Builder(context, CHANNEL_ANNOUNCEMENTS)
+                .setSmallIcon(smallIconRes(context))
+                .setColor(accentColor(context))
+                .setContentTitle("$title ما اتبعتش")
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(openPending)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context)
+                .notify("reply_too_long_$chatId", stableId("too_long:$chatId"), notification)
+        } catch (_: Throwable) {
+            // إذن الإشعارات مرفوض أو أي فشل تاني: مفيش حاجة نقدر نعملها
+            // من هنا، والرد نفسه اترفض على أي حال.
+        }
     }
 
     /// بيعرض الكارت من السجل. بيرجّع `false` لما النظام يرفض العرض
@@ -1090,6 +1142,20 @@ class RasayelNotificationActionReceiver : BroadcastReceiver() {
                     RasayelNotificationBridge.EXTRA_IS_GROUP,
                     false,
                 )
+
+                // حد الرسالة نفسه (٤٠٠٠ حرف): السيرفر بيرفض الأطول بقيد
+                // check (23514) ورسالة غامضة، فالرد الطويل بيترفض هنا
+                // وبنقول السبب بدل ما يتحفظ كفاشل.
+                if (replyText.length > RasayelNotificationBridge.MAX_REPLY_CHARS) {
+                    RasayelNotificationBridge.notifyReplyTooLong(
+                        context = context,
+                        chatId = chatId,
+                        chatTitle = chatTitle,
+                        ownerId = ownerId,
+                        maxChars = RasayelNotificationBridge.MAX_REPLY_CHARS,
+                    )
+                    return
+                }
 
                 RasayelNotificationBridge.enqueuePendingAction(
                     context = context,
