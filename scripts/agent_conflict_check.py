@@ -78,7 +78,10 @@ def is_ancestor(a: str, b: str) -> bool:
 
 
 def changed_files(base: str, ref: str) -> list[str]:
-    out = git("diff", "--name-only", f"{base}...{ref}")
+    # `--diff-filter=d` بيستثني المحذوف: حذف لقطة = تنظيف، مش إعادة رسم.
+    # إعادة الرسم (M/A) لسه ممنوعة خارج الـCI — والحذف ما بيديش مخرج للغش
+    # لأن `matchesGoldenFile` على ملف مش موجود بيفشل.
+    out = git("diff", "--name-only", "--diff-filter=d", f"{base}...{ref}")
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 

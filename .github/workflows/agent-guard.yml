@@ -21,6 +21,9 @@ on:
   # لوحدها عمرها ما بتشتغل. ده نفس اللي اتعمل في test.yml و mutation.yml.
   push:
     branches:
+      # main هو فرع النشر (tool/deploy_web.sh بيرفض ينشر إلا من origin/main)،
+      # وكان بره البوابة — نفس الفتحة اللي اتقفلت في test.yml.
+      - main
       - integration/next
       - 'ui/**'
   workflow_dispatch:
