@@ -70,7 +70,7 @@ class ChatTextBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppChatColors.of(context);
     // الرسالة المحذوفة بتتعرض بنص ثابت بدل المحتوى، وبنفس مكانها في القايمة.
-    final text = message.isDeleted ? 'تم حذف هذه الرسالة' : message.content;
+    final text = message.isDeleted ? kDeletedMessageText : message.content;
     // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
     // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
     final style = TextStyle(

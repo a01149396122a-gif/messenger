@@ -120,7 +120,7 @@ class _MessageInfoSheetState extends State<_MessageInfoSheet> {
   /// نوع الرسالة بالعربي زي واتساب.
   String get _typeLabel {
     final ChatMessage m = widget.message;
-    if (m.isDeleted) return 'تم حذف هذه الرسالة';
+    if (m.isDeleted) return kDeletedMessageText;
     if (m.isImage) return 'صورة';
     if (m.isVoice) return 'رسالة صوتية';
     if (m.isVideo) return 'فيديو';
