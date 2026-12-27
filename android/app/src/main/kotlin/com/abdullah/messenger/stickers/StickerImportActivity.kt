@@ -1,6 +1,9 @@
 package com.abdullah.messenger.stickers
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -21,7 +24,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.util.concurrent.Executors
 
 /// نافذة إضافة حزمة ملصقات لرسايل.
@@ -95,12 +100,19 @@ class StickerImportActivity : Activity() {
         }
     }
 
-    /// آخر خط دفاع: لو الواجهة نفسها ما اتبنتش، بنحاول نعرض الكارت بأي
-    /// طريقة، ولو فشل ده كمان بنقفل بهدوء وبنبعت للمرسل إن الإضافة
-    /// ما تمّتش بدل ما نقتل العملية.
+    /// آخر خط دفاع: الكارت بيترسم **ويفضل** لحد ما المستخدم يقفله.
+    ///
+    /// قبل كده كان بينادي `cancelAndFinish` (اللي جواها `finish()`) في نفس
+    /// اللحظة، فالكارت كان بيلمع ويختفي — أسوأ من مفيش كارت خالص، لأن
+    /// المستخدم مش بيلحق يقرأ نص الاستثناء ولا يبعته.
+    ///
+    /// الرد للمرسل (`RESULT_CANCELED`) بيتبعت لما المستخدم يدوس «إغلاق»؛
+    /// ولو الكارت نفسه فشل يترسم، بنرد على طول عشان التطبيق التاني ما يعلّقش.
     private fun crashSafeFinish(error: Throwable) {
+        val detail = fullErrorText(error)
         runCatching {
             val fallback = FrameLayout(this)
+            val scroll = ScrollView(this)
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -110,21 +122,40 @@ class StickerImportActivity : Activity() {
             box.addView(TextView(this).apply {
                 text = "معرفناش نفتح شاشة إضافة الحزمة"
                 setTextColor(COLOR_ERROR)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 setTypeface(typeface, Typeface.BOLD)
             })
+            // النص كامل وقابل للتحديد، والكارت بيتسكرول لو طويل.
             box.addView(TextView(this).apply {
-                text = describe(error)
+                text = detail
                 setTextColor(COLOR_TEXT_SECONDARY)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                maxLines = 4
-                setPadding(0, dp(6), 0, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextIsSelectable(true)
+                setPadding(0, dp(8), 0, dp(16))
             })
+            box.addView(
+                buildButton("انسخ الخطأ", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
+                    copyErrorToClipboard(detail)
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)),
+            )
+            box.addView(
+                buildButton("إغلاق", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
+                    cancelAndFinish("startup_failed: ${describe(error)}")
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                    topMargin = dp(8)
+                },
+            )
+            scroll.addView(box)
+            // سقف ٦٠٪ من الشاشة: الكارت بيسكرول جواه لو النص طويل، وما
+            // بيتقصّش من فوق لما يكون أطول من الشاشة.
+            val maxCardHeight = (resources.displayMetrics.heightPixels * 0.6f).toInt()
             fallback.addView(
-                box,
+                scroll,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    maxCardHeight,
                     Gravity.BOTTOM,
                 ).apply {
                     marginStart = dp(12)
@@ -133,9 +164,30 @@ class StickerImportActivity : Activity() {
                 },
             )
             setContentView(fallback)
-            cancelAndFinish("startup_failed: ${describe(error)}")
         }.onFailure {
-            finish()
+            // الكارت نفسه ما اترسمش: لازم نرد على المرسل بدل ما نعلّقه.
+            runCatching { cancelAndFinish("startup_failed: ${describe(error)}") }
+                .onFailure { finish() }
+        }
+    }
+
+    /// نوع الاستثناء + نصه + أول ٦ سطور من الستاك — النص اللي بيتعرض في
+    /// الكارت وبيتنسخ بزر «انسخ الخطأ».
+    private fun fullErrorText(error: Throwable): String {
+        val head = "${error::class.java.name}: ${error.message.orEmpty()}".trim()
+        val frames = error.stackTrace
+            .take(6)
+            .joinToString("\n") { "    at $it" }
+        return if (frames.isEmpty()) head else "$head\n$frames"
+    }
+
+    /// بينسخ نص الخطأ كامل للحافظة. الفشل بيتبلع: النسخ رفاهية، مش شرط
+    /// لإن الكارت يظهر.
+    private fun copyErrorToClipboard(text: String) {
+        runCatching {
+            val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            manager.setPrimaryClip(ClipData.newPlainText("Kokly sticker import error", text))
+            Toast.makeText(this, "اتنسخ", Toast.LENGTH_SHORT).show()
         }
     }
 
