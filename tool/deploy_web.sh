@@ -10,8 +10,11 @@
 #  3. البناء لازم يكون من HEAD مطابق لـorigin/main، وسجّل sha256 للباندل.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# الوضع الجاف: بناء + بوابة، بدون أي نسخ أو رفع. بيخلّي البوابة تتجرّب من
+# أي فرع (بما إن الشرط تحت بيربط النشر بـmain) من غير أي أثر جانبي.
+DRY_RUN="${DEPLOY_DRY_RUN:-0}"
 git fetch -q origin main
-if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+if [ "$DRY_RUN" != "1" ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
   echo "HEAD مش مطابق لـorigin/main — اعمل merge/push الأول" >&2
   exit 1
 fi
@@ -84,6 +87,12 @@ else
     echo "خطأ: بوابة النشر رفضت البناء — مفيش نشر. (المخرج الطارئ: RELEASE_GATE_BYPASS=1)" >&2
     exit 1
   }
+fi
+
+if [ "$DRY_RUN" = "1" ]; then
+  BUILD_NO=$(python3 -c "import json;print(json.load(open('build/web/version.json'))['build_number'])")
+  echo "DRY-RUN: البوابة عدّت — مفيش نسخ ولا رفع. build=$BUILD_NO branch=$(git rev-parse --abbrev-ref HEAD)"
+  exit 0
 fi
 
 rm -rf ../mweb/canvaskit   # canvaskit من gstatic، مش من موقعنا
