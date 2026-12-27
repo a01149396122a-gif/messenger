@@ -16,12 +16,16 @@
 // للأبد، أول ترقية للمحرك بتشغّل باندل جديد على wasm قديم متكاش عند
 // المستخدم = شاشة بيضا. دي بتفضل network-first والكاش شبكة أمان بس.
 //
-// ── كاش لكل بناء + سقف للمدخلات (2026-12-21) ─────────────────────────
-// الكاش اسمه `rasael-<رقم البناء>`. رقم البناء بيتحط في الملف ده وقت
-// النشر (tool/deploy_web.sh بيبدّل العلامة اللي تحت)، فالسكريبت نفسه
-// بيتغيّر مع كل بناء: المتصفح بيعمل تحديث للـSW، و`activate` بيمسح كاش
-// كل بناء قديم. يعني كاش المستخدم بيفضل قد البناء الحالي — مش بيكبر مع
-// كل بناء وخلاص.
+// ── كاش لكل باندل + سقف للمدخلات (2026-12-21، البصمة 2026-12-27) ────
+// الكاش اسمه `rasael-<بصمة الباندل>`. البصمة (أول ١٢ حرف من sha256
+// main.dart.js) بتتحط في الملف ده وقت النشر (tool/deploy_web.sh
+// وscripts/publish_preview.sh بيبدّلوا العلامة اللي تحت)، فالسكريبت نفسه
+// بيتغيّر مع الباندل: المتصفح بيعمل تحديث للـSW، و`activate` بيمسح كاش
+// البصمة القديمة. يعني كاش المستخدم بيفضل قد الباندل الحالي — مش بيكبر
+// مع كل بناء وخلاص.
+//
+// ولأن الاسم بصمة مش رقم بناء: الباندل اللي ما اتغيّرش بيفضل بنفس الكاش
+// ونفس العنوان، فمفيش تنزيل متكرر (كان كل نشر بينزّل 1.73 ميجا تاني).
 //
 // وفوق كده سقف لعدد المدخلات ([MAX_ENTRIES]): أي ملف بيتفتح بيتضاف، فمن
 // غير سقف الكاش بيكبر على جهاز المستخدم للأبد. أول ما نعدّي السقف بنشيل
@@ -72,19 +76,23 @@ const isStamped = (href) => STAMPED.some((re) => re.test(href));
 const isCdn = (url) => CDN_HOSTS.indexOf(url.hostname) !== -1;
 
 // ── سقف المدخلات ────────────────────────────────────────────────────
-// رقم البناء اللي في آخر الـquery (main.dart.js?v=150).
+// البصمة اللي في آخر الـquery (main.dart.js?v=<أول ١٢ من sha256 الباندل>).
+//
+// البصمة دي مش رقم بناء: نفس الباندل بيطلع نفس البصمة، فالعنوان ما
+// بيتغيّرش بين نشرين والباندل ما اتغيّرش — وده اللي بيمنع تنزيل 1.73
+// ميجا تاني بعد كل نشر. (كان رقم البناء لحد 2026-12-27.)
 const stampOf = (href) => {
-  const match = /[?&]v=([0-9]+)/.exec(href);
-  return match ? parseInt(match[1], 10) : -1;
+  const match = /[?&]v=([A-Za-z0-9._-]+)/.exec(href);
+  return match ? match[1] : '';
 };
 
 const coreUrls = () => new Set(CORE.map((p) => new URL(p, self.location.href).href));
 
-// أحدث باندل: هو اللي التطبيق هيفتح بيه لو النت وقع، فمش بيتشال.
-function newestBundle(requests) {
-  return requests.reduce((best, current) =>
-    stampOf(current.url) >= stampOf(best.url) ? current : best
-  );
+// باندل البناء الحالي: هو اللي التطبيق هيفتح بيه لو النت وقع، فمش بيتشال.
+// (البصمة نص مش رقم، فمفيش «الأحدث» بالمقارنة — اللي بنحميه هو الحالي.)
+function liveBundle(requests) {
+  const live = requests.find((r) => stampOf(r.url) === BUILD);
+  return live || requests[requests.length - 1];
 }
 
 async function trimCache(cache) {
@@ -94,7 +102,7 @@ async function trimCache(cache) {
 
   const keep = coreUrls();
   const bundles = keys.filter((r) => /\/main\.dart\.js\?/.test(r.url));
-  if (bundles.length) keep.add(newestBundle(bundles).url);
+  if (bundles.length) keep.add(liveBundle(bundles).url);
 
   // keys() بترجع بترتيب الإضافة: الأقدم الأول.
   let removed = 0;

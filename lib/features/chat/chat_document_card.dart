@@ -42,8 +42,8 @@ abstract final class DocCardMetrics {
   /// حشوة المعاينة واللوح عن حرف الفقاعة (10px).
   static const double inset = 4;
 
-  static const double previewRadius = 16;
-  static const double panelRadius = 8;
+  static const double previewRadius = Corners.large;
+  static const double panelRadius = Corners.small;
 
   /// المسافة بين المعاينة واللوح (2px).
   static const double previewGap = 1;

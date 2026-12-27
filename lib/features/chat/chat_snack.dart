@@ -42,7 +42,7 @@ void showChatSnack(
               height: Space.u24,
               decoration: BoxDecoration(
                 color: accent,
-                borderRadius: BorderRadius.circular(Radii.r2),
+                borderRadius: BorderRadius.circular(Corners.small),
               ),
             ),
             const SizedBox(width: Space.u12),

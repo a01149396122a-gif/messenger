@@ -26,23 +26,35 @@ fi
 # بتاعنا هو المالك الوحيد.
 flutter build web --release --base-href /messenger-web/
 
-# كسر الكاش: GitHub Pages بيبعت main.dart.js بـmax-age=600، فالمستخدم ممكن
-# يشغّل كود أقدم من اللي في version.json لحد 10 دقايق بعد النشر. بنحط رقم
-# البناء في الـquery فكل بناء بيبقى URL جديد.
+# كسر الكاش بقى بالبصمة مش برقم البناء (2026-12-27).
+#
+# كان رقم البناء هو اللي في العنوان (main.dart.js?v=292) والكاش اسمه
+# rasael-<رقم البناء>. يعني كل نشر — حتى لو الباندل نفسه ما اتغيّرش ولا
+# بايت — كان بيطلع عنوان جديد وكاش جديد، والمتصفح بينزّل الـ1.73 ميجا
+# بتوع main.dart.js من الشبكة من أول وجديد.
+#
+# دلوقتي المفتاح هو sha256 الباندل نفسه: نفس الملف = نفس العنوان = نفس
+# كاش الـSW = صفر تنزيل. وأول ما الباندل يتغيّر البصمة بتتغيّر، فالعنوان
+# والكاش بيتغيّروا معاها والتنزيل بيحصل مرة واحدة زي ما هو مطلوب.
 BUILD_NUMBER="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
-if [ -n "$BUILD_NUMBER" ]; then
-  sed -i "s#main\.dart\.js#main.dart.js?v=${BUILD_NUMBER}#g; s#flutter_bootstrap\.js#flutter_bootstrap.js?v=${BUILD_NUMBER}#g" build/web/index.html
-  echo "cache-bust: v=${BUILD_NUMBER}"
-
-  # رقم البناء جوه الـservice worker كمان: الكاش اسمه rasael-<رقم>، ونص
-  # sw.js نفسه بيتغيّر مع كل بناء — يعني المتصفح بيعمل تحديث للـSW،
-  # وactivate بيشيل كاش كل بناء قديم. من غير السطر ده نص السكريبت بيفضل
-  # زي ما هو، فالمتصفح مش بيلاحظ بناء جديد والكاش القديم بيفضل.
-  sed -i "s#__SW_BUILD__#${BUILD_NUMBER}#g" build/web/sw.js
-  grep -q "const STAMPED_BUILD = '${BUILD_NUMBER}'" build/web/sw.js \
-    && echo "sw build: ${BUILD_NUMBER}" \
-    || { echo "تحذير: رقم البناء ماتحطش في build/web/sw.js" >&2; exit 1; }
+BUNDLE_SHA="$(sha256sum build/web/main.dart.js | cut -d' ' -f1)"
+if [ "${#BUNDLE_SHA}" -ne 64 ]; then
+  echo "مقدرتش أحسب بصمة الباندل (رجعت: '$BUNDLE_SHA')" >&2
+  exit 1
 fi
+STAMP="${BUNDLE_SHA:0:12}"
+
+sed -i "s#main\.dart\.js#main.dart.js?v=${STAMP}#g; s#flutter_bootstrap\.js#flutter_bootstrap.js?v=${STAMP}#g" build/web/index.html
+echo "cache-bust: v=${STAMP} (بصمة الباندل، بناء ${BUILD_NUMBER:-؟})"
+
+# نفس البصمة جوه الـservice worker: الكاش اسمه rasael-<بصمة الباندل>.
+# الباندل ما اتغيّرش ⇒ نص sw.js ما بيتغيّرش ⇒ المتصفح مش بيعمل تحديث
+# للـSW ولا بيمسح الكاش ⇒ مفيش تنزيل. الباندل اتغيّر ⇒ بصمة جديدة ⇒
+# activate بيشيل كاش البصمة القديمة (نفس سلوك «كاش لكل بناء» بالظبط).
+sed -i "s#__SW_BUILD__#${STAMP}#g" build/web/sw.js
+grep -q "const STAMPED_BUILD = '${STAMP}'" build/web/sw.js \
+  && echo "sw cache: rasael-${STAMP}" \
+  || { echo "تحذير: بصمة الباندل ماتحطتش في build/web/sw.js" >&2; exit 1; }
 
 # حارس: التسجيل الوحيد المسموح هو `sw.js`. لو الـbootstrap نادى
 # `_flutter.loader.load({...})` بمعاملات (يعني فيه serviceWorkerSettings)،

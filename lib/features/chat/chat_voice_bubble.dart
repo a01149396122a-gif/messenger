@@ -401,7 +401,7 @@ class ChatVoiceBubble extends StatelessWidget {
             margin: const EdgeInsetsDirectional.only(end: Space.u4),
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(Radii.r2),
+              borderRadius: BorderRadius.circular(Corners.small),
             ),
           ),
       ],

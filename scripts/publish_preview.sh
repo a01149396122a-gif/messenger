@@ -17,6 +17,16 @@ TOKEN_FILE=/home/sandbox/.vault/github-token-9ca119/password
 BUILT=$(python3 -c "import json;print(json.load(open('$SRC/version.json'))['build_number'])")
 [ "$BUILT" = "$BUILD" ] || { echo "FAIL: البناء رقم $BUILT مش $BUILD"; exit 1; }
 
+# مفتاح الكاش = بصمة الباندل نفسه، مش رقم البناء (نفس منطق tool/deploy_web.sh).
+#
+# رقم البناء في العنوان (?v=292) كان بيخلّي كل نشر عنوان جديد وكاش SW جديد،
+# والمتصفح بينزّل الـ1.73 ميجا بتوع main.dart.js تاني حتى لو الملف زي ما هو.
+# بالبصمة: نفس الملف ⇒ نفس العنوان ⇒ نفس كاش الـSW ⇒ صفر تنزيل.
+BUNDLE_SHA=$(sha256sum "$SRC/main.dart.js" | cut -d' ' -f1)
+[ "${#BUNDLE_SHA}" -eq 64 ] || { echo "FAIL: مقدرتش أحسب بصمة الباندل ($BUNDLE_SHA)"; exit 1; }
+STAMP="${BUNDLE_SHA:0:12}"
+echo "stamp: $STAMP (بناء $BUILD)"
+
 # الملفات اليدوية اللي بتتنشر زي ما هي (مش من بناء Flutter).
 mkdir -p "$KEEP"
 cp "$DST/index.html" "$KEEP/index.html"
@@ -89,35 +99,45 @@ open(p, 'w', encoding='utf-8').write(s)
 print('index.html: تسجيل مشروط')
 PY
 
-# ٣) بصمات الكاش.
-python3 - "$DST" "$BUILD" <<'PY'
+# ٣) بصمات الكاش — بصمة الباندل (sha256)، مش رقم البناء.
+#
+# الفرق العملي: رقم البناء بيتغيّر مع كل نشر، فالبصمة اللي في العنوان
+# واسم كاش الـSW كانوا بيتغيّروا معاه، والـ1.73 ميجا بتوع main.dart.js
+# كانوا بيتنزّلوا من الشبكة كل نشر. بالبصمة، الباندل اللي ما اتغيّرش
+# بيفضل بنفس العنوان ونفس الكاش، فمفيش تنزيل.
+python3 - "$DST" "$STAMP" <<'PY'
 import re, sys, pathlib
-dst, build = sys.argv[1], sys.argv[2]
+dst, stamp = sys.argv[1], sys.argv[2]
 idx = pathlib.Path(dst) / 'index.html'
 s = idx.read_text(encoding='utf-8')
-s = re.sub(r'\?v=\d+', '?v=%s' % build, s)
+s = re.sub(r'\?v=[A-Za-z0-9._-]+', '?v=%s' % stamp, s)
+# الـpreload لازم ياخد نفس البصمة: لو فضل main.dart.js من غير ?v=،
+# المتصفح بيحمّله مرة للـpreload ومرة تانية للـbootstrap = تنزيلين.
+s = re.sub(r'href="main\.dart\.js(\?v=[^"]*)?"', 'href="main.dart.js?v=%s"' % stamp, s)
 idx.write_text(s, encoding='utf-8')
 sw = pathlib.Path(dst) / 'sw.js'
 t = sw.read_text(encoding='utf-8')
-t = re.sub(r"STAMPED_BUILD = '\d+'", "STAMPED_BUILD = '%s'" % build, t)
+t = re.sub(r"STAMPED_BUILD = '[A-Za-z0-9._-]+'", "STAMPED_BUILD = '%s'" % stamp, t)
 sw.write_text(t, encoding='utf-8')
-print('stamps ->', build)
+print('stamps ->', stamp)
 PY
 
 # ٣ب) بصمة الباندل نفسه: `main.dart.js` بيتنشر من غير `?v=`، فالمتصفح
 #     بيفضل يشغّل باندل قديم من الكاش بعد أي نشر (واجهة جديدة + كود قديم =
-#     خليط). بنبصمه في الـbootstrap، وده بيغيّر عنوان الملف فيتنزّل من جديد.
-python3 - "$DST" "$BUILD" <<'PYB'
-import sys, pathlib
-dst, build = sys.argv[1], sys.argv[2]
+#     خليط). بنبصمه في الـbootstrap بنفس بصمة الباندل، فالعنوان بيتغيّر
+#     بس لما الملف نفسه يتغيّر.
+python3 - "$DST" "$STAMP" <<'PYB'
+import re, sys, pathlib
+dst, stamp = sys.argv[1], sys.argv[2]
 p = pathlib.Path(dst) / 'flutter_bootstrap.js'
 s = p.read_text(encoding='utf-8')
-if 'main.dart.js?v=' not in s:
-    s = s.replace('main.dart.js', 'main.dart.js?v=%s' % build)
-    p.write_text(s, encoding='utf-8')
-    print('bootstrap: main.dart.js?v=%s' % build)
+if re.search(r'main\.dart\.js\?v=', s):
+    s = re.sub(r'main\.dart\.js\?v=[A-Za-z0-9._-]+', 'main.dart.js?v=%s' % stamp, s)
+    print('bootstrap: بصمة محدّثة -> %s' % stamp)
 else:
-    print('bootstrap: البصمة موجودة بالفعل')
+    s = s.replace('main.dart.js', 'main.dart.js?v=%s' % stamp)
+    print('bootstrap: main.dart.js?v=%s' % stamp)
+p.write_text(s, encoding='utf-8')
 PYB
 
 # ٤) الحارس: الـbootstrap مازال فيه serviceWorkerUrl في Flutter 3.50

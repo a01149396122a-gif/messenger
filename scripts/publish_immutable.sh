@@ -34,21 +34,25 @@ for f in version.json index.html main.dart.js assets/FontManifest.json assets/As
 done
 
 # base href + بصمات النسخة الثابتة بتشاور على نفسها، مش على الأحدث.
+#
+# البصمة اللي جاية من البناء بقت sha256 الباندل (شوف tool/deploy_web.sh)،
+# مش رقم بناء — فالتعبيرات هنا بتقبل الاتنين. النسخة الثابتة بتفضل
+# متبصمة برقم البيلد بتاعها هي: عنوانها هو اللي بيثبّتها، مش محتوى الملف.
 python3 - "$DST_B" "$BUILD" <<'PY'
 import re, sys, pathlib
 d, build = pathlib.Path(sys.argv[1]), sys.argv[2]
 idx = d / 'index.html'
 s = idx.read_text(encoding='utf-8')
 s = re.sub(r'<base href="[^"]*">', '<base href="/messenger-web/preview/b%s/">' % build, s, count=1)
-s = re.sub(r'\?v=\d+', '?v=%s' % build, s)
+s = re.sub(r'\?v=[A-Za-z0-9._-]+', '?v=%s' % build, s)
 idx.write_text(s, encoding='utf-8')
 sw = d / 'sw.js'
 t = sw.read_text(encoding='utf-8')
-t = re.sub(r"STAMPED_BUILD = '\d+'", "STAMPED_BUILD = '%s'" % build, t)
+t = re.sub(r"STAMPED_BUILD = '[A-Za-z0-9._-]+'", "STAMPED_BUILD = '%s'" % build, t)
 sw.write_text(t, encoding='utf-8')
 b = d / 'flutter_bootstrap.js'
 u = b.read_text(encoding='utf-8')
-u = re.sub(r'main\.dart\.js\?v=\d+', 'main.dart.js?v=%s' % build, u)
+u = re.sub(r'main\.dart\.js\?v=[A-Za-z0-9._-]+', 'main.dart.js?v=%s' % build, u)
 if 'main.dart.js?v=' not in u:
     u = u.replace('main.dart.js', 'main.dart.js?v=%s' % build)
 b.write_text(u, encoding='utf-8')

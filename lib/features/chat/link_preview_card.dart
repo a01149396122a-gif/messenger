@@ -102,14 +102,14 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
         link: true,
         label: 'معاينة لينك: $title',
         child: InkWell(
-          borderRadius: BorderRadius.circular(Radii.r12),
+          borderRadius: BorderRadius.circular(Corners.medium),
           onTap: () => _open(url),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 260),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: context.colors.card,
-              borderRadius: BorderRadius.circular(Radii.r12),
+              borderRadius: BorderRadius.circular(Corners.medium),
               border: Border.all(color: context.colors.border),
             ),
             child: Column(

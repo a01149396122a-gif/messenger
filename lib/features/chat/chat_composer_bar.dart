@@ -225,7 +225,7 @@ class ChatComposerBar extends StatelessWidget {
                           c.inputFieldBg,
                         )
                       : c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(Radii.r24),
+                  borderRadius: BorderRadius.circular(Corners.round),
                 ),
                 padding: const EdgeInsets.all(Space.u4),
                 child: Row(

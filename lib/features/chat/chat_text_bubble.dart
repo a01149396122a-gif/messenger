@@ -252,7 +252,7 @@ class ChatReplyQuote extends StatelessWidget {
         child: ClipRRect(
           // استدارة 4 زي واتساب، والبلوك نفسه على 4dp من حرف الفقاعة
           // (شوف حشوة الفقاعة في _bubble).
-          borderRadius: BorderRadius.circular(Radii.r8),
+          borderRadius: BorderRadius.circular(Corners.small),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
@@ -277,7 +277,7 @@ class ChatReplyQuote extends StatelessWidget {
                         // نفس لون الاسم بالظبط، زي واتساب: الشريط الرأسي
                         // والاسم بياخدوا لون التمييز (أخضر لرسايلك).
                         color: mine ? c.quoteOutBar : c.quoteInBar,
-                        borderRadius: BorderRadius.circular(Radii.r2),
+                        borderRadius: BorderRadius.circular(Corners.small),
                       ),
                     ),
                   ),

@@ -517,7 +517,7 @@ class _VideoBubbleState extends State<VideoBubble>
                       ),
                       decoration: BoxDecoration(
                         color: colors.shadowColor.withValues(alpha: Opacities.a35),
-                        borderRadius: BorderRadius.circular(Radii.r10),
+                        borderRadius: BorderRadius.circular(Corners.medium),
                       ),
                       child: Text(
                         '${Ar.number((_progress! * 100).round())}٪',
@@ -580,7 +580,7 @@ class _VideoBubbleState extends State<VideoBubble>
     // على الويب مفيش قص: ClipRRect حوالين عنصر الفيديو بيكسر مكانه.
     if (kIsWeb) return body;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.r10),
+      borderRadius: BorderRadius.circular(Corners.medium),
       child: body,
     );
   }
@@ -724,7 +724,7 @@ class _VideoBubbleState extends State<VideoBubble>
                   padding: const EdgeInsets.symmetric(horizontal: Space.u6, vertical: Space.u2),
                   decoration: BoxDecoration(
                     color: colors.mediaScrimStrong,
-                    borderRadius: BorderRadius.circular(Radii.r4),
+                    borderRadius: BorderRadius.circular(Corners.small),
                   ),
                   child: Text(
                     _clock(Duration(seconds: seconds)),
@@ -917,12 +917,12 @@ class _VideoBubbleState extends State<VideoBubble>
               _msg,
               position: _controller?.value.position,
             )),
-            borderRadius: BorderRadius.circular(Radii.r6),
+            borderRadius: BorderRadius.circular(Corners.small),
             child: Container(
               padding: const EdgeInsets.all(Space.u4),
               decoration: BoxDecoration(
                 color: colors.mediaScrim,
-                borderRadius: BorderRadius.circular(Radii.r6),
+                borderRadius: BorderRadius.circular(Corners.small),
               ),
               child: Icon(
                 Icons.open_in_full_rounded,

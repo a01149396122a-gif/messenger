@@ -122,7 +122,7 @@ class ManualMediaBox extends StatelessWidget {
             if (downloading) ...<Widget>[
               const SizedBox(height: Space.u6),
               ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.r2),
+                borderRadius: BorderRadius.circular(Corners.small),
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 3, // design-lint: ok (شريط تقدم صغير جوه المربع)

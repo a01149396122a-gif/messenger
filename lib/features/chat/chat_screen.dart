@@ -4171,7 +4171,7 @@ class _ChatScreenState extends State<ChatScreen>
               color: context.colors.accentGoldBorder,
               width: Sizes.borderWidth,
             ),
-            borderRadius: BorderRadius.circular(Radii.r12),
+            borderRadius: BorderRadius.circular(Corners.medium),
             boxShadow: context.shadows.card,
           ),
           // Row مسطّح من غير stretch: الشريط جوه Column بارتفاع غير محدود،
@@ -6680,7 +6680,7 @@ class _ChatScreenState extends State<ChatScreen>
       width: box.width,
       height: boxHeight,
       child: ClipRRect(
-        borderRadius: BorderRadiusDirectional.circular(Radii.r12),
+        borderRadius: BorderRadiusDirectional.circular(Corners.medium),
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
@@ -7119,7 +7119,7 @@ class _ChatScreenState extends State<ChatScreen>
       child: Container(
         decoration: BoxDecoration(
           color: c.inputFieldBg,
-          borderRadius: BorderRadiusDirectional.circular(Radii.r8),
+          borderRadius: BorderRadiusDirectional.circular(Corners.small),
         ),
         padding: const EdgeInsetsDirectional.fromSTEB(
           Space.u8,
@@ -7135,7 +7135,7 @@ class _ChatScreenState extends State<ChatScreen>
               height: 32,
               decoration: BoxDecoration(
                 color: c.quoteOutBar,
-                borderRadius: BorderRadiusDirectional.circular(Radii.r1_5),
+                borderRadius: BorderRadiusDirectional.circular(Corners.small),
               ),
             ),
             const SizedBox(width: Space.u8),
@@ -7506,7 +7506,7 @@ class _ChatScreenState extends State<ChatScreen>
       children: <Widget>[
         for (final PickedMedia item in items)
           ClipRRect(
-            borderRadius: BorderRadius.circular(Radii.r12),
+            borderRadius: BorderRadius.circular(Corners.medium),
             child: item.isImage
                 ? previewForImage(
                     bytes: item.bytes,
@@ -8521,7 +8521,7 @@ class _ChatScreenState extends State<ChatScreen>
       // الفقاعة الواردة (#182229 من الباليت).
       decoration: BoxDecoration(
         color: AppChatColors.of(context).dateChipBg,
-        borderRadius: BorderRadius.circular(Radii.r8),
+        borderRadius: BorderRadius.circular(Corners.small),
       ),
       child: Text(
         label,
@@ -8980,7 +8980,7 @@ class _ChatScreenState extends State<ChatScreen>
             color: c.inputBarBg,
             // استدارة كبسولة الرسالة النظامية — مش من التوكن لأنها شكل
             // خاص بنوع الرسالة ده وحده.
-            borderRadius: BorderRadius.circular(8), // design-lint: ok (استدارة كبسولة نظامية)
+            borderRadius: BorderRadius.circular(Corners.small),
           ),
           child: Text(
             message.content,
@@ -9374,7 +9374,7 @@ class _ChatScreenState extends State<ChatScreen>
             foregroundDecoration: selected
                 ? BoxDecoration(
                     color: context.colors.primary.withValues(alpha: Opacities.a16),
-                    borderRadius: BorderRadiusDirectional.circular(Radii.r12),
+                    borderRadius: BorderRadiusDirectional.circular(Corners.medium),
                   )
                 : null,
             child: CustomPaint(
@@ -10770,7 +10770,7 @@ class _ChatScreenState extends State<ChatScreen>
         ),
         decoration: BoxDecoration(
           color: context.colors.card,
-          borderRadius: BorderRadius.circular(Radii.r12),
+          borderRadius: BorderRadius.circular(Corners.medium),
         ),
         child: Row(
           children: <Widget>[
@@ -10789,7 +10789,7 @@ class _ChatScreenState extends State<ChatScreen>
             // بيعمل نفس الحاجة من غير أي حركة على الستايل.
             InkWell(
               onTap: () => unawaited(_dismissVoiceHint()),
-              borderRadius: BorderRadius.circular(Radii.r8),
+              borderRadius: BorderRadius.circular(Corners.small),
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
                   horizontal: Space.u8,
@@ -10826,7 +10826,7 @@ class _ChatScreenState extends State<ChatScreen>
         ),
         decoration: BoxDecoration(
           color: context.colors.card,
-          borderRadius: BorderRadius.circular(Radii.r12),
+          borderRadius: BorderRadius.circular(Corners.medium),
         ),
         child: Row(
           children: <Widget>[
@@ -10847,7 +10847,7 @@ class _ChatScreenState extends State<ChatScreen>
             // (الـlerp بين ستايلات inherit مختلفة بيرمي assertion).
             InkWell(
               onTap: () => setState(() => _micBlocked = false),
-              borderRadius: BorderRadius.circular(Radii.r8),
+              borderRadius: BorderRadius.circular(Corners.small),
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
                   horizontal: Space.u8,
@@ -10877,9 +10877,9 @@ class _ChatScreenState extends State<ChatScreen>
     Widget chip(IconData icon, String label, VoidCallback onTap) {
       return Material(
           color: AppChatColors.of(context).inputFieldBg,
-          borderRadius: BorderRadius.circular(Radii.r20),
+          borderRadius: BorderRadius.circular(Corners.large),
           child: InkWell(
-            borderRadius: BorderRadius.circular(Radii.r20),
+            borderRadius: BorderRadius.circular(Corners.large),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsetsDirectional.symmetric(
@@ -12294,7 +12294,7 @@ class _WhatsAppBubblePainter extends CustomPainter {
   /// مفيش ذيل: واتساب ٢٠٢٦ بيرسم فقاعة مستديرة على كل الزوايا. المستخدم
   /// طلب صريح: «مش عايز ذيل». قبل كده كان فيه مسار ذيل على أول رسالة في
   /// المجموعة، وكان بيطلع مثلث حاد مش زي واتساب.
-  static const double _radius = Radii.bubble;
+  static const double _radius = Corners.medium;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -12386,7 +12386,7 @@ class _ChatSkeleton extends StatelessWidget {
                     height: i.isEven ? Space.u64 : Space.u40,
                     decoration: BoxDecoration(
                       color: context.colors.skeletonBase,
-                      borderRadius: BorderRadius.circular(Radii.r18),
+                      borderRadius: BorderRadius.circular(Corners.large),
                     ),
                   ),
                 ),
@@ -12647,7 +12647,7 @@ class _GifBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: context.colors.scrim,
-        borderRadius: BorderRadius.circular(Radii.r6),
+        borderRadius: BorderRadius.circular(Corners.small),
       ),
       child: Text(
         'GIF',

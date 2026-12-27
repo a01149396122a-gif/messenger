@@ -69,7 +69,7 @@ class ChatImageBubble extends StatelessWidget {
       // نحشرها في صندوق 4:3 وتسيب فراغ حواليها — مربعة 64×64 كانت بتترسم
       // 196 جوه صندوق 262.
       return ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.r10),
+        borderRadius: BorderRadius.circular(Corners.medium),
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             maxWidth: ChatMediaMetrics.maxWidth,
@@ -115,7 +115,7 @@ class ChatImageBubble extends StatelessWidget {
       );
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.r10),
+      borderRadius: BorderRadius.circular(Corners.medium),
       child: Stack(
         children: <Widget>[
           // نفس السبب: الـplaceholder بيفضل لحد أول فريم، من غير طبقة
