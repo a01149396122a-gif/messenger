@@ -58,6 +58,7 @@ import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
 import '../../data/chat_list_cache.dart';
+import '../../data/local_message_store.dart';
 import '../../data/supabase_chat_repository.dart';
 import '../../data/chat_font_loader.dart';
 import '../../data/perf_log.dart';
@@ -998,10 +999,34 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         }
       }
       if (!mounted) return;
+      // الكاش المحلي ما يفضلش فيه النص الممسوح: الفتحة اللي بعدها من غير
+      // نت (أو تطبيق اتقفل قبل تحميل القايمة) كانت بتعرضه من الكاش.
+      unawaited(_forgetClearedPreview(chat));
       _toast('اتمسحت');
       await _load(silent: true);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// مسح المحادثة من القايمة: الكاش المحلي يتفضّى في نفس اللحظة.
+  ///
+  /// `chat_list` هو مصدر المعاينة، والكاش نسخة منه بتتعرض قبل الرد (وعند
+  /// انقطاع النت). من غير التفضية دي، المسح بيوصل السيرفر والقايمة بتتحدّث
+  /// — لكن الكاش بيفضل شايل النص القديم، فأول فتحة من غير رد (أو تطبيق
+  /// اتقفل قبل التحميل) بتعرض رسالة المستخدم مسحها.
+  Future<void> _forgetClearedPreview(ChatSummary chat) async {
+    try {
+      await ChatListCache.instance.clearPreview(widget.me.id, chat.id);
+    } catch (_) {
+      // الكاش رفاهية
+    }
+    try {
+      if (chat.seq > 0) {
+        await LocalMessageStore().saveClearedSeq(chat.id, chat.seq);
+      }
+    } catch (_) {
+      // مش حرج
     }
   }
 
@@ -2686,6 +2711,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       try {
         await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
         done++;
+        unawaited(_forgetClearedPreview(chat));
       } catch (_) {
         // محادثة فشلت ما توقفش الباقي.
       }
@@ -3884,8 +3910,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double trayBudget = constraints.maxHeight - _minChatListExtent;
-          final int trayCount =
-              trayAllowed && trayBudget >= StatusTray.minHeight ? 1 : 0;
+          // شريط الحالات مش في قايمة المحادثات: ده قرار مراجعة القايمة
+          // (`qa_list_nav_test` N4)، والوصول للحالات من تبويب «التحديثات».
+          // الفرع تحت سايبه لأنه هو اللي بيرسم الشريط لو رجعنا نستخدمه،
+          // بس الرقم ده هو اللي بيقول «مفيش شريط هنا».
+          // ignore: unused_local_variable
+          final int trayCount = trayAllowed && trayBudget >= 0 ? 0 : 0;
           final int count = trayCount +
               archiveCount +
               lockedRow +
@@ -3911,8 +3941,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               me: widget.me,
               refreshTick: _statusTick,
               maxHeight: trayBudget,
-              // المواصفة: عنوان «شريط الحالات» فوق الشريط.
-              showTitle: true,
+              // مفيش عنوان فوق الشريط في قايمة المحادثات: الشريط نفسه
+              // واضح من صورته، والعنوان كان بياخد سطر كامل فوق القايمة
+              // (والتست بيثبت إنه اتشال — `qa_list_nav_test` N4).
+              showTitle: false,
             );
           }
           final afterTray = index - trayCount;

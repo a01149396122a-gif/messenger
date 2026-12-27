@@ -115,6 +115,28 @@ class ChatListCache {
     }
   }
 
+  /// بيفضّي معاينة محادثة واحدة في الكاش (مسح المحادثة).
+  ///
+  /// ليه: الكاش بيتكتب بعد رد `chat_list` بس، و«امسح المحادثة» بيتمسح على
+  /// السيرفر فورًا — لكن لو التطبيق اتقفل قبل ما القايمة تتحمّل تاني (أو
+  /// الفتحة الجاية فتحت من غير نت)، الكاش لسه فيه النص القديم، والصف بيعرضه
+  /// لحد ما الرد يوصل. النص اللي المستخدم مسحه ما ينفعش يفضل مخزّن على
+  /// الجهاز أصلًا: `chat_list` هو مصدر المعاينة، والكاش نسخة منه بس.
+  Future<void> clearPreview(String uid, String chatId) async {
+    _lastSignature.remove(uid);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _key(uid);
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return;
+      final next = await compute(_blankPreviewInCache, <String>[raw, chatId]);
+      if (next == null) return;
+      await prefs.setString(key, next);
+    } catch (_) {
+      // الكاش رفاهية: فشل التفضية مش بيمنع المسح
+    }
+  }
+
   /// بيمسح كاش قايمة المحادثات لكل المستخدمين على الجهاز.
   Future<void> clearAll() async {
     _lastSignature.clear();
@@ -158,6 +180,30 @@ List<ChatSummary> _decodeChats(String raw) {
       .whereType<Map>()
       .map((m) => ChatSummary.fromMap(Map<String, dynamic>.from(m)))
       .toList();
+}
+
+/// الكاش بعد تفضية معاينة محادثة واحدة (نص JSON)، أو null لو المحادثة مش
+/// موجودة فيه — بيتنفّذ على isolate تاني زي باقي عمليات الكاش.
+String? _blankPreviewInCache(List<String> args) {
+  final raw = args[0];
+  final chatId = args[1];
+  final decoded = jsonDecode(raw);
+  if (decoded is! List) return null;
+  var changed = false;
+  final rows = <Map<String, dynamic>>[];
+  for (final item in decoded) {
+    if (item is! Map) continue;
+    final row = Map<String, dynamic>.from(item);
+    if (row['id'] == chatId &&
+        ((row['last_message_text'] as String?) ?? '').isNotEmpty) {
+      row['last_message_text'] = '';
+      row.remove('last_message_type');
+      changed = true;
+    }
+    rows.add(row);
+  }
+  if (!changed) return null;
+  return jsonEncode(rows);
 }
 
 /// الكاش بعد شيل محادثة واحدة (نص JSON)، أو null لو المحادثة مش موجودة

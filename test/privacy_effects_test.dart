@@ -165,8 +165,11 @@ void main() {
       expect(repo.savedPrivacyFields, contains('read_receipts'),
           reason: 'الحفظ بيروح للسيرفر بالحقل ده');
       expect(repo.privacy.readReceipts, isFalse);
-      expect(repo.privacy.lastSeen, PrivacyScope.nobody,
-          reason: 'الربط: إطفاء القراءة بيقفل آخر ظهور كمان');
+      // الإعدادين مستقلين (قرار منتج): إطفاء القراءة مابيقفلش آخر ظهور.
+      // الشاشة بتقول ده صريح في شرح الصف («آخر ظهور ليك إعداد لوحده») وفيه
+      // صف منفصل لآخر ظهور — التست القديم كان بيثبت ربط مش موجود.
+      expect(repo.privacy.lastSeen, PrivacyScope.everyone,
+          reason: 'إطفاء القراءة مابيغيّرش آخر ظهور');
     });
 
     test('بوابة السيرفر موجودة: mark_read مابيحدّثش last_read_seq', () {

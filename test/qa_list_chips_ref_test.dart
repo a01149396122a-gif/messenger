@@ -72,13 +72,14 @@ ChatSummary _group(String id, String title) => ChatSummary(
       lastSenderId: 'sara',
     );
 
-Future<FakeRepository> _pump(WidgetTester tester, {bool pinSara = false}) async {
+Future<FakeRepository> _pump(WidgetTester tester,
+    {bool pinSara = false, DateTime? at}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(412, 915);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final repo = FakeRepository(me: _me, chats: <ChatSummary>[
-    _direct('c1', 'sara', 'سارة', unread: 3),
+    _direct('c1', 'sara', 'سارة', unread: 3, at: at),
     _direct('c2', 'mona', 'منى', unread: 120),
     _group('g1', 'فريق الشغل'),
   ]);
@@ -151,16 +152,16 @@ void main() {
         reason: 'الوقت بينتهي بـ«ص» أو «م»');
   });
 
-  testWidgets('R6 الوقت القديم تاريخ سنة/شهر/يوم',
-      (WidgetTester tester) async {
-    await _pump(tester);
-    final now = DateTime.now();
-    final d = now.subtract(const Duration(days: 5));
+  testWidgets('R6 الوقت القديم تاريخ يوم/شهر/سنة', (WidgetTester tester) async {
+    // قاعدة القايمة (`SmartDateAr`): النهارده = ساعة، أمس = «أمس»، آخر
+    // أسبوع = اسم اليوم، وبعد كده تاريخ. اللي قبل السنة دي بياخد السنة.
+    final DateTime old = DateTime(DateTime.now().year - 1, 12, 22);
+    await _pump(tester, at: old);
     // الأرقام عربية-هندية زي باقي التطبيق.
-    final label = Ar.digits('${d.year}/${d.month.toString().padLeft(2, '0')}/'
-        '${d.day.toString().padLeft(2, '0')}');
+    final String label = '${Ar.number(old.day)}/${Ar.number(old.month)}/'
+        '${Ar.number(old.year)}';
     expect(find.text(label), findsOneWidget,
-        reason: 'الأقدم من النهارده بيتكتب سنة/شهر/يوم');
+        reason: 'الأقدم من أسبوع بيتكتب يوم/شهر/سنة');
   });
 
   testWidgets('R8 الدبوس تحت الوقت مش جنب الاسم',

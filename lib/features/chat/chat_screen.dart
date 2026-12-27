@@ -81,6 +81,7 @@ import '../../data/wall_clock.dart';
 import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
 import '../../data/chat_exit_cleanup.dart';
+import '../../data/chat_list_cache.dart';
 import '../../data/local_message_store.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
@@ -3409,6 +3410,15 @@ class _ChatScreenState extends State<ChatScreen>
       await _store.saveClearedSeq(widget.chat.id, seq);
     } catch (_) {
       // مش حرج: السيرفر لسه بيفلتر.
+    }
+    // كاش القايمة على الجهاز كان بيفضل فيه النص اللي اتمسح لحد ما القايمة
+    // تتحمّل تاني — والتطبيق اللي بيتقفل جوه الشات (أو الفتحة اللي بعدها
+    // من غير نت) كانت بتعرضه. `chat_list` هو مصدر المعاينة، والكاش نسخة
+    // منه، فلازم يتفضّى في نفس لحظة المسح.
+    try {
+      await ChatListCache.instance.clearPreview(widget.me.id, widget.chat.id);
+    } catch (_) {
+      // الكاش رفاهية
     }
     // النجاح بيتقال هنا: السيرفر رد والمحلي اتمسح. قبل كده كان بيتقال
     // قبل النداء خالص.
