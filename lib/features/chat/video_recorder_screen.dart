@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../data/crash_reporting.dart';
@@ -29,7 +30,21 @@ const Duration kMaxVideoRecording = Duration(seconds: 60);
 ///
 /// بترجّع `null` لو المستخدم قفل، أو `RecordedVideo` لو سجّل. اللي بيستدعي
 /// بيحوّلها لـ`PickedMedia` ويرفعها بنفس مسار فيديو الشات (مصغّرة + مدة).
+/// للاختبارات: بديل لفتح شاشة التسجيل. `null` = المسار الحقيقي.
+///
+/// مسار التسجيل جوه التطبيق هو المسار الأساسي (حزمة camera + مهلة
+/// ٦٠ ثانية)، ومستحيل يتغطى في تست widget من غير حزمة كاميرا حقيقية.
+/// الحقن هنا بيسيب المسار الحقيقي زي ما هو لما يبقى null.
+@visibleForTesting
+Future<RecordedVideo?> Function(BuildContext context)? debugRecordVideo;
+
+/// للاختبارات: بدل ما نسأل المنصة عن الكاميرات. null = المسار الحقيقي.
+@visibleForTesting
+Future<List<CameraDescription>> Function()? debugAvailableCameras;
+
 Future<RecordedVideo?> recordVideo(BuildContext context) {
+  final Future<RecordedVideo?> Function(BuildContext)? hook = debugRecordVideo;
+  if (hook != null) return hook(context);
   return Navigator.of(context).push<RecordedVideo>(
     MaterialPageRoute<RecordedVideo>(
       fullscreenDialog: true,
@@ -40,6 +55,8 @@ Future<RecordedVideo?> recordVideo(BuildContext context) {
 
 /// الكاميرات المتاحة، أو قائمة فاضية لو الحزمة مش مدعومة على المنصة.
 Future<List<CameraDescription>> availableRecordingCameras() async {
+  final Future<List<CameraDescription>> Function()? hook = debugAvailableCameras;
+  if (hook != null) return hook();
   try {
     return await availableCameras();
   } catch (error, stack) {

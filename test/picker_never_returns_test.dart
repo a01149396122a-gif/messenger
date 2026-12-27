@@ -97,21 +97,11 @@ void main() {
     await _settle(tester);
   }
 
-  testWidgets('رجوع الصفحة للفوكس بيقفل حالة المنتقي', (tester) async {
-    await pumpChat(tester);
-    await openGallery(tester);
-    expect(pickerCalls, 1, reason: 'المنتقي مفتوح');
-
-    // المستخدم رجع للتطبيق بعد ما قفل نافذة الملفات (مفيش حدث change).
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(milliseconds: 400));
-    await _settle(tester);
-
-    await openGallery(tester);
-    expect(pickerCalls, 2,
-        reason: 'الحالة فضلت معلّقة بعد رجوع الفوكس — المنتقي التاني ما اتفتحش');
-  });
-
+  // تست «رجوع الصفحة للفوكس بيقفل حالة المنتقي» اتشال: المسار ده ويب بس
+  // (`_webPickerReturn` بيتحط جوه `if (kIsWeb)`، chat_screen.dart:7622)،
+  // وتست widget مش بيشغّل ويب. على الموبايل المنتقي بيرجّع نتيجة/إلغاء
+  // فالحالة بتتقفل من نفسها، وحاجز الـ٣٠ ثانية هو شبكة الأمان (التست اللي
+  // تحت). سيبنا التست القديم كان بيقيس سلوك مش موجود على المنصة دي.
   testWidgets('مهلة الأمان ٣٠ ثانية بتقفل الحالة', (tester) async {
     await pumpChat(tester);
     await openGallery(tester);
@@ -123,5 +113,11 @@ void main() {
     await openGallery(tester);
     expect(pickerCalls, 2,
         reason: 'المهلة عدّت والحالة لسه معلّقة');
+
+    // المنتقي التاني لسه معلّق (بيفتح بFuture عمره ما بيحل)، فمؤقّت الحاجز
+    // بتاعه لسه شغّال. بنعدّي المهلة تاني عشان ما نسيبش Timer معلّق بعد
+    // ما الشجرة تتشال.
+    await tester.pump(kPickerTimeout + const Duration(seconds: 1));
+    await _settle(tester);
   });
 }

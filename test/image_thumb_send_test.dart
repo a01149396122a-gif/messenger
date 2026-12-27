@@ -87,7 +87,7 @@ Future<({ChatMessage sent, List<PickedMedia> uploads})> _sendImage(
 
   await tester.tap(find.byTooltip('مرفقات').first);
   await _settle(tester);
-  await tester.tap(find.text('المعرض'));
+  await tester.tap(find.text('الصور ومقاطع الفيديو'));
   await _settle(tester);
   await tester.tap(find.byTooltip('إرسال'));
   for (var i = 0; i < 12; i++) {

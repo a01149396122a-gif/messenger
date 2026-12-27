@@ -21,7 +21,11 @@ Widget _app(FakeRepository repo, ChatSummary chat) => MaterialApp(
       home: ChatScreen(repository: repo, me: repo.me, chat: chat),
     );
 
-Future<FakeRepository> _open(WidgetTester tester, {ChatSummary? chat}) async {
+Future<FakeRepository> _open(
+  WidgetTester tester, {
+  ChatSummary? chat,
+  String senderId = 'friend',
+}) async {
   final c = chat ?? directChat();
   final repo = FakeRepository(
     chats: <ChatSummary>[c],
@@ -31,9 +35,13 @@ Future<FakeRepository> _open(WidgetTester tester, {ChatSummary? chat}) async {
           id: 'm1',
           chatId: c.id,
           seq: 1,
-          senderId: 'friend',
+          senderId: senderId,
           content: 'أهلاً بيك',
           type: 'text',
+          // نافذة «حذف للجميع» من السيرفر: موجودة على رسالتي أنا.
+          deleteEveryoneUntil: senderId == 'me'
+              ? DateTime.now().add(const Duration(hours: 48))
+              : null,
           createdAt: DateTime.now().subtract(const Duration(minutes: 2)),
         ),
       ],
@@ -66,10 +74,11 @@ void main() {
     await _open(tester);
     await tester.tap(find.byTooltip('مرفقات'));
     await tester.pumpAndSettle();
-    // الشرائح هي اللي بتفتح، وفيها «المعرض» اللي بياخد صور وفيديو.
-    expect(find.text('المعرض'), findsOneWidget);
-    expect(find.text('ملفات وصوت'), findsOneWidget);
-    expect(find.text('كاميرا'), findsOneWidget);
+    // ورقة المرفقات هي اللي بتفتح، وفيها «الصور ومقاطع الفيديو» اللي
+    // بياخد صور وفيديو (attach_sheet.dart:161-204).
+    expect(find.text('الصور ومقاطع الفيديو'), findsOneWidget);
+    expect(find.text('مستند'), findsOneWidget);
+    expect(find.text('الكاميرا'), findsOneWidget);
     // شيت الإرفاق القديم اتشال: بنوده مش موجودة ومحدش بيوصله.
     expect(find.text('إرفاق'), findsNothing);
     expect(find.text('التقاط صورة'), findsNothing);
@@ -102,36 +111,66 @@ void main() {
     expect(find.text('إلغاء الكتم'), findsOneWidget);
   });
 
-  testWidgets('الحذف: بندين — للجميع وعندي — وكل واحد بيروح مساره',
+  testWidgets('الحذف: رسالتي أنا — «للجميع» موجود كمان مش «عندي» بس',
+      (tester) async {
+    // النص التاني للقاعدة: رسالتي أنا لازم يظهرلها «حذف للجميع» (ونافذة
+    // السيرفر مفتوحة)، وإلا التست اللي فوق (الغياب بس) بيعدّي لو الزر
+    // مش موجود في أي حالة أصلًا.
+    final repo = await _open(tester, senderId: 'me');
+    await tester.longPress(find.text('أهلاً بيك'));
+    await tester.pumpAndSettle();
+    final Finder overflow = find.byIcon(Icons.more_vert);
+    if (overflow.evaluate().isNotEmpty) {
+      await tester.tap(overflow.last);
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('حذف للجميع'), findsOneWidget,
+        reason: 'رسالتي أنا ونافذة الحذف مفتوحة — البند لازم يظهر');
+    expect(find.text('حذف عندي'), findsOneWidget);
+
+    await tester.tap(find.text('حذف للجميع'));
+    await tester.pumpAndSettle();
+    expect(find.text('حذف الرسالة'), findsOneWidget);
+    await tester.tap(find.text('حذف للجميع').last);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 7));
+    expect(repo.calls.where((c) => c == 'deleteMessage:m1').length, 1,
+        reason: '«للجميع» لازم يمشي على deleteMessage');
+  });
+
+  testWidgets('الحذف: رسالة الطرف التاني — «عندي» بس، ومفيش «للجميع»',
       (tester) async {
     final repo = await _open(tester);
     await tester.longPress(find.text('أهلاً بيك'));
     await tester.pumpAndSettle();
+    final Finder overflow = find.byIcon(Icons.more_vert);
+    if (overflow.evaluate().isNotEmpty) {
+      await tester.tap(overflow.last);
+      await tester.pumpAndSettle();
+    }
 
-    expect(find.text('حذف للجميع'), findsOneWidget);
+    // الرسالة دي من الطرف التاني في محادثة فردية: «حذف للجميع» مش مسموح
+    // (chat_screen.dart:6157 — بيظهر لمشرف جروب بس)، و«حذف عندي» هو المتاح.
+    expect(find.text('حذف للجميع'), findsNothing,
+        reason: '«حذف للجميع» على رسالة الطرف التاني في الفردية = مسح لرسالة حد تاني');
     expect(find.text('حذف عندي'), findsOneWidget);
 
-    // «حذف عندي» بيستخدم deleteMyMessages.
+    // البند بيفتح دايلوج التأكيد، والقرار النهائي جواه (chat_screen.dart:5696).
     await tester.ensureVisible(find.text('حذف عندي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حذف عندي'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 7));
-    expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')).length, 1);
-    expect(repo.calls.where((c) => c == 'deleteMessage:m1'), isEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('حذف الرسالة'), findsOneWidget, reason: 'دايلوج التأكيد مافتحش');
+    expect(find.text('حذف للجميع'), findsNothing,
+        reason: 'الدايلوج عرض «للجميع» على رسالة مش بتاعتي');
 
-    // «حذف للجميع» بيستخدم deleteMessage.
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    final repo2 = await _open(tester);
-    await tester.longPress(find.text('أهلاً بيك'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('حذف للجميع'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف للجميع'));
+    await tester.tap(find.text('حذف عندي'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 7));
-    expect(repo2.calls.where((c) => c == 'deleteMessage:m1').length, 1);
-    expect(repo2.calls.where((c) => c.startsWith('deleteMyMessages')), isEmpty);
+    expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')).length, 1,
+        reason: '«عندي» لازم يمشي على deleteMyMessages');
+    expect(repo.calls.where((c) => c == 'deleteMessage:m1'), isEmpty,
+        reason: '«عندي» ممنوع يمسح الرسالة عند الطرف التاني');
   });
 }

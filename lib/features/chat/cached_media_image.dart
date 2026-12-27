@@ -9,6 +9,8 @@ import '../../data/media_cache.dart';
 import '../../data/network_status.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
+import '../../data/media_storage.dart';
+import '../../data/wall_clock.dart';
 import '../../theme/tokens.dart';
 
 /// بُعد فك الترميز بالبكسل الفعلي = المقاس المنطقي المعروض × كثافة الشاشة.
@@ -48,6 +50,7 @@ class CachedMediaImage extends StatefulWidget {
     this.alwaysLoad = false,
     this.semanticLabel,
     this.onFirstFrame,
+    this.clock = const SystemClock(),
   });
 
   /// مسار الملف جوه باكت chat-media.
@@ -100,6 +103,9 @@ class CachedMediaImage extends StatefulWidget {
   /// الشغل لآخر الفريم.
   final VoidCallback? onFirstFrame;
 
+  /// الساعة اللي كاش اللينك الموقّع بيقيس عليها (بتتحقن في الاختبار).
+  final Clock clock;
+
   /// عدّادات تشخيص للاختبارات بس (زي MediaCache.debugDir).
   /// مش بتأثر على أي حاجة في الإنتاج.
   static int debugMounts = 0;
@@ -116,6 +122,11 @@ class CachedMediaImage extends StatefulWidget {
     debugDecodes = 0;
     debugPlaceholderFrames = 0;
   }
+
+  /// للاختبارات: كاش اللينك الموقّع static، فمدخل اتكتب بساعة تست بيفضل
+  /// شايلها للعملية كلها — التست اللي بعده يلاقي ساعة مش ساعته.
+  @visibleForTesting
+  static void debugClearWebUrls() => _CachedMediaImageState.clearWebUrls();
 
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
@@ -140,7 +151,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// والمفتاح اللي Flutter بيستخدمه للصورة هو اللينك نفسه — فلينك جديد =
   /// صورة جديدة = spinner وفلicker وتنزيل تاني لنفس الملف. بنحتفظ باللينك
   /// لكل مسار لحد ما يقرب يموت، فالمفتاح يفضل ثابت.
-  static final Map<String, _WebUrl> _webUrls = <String, _WebUrl>{};
+  static final Map<String, MediaUrl> _webUrls = <String, MediaUrl>{};
 
   /// سقف اللينكات المحفوظة: من غير سقف الخريطة بتكبر مع كل صورة اتفتحت
   /// في الجلسة (كل مسار بيسيب مدخل لحد ما التطبيق يتقفل).
@@ -182,7 +193,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _registerClearOnce();
     final key = _webKey(path, bucket);
     final cached = _webUrls[key];
-    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+    if (cached != null && !cached.expired) {
       return cached.url;
     }
     final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
@@ -192,10 +203,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
         _webUrls.remove(_webUrls.keys.first);
       }
       // 15 دقيقة صلاحية اللينك؛ بنستخدم 10 عشان ما نوصلش للحظة الموت.
-      _webUrls[key] = _WebUrl(
-          url,
-          DateTime.now().add(const Duration(
-              minutes: 10))); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _webUrls[key] = MediaUrl.signed(
+        url: url,
+        provider: 'web-cache',
+        clock: widget.clock,
+        lifetime: const Duration(minutes: 10), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      );
     }
     return url;
   }
@@ -591,12 +604,4 @@ class _CountedFileImage extends FileImage {
 
 class _DownloadOnTap implements Exception {
   const _DownloadOnTap();
-}
-
-/// لينك موقّع محفوظ على الويب مع وقت انتهائه.
-class _WebUrl {
-  const _WebUrl(this.url, this.expiresAt);
-
-  final String url;
-  final DateTime expiresAt;
 }

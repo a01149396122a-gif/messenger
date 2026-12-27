@@ -12,6 +12,7 @@ import 'media_storage.dart';
 import 'offline_error.dart';
 import 'outbox.dart';
 import 'send_rate_limit.dart';
+import 'wall_clock.dart';
 
 /// تفريغ طابور الإرسال — نص وصور وصوت وملفات.
 ///
@@ -83,6 +84,13 @@ class OutboxFlusher {
   /// `Duration` مش `const` عشان الاختبارات تقدر تقصّرها من غير ما تستنى
   /// ٣٠ ثانية حقيقية.
   static Duration sendTimeout = const Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  /// الساعة اللي تأجيل المحاولة بيتحسب عليها (حد السرعة والتراجع الأسي).
+  ///
+  /// الاختبار بيستبدلها بساعة بتتحرك بأمره، فالـ`nextAttemptAt` يتغطّى بمدة
+  /// قصيرة بدل ما يستنى ١٠ ثواني أو ساعة حقيقية.
+  @visibleForTesting
+  static Clock clock = const SystemClock();
 
   /// مهلة رفع المصغّرة.
   ///
@@ -416,7 +424,7 @@ class OutboxFlusher {
           : await Outbox.instance.forChat(chatId);
       // النص الأول والميديا بعده — رفع كبير مش بيحبس رسالة نصية وراه.
       final items = orderForFlush(rawItems);
-      final now = DateTime.now();
+      final now = clock.now();
       // حد السرعة بيتحسب لكل مستخدم مش لكل محادثة، فأول ما عنصر ياخده
       // باقي العناصر في نفس الدورة هتاخده برضه. بنأجّلها كلها من غير ما
       // نكلم السيرفر: طابور أوفلاين فيه 45 رسالة كان بيبعت 15 طلب زيادة
@@ -612,7 +620,7 @@ class OutboxFlusher {
           // تقارير الكراش بيدفن الأعطال الحقيقية.
           final rateLimit = SendRateLimit.from(e);
           if (rateLimit != null) {
-            rateLimitedUntil = DateTime.now().add(rateLimit.retryAfter);
+            rateLimitedUntil = clock.now().add(rateLimit.retryAfter);
             await Outbox.instance.postpone(
               item.clientMsgId,
               attempts: item.attempts,
@@ -665,7 +673,7 @@ class OutboxFlusher {
               await Outbox.instance.postpone(
                 item.clientMsgId,
                 attempts: attempts,
-                nextAttemptAt: DateTime.now().add(const Duration(hours: 1)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+                nextAttemptAt: clock.now().add(const Duration(hours: 1)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
                 rejections: rejections,
               );
             }
@@ -676,7 +684,7 @@ class OutboxFlusher {
           await Outbox.instance.postpone(
             item.clientMsgId,
             attempts: attempts,
-            nextAttemptAt: DateTime.now().add(backoffFor(attempts)),
+            nextAttemptAt: clock.now().add(backoffFor(attempts)),
           );
           // وقفة عند أول فشل شبكة: لو النت قاطع، الباقي هيفشل برضه.
           break;

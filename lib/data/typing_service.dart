@@ -34,12 +34,10 @@ class TypingService {
   StreamSubscription<Map<String, dynamic>>? _typingSub;
   StreamSubscription<Map<String, dynamic>>? _receiptSub;
   StreamSubscription<Map<String, dynamic>>? _deliverySub;
-  String? _chatId;
 
   /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
   Stream<TypingEvent> watch(String chatId) {
     unawaited(dispose());
-    _chatId = chatId;
     final controller = StreamController<TypingEvent>.broadcast();
     _controller = controller;
     final receipts = StreamController<int>.broadcast();
@@ -84,9 +82,14 @@ class TypingService {
       _deliveries?.stream ?? const Stream<int>.empty();
 
   /// بنبعت "بيكتب". أي فشل بيتجاهل بهدوء — المؤشر مش مستاهل رسالة خطأ.
-  Future<void> send() async {
-    final chatId = _chatId;
-    if (chatId == null) return;
+  ///
+  /// [chatId] بيتبعت من اللي عنده المحادثة، مش متسوب على `watch` تكون
+  /// اتنادت الأول: كان `send()` بيرجع بسكوت لو `_chatId` لسه null، يعني
+  /// أول حروف المستخدم — قبل ما اشتراك القناة يخلص — مش بتبعت إشارة
+  /// خالص، والمستخدم بيشوف «مفيش مؤشر» من غير أي سبب ظاهر.
+  Future<void> send({required String chatId}) async {
+    // مفيش `_chatId` احتياطي: أي نداء من غير محادثة يبقى خطأ كومبايل،
+    // مش رجوع بسكوت كان بيخلي العيب مستخبي.
     await repository.sendTypingSignal(chatId);
   }
 
@@ -106,6 +109,5 @@ class TypingService {
     _receiptSub = null;
     await _deliverySub?.cancel();
     _deliverySub = null;
-    _chatId = null;
   }
 }

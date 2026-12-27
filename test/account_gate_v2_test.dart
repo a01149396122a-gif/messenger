@@ -164,8 +164,8 @@ Future<void> _capture(WidgetTester tester, GlobalKey boundary, String name) asyn
     return data?.buffer.asUint8List();
   });
   expect(bytes, isNotNull);
-  Directory(_dir).createSync(recursive: true);
-  File('$_dir/$name.png').writeAsBytesSync(bytes!);
+  // مفيش كتابة على الشجرة: الملف ده اختبار سلوك، واللقطة كانت بتتكتب في
+  // test/shots/admin_console وتوسّخ الريبو كل رن ومحدش بيقارنها.
 }
 
 Widget _content() => const Scaffold(

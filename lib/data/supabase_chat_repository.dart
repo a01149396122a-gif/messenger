@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/features.dart';
 import '../core/errors/server_messages.dart';
 import 'ar_text.dart';
+import 'batch_receipts.dart';
 import 'auto_download_settings.dart';
 import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
@@ -62,7 +63,7 @@ const String kChatListColumns = 'id,type,title,'
 // متوقع» في مسارات تانية، وترقيم القايمة واقف عند اللي جاله من
 // `boot_snapshot` (١٠ صفوف).
 
-class SupabaseChatRepository implements ChatRepository {
+class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository {
   SupabaseChatRepository({SupabaseClient? client})
       : _db = client ?? Supabase.instance.client;
 
@@ -194,6 +195,11 @@ class SupabaseChatRepository implements ChatRepository {
   /// بيتسجل مرة واحدة: شكل حمولة «بيكتب» لو وصلت بشكل غير متوقع.
   bool _typingShapeLogged = false;
 
+  /// ماركرات «الإشارة اتقفلت» بيتسجلوا مرة واحدة في الجلسة (شوف
+  /// `sendTypingSignal`).
+  static bool _typingSkipSettingLogged = false;
+  static bool _typingSkipNoAuthLogged = false;
+
   /// هل «بيكتب…» شغال؟ مفتاح التشغيل العام وإعداد المستخدم، الاتنين لازم
   /// يكونوا مفتوحين. دالة ساكنة عشان الاختبار يتحقق من القرار من غير شبكة.
   @visibleForTesting
@@ -201,11 +207,77 @@ class SupabaseChatRepository implements ChatRepository {
       FeatureFlags.typingBroadcast &&
       AppSettingsStore.instance.typingBroadcast.value;
 
+  /// الـrpc مش منشورة بعد؟ بنحاول مرة واحدة بس وبنكمّل على المسار القديم.
+  static bool _batchDeliveredMissing = false;
+  static bool _batchReadMissing = false;
+
+  @override
+  Future<bool> markDeliveredBatch({
+    required List<String> chatIds,
+    required List<int> seqs,
+  }) async {
+    if (_batchDeliveredMissing || chatIds.isEmpty) return false;
+    if (chatIds.length != seqs.length) return false;
+    try {
+      await _db.rpc('mark_delivered_batch', params: <String, dynamic>{
+        'p_chat_ids': chatIds,
+        'p_seqs': seqs,
+      });
+      return true;
+    } catch (error) {
+      // PGRST202 = الدالة مش موجودة في schema cache. أي خطأ تاني (شبكة،
+      // صلاحية) مش سبب نقفل الدفعة للأبد — بنرجّع false للمحاولة الجاية.
+      if (_isMissingFunction(error)) _batchDeliveredMissing = true;
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> markReadBatch({
+    required List<String> chatIds,
+    required List<int> seqs,
+  }) async {
+    if (_batchReadMissing || chatIds.isEmpty) return false;
+    if (chatIds.length != seqs.length) return false;
+    try {
+      await _db.rpc('mark_read_batch', params: <String, dynamic>{
+        'p_chat_ids': chatIds,
+        'p_seqs': seqs,
+      });
+      return true;
+    } catch (error) {
+      if (_isMissingFunction(error)) _batchReadMissing = true;
+      return false;
+    }
+  }
+
+  /// الدالة مش موجودة على القاعدة (لسه ما اتنشرتش) — مش عطل.
+  static bool _isMissingFunction(Object error) {
+    final String text = error.toString();
+    return text.contains('PGRST202') ||
+        text.toLowerCase().contains('could not find the function');
+  }
+
   Future<void> sendTypingSignal(String chatId) async {
     // «بيكتب…» مقفول من الإعدادات أو من مفتاح التشغيل: مفيش حدث بيتبعت
     // خالص، مش بنبعته وبنسكته بعدين.
-    if (!typingBroadcastAllowed()) return;
-    if (_db.auth.currentUser == null) return;
+    if (!typingBroadcastAllowed()) {
+      // تشخيص من غير طباعة في الإنتاج، **ومرة واحدة في الجلسة**:
+      // `PerfLog` حلقة سعة ١٠٠، والماركر ده بيتسجل مع كل إشارة (سقفها
+      // إشارة كل ٣ ثواني) — فكان هيمسح كل القياسات التانية في دقايق.
+      if (!_typingSkipSettingLogged) {
+        _typingSkipSettingLogged = true;
+        unawaited(PerfLog.record('typing_skipped_setting', 0));
+      }
+      return;
+    }
+    if (_db.auth.currentUser == null) {
+      if (!_typingSkipNoAuthLogged) {
+        _typingSkipNoAuthLogged = true;
+        unawaited(PerfLog.record('typing_skipped_no_auth', 0));
+      }
+      return;
+    }
     try {
       // البث من الكلاينت مش بيعدّي على realtime.messages (السياسة بتشترط
       // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`.

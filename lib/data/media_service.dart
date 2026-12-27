@@ -1226,13 +1226,32 @@ class MediaService {
       isTooLargeError(error) || error is MediaUploadRejected;
 
   /// الرسالة العربية اللي تتعرض للمستخدم لخطأ رفع دائم.
+  ///
+  /// الرقم اللي بيتطبع هو **الحد اللي اتطبّق فعلًا**، مش رقم ثابت. قبل كده
+  /// كان بيرجع لـ`maxUploadBytes` (١٠ ميجا) لما الخطأ مالوش حد — فملف
+  /// ١.٢ كيلوبايت كان بيتقال له «أكبر من ١٠ ميجا». لو الحد نفسه مش معروف،
+  /// الرسالة بتقول كده من غير رقم بدل ما تخترع واحد.
   static String permanentUploadMessage(Object error) {
     if (error is MediaUploadRejected) return error.message;
     if (error is MediaStorageFull) return MediaStorageFull.message;
-    final int? typeLimit = error is MediaTooLarge ? error.limit : null;
-    final int limit = typeLimit != null && typeLimit > 0 ? typeLimit : maxUploadBytes;
-    return 'الملف أكبر من ${Ar.number(limit ~/ (1024 * 1024))} ميجا — '
-        'مش هينفع يتبعت';
+    final int? limit = error is MediaTooLarge ? error.limit : null;
+    if (limit == null || limit <= 0) {
+      return 'الملف أكبر من الحد المسموح — مش هينفع يتبعت';
+    }
+    return 'الملف أكبر من ${_sizeLabelOf(limit)} — مش هينفع يتبعت';
+  }
+
+  /// حجم مقروء: ميجا للكبير، كيلو للصغير. الرقم لازم يوصف الحد الحقيقي،
+  /// فحد ٥٠٠ كيلو ما يتكتبش «٠ ميجا».
+  static String _sizeLabelOf(int bytes) {
+    if (bytes >= 1024 * 1024) {
+      final double mb = bytes / (1024 * 1024);
+      final String n = mb == mb.roundToDouble()
+          ? Ar.number(mb.round())
+          : Ar.number(mb.roundToDouble());
+      return '$n ميجا';
+    }
+    return '${Ar.number((bytes / 1024).ceil())} كيلو';
   }
 }
 

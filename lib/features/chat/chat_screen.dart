@@ -152,6 +152,8 @@ import '../../core/haptics/app_haptics.dart';
 enum _DeleteChoice { forMe, forEveryone }
 
 class ChatScreen extends StatefulWidget {
+
+
   /// عدّاد بناء الشاشة — للاختبارات بس (حارس أداء السكرول).
   @visibleForTesting
   static int debugBuildCount = 0;
@@ -172,6 +174,7 @@ class ChatScreen extends StatefulWidget {
     this.initialShare,
     this.initialShares,
     this.permissionService,
+    this.clock = const SystemClock(),
   });
 
   final ChatRepository repository;
@@ -183,6 +186,9 @@ class ChatScreen extends StatefulWidget {
   /// موجودة عشان الاختبار يقدر يشغّل مسارات الإذن (المعرض، الكاميرا) من
   /// غير منصة: نسخة الاختبار بترد فورًا بدل ما تعلّق على قناة مش موجودة.
   final PermissionService? permissionService;
+
+  /// الساعة اللي أقفال الضغط والتأجيل بتتقاس بيها (بتتحقن في الاختبار).
+  final Clock clock;
 
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
   final String? initialMessageId;
@@ -422,20 +428,14 @@ class _ChatScreenState extends State<ChatScreen>
   ///
   /// الكليك اليمين بيوصل من مسارين (Listener على المؤشر + GestureDetector)،
   /// والقفل الزمني بيمنع قائمتين فوق بعض من غير ما يعلق لو الشيت ما فتحش.
-  DateTime? _lastActionsAt;
-
-  /// أقل مدة بين فتحين متتاليين لنفس القائمة.
   static const Duration _actionsDedupe =
       Duration(milliseconds: 500); // design-lint: ok (منع فتح القائمة مرتين، مش حركة)
 
+  late final Cooldown _actionsGate =
+      Cooldown(clock: widget.clock, window: _actionsDedupe);
+
   /// true لو فيه قائمة اتفتحت في نفس اللحظة دي (فنتجاهل التكرار).
-  bool _actionsTooSoon() {
-    final DateTime now = DateTime.now();
-    final DateTime? last = _lastActionsAt;
-    if (last != null && now.difference(last) < _actionsDedupe) return true;
-    _lastActionsAt = now;
-    return false;
-  }
+  bool _actionsTooSoon() => _actionsGate.tooSoon();
 
   /// تايمر أول لحظة الفراغ — بيتلغي في dispose عشان ما يفضلش معلّق.
   Timer? _settleTimer;
@@ -2545,10 +2545,13 @@ class _ChatScreenState extends State<ChatScreen>
   /// بنبعت إشارة "بيكتب" مش أكتر من مرة كل 3 ثواني.
   void _signalTyping() {
     if (!widget.chat.canWrite) return;
-    final now = DateTime.now();
+    // ساعة التطبيق الموثوقة (مقاومة لقفزة ساعة الجهاز) — نفس الساعة
+    // اللي باقي المسارات بتستخدمها، ومصدرها القابل للاستبدال في التستات
+    // هو `WallClock.wallSource`.
+    final now = WallClock.now();
     if (now.difference(_lastTypingSent) < _typingThrottle) return;
     _lastTypingSent = now;
-    unawaited(_typing.send());
+    unawaited(_typing.send(chatId: widget.chat.id));
   }
 
   /// اللي بيكتب دلوقتي — أسماء جاهزة للعرض.
@@ -3787,10 +3790,40 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() => _leftGroup = true);
       await _verifyMembership();
       if (!mounted) return;
-      Navigator.of(context).pop();
+      // بعد المغادرة الشات بيقفل ويرجع للقايمة: محادثة مش عضو فيها
+      // مالهاش معنى مفتوحة. `maybePop` بدل `pop` لأن الشات ممكن يكون
+      // الجذر (فتح من إشعار أو لينك) و`pop` على الجذر بترمي.
+      if (!_closeAfterLeave()) return;
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
+  }
+
+  /// عدد الأعضاء اللي بيتعرض في الهيدر.
+  ///
+  /// بعد مغادرة ناجحة أنا مش عضو، فالمجموع الصح هو اللي بعده — الهيدر
+  /// كان بيفضل يقول العدد القديم (٢ بعد ما بقيت ١).
+  int get _visibleMemberCount {
+    final int total = widget.chat.members.length;
+    if (!_leftGroup) return total;
+    return total > 0 ? total - 1 : 0;
+  }
+
+  /// بيقفل شاشة المحادثة بعد المغادرة ويرجّع المستخدم للقايمة.
+  ///
+  /// `maybePop` بتقفل لو فيه حاجة تحتها. لو الشات هو الجذر (فتح من إشعار
+  /// أو لينك)، بنطلع لأول روت في الستاك — والقايمة هي أول روت دايمًا.
+  /// لو حتى ده مش ممكن (تست أو شجرة من غير ستاك)، بنسيب الشاشة بحالة
+  /// «مش عضو» بدل ما نرمي.
+  bool _closeAfterLeave() {
+    if (!mounted) return false;
+    final NavigatorState nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+      return true;
+    }
+    nav.popUntil((Route<dynamic> route) => route.isFirst);
+    return false;
   }
 
   /// صورة المجموعة: بتترفع على نفس الباكت ونفس المسار
@@ -4790,7 +4823,8 @@ class _ChatScreenState extends State<ChatScreen>
     setState(() => _leftGroup = true);
     unawaited(purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id));
     _toast('اتشلت من المجموعة دي.');
-    Navigator.of(context).maybePop();
+    // نفس مسار المغادرة الذاتية: الشات بيقفل ويرجع للقايمة.
+    _closeAfterLeave();
   }
 
   /// بتحط رسالة في الذاكرة، إلا لو مخفية عن صاحب الحساب.
@@ -5111,7 +5145,7 @@ class _ChatScreenState extends State<ChatScreen>
           await Outbox.instance.postpone(
             clientId,
             attempts: 0,
-            nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+            nextAttemptAt: widget.clock.now().add(rateLimit.retryAfter),
           );
           if (!mounted) return;
           setState(() => _outboxCount = _outboxCount + 1);
@@ -5418,7 +5452,7 @@ class _ChatScreenState extends State<ChatScreen>
         await Outbox.instance.postpone(
           clientId,
           attempts: 0,
-          nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+          nextAttemptAt: widget.clock.now().add(rateLimit.retryAfter),
         );
         if (!mounted) return;
         setState(() {
@@ -9091,19 +9125,13 @@ class _ChatScreenState extends State<ChatScreen>
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
       if (MediaService.isPermanentUploadError(e)) {
         _dismissUpload();
-        if (e is MediaStorageFull) {
-          _toast(MediaService.permanentUploadMessage(e));
-        } else {
-          final limit = MediaService.limitFor(
-            mime: media.mime,
-            isVideo: media.isVideo,
-          );
-          _toast(
-            limit == MediaService.maxVideoBytes
-                ? 'الفيديو أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
-                : 'الملف أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
-          );
-        }
+        // الرسالة بتطبع الحد الحقيقي اللي اتطبّق (كانت بتطبع ١٥٠ ميجا
+        // ثابتة لأي ملف، و١٠ ميجا في مسار تاني — الاتنين كلام مش من
+        // القيمة اللي رفضت الملف).
+        final String limitText = MediaService.permanentUploadMessage(e);
+        _toast(media.isVideo
+            ? '$limitText. اختار فيديو أصغر.'
+            : '$limitText. اختار ملف أصغر.');
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
@@ -11936,7 +11964,7 @@ class _ChatScreenState extends State<ChatScreen>
       // كجذر من إشعار أو لينك) الكومبوزر بيتقفل ويقول إنك مش عضو.
       if (mounted) setState(() => _leftGroup = true);
       _revokeAccess();
-      Navigator.of(context).maybePop();
+      _closeAfterLeave();
       return;
     }
     // نتيجة الـpop مش المصدر: بنسأل العضوية، فلو خرجت من مسار تاني (منيو
@@ -12150,7 +12178,9 @@ class _ChatScreenState extends State<ChatScreen>
     return widget.chat.isGroup
         // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
         // لفوق، والاتنين «عضوان».
-        ? groupMembersLabel(widget.chat.members.length)
+        // بعد المغادرة العدد القديم بيكدب (كنت لسه محسوب). الشات بيقفل،
+        // ولو رجع بأي طريق الرقم لازم يبقى اللي بعده.
+        ? groupMembersLabel(_visibleMemberCount)
         : _shortPresenceLabel;
   }
 

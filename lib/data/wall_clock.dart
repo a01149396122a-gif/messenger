@@ -60,3 +60,51 @@ class WallClock {
     _anchorMono = Duration.zero;
   }
 }
+
+/// ساعة قابلة للحقن: مصدر الوقت لأي مهلة أو انتهاء صلاحية.
+///
+/// ليه: `tester.pump` بيحرّك ساعة الاختبار الوهمية بس، فأي قرار مبني على
+/// `DateTime.now()` حقيقي مستحيل يتغطى في تست — يعني «اللينك مات» أو
+/// «الرنين خلص» أو «أجّل المحاولة» بيوصلوا للمستخدم من غير أي اختبار.
+/// الخدمات بتاخد [Clock] في الباني (نفس فكرة `elapsedWatch` في
+/// voice_record_controller)، والاختبار بيدّي ساعة بتتحرك بأمره.
+abstract class Clock {
+  const Clock();
+
+  /// الوقت الحالي.
+  DateTime now();
+
+  // عدّاد زمني (`stopwatch()`) ما اتضافش هنا: مفيش موقع في التطبيق بيقيس
+  // مدة عبر الـClock، وعدّاد مش متستارت = `elapsed` صفر للأبد. لما يبقى
+  // فيه موقع كده، بيرجع للواجهة بـ`Stopwatch()..start()` زي `WallClock`.
+}
+
+/// الساعة الحقيقية: نفس `DateTime.now()` اللي كان في الكود قبل الحقن.
+class SystemClock extends Clock {
+  const SystemClock();
+
+  @override
+  DateTime now() => DateTime.now();
+}
+
+/// قفل زمني: بيسمح بعملية واحدة كل [window] على الأقل.
+///
+/// بيقيس بـ[clock] مش `DateTime.now()`، فالاختبار بيفتح القفل بخطوة واحدة
+/// بدل ما يستنى المدة الحقيقية.
+class Cooldown {
+  Cooldown({required this.clock, required this.window});
+
+  final Clock clock;
+  final Duration window;
+
+  DateTime? _last;
+
+  /// true لو العملية اتطلبت قبل ما [window] تعدّي على اللي قبلها.
+  bool tooSoon() {
+    final now = clock.now();
+    final last = _last;
+    if (last != null && now.difference(last) < window) return true;
+    _last = now;
+    return false;
+  }
+}

@@ -204,8 +204,8 @@ Future<void> _shot(WidgetTester tester, GlobalKey boundary, String name) async {
     return data?.buffer.asUint8List();
   });
   expect(bytes, isNotNull);
-  Directory('test/shots').createSync(recursive: true);
-  File('test/shots/$name').writeAsBytesSync(bytes!);
+  // مفيش كتابة على الشجرة: اللقطة كانت بتتكتب في test/shots ومحدش
+  // بيقارنها، فكانت بتوسّخ الريبو كل رن من غير أي حماية.
 }
 
 void main() {

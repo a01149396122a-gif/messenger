@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:camera/camera.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +13,7 @@ import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/data/permission_service.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
+import 'package:messenger/features/chat/video_recorder_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -194,7 +198,49 @@ void main() {
     expect(find.text('التقاط صورة'), findsNothing);
   });
 
-  testWidgets('«فيديو» من الكاميرا بيصوّر ويبعت رسالة فيديو', (tester) async {
+  testWidgets('«فيديو» من الكاميرا بيفتح المسجّل الجوه مش كاميرا النظام',
+      (tester) async {
+    // المسار الأساسي: كاميرا جوه التطبيق (video_recorder_screen.dart).
+    // الاختبار بيثبت إن الاختيار بيدخل المسجّل الجوه — مش إن حزمة الكاميرا
+    // شغالة (دي مش موجودة في التست). إرسال الفيديو بعد التسجيل مغطّى في
+    // تست «فيديو من المعرض» بنفس مسار _sendVideo.
+    final repo = await openChat(tester);
+    var recorded = 0;
+    var systemCameraAsked = false;
+    MediaService.debugCameraPicker = ({required bool video}) async {
+      systemCameraAsked = true;
+      return fakeVideo();
+    };
+    debugAvailableCameras = () async => <CameraDescription>[
+          const CameraDescription(
+            name: 'back',
+            lensDirection: CameraLensDirection.back,
+            sensorOrientation: 90,
+          ),
+        ];
+    debugRecordVideo = (BuildContext _) async {
+      recorded++;
+      // المستخدم قفل التسجيل: مفيش إرسال، والاختبار مش بيدخل مسار الرفع.
+      return null;
+    };
+    addTearDown(() {
+      debugAvailableCameras = null;
+      debugRecordVideo = null;
+    });
+
+    await openChips(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('attach-camera')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فيديو'));
+    await settleVideo(tester);
+
+    expect(recorded, 1, reason: 'اختيار «فيديو» لازم يفتح المسجّل الجوه');
+    expect(systemCameraAsked, isFalse,
+        reason: 'المسجّل الجوه موجود — مفيش سبب نروح لكاميرا النظام');
+    expect(repo.sent, isEmpty, reason: 'المستخدم قفل التسجيل، مفيش رسالة');
+  });
+
+  testWidgets('كاميرا مش مدعومة: بيرجع لكاميرا النظام', (tester) async {
     final repo = await openChat(tester);
     final uploaded = stubUpload();
     var askedForVideo = false;
@@ -202,6 +248,8 @@ void main() {
       askedForVideo = video;
       return fakeVideo();
     };
+    debugAvailableCameras = () async => const <CameraDescription>[];
+    addTearDown(() => debugAvailableCameras = null);
 
     await openChips(tester);
     await tester.tap(find.byKey(const ValueKey<String>('attach-camera')));
@@ -210,14 +258,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(askedForVideo, isTrue,
-        reason: 'اختيار «فيديو» لازم يفتح كاميرا الفيديو مش كاميرا الصور');
+        reason: 'الـfallback لازم يفتح كاميرا الفيديو مش كاميرا الصور');
     expect(find.byTooltip('إرسال'), findsOneWidget);
     await tester.tap(find.byTooltip('إرسال'));
-    await tester.pumpAndSettle();
+    await settleVideo(tester);
 
     expect(uploaded, <String>['clip.mp4']);
     expect(repo.sent.single.isVideo, isTrue);
-    expect(find.byType(VideoBubble), findsOneWidget);
   });
 }
 

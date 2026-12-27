@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import 'batch_receipts.dart';
 import 'chat_repository.dart';
 import '../domain/models/chat_summary.dart';
 import 'user_realtime.dart';
@@ -157,12 +160,34 @@ class DeliveryMarker {
     }
   }
 
+  /// خطّافات اختبار: تحط أرقام في الطابور وتشغّل [_flush] من غير شبكة
+  /// ولا مؤقتات.
+  @visibleForTesting
+  void debugQueue(Map<String, int> pending) {
+    _pending.addAll(pending);
+  }
+
+  @visibleForTesting
+  Future<void> debugFlushNow() => _flush();
+
   void _schedule() {
     _flushTimer ??= Timer(_debounce, () {
       _flushTimer = null;
       unawaited(_flush());
     });
   }
+
+  /// عدد المحادثات في الدفعة الواحدة قبل ما نسمح للـevent loop يلف.
+  ///
+  /// كل `markDelivered` كتابة على القاعدة، وتريجر `tg_message_seq` بيمسك صف
+  /// الشات لحد الـcommit — فسلسلة طويلة بلا فواصل بتخلي كل كتابة تستنى
+  /// اللي قبلها (`pg_stat_statements`: mean ٢١٨ms · max ٧.٦ ثانية). التقسيم
+  /// **مش بيرمي شغل**: كل محادثة بتتبعت، بس بين الدُفعات بنفسح للـloop.
+  static const int flushChunk = 20; // design-lint: ok (حجم دفعة، مش حركة)
+
+  /// للاختبارات: عدد النداءات اللي اتبعتت في آخر [_flush] (بيتصفّر كل مرة).
+  @visibleForTesting
+  int debugFlushes = 0;
 
   Future<void> _flush() async {
     final repo = _repository;
@@ -172,18 +197,47 @@ class DeliveryMarker {
     final String? uid = _uid;
     final batch = Map<String, int>.from(_pending);
     _pending.clear();
-    for (final entry in batch.entries) {
-      try {
-        final value =
-            await repo.markDelivered(chatId: entry.key, seq: entry.value);
-        if (_uid != uid) return;
-        if (value > (_reported[entry.key] ?? 0)) _reported[entry.key] = value;
-      } catch (_) {
-        // الحساب اتغيّر: مفيش معنى نرجّع أرقام الحساب القديم لقائمة الجديد.
-        if (_uid != uid) return;
-        // سايبين الرقم في _pending عشان المحاولة الجاية، من غير loop سريع.
-        final queued = _pending[entry.key] ?? 0;
-        if (entry.value > queued) _pending[entry.key] = entry.value;
+    debugFlushes = 0;
+    final List<MapEntry<String, int>> entries = batch.entries.toList();
+    for (int start = 0; start < entries.length; start += flushChunk) {
+      // فسحة بين الدُفعات: النداءات اللي فاتت بتقدر تخلّص على القاعدة
+      // والـloop بيرد على الواجهة في النص.
+      if (start > 0) await Future<void>.delayed(Duration.zero);
+      final int end = (start + flushChunk).clamp(0, entries.length);
+      final List<MapEntry<String, int>> slice = entries.sublist(start, end);
+      // نداء واحد للدُفعة لو الـrpc منشورة. لو مش منشورة (أو فشلت)،
+      // بنكمّل محادثة محادثة — نفس السلوك القديم بالحرف، مفيش علامة تضيع.
+      if (repo is BatchReceiptsRepository) {
+        debugFlushes++;
+        final bool done = await (repo as BatchReceiptsRepository)
+            .markDeliveredBatch(
+          chatIds: slice.map((MapEntry<String, int> e) => e.key).toList(),
+          seqs: slice.map((MapEntry<String, int> e) => e.value).toList(),
+        );
+        if (done) {
+          if (_uid != uid) return;
+          for (final MapEntry<String, int> entry in slice) {
+            if (entry.value > (_reported[entry.key] ?? 0)) {
+              _reported[entry.key] = entry.value;
+            }
+          }
+          continue;
+        }
+      }
+      for (final entry in slice) {
+        debugFlushes++;
+        try {
+          final value =
+              await repo.markDelivered(chatId: entry.key, seq: entry.value);
+          if (_uid != uid) return;
+          if (value > (_reported[entry.key] ?? 0)) _reported[entry.key] = value;
+        } catch (_) {
+          // الحساب اتغيّر: مفيش معنى نرجّع أرقام الحساب القديم لقائمة الجديد.
+          if (_uid != uid) return;
+          // سايبين الرقم في _pending عشان المحاولة الجاية، من غير loop سريع.
+          final queued = _pending[entry.key] ?? 0;
+          if (entry.value > queued) _pending[entry.key] = entry.value;
+        }
       }
     }
   }

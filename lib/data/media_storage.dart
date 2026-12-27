@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
 import 'media_stalled.dart';
+import 'wall_clock.dart';
 import 'put_bytes_stub.dart' if (dart.library.js_interop) 'put_bytes_web.dart';
 import 'video_media.dart';
 
@@ -21,13 +22,32 @@ class MediaUrl {
     required this.url,
     required this.provider,
     required this.expiresAt,
+    this.clock = const SystemClock(),
   });
+
+  /// لينك موقّع جديد: وقت الانتهاء بيتحسب من [clock] مش من `DateTime.now()`،
+  /// عشان الاختبار يقدر يغطّي «اللينك مات» بمدة قصيرة.
+  factory MediaUrl.signed({
+    required String url,
+    required String provider,
+    required Clock clock,
+    required Duration lifetime,
+  }) =>
+      MediaUrl(
+        url: url,
+        provider: provider,
+        expiresAt: clock.now().add(lifetime),
+        clock: clock,
+      );
 
   final String url;
   final String provider;
   final DateTime expiresAt;
 
-  bool get expired => DateTime.now().isAfter(expiresAt);
+  /// الساعة اللي [expired] بيقيس عليها (بتتحقن في الاختبار).
+  final Clock clock;
+
+  bool get expired => clock.now().isAfter(expiresAt);
 }
 
 /// فشل قراءة مرفق مع سبب مفهوم.
@@ -217,11 +237,17 @@ abstract class MediaStorage {
 
 /// التنفيذ الحالي: باكت Supabase.
 class SupabaseMediaStorage implements MediaStorage {
-  SupabaseMediaStorage({SupabaseClient? client, this.bucket = 'chat-media'})
-      : _client = client ?? Supabase.instance.client;
+  SupabaseMediaStorage({
+    SupabaseClient? client,
+    this.bucket = 'chat-media',
+    this.clock = const SystemClock(),
+  }) : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
   final String bucket;
+
+  /// الساعة اللي وقت انتهاء اللينك بيتحسب عليها.
+  final Clock clock;
 
   /// اللينكات بتعيش 15 دقيقة زي ما هتعيش على B2 — نفس السلوك في
   /// الاتنين معناه إن تجربة "اللينك مات" بتتصلح قبل التحويل مش بعده.
@@ -268,10 +294,11 @@ class SupabaseMediaStorage implements MediaStorage {
           .from(bucket)
           .createSignedUrl(path, readUrlLifetime.inSeconds);
       if (signed.isEmpty) return null;
-      return MediaUrl(
+      return MediaUrl.signed(
         url: signed,
         provider: 'supabase',
-        expiresAt: DateTime.now().add(readUrlLifetime),
+        clock: clock,
+        lifetime: readUrlLifetime,
       );
     } catch (_) {
       return null;
@@ -327,10 +354,13 @@ String _randomAscii(int length) {
 }
 
 class B2MediaStorage implements MediaStorage {
-  B2MediaStorage({SupabaseClient? client})
+  B2MediaStorage({SupabaseClient? client, this.clock = const SystemClock()})
       : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+
+  /// الساعة اللي وقت انتهاء اللينك بيتحسب عليها.
+  final Clock clock;
 
   static const Duration readUrlLifetime = Duration(minutes: 15); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
@@ -645,10 +675,11 @@ class B2MediaStorage implements MediaStorage {
         'read_url_${response.status}${code == null ? '' : '_$code'}',
       );
     }
-    return MediaUrl(
+    return MediaUrl.signed(
       url: data['url'] as String,
       provider: 'b2',
-      expiresAt: DateTime.now().add(readUrlLifetime),
+      clock: clock,
+      lifetime: readUrlLifetime,
     );
   }
 

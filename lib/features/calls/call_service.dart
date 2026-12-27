@@ -13,6 +13,7 @@ import 'call_ringer.dart';
 import 'call_repository.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/user_realtime.dart';
+import '../../data/wall_clock.dart';
 import '../../data/page_visibility_io.dart'
     if (dart.library.js_interop) '../../data/page_visibility_web.dart';
 
@@ -156,6 +157,55 @@ DateTime ringDeadlineFor(
 
 /// خلص وقت الرنين؟
 bool ringExpired(DateTime deadline, DateTime now) => !now.isBefore(deadline);
+
+// التلات دوال اللي تحت (ringRowStale / fastPollActive / channelDownLong)
+// متحققة في التست كـpredicates: كل واحدة بتاخد اللحظة وبتترجع صح/غلط.
+// **اللي مش متغطي هو التوصيل**: إن `_pollIncoming` و`_scheduleIncomingPoll`
+// و`handleIncoming` بيغذّوهم بـ`clock.now()` — ده محتاج harness بيفتح مكالمة
+// حقيقية (Supabase + WebRTC) ولسه مش موجود. فالتست هنا بيحمي القرار، مش
+// النداء.
+
+/// أقصى عمر لصف رنين نقبله. الأقدم منه بيبقى صف معلّق مش مكالمة مستنية.
+const Duration staleRingLimit = Duration(seconds: 60); // design-lint: ok (مهلة، مش حركة)
+
+/// صف رنين قديم؟ بيقفل بدل ما يفضل معلّق ويبقى «مشغول» للأبد، ومايتعرضش
+/// للمستقبل أصلًا لأن صاحبه مش مستني.
+bool ringRowStale(
+  DateTime startedAt,
+  DateTime now, {
+  Duration limit = staleRingLimit,
+}) =>
+    now.difference(startedAt) > limit;
+
+/// نافذة القراءة السريعة لجدول المكالمات (بعد إعادة اتصال) لسه شغالة؟
+bool fastPollActive(DateTime? until, DateTime now) =>
+    until != null && now.isBefore(until);
+
+/// القناة واقعة من مدة طويلة؟ بعد المدة دي بنبطل القراءة كل ٤ ثواني
+/// ونرجع لقراءة أبطأ لحد ما ترجع.
+const Duration channelDownBurst = Duration(seconds: 90); // design-lint: ok (مهلة شبكة، مش حركة)
+
+bool channelDownLong(
+  DateTime? downSince,
+  DateTime now, {
+  Duration burst = channelDownBurst,
+}) =>
+    downSince != null && now.difference(downSince) >= burst;
+
+/// مؤقت مهلة المكالمة (رنين/اتصال): بينفّذ [expire] بعد [wait] لو
+/// [waiting] لسه بتقول إن الانتظار مستمر.
+///
+/// الفصل ده مقصود: المهلة نفسها بتتحقن (٤٥ ثانية في التطبيق)، والاختبار
+/// بيشغّل نفس الدالة بـ٣٠ مللي ويتأكد إن الحارس بيمنع الإنهاء بعد ما
+/// الحالة اتغيّرت.
+Timer callDeadline(
+  Duration wait,
+  bool Function() waiting,
+  void Function() expire,
+) =>
+    Timer(wait, () {
+      if (waiting()) expire();
+    });
 
 /// مدة المكالمة اللي بتتسجل في السجل وتتعرض بعد النهاية.
 ///
@@ -452,6 +502,27 @@ class CallService {
   /// والمستخدم كان ممكن يستنى ٢٠ ثانية قبل ما يعرف إن المكالمة فشلت.
   static const Duration turnEscalationDelay = Duration(seconds: 3); // design-lint: ok (مهلة شبكة، مش حركة)
 
+  /// الساعة اللي نوافذ الوقت بتتحسب عليها.
+  @visibleForTesting
+  Clock clock = const SystemClock();
+
+  /// مدة الرنين الفعلية (٤٥ ثانية في التطبيق).
+  ///
+  /// مش `const` مباشرة عشان الاختبار يقصّرها: رنين ٤٥ ثانية حقيقية مستحيل
+  /// يتغطّى، فمكالمة بتفضل ترن للأبد مش هي اللي هتكشفها تست.
+  Duration ringWait = ringTimeout;
+
+  /// مدة انتظار الاتصال الفعلية (١٠ ثواني في التطبيق).
+  Duration connectWait = connectTimeout;
+
+  /// للاختبارات: ساعة بديلة ومهل قصيرة.
+  @visibleForTesting
+  void useTimingsForTest({Clock? clock, Duration? ring, Duration? connect}) {
+    if (clock != null) this.clock = clock;
+    if (ring != null) ringWait = ring;
+    if (connect != null) connectWait = connect;
+  }
+
   final CallRepository _repo = CallRepository();
   final StreamController<CallUiState> _states =
       StreamController<CallUiState>.broadcast();
@@ -718,7 +789,7 @@ class CallService {
     if (!_foreground) return;
     _fastPollUntil = null;
     _reconnectSub ??= UserRealtime.instance.reconnected.listen((_) {
-      _fastPollUntil = DateTime.now().add(const Duration(seconds: 20));  // design-lint: ok (مهلة شبكة، مش حركة)
+      _fastPollUntil = clock.now().add(const Duration(seconds: 20));  // design-lint: ok (مهلة شبكة، مش حركة)
       _scheduleIncomingPoll(immediate: true);
     });
     _scheduleIncomingPoll(immediate: true);
@@ -744,16 +815,14 @@ class CallService {
     if (connected) {
       _channelDownSince = null;
     } else {
-      _channelDownSince ??= DateTime.now();
+      _channelDownSince ??= clock.now();
     }
     final DateTime? downSince = _channelDownSince;
     // قناة واقعة: ٤ ثواني في أول ٩٠ ثانية (بنمسك مكالمة جاية بسرعة)، وبعدها
     // ١٥ ثانية لحد ما ترجع. poll كل ٤ ثواني لوقت غير محدود على شبكة بايظة
     // هو أسوأ استهلاك في أسوأ وقت.
-    final bool downLong =
-        downSince != null && DateTime.now().difference(downSince).inSeconds >= 90;
-    final bool burst =
-        _fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!);
+    final bool downLong = channelDownLong(downSince, clock.now());
+    final bool burst = fastPollActive(_fastPollUntil, clock.now());
     // «مش متصل» عند الإقلاع مش معناه «القناة واقعة»: الاشتراك لسه في
     // السكة. قبل التفرقة دي كانت أول قراءة (عند ~٢ ثانية) بتلاقي القناة
     // لسه ما اشتركتش، فبتسلّح poll كل ٤ ثواني — وده اللي كان بيطلّع
@@ -806,7 +875,7 @@ class CallService {
         _state.phase != CallPhase.ended &&
         _state.phase != CallPhase.idle) {
       if (_state.phase == CallPhase.incoming &&
-          ringExpired(ringDeadlineFor(current), DateTime.now())) {
+          ringExpired(ringDeadlineFor(current), clock.now())) {
         // رجع والتطبيق كان بره والرنين خلص: الشاشة تقفل «فائتة» فورًا بدل
         // ما تستنى أول قراءة من الجدول.
         unawaited(_finish(
@@ -848,8 +917,7 @@ class CallService {
       final call = await _repo.incomingRinging();
       if (call == null || call.calleeId != me) return;
       if (call.id == _lastRungId) return;
-      final age = DateTime.now().difference(call.startedAt).inSeconds;
-      if (call.isExpired || age > 60) {
+      if (call.isExpired || ringRowStale(call.startedAt, clock.now())) {
         // صف رنين قديم: بنقفله بدل ما يفضل معلّق ويبقى «مشغول» للأبد.
         // الفحص ده قبل «مشغول» عن قصد: صف فات وقته «محدش رد»، مش «مشغول».
         await _repo.closeStaleCalls();
@@ -907,7 +975,7 @@ class CallService {
         final row = await _repo.loadCall(callId);
         if (row == null) return false;
         if (row.status != CallStatus.ringing) return false;
-        return !ringExpired(ringDeadlineFor(row), DateTime.now());
+        return !ringExpired(ringDeadlineFor(row), clock.now());
       } catch (error) {
         debugPrint('[call] $error');
         // مقدرناش نتأكد: مانقفلش شاشة مكالمة ممكن تكون شغالة فعلًا.
@@ -992,15 +1060,15 @@ class CallService {
       _diag = _diag.copyWith(callId: call.id);
       _setState(_state.copyWith(callId: call.id));
       _startStatusPolling(const Duration(seconds: 1));  // design-lint: ok (مهلة شبكة، مش حركة)
-      _ringTimer = Timer(ringTimeout, () {
-        if (_state.phase == CallPhase.outgoing) {
-          unawaited(_finish(
-            status: 'missed',
-            note: 'مفيش رد',
-            reason: 'no_answer',
-          ));
-        }
-      });
+      _ringTimer = callDeadline(
+        ringWait,
+        () => _state.phase == CallPhase.outgoing,
+        () => unawaited(_finish(
+          status: 'missed',
+          note: 'مفيش رد',
+          reason: 'no_answer',
+        )),
+      );
 
       await _listenChat(chatId);
 
@@ -1320,7 +1388,7 @@ class CallService {
       // عرض متأخر (فات expires_at) أو رنين قديم: مش بنعرضه، وصاحبه مش
       // مستني أصلًا.
       if (call.isExpired) return;
-      if (DateTime.now().difference(call.startedAt).inSeconds > 60) return;
+      if (ringRowStale(call.startedAt, clock.now())) return;
       await handleIncoming(call);
     } catch (error) {
       debugPrint('[call] $error');
@@ -1347,7 +1415,7 @@ class CallService {
       final row = await _repo
           .loadCall(current.id)
           .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
-      if (callRowStillAlive(row, now: DateTime.now())) return true;
+      if (callRowStillAlive(row, now: clock.now())) return true;
       await _dropStuckCall();
       return false;
     } catch (error) {
@@ -1435,19 +1503,18 @@ class CallService {
   void _armRingTimer(CallSession call) {
     _ringTimer?.cancel();
     _ringTimer = null;
-    var remaining = ringDeadlineFor(call).difference(DateTime.now());
+    var remaining = ringDeadlineFor(call).difference(clock.now());
     if (remaining.isNegative) remaining = Duration.zero;
-    _ringTimer = Timer(remaining, () {
-      if (!ringTimedOutAsMissed(_state.phase,
-          answered: _call?.answeredAt != null)) {
-        return;
-      }
-      unawaited(_finish(
+    _ringTimer = callDeadline(
+      remaining,
+      () => ringTimedOutAsMissed(_state.phase,
+          answered: _call?.answeredAt != null),
+      () => unawaited(_finish(
         status: 'missed',
         note: 'مكالمة فائتة',
         reason: 'no_answer',
-      ));
-    });
+      )),
+    );
   }
 
   /// بتبعت إشارة `ringing` للمتصل: «الجهاز ده بدأ يرن خلاص».
@@ -1550,7 +1617,7 @@ class CallService {
       // أو الحالة اتغيّرت ولغته)، والصف بيفضل شايف الحقيقة.
       if (_state.phase == CallPhase.incoming &&
           fresh.status == CallStatus.ringing &&
-          ringExpired(ringDeadlineFor(fresh), DateTime.now())) {
+          ringExpired(ringDeadlineFor(fresh), clock.now())) {
         await _finish(
           status: 'missed',
           note: 'مكالمة فائتة',
@@ -2415,18 +2482,18 @@ class CallService {
       await pc.restartIce();
       await _renegotiateAfterIceRestart(pc);
       _connectTimer?.cancel();
-      _connectTimer = Timer(connectTimeout, () {
-        if (_state.phase != CallPhase.connecting &&
-            _state.phase != CallPhase.active) {
-          return;
-        }
-        unawaited(_finish(
+      _connectTimer = callDeadline(
+        connectWait,
+        () =>
+            _state.phase == CallPhase.connecting ||
+            _state.phase == CallPhase.active,
+        () => unawaited(_finish(
           status: 'failed',
           note: 'الاتصال فشل — جرّب تاني',
           reason: 'connect_timeout',
           canFallback: true,
-        ));
-      });
+        )),
+      );
     } catch (error) {
       debugPrint('ice retry failed: $error');
       await _finish(
@@ -2492,17 +2559,18 @@ class CallService {
         unawaited(_escalateToTurn());
       });
     }
-    _connectTimer = Timer(connectTimeout, () {
-      if (_state.phase != CallPhase.connecting) return;
-      unawaited(_finish(
+    _connectTimer = callDeadline(
+      connectWait,
+      () => _state.phase == CallPhase.connecting,
+      () => unawaited(_finish(
         status: 'failed',
         note: _relayInPlay
             ? 'الاتصال فشل — جرّب تاني'
             : 'مفيش اتصال مباشر — جرّب شبكة تانية',
         reason: 'connect_timeout',
         canFallback: true,
-      ));
-    });
+      )),
+    );
   }
 
   /// المحاولة التانية: بنضيف TURN على نفس الاتصال ونعيد جمع المرشحين.
@@ -2528,15 +2596,16 @@ class CallService {
       await pc.restartIce();
       await _renegotiateAfterIceRestart(pc);
       _connectTimer?.cancel();
-      _connectTimer = Timer(connectTimeout, () {
-        if (_state.phase != CallPhase.connecting) return;
-        unawaited(_finish(
+      _connectTimer = callDeadline(
+        connectWait,
+        () => _state.phase == CallPhase.connecting,
+        () => unawaited(_finish(
           status: 'failed',
           note: 'الاتصال فشل — جرّب تاني',
           reason: 'connect_timeout',
           canFallback: true,
-        ));
-      });
+        )),
+      );
     } catch (error) {
       debugPrint('turn escalation failed: $error');
       await _finish(

@@ -133,3 +133,17 @@ jobs:
         env:
           DB_URL: postgresql://postgres:postgres@localhost:54322/postgres
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/001_rls_and_rpc.sql
+
+  boot-shell:
+    name: حارس غلاف الويب
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '20'}
+      # الغلاف مش Flutter، فمفيش widget test بيشغّله. الحارس ده بينفّذ
+      # سكربت `<script id="boot-guard">` في sandbox وبيتأكد إن الغلاف
+      # بيتشال بعد أول رسم فعلي (كانفس)، مش بعد ظهور الـhost.
+      - name: تنفيذ حارس الإقلاع
+        run: node tool/boot_shell_test.mjs

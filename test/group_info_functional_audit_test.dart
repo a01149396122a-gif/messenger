@@ -154,7 +154,7 @@ void main() {
 
     // صف «أضف عضو»: `add_participant_button` في 0x7f0e0aab = 68dp.
     final addRow = find.ancestor(
-      of: find.text('أضف عضو'),
+      of: find.text('ضيف عضو'),
       matching: find.byType(GroupRow),
     );
     expect(tester.getSize(addRow).height, 68);
@@ -178,7 +178,8 @@ void main() {
     }) async =>
         'chat-media/$chatId/$uid/group.jpg';
 
-    await tester.tap(find.byIcon(Icons.photo_camera).first);
+    // تغيير الصورة بقى من زرار الهيدر بـtooltip (group_info_screen.dart:1833).
+    await tester.tap(find.byTooltip('تغيير صورة المجموعة').first);
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('setChatPhoto:group-1'));
@@ -188,7 +189,11 @@ void main() {
 
   testWidgets('وصف المجموعة: الحفظ بينادي السيرفر', (tester) async {
     final repo = await open(tester);
-    await tester.tap(find.text('إضافة وصف للمجموعة'));
+    // تعديل الوصف بقى من ⋮ «المزيد» (group_info_screen.dart:1720)، والحوار
+    // عنوانه «وصف المجموعة»؛ نص «إضافة وصف للمجموعة» مش موجود خلاص.
+    await tester.tap(find.byTooltip('المزيد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تعديل الوصف'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'شغل المكتب');
     await tester.tap(find.text('حفظ'));
@@ -202,7 +207,7 @@ void main() {
 
   testWidgets('أضف عضو: البحث والإضافة بيوصلوا للسيرفر', (tester) async {
     final repo = await open(tester);
-    await tester.tap(find.text('أضف عضو'));
+    await tester.tap(find.text('ضيف عضو'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'mona');
     await tester.tap(find.text('ضيف'));
@@ -227,7 +232,7 @@ void main() {
       find.descendant(of: row, matching: find.byIcon(Icons.more_vert)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('خليه أدمن'));
+    await tester.tap(find.text('خليه مشرف'));
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('setMemberRole:u3:admin'));
@@ -295,7 +300,7 @@ void main() {
     await open(tester, myRole: ChatRole.member);
 
     expect(find.byIcon(Icons.photo_camera), findsNothing);
-    expect(find.text('أضف عضو'), findsNothing);
+    expect(find.text('ضيف عضو'), findsNothing);
     // دايرة «إضافة» في الهيدر للأدمن بس — العضو مش بيشوفها.
     expect(find.text('إضافة'), findsNothing);
     // العضو عنده ⋮ بس فيها «إنشاء مجموعة مشابهة» بس — مفيش تعديل اسم/وصف.
