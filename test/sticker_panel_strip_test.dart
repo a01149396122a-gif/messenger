@@ -70,7 +70,7 @@ void main() {
     );
   });
 
-  testWidgets('الشبكة ٤ أعمدة', (tester) async {
+  testWidgets('الشبكة ٥ أعمدة', (tester) async {
     tester.view.physicalSize = const Size(412, 892);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -83,28 +83,35 @@ void main() {
     final grid = tester.widget<GridView>(find.byType(GridView));
     final delegate =
         grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 4);
+    // ٥ أعمدة مقاسة من لقطة المستخدم (٣٦٠dp: ٥×~٦٤ + ٤×٨ فواصل).
+    expect(delegate.crossAxisCount, 5);
   });
 
-  testWidgets('المفضلة والأخيرة في آخر الشريط', (tester) async {
+  testWidgets('النجمة أول الشريط والإضافة آخره', (tester) async {
     await pump(tester, _Store(<StickerPack>[_pack('pack-a', 'حزمة أ', 2)]));
 
     final fav = tester
         .getCenter(find.byKey(const ValueKey<String>('sticker_tab_favorites')))
         .dx;
-    final emoji = tester
-        .getCenter(find.byKey(const ValueKey<String>('sticker_tab_emoji')))
-        .dx;
-    final manage = tester
-        .getCenter(find.byKey(const ValueKey<String>('sticker_tab_manage')))
-        .dx;
     final pack = tester
         .getCenter(find.byKey(const ValueKey<String>('pack_tab_pack-a')))
         .dx;
-    // في RTL الشريط بيمشي من اليمين للشمال: الحزم يمين، وبعدهم إيموجي،
-    // والنجمة آخر حاجة على الشمال.
-    expect(emoji, lessThan(pack));
-    expect(manage, lessThan(emoji));
-    expect(fav, lessThan(manage));
+    final add = tester
+        .getCenter(find.byKey(const ValueKey<String>('sticker_tab_add')))
+        .dx;
+    // ترتيب اللقطة: النجمة أول الشريط (أقصى اليمين في RTL)، الحزم في
+    // النص، وزرار الإضافة آخر الشريط على الشمال.
+    expect(fav, greaterThan(pack));
+    expect(add, lessThan(pack));
+
+    // كبسولة الوضع فوق الشبكة، والإيموجي جزء منها مش أيقونة في الشريط.
+    final pill = find.byKey(const ValueKey<String>('sticker_mode_pill'));
+    expect(pill, findsOneWidget);
+    expect(
+      tester.getCenter(pill).dy,
+      lessThan(tester
+          .getCenter(find.byKey(const ValueKey<String>('sticker_tabs_bar')))
+          .dy),
+    );
   });
 }

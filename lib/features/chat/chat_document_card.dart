@@ -200,7 +200,9 @@ class ChatDocumentCard extends StatelessWidget {
                         Icon(
                           fileTypeIcon(formatLabel),
                           size: DocCardMetrics.typeIcon, // design-lint: ok (مقاس من اللقطة)
-                          color: textColor,
+                          // لون النوع مش لون النص: اللقطة فيها أيقونة PDF
+                          // حمرا جنب الاسم، مش رمادية زي باقي السطر.
+                          color: fileTypeColor(formatLabel),
                         ),
                       ],
                     ),
@@ -383,6 +385,35 @@ class _MetaLineState extends State<_MetaLine> {
         color: color,
       ),
     );
+  }
+}
+
+/// لون أيقونة نوع الملف — من لقطة المستخدم: أيقونة PDF حمرا.
+///
+/// اللون بيخص النوع نفسه مش الفقاعة، فما بيتغيّرش بين الواردة والصادرة،
+/// زي أيقونة المرفق في واتساب.
+Color fileTypeColor(String format) {
+  switch (format.toUpperCase()) {
+    case 'PDF':
+      return const Color(0xFFF15C6D); // design-lint: ok (لون نوع الملف من اللقطة)
+    case 'DOC':
+    case 'DOCX':
+    case 'RTF':
+    case 'TXT':
+      return const Color(0xFF5AA9E6); // design-lint: ok (لون نوع الملف)
+    case 'XLS':
+    case 'XLSX':
+    case 'CSV':
+      return const Color(0xFF3FBF7F); // design-lint: ok (لون نوع الملف)
+    case 'PPT':
+    case 'PPTX':
+      return const Color(0xFFE8833A); // design-lint: ok (لون نوع الملف)
+    case 'ZIP':
+    case 'RAR':
+    case '7Z':
+      return const Color(0xFFE0A63C); // design-lint: ok (لون نوع الملف)
+    default:
+      return const Color(0xFF8FAEA2); // design-lint: ok (لون النوع الافتراضي)
   }
 }
 
