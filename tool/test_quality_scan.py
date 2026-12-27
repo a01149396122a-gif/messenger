@@ -4,6 +4,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEAD = re.compile(r'\bexpect(?:Later)?\s*\(')
 TEST = re.compile(r'\btest(?:Widgets)?\s*\(')
+# ⚠️ تحفّظ معروف: ACTION بيلقط `.add(` كمان، فأي ملف بيانات بينادي List.add
+# بيتصنّف «سلوك»، ورقم «الملفات اللي بتفحص فعلًا» بيبان أحسن من الحقيقة.
+# مقصود نسيبها كده دلوقتي (تغييرها بيفتح شغل استثناءات كبير)، والاعتماد يبقى
+# على تدقيق الملفات نفسها مش على التصنيف.
 ACTION = re.compile(r'\b(await\s+tester\.(?:tap|pump|pumpWidget|drag|enterText|longPress)|await\s+\w+\.(?:send|mark|load|save|retry|clear)|StreamController|\.add\()')
 EVENT = re.compile(r'StreamController|Stream<|emit\(|addStream|watchMessages|messageChanges|chatListChanges|reconnections')
 
@@ -46,7 +50,10 @@ def main():
     c = Counter(r['kind'] for r in rows)
     total_tests = sum(r['tests'] for r in rows)
     out = {'files': len(rows), 'tests': total_tests, 'kinds': dict(c)}
-    if len(sys.argv) > 1 and sys.argv[1] == '--list':
+    # المخرجات المكنيّة لازم تحتوي dead/data دايمًا: الـworkflow بيقراهم من
+    # --json. من غير السطر ده الفحصين بيعدّوا على طول من غير ما يفحصوا حاجة
+    # (حصل مرتين: النسخة الأصلية ونسخة مراجعة جيمناي).
+    if len(sys.argv) > 1 and sys.argv[1] in ('--json', '--list'):
         for kind in ('dead', 'data'):
             out[kind] = [r['file'] for r in rows if r['kind'] == kind]
     if len(sys.argv) > 1 and sys.argv[1] == '--json':

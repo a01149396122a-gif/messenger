@@ -7,9 +7,9 @@ name: test-quality
 # realtime. التستات بتنجح والتطبيق بيكدب — البوابة دي بتمنع الزيادة.
 #
 # ليه مفيش job لـflutter: .github/workflows/test.yml بيشغّل analyze وكل
-# التستات على كل push لـui/** وعلى كل PR. والمسار اللي كان مكتوب
-# (flutter test test/quality) بيفشل فورًا لأن المجلد test/quality مش موجود
-# في الريبو، و--exclude-tags quality بيفترض تاجات مش موجودة في أي ملف.
+# التستات (بما فيها test/quality) على كل push لـui/** وعلى كل PR، فتشغيلها
+# هنا تاني تكرار. و--exclude-tags quality بيفترض تاجات quality مش مستخدمة في
+# أي ملف، فمابيستثنيش حاجة.
 
 on:
   pull_request:
