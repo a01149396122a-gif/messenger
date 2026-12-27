@@ -409,7 +409,9 @@ void main() {
     }
     expect(find.byType(MediaViewer), findsNothing,
         reason: '«رد» ماقفلش العارض');
-    expect(find.text('رد على سارة'), findsOneWidget,
+    // بانر الرد في الكومبوزر بطاقة «اسم المرسل + نص الرسالة» زي واتساب،
+    // مش جملة «رد على فلان». العلامة اللي بتتأكد منها هي زرار إلغاء الرد.
+    expect(find.byTooltip('إلغاء الرد'), findsOneWidget,
         reason: 'بانر الرد ماظهرش في الشات بعد الرد من العارض');
     _verdict('رد من العارض', 'شغال', 'العارض قفل + بانر رد');
   });
@@ -446,15 +448,9 @@ void main() {
         reason: 'بند الحذف مش في قائمة العارض');
     await tester.tap(find.text('حذف').last);
     await _idle(tester);
-    // تأكيد «حذف للجميع؟» زي الشات.
-    final Finder confirm = find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.text('حذف'),
-    );
-    if (confirm.evaluate().isNotEmpty) {
-      await tester.tap(confirm.last);
-      await _idle(tester);
-    }
+    // دايلوج الحذف بيختار «حذف عندي» ولا «حذف للجميع» — مفيش زرار اسمه
+    // «حذف» لوحده جواه.
+    await confirmDeleteDialog(tester);
     await tester.pump(const Duration(seconds: 7));
     await _idle(tester);
     expect(
@@ -540,6 +536,9 @@ void main() {
     ]);
     await _menuOnBubble(tester, _imageBubble());
     await tapMessageMenuLabel(tester, 'حذف عندي');
+    // البند بيفتح دايلوج التأكيد (حذف عندي/حذف للجميع) — من غير ما تختار
+    // فيه مفيش حذف بيوصل للسيرفر.
+    await confirmDeleteDialog(tester);
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 40));
     }

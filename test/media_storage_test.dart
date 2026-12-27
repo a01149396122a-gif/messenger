@@ -128,11 +128,13 @@ void main() {
     });
 
     test('الملف الكبير = فشل دائم برسالة عربية', () {
-      // الحد بقى ١٥٠ ميجا (patch_084)، والرسالة كانت لسه بتقول ١٠.
+      // الحد الأعلى بقى ٢٠٠ ميجا للصور — نفس رقم السيرفر في
+      // `supabase/functions/_shared/media_limits.ts` (IMAGE_MAX = 200MB)،
+      // والفيديو ١٥٠ والملفات ٥٠ والصوت ٢٥ (كل نوع بحدّه في `limitFor`).
       const error = MediaTooLarge(200 * 1024 * 1024);
 
       expect(MediaService.isPermanentUploadError(error), isTrue);
-      expect(MediaService.permanentUploadMessage(error), contains('١٥٠'));
+      expect(MediaService.permanentUploadMessage(error), contains('٢٠٠'));
     });
 
     test('خطأ شبكة عادي مش فشل دائم', () {
