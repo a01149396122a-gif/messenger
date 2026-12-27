@@ -1234,6 +1234,12 @@ class MediaService {
   static String permanentUploadMessage(Object error) {
     if (error is MediaUploadRejected) return error.message;
     if (error is MediaStorageFull) return MediaStorageFull.message;
+    // **الرسالة بتتبع نوع الخطأ، مش العكس.** قبل كده أي خطأ دائم كان
+    // بيتقال له «أكبر من … ميجا» — فملف مرفوض لأن نوعه مش مسموح كان
+    // بيتقال له إن حجمه كبير. لو الخطأ مش خطأ حجم، مفيش رقم يتقال.
+    if (error is! MediaTooLarge && !isTooLargeError(error)) {
+      return 'مش قادر أبعت الملف ده — جرّب ملف تاني';
+    }
     final int? limit = error is MediaTooLarge ? error.limit : null;
     if (limit == null || limit <= 0) {
       return 'الملف أكبر من الحد المسموح — مش هينفع يتبعت';

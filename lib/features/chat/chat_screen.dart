@@ -9129,9 +9129,15 @@ class _ChatScreenState extends State<ChatScreen>
         // ثابتة لأي ملف، و١٠ ميجا في مسار تاني — الاتنين كلام مش من
         // القيمة اللي رفضت الملف).
         final String limitText = MediaService.permanentUploadMessage(e);
-        _toast(media.isVideo
-            ? '$limitText. اختار فيديو أصغر.'
-            : '$limitText. اختار ملف أصغر.');
+        // «اختار ملف أصغر» بتتقال بس لو المشكلة حجم فعلًا. النوع المرفوض
+        // أو ملف تالف مش هيتحل بملف أصغر.
+        final bool sizeProblem =
+            e is MediaTooLarge || MediaService.isTooLargeError(e);
+        _toast(sizeProblem
+            ? (media.isVideo
+                ? '$limitText. اختار فيديو أصغر.'
+                : '$limitText. اختار ملف أصغر.')
+            : limitText);
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
