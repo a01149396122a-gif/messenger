@@ -61,6 +61,9 @@ void main() {
         auth: AuthService(),
         me: repo.me,
         messageChanges: messages.stream,
+        // شبكة الأمان هي موضوع التست، فبنفعّلها صراحة (الافتراضي بيقفلها
+        // لما مصدر الأحداث بييجي من برّه).
+        enableRealtimeFallback: true,
       ),
     ));
     await tester.pump();

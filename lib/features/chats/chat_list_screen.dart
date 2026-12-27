@@ -87,6 +87,7 @@ class ChatListScreen extends StatefulWidget {
     required this.me,
     this.messageChanges,
     this.chatListChanges,
+    this.enableRealtimeFallback,
     this.reconnections,
     this.statusRepository,
     this.onSignOut,
@@ -105,6 +106,13 @@ class ChatListScreen extends StatefulWidget {
   /// إشارات «المحادثة دي بقت موجودة عندي» (جروب جديد أو ضافة). منفصلة عن
   /// [messageChanges] لأن وراها مفيش رسالة.
   final Stream<Map<String, dynamic>>? chatListChanges;
+
+  /// شبكة أمان التحديث الدوري (شوف [_startRealtimeFallback]).
+  ///
+  /// الافتراضي: بتشتغل لما الشاشة بتسمع على `UserRealtime` بنفسها. لما حد
+  /// بيمرّر مصدر أحداث من برّه (اختبار)، صاحب المصدر هو المسؤول عن التحديث
+  /// — ومفيش poll من غير داعي.
+  final bool? enableRealtimeFallback;
   final Stream<String>? reconnections;
 
   /// مصدر الحالات. الاختبارات بتمرر واحد مزيف؛ التطبيق بيستخدم Supabase.
@@ -404,6 +412,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Timer? _realtimeFallback;
 
   void _startRealtimeFallback() {
+    final bool enabled =
+        widget.enableRealtimeFallback ?? (widget.messageChanges == null);
+    if (!enabled) return;
     _realtimeFallback?.cancel();
     _realtimeFallback = Timer.periodic(_fallbackEvery, (_) { // design-lint: ok (مؤقت شبكة)
       if (!mounted || !_appActive) return;
@@ -472,21 +483,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (current == null) return;
       setState(() {
         for (final entry in loaded.entries) {
-          var prevUnread = 0;
-          for (final ChatSummary chat in current) {
-            if (chat.id == entry.key) {
-              prevUnread = chat.unreadCount;
-              break;
-            }
-          }
           current.removeWhere((chat) => chat.id == entry.key);
           ChatSummary? updated = entry.value;
           if (updated != null) {
             // القراءة أقدم من آخر حدث شفناه؟ مالناش دعوة ننزّل العدّاد:
-            // السيرفر لسه مالحقش يحدّث صف المحادثة.
+            // السيرفر لسه مالحقش يحدّث صف المحادثة. بنعيد حساب العدّاد من
+            // **أحدث** `my_last_read_seq` اللي في الصف (مش من الرقم
+            // القديم اللي في الشاشة): لو المستخدم قرا وسط البرست، الصف
+            // بيرجّع القراءة الجديدة والعدّاد بيطلع صح.
             final int floor = _unreadSeqFloor[entry.key] ?? 0;
-            if (updated.seq <= floor && prevUnread > updated.unreadCount) {
-              updated = updated.copyWith(unreadCount: prevUnread);
+            if (updated.seq <= floor) {
+              final int optimistic = floor - updated.myLastReadSeq;
+              if (optimistic > updated.unreadCount) {
+                updated = updated.copyWith(unreadCount: optimistic);
+              }
             }
             current.add(updated);
           }

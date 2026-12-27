@@ -1,0 +1,13 @@
+{
+  "_comment": "كل زوج = عيب مسجّل + التست اللي بيمسكه + patch عكسي بيرجّع السلوك القديم. الـpatch بيتولّد بـ: git diff <fix>^ <fix> -R -- lib/ > test/mutation/patches/<name>.patch",
+  "pairs": [
+    {
+      "id": "unread_burst",
+      "why": "الشارة فضلت «١» مع ٣ رسايل ورا بعض — العدّاد كان بيتقرا من صف السيرفر اللي لسه مالحقش.",
+      "fix_commit": "9ba0621",
+      "test_file": "test/chat_list_unread_burst_test.dart",
+      "test_name": "٣ رسايل ورا بعض = شارة ٣ (مش ١)",
+      "patch": "test/mutation/patches/unread_burst_revert.patch"
+    }
+  ]
+}
