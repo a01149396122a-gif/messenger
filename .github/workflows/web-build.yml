@@ -19,7 +19,7 @@ jobs:
       - run: flutter pub get
       - name: Build web
         run: flutter build web --release --base-href /messenger-web/
-      - name: Stamps (نفس tool/deploy_web.sh: بصمة الباندل مش رقم البناء)
+      - name: Stamps - نفس tool/deploy_web.sh، بصمة الباندل مش رقم البناء
         run: |
           set -euo pipefail
           BUNDLE_SHA="$(sha256sum build/web/main.dart.js | cut -d' ' -f1)"
