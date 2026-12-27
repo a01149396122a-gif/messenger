@@ -57,7 +57,11 @@ jobs:
           set -euo pipefail
           if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
             sha="${BEFORE_SHA}"
-            if [ -z "$sha" ] || ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+            # قبل كده كنا بناخد before على طول. لو الفرع اتعمله rebase أو
+            # force-push (بيحصل كل شوية هنا)، before مش سلف للـHEAD، والـdiff
+            # بيبقى شامل كوميتات حد تاني — فالبوابة تحمّر على شغل مش بتاعك.
+            if [ -z "$sha" ] || ! git cat-file -e "${sha}^{commit}" 2>/dev/null \
+               || ! git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
               sha="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
             fi
             echo "sha=${sha}" >> "$GITHUB_OUTPUT"

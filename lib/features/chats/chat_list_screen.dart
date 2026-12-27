@@ -72,7 +72,6 @@ import '../status/status_tray.dart';
 import '../chat/camera_screen.dart';
 import '../contacts/contacts_screen.dart';
 import '../settings/lists_settings_screen.dart';
-import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
