@@ -346,7 +346,8 @@ class VoiceService {
       final duration =
           started == null ? Duration.zero : DateTime.now().difference(started);
       // أقل من ثانية = ضغطة بالغلط، مش رسالة
-      if (size < 1024 || duration.inMilliseconds < VoiceTokens.minRecordingMs) {
+      if (size < VoiceTokens.minVoiceFileBytes ||
+        duration.inMilliseconds < VoiceTokens.minRecordingMs) {
         try {
           await file.delete();
         } catch (error) {
@@ -396,7 +397,9 @@ class VoiceService {
         mime: mime,
       );
     }
-    if (bytes == null || bytes.lengthInBytes < 1024) return null;
+    if (bytes == null || bytes.lengthInBytes < VoiceTokens.minVoiceFileBytes) {
+      return null;
+    }
     final duration =
         started == null ? Duration.zero : DateTime.now().difference(started);
     // أقل من ثانية = ضغطة بالغلط، مش رسالة.

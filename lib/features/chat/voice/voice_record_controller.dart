@@ -468,8 +468,12 @@ class VoiceRecordController extends ChangeNotifier {
     }
 
     try {
-      final finalPath = await _recorder.stop() ?? fallbackPath;
-      if (finalPath == null) {
+      // `stop()` ممكن ترجّع نص **فاضي** مش null، و`??` مش بتمسك الفاضي —
+      // فالماكينة كانت بتكمل بمسار فاضي. بنعالج الحالتين.
+      final stopped = await _recorder.stop();
+      final finalPath =
+          (stopped == null || stopped.isEmpty) ? fallbackPath : stopped;
+      if (finalPath == null || finalPath.isEmpty) {
         _resetToIdle();
         return;
       }

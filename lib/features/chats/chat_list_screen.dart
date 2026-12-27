@@ -1185,24 +1185,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// القايمة بعد الفلترة. البحث محلي لأن القايمة كلها في الذاكرة أصلاً.
   ///
-  /// المحادثات الفردية اللي حاظر طرفها مش بتظهر — الحظر لازم يبان في
-  /// المكان اللي المستخدم بيتوقع يشوفه، مش بس يمنع الإرسال.
+  /// المحادثة ظاهرة في القايمة اللي على الشاشة دلوقتي؟
+  ///
+  /// الأرشيف شاشة لوحده، والمقفولة مخفية لحد ما تفتح، والمحظور بيغطّي
+  /// محادثاته. العدّادات على الشرائح لازم تمشي على نفس القاعدة دي، وإلا
+  /// الشريحة بتقول «٣» والقايمة فيها ١.
+  bool _visibleInList(ChatSummary c) {
+    final bool archived = _flags[c.id]?.archived ?? false;
+    if (archived != _showArchived) return false;
+    if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
+    if (c.isGroup || _blocked.isEmpty) return true;
+    for (final id in c.memberIds) {
+      if (id != widget.me.id && _blocked.contains(id)) return false;
+    }
+    return true;
+  }
+
   List<ChatSummary> _filtered(List<ChatSummary> chats) {
-    final visible = chats.where((c) {
-      // الأرشيف شاشة لوحده: القايمة الرئيسية مش بتعرض المؤرشفة، وشاشة
-      // الأرشيف مش بتعرض غيرها.
-      final archived = _flags[c.id]?.archived ?? false;
-      if (archived != _showArchived) return false;
-      // المقفولة مش في القايمة الرئيسية: بتظهر بس بعد ما تتفتح من صف
-      // «المحادثات المقفولة». من غير الفلتر ده القفل كان بيحفظ حالة
-      // ومفيش حاجة بتخفي المحادثة فعلًا.
-      if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
-      if (c.isGroup || _blocked.isEmpty) return true;
-      for (final id in c.memberIds) {
-        if (id != widget.me.id && _blocked.contains(id)) return false;
-      }
-      return true;
-    }).toList()
+    final visible = chats.where(_visibleInList).toList()
       ..removeWhere((ChatSummary c) {
         switch (_listFilter) {
           case ChatListFilter.all:
@@ -2461,7 +2461,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// عدّاد الشريحة: «غير مقروءة» = مجموع غير المقروء، «المجموعات» = عدد
   /// المحادثات الجماعية، «المفضلة» = عدد المفضّلة. صفر = مفيش عدّاد.
   int _chipCount(ChatListChip chip) {
-    final chats = _chats ?? const <ChatSummary>[];
+    // نفس نطاق القايمة بالظبط: المؤرشفة والمقفولة والمحظورة مش في القايمة،
+    // فمالهاش تدخل في عدّاد الشريحة. قبل كده الشريحة كانت بتجمع كل
+    // `_chats` والقايمة بتعرض أقل — رقم بيخالف اللي المستخدم شايفه.
+    final chats = (_chats ?? const <ChatSummary>[])
+        .where(_visibleInList)
+        .toList(growable: false);
     switch (chip) {
       case ChatListChip.unread:
         var total = 0;
@@ -2843,7 +2848,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       try {
         await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
         done++;
-        unawaited(_forgetClearedPreview(chat));
+        // **مفيش [_forgetClearedPreview] هنا.** «قراءة الكل» بتعلّم مقروء
+        // بس؛ النداء ده بيمسح معاينة الكاش ويسجّل `cleared_seq` محليًا —
+        // يعني محادثة المستخدم تفضل فاضية بعد ما يدوس «قراءة الكل».
+        // التفضية مكانها مسح المحادثة ([_clearChat]) مش القراءة.
       } catch (_) {
         // محادثة فشلت ما توقفش الباقي.
       }

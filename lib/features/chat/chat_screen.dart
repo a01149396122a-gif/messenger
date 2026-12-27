@@ -2389,9 +2389,15 @@ class _ChatScreenState extends State<ChatScreen>
       // أحدث رسالة (٨٢ والسقف ٨٣)، والسيرفر بيسجّله زي ما هو — فالشارة
       // تفضل «١» لحد ما نداء تاني يجي. بنقرا السقف من السيرفر نفسه، ولو
       // لسه فوق اللي اتسجل بنعيد بالرقم ده (بحد أقصى مرتين).
+      // السقف اللي بنقارن بيه هو **آخر رقم في المحادثة**، مش سقف قراءة
+      // الطرف التاني: `fetchCeilings(...).read` بيرجّع `chat_read_ceiling`
+      // = أعلى `last_read_seq` عند الطرف التاني (أو أقل رقم في الجروب)،
+      // وده بتاع علامة ✓✓ مش بتاع قراءتي. استخدامه هنا كان بيبعت
+      // `mark_read` برقم أكبر من اللي أنا شفته — يعني رسايل ماقرتهاش
+      // تتعلم مقروءة.
       int ceiling = 0;
       try {
-        ceiling = (await widget.repository.fetchCeilings(widget.chat.id)).read;
+        ceiling = (await widget.repository.loadChat(widget.chat.id))?.seq ?? 0;
       } catch (_) {
         ceiling = 0;
       }
