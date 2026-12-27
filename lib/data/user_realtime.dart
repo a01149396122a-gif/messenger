@@ -16,6 +16,7 @@ class UserRealtime {
   final _calls = StreamController<Map<String, dynamic>>.broadcast();
   final _connected = StreamController<String>.broadcast();
   final _receipts = StreamController<Map<String, dynamic>>.broadcast();
+  final _chatChanges = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<Map<String, dynamic>> get calls => _calls.stream;
@@ -28,6 +29,17 @@ class UserRealtime {
   /// قناة المستخدم أكيد. الشاشة بتسمع هنا عشان العلامة تتحرك في نفس اللحظة
   /// من غير ما تستنى دورة التأمين.
   Stream<Map<String, dynamic>> get receipts => _receipts.stream;
+
+  /// محادثة بقت موجودة عندي (اتعملت أو اتضفت ليها) من غير رسالة جديدة.
+  ///
+  /// قناة `user:<uid>` كانت بتبعت `message_changed` بس، واللي بيتبعت من
+  /// تريجر الرسائل. يعني جروب جديد بيتعمل ويضيفني ومفيش أي رسالة فيه بعد:
+  /// مفيش إشارة خالص، والقايمة بتفضل ناقصة صفه لحد ريلود كامل.
+  ///
+  /// دي إشارة منفصلة مش على [messages] بالعمد: مستهلكين `messages`
+  /// (الإشعارات وعلامات التسليم) بيفترضوا إن ورا الحدث رسالة، وحدث إنشاء
+  /// محادثة مالوش رسالة.
+  Stream<Map<String, dynamic>> get chatChanges => _chatChanges.stream;
 
   RealtimeChannel? _channel;
   String? _uid;
@@ -149,6 +161,13 @@ class UserRealtime {
               event: 'read_receipt',
               callback: (event) {
                 if (generation == _generation) _receipts.add(payloadOf(event));
+              })
+          .onBroadcast(
+              event: 'chat_changed',
+              callback: (event) {
+                if (generation == _generation) {
+                  _chatChanges.add(payloadOf(event));
+                }
               })
           .subscribe((status, _) {
         if (generation != _generation) return;

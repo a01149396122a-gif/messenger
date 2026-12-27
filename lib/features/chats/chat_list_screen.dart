@@ -86,6 +86,7 @@ class ChatListScreen extends StatefulWidget {
     required this.auth,
     required this.me,
     this.messageChanges,
+    this.chatListChanges,
     this.reconnections,
     this.statusRepository,
     this.onSignOut,
@@ -100,6 +101,10 @@ class ChatListScreen extends StatefulWidget {
   /// المسار الأساسي (الفروع التانية بتوصل الإعدادات من غير الخروج).
   final Future<void> Function()? onSignOut;
   final Stream<Map<String, dynamic>>? messageChanges;
+
+  /// إشارات «المحادثة دي بقت موجودة عندي» (جروب جديد أو ضافة). منفصلة عن
+  /// [messageChanges] لأن وراها مفيش رسالة.
+  final Stream<Map<String, dynamic>>? chatListChanges;
   final Stream<String>? reconnections;
 
   /// مصدر الحالات. الاختبارات بتمرر واحد مزيف؛ التطبيق بيستخدم Supabase.
@@ -195,6 +200,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   StreamSubscription<bool>? _networkSub;
   Timer? _changesDebounce;
   StreamSubscription<Map<String, dynamic>>? _messageChanges;
+  StreamSubscription<Map<String, dynamic>>? _chatListChanges;
   StreamSubscription<String>? _reconnections;
   final Set<String> _changedChatIds = <String>{};
   bool _appActive = true;
@@ -239,6 +245,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (chatId is! String || chatId.isEmpty || !_appActive) return;
       _changedChatIds.add(chatId);
       _flashRow(chatId);
+      _scheduleChatChanges();
+    });
+    // محادثة بقت موجودة عندي: بنقراها من السيرفر وبنحطها في القايمة. من
+    // غير المسار ده الجروب الجديد كان مابيظهرش غير بعد ريلود كامل، لأن
+    // قناة المستخدم مكانت بتبعت إلا `message_changed` (من تريجر الرسائل).
+    _chatListChanges =
+        (widget.chatListChanges ?? UserRealtime.instance.chatChanges)
+            .listen((event) {
+      final chatId = event['chat_id'];
+      if (chatId is! String || chatId.isEmpty || !_appActive) return;
+      _changedChatIds.add(chatId);
       _scheduleChatChanges();
     });
     _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected).listen((uid) {
@@ -356,6 +373,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_networkSub?.cancel());
     _changesDebounce?.cancel();
     unawaited(_messageChanges?.cancel());
+    unawaited(_chatListChanges?.cancel());
     unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
     unawaited(_incomingSub?.cancel());
