@@ -405,7 +405,7 @@ void main() {
     await openStatusPage(tester, status);
     expect(find.text('إضافة حالة'), findsOneWidget,
         reason: 'صف «حالتي» مش بيدعو للإضافة وهو فاضي');
-    expect(find.textContaining('مفيش حالات من حد لسه'), findsOneWidget,
+    expect(find.textContaining('مفيش تحديثات من جهات اتصالك'), findsOneWidget,
         reason: 'الحالة الفاضية مش موضّحة');
     await tester.tap(find.text('إضافة حالة'));
     await tester.pumpAndSettle();

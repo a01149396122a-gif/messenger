@@ -271,6 +271,8 @@ void main() {
     final repo = await _open(tester);
     await _menu(tester, 'أهلاً بيك');
     await _menuItem(tester, 'حذف عندي');
+    // بنود الحذف كلها بقت بتمر بدايلوج واحد («حذف عندي» / «حذف للجميع»).
+    await confirmDeleteDialog(tester);
 
     // وقت التراجع: «بيتشال…» مش «اتشالت» — النجاح بيتقال بعد رد السيرفر.
     expect(find.text('بيتشال من عندك…'), findsOneWidget,
@@ -296,13 +298,9 @@ void main() {
     await _menu(tester, 'رسالتي');
     await _menuItem(tester, 'حذف للجميع');
 
-    expect(find.text('حذف للجميع؟'), findsOneWidget,
+    expect(find.text('حذف الرسالة'), findsOneWidget,
         reason: 'الحذف للجميع اتنفّذ من غير تأكيد');
-    await tester.tap(find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.text('حذف'),
-    ).last);
-    await _settle(tester);
+    await confirmDeleteDialog(tester, choose: 'حذف للجميع');
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
 
@@ -543,9 +541,9 @@ void main() {
     await _settle(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('معدّلة'), findsOneWidget,
-        reason: 'الرسالة اتعدلت من غير علامة «معدّلة»');
-    _verdict('علامة التعديل', 'شغال', '«معدّلة» ظهرت');
+    expect(find.text('تم تعديل'), findsOneWidget,
+        reason: 'الرسالة اتعدلت من غير علامة «تم تعديل»');
+    _verdict('علامة التعديل', 'شغال', '«تم تعديل» ظهرت');
   });
 
   testWidgets('تعديل بعد نافذة الـ١٥ دقيقة: البند مايتعرضش', (tester) async {
