@@ -412,6 +412,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Timer? _realtimeFallback;
 
   void _startRealtimeFallback() {
+    // ممكن تتنادى من حدث realtime بعد ما الشاشة تتقفل (إلغاء الاشتراك
+    // غير متزامن)، وساعتها كنا بنعمل Timer.periodic جديد محدش هيلغيه —
+    // مؤقت بيسأل السيرفر كل ٢٠ ثانية لشاشة مش موجودة.
+    if (!mounted) return;
     final bool enabled =
         widget.enableRealtimeFallback ?? (widget.messageChanges == null);
     if (!enabled) return;
@@ -425,6 +429,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   void _startOutboxTimer() {
+    if (!mounted) return;
     _outboxTimer?.cancel();
     _outboxTimer = Timer.periodic(const Duration(minutes: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_flushOutbox());

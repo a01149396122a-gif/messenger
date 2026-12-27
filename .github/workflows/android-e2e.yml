@@ -217,6 +217,23 @@ jobs:
             python3 tools/e2e/android_e2e.py
           fi
 
+      # اللوج هو الدليل الوحيد لما التطبيق يقفل على المحاكي: اللقطة بتوريك
+      # سطح المكتب، مش سبب الخروج. بنسحب logcat دايمًا (مش عند الفشل بس)
+      # لأن الـcrash ممكن يحصل في نص السيناريو والتست يكمّل ويكمل بفشل تاني.
+      - name: Logcat (تشخيص الكراش)
+        if: always()
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          mkdir -p e2e-artifacts
+          adb -s emulator-5554 logcat -d -v time > e2e-artifacts/logcat-5554.txt 2>&1 || true
+          adb -s emulator-5556 logcat -d -v time > e2e-artifacts/logcat-5556.txt 2>&1 || true
+          # أسطر الكراش بس في ملخص الـrun: أسرع حاجة تتقري.
+          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-5554.txt; then
+            echo "### 🔴 كراش في اللوج (emulator-5554)" >> "$GITHUB_STEP_SUMMARY"
+            grep -A15 "FATAL EXCEPTION" e2e-artifacts/logcat-5554.txt | head -40 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          ls -la e2e-artifacts || true
+
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4

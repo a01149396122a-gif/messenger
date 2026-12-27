@@ -153,6 +153,9 @@ jobs:
 
       - name: Install app
         run: |
+          # adb مش على الـPATH افتراضيًا: الـexport في خطوة «Boot emulator»
+          # مابيفضلش للخطوات اللي بعدها، فالسطر ده لازم يتكرر هنا.
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           adb shell dumpsys package com.abdullah.messenger | grep -m1 versionName
 

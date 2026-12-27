@@ -47,6 +47,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(RsListTile, 'الشلة'), findsOneWidget);
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a message signal refreshes one row, reconnect refreshes the list', (tester) async {
@@ -89,6 +93,10 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await changes.close();
     await reconnects.close();
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('البحث في القايمة بكلمة مش موجودة بيقول مفيش', (tester) async {
@@ -107,6 +115,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('شاشة المحفوظات بتعرض المحفوظ وبتشيله', (tester) async {
@@ -127,6 +139,10 @@ void main() {
     expect(repo.starred.contains('m1'), isFalse);
     expect(find.text('مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".'),
         findsOneWidget);
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('نسخة أحدث بتظهر كشريط هادي مش نافذة كل مرة', (tester) async {
@@ -150,6 +166,10 @@ void main() {
     expect(find.text('لازم تحدّث التطبيق'), findsNothing);
     expect(UpdateNotice.available.value?.build, 99);
     expect(find.text('التطبيق'), findsOneWidget);
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('التنبيه بيتخزن: نفس النسخة مش بتزعج تاني', (tester) async {
@@ -175,6 +195,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(UpdateNotice.available.value, isNull);
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('نسخة قديمة جدًا بتقفل التطبيق من غير زرار بعدين', (tester) async {
@@ -195,5 +219,9 @@ void main() {
 
     expect(find.text('لازم تحدّث التطبيق'), findsOneWidget);
     expect(find.text('بعدين'), findsNothing);
+    // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
+    // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
+    // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».
+    await tester.pumpWidget(const SizedBox());
   });
 }
