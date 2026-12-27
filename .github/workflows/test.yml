@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:

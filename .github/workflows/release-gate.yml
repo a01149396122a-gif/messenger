@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: release-gate-${{ github.ref }}
+  group: release-gate-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
