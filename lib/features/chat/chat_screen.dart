@@ -9449,7 +9449,10 @@ class _ChatScreenState extends State<ChatScreen>
                       alignment: AlignmentDirectional.centerEnd,
                       // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
                       // ففقاعة صورة 220 كانت بتتفرّد 320 وفاضل 100px فاضي.
-                                      child: _meta(message, mine: mine),
+                      // التعليق ده كان بيوصف الحل والسطر ناقص: على الويب
+                      // الفقاعة كانت تفضل 520 مهما كان مقاس الفيديو.
+                      widthFactor: 1,
+                      child: _meta(message, mine: mine),
                     ),
                   ),
                     ],

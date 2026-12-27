@@ -30,6 +30,10 @@ enum AccountState {
 class AccountStateService {
   AccountStateService._();
 
+  /// سقف انتظار قراءة الحالة: معلّق من غير سقف بيسيب الشاشة على «جاري
+  /// التحقق» للأبد. الفشل هنا مش قاتل — الحالة تفضل `active`.
+  static const Duration _readTimeout = Duration(seconds: 12); // design-lint: ok (مهلة شبكة)
+
   static final AccountStateService instance = AccountStateService._();
 
   final ValueNotifier<AccountState> state =
@@ -38,7 +42,9 @@ class AccountStateService {
   /// آخر قراءة نجحت (أو فشلت) — الشاشة بتستخدمها في زرار «حدّث».
   Future<AccountState> refresh() async {
     try {
-      final Object? result = await Supabase.instance.client.rpc('my_account_state');
+      final Object? result = await Supabase.instance.client
+          .rpc('my_account_state')
+          .timeout(_readTimeout);
       final AccountState next = AccountState.fromWire(result);
       state.value = next;
       return next;

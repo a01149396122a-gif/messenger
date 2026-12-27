@@ -1308,7 +1308,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // القديم بنفس النداءين — البوابة مش بتاخد الشاشة معاها.
       BootSnapshot? snapshot;
       try {
-        snapshot = await widget.repository.bootSnapshot();
+        // سقف انتظار: النداء ده هو اللي بيقفل `boot_list`. معلّق من غير
+        // سقف = الشاشة تفضل على مؤشر التحميل، والقايمة من الكاش مش
+        // بتتحدّث أبدًا. بعد المهلة بنروح للمسار القديم (نداءين).
+        snapshot = await widget.repository
+            .bootSnapshot()
+            .timeout(const Duration(seconds: 12)); // design-lint: ok (مهلة شبكة)
       } catch (_) {
         snapshot = null;
       }

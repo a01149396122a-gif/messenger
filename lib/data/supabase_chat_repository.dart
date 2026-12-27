@@ -767,9 +767,14 @@ class SupabaseChatRepository implements ChatRepository {
         // السيرفر طلبها (بس مش أكتر من ثانيتين في مسار واجهة) وبنحاول
         // مرة واحدة. قبل كده كان بيطلع للمستخدم كبانر خطأ — وده اللي كان
         // بيمنع شيت التحويل إنه يفتح أصلًا، وكان بيوقف ترقيم القايمة.
-        Future<List<Map<String, dynamic>>> read() => cursor != null
-            ? ordered.limit(limit)
-            : ordered.range(offset, offset + limit - 1);
+        // سقف انتظار: القايمة بترسم من الكاش، بس استعلام معلّق بلا سقف
+        // بيسيب `_chatsInFlight` ماسك المفتاح للأبد، فكل تحديث بعد كده
+        // بيرجع نفس الـfuture المعلّق. المهلة على الـfuture نفسه قبل
+        // `await` — لو اتحطت بعد الـawait مابتعملش حاجة.
+        Future<List<Map<String, dynamic>>> read() => (cursor != null
+                ? ordered.limit(limit)
+                : ordered.range(offset, offset + limit - 1))
+            .timeout(const Duration(seconds: 15)); // design-lint: ok (مهلة شبكة)
         List<Map<String, dynamic>> rows;
         try {
           rows = await read();

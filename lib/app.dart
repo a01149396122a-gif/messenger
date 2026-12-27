@@ -279,16 +279,25 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   /// البروفايل: من السيرفر، ولو الشبكة قطعت بنرجع لآخر نسخة محفوظة على
   /// الجهاز. من غيرها التطبيق بيفتح على شاشة خطأ مقفولة والرسايل المستنية
   /// محفوظة بس مش ظاهرة.
+  /// سقف انتظار قراءة البروفايل.
+  ///
+  /// من غيره طلب معلّق (سيرفر بطيء، شبكة بتقطع في النص) بيسيب المستخدم على
+  /// «بنجهّز التطبيق…» بلا نهاية: الطلب المعلّق ما بيرميش خطأ، فالرجوع
+  /// للكاش اللي تحت ما بيشتغلش، ومفيش أي إعادة محاولة تلقائية — الحالة
+  /// اللي اتقاست: ٨٠ ثانية على شاشة التحميل.
+  static const Duration _profileTimeout = Duration(seconds: 12); // design-lint: ok (مهلة شبكة)
+
   Future<AppUser?> _profileWithCache(String uid) async {
     try {
-      final profile = await _repository.getProfile(uid);
+      final profile = await _repository.getProfile(uid).timeout(_profileTimeout);
       _profileFailed = false;
       unawaited(PerfLog.mark('boot_profile'));
       if (profile != null) unawaited(ProfileCache.instance.save(profile));
       return profile;
     } catch (e) {
       _profileFailed = true;
-      if (!isOfflineError(e)) rethrow;
+      // المهلة زي انقطاع الشبكة: بنكمل بنسخة محفوظة بدل ما نعلّق الشاشة.
+      if (!isOfflineError(e) && e is! TimeoutException) rethrow;
       final cached = await ProfileCache.instance.load(uid);
       if (cached == null) rethrow;
       return cached;
