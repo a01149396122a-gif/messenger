@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,7 +17,11 @@ import 'record_channel_mock.dart';
 /// فالصور بتبقى شكل التطبيق الحقيقي.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  await _loadAppFonts();
+  // تحميل الخطوط بيقرا من القرص بـ`dart:io`، والويب ماعندوش ملفات ولا
+  // `Platform` — من غير الحماية دي كل تست ويب بيفشل في التحميل بـ
+  // `Unsupported operation: _Namespace` قبل ما أي تست يبدأ، يعني
+  // `flutter test --platform chrome` كان قافل بالكامل على الريبو.
+  if (!kIsWeb) await _loadAppFonts();
   // شاشة المحادثة بتبني مسجّل الصوت وبلجنه مش موجود في بيئة الاختبار.
   mockRecordChannel(inTest: false);
   await testMain();

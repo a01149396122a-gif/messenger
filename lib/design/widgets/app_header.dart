@@ -491,6 +491,11 @@ class _HeaderButton extends StatelessWidget {
     final button = Semantics(
       button: true,
       label: tooltip,
+      // `excludeSemantics` بيشيل شجرة الوصول اللي جوه (الـInkWell)، فمن
+      // غيره الزرار كان بيوصل لقارئ الشاشة كـ«button» من غير أي أكشن
+      // ضغط: بيسمعه ومش قادر يفعّله. الأكشن هنا هو اللي بيخلي الزرار
+      // شغّال للقارئ، وبيتنفّذ بنفس `onPressed` بتاع اللمس.
+      onTap: enabled ? onPressed : null,
       excludeSemantics: true,
       enabled: enabled,
       child: InkWell(
