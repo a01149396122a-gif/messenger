@@ -122,8 +122,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    // منتقي الإيموجي اتفتح: نختار أول إيموجي فيه (قلب).
-    expect(find.text('❤️'), findsOneWidget);
+    // لوحة الإيموجي بقت جوه الشيت: قسم «الوجوه» و«القلوب» وشريط الأقسام.
+    expect(find.byKey(const ValueKey<String>('emoji_panel_list')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('emoji_category_bar')),
+        findsOneWidget);
+    expect(find.text('الوجوه'), findsOneWidget);
+    // شريط الأقسام بيودّي لقسم القلوب، وبعدها نختار قلب.
+    await tester.tap(find.byKey(const ValueKey<String>('emoji_cat_القلوب')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('القلوب'), findsOneWidget);
     await tester.tap(find.text('❤️'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));

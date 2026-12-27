@@ -19,13 +19,13 @@ import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import 'emoji_panel.dart';
 import 'sticker_keywords.dart';
 import 'sticker_long_press_sheet.dart';
 import 'sticker_pack_preview_screen.dart';
 import 'stickers/sticker_edit_screen.dart';
 import 'stickers/sticker_pack_picker_sheet.dart';
 import 'stickers/sticker_reorder_screen.dart';
-import 'widgets/message_actions_overlay.dart';
 
 /// سكيليتون شبكة الملصقات: بلاطات بلون [AppColors.skeletonBase] بنفس المقاس.
 class _StickerSkeletonGrid extends StatelessWidget {
@@ -157,6 +157,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// البحث مفتوح؟ الأيقونة في صف الكبسولة بتفتح صف البحث وتحل محلها،
   /// زي واتساب — مش صف بحث دايم تحت العنوان.
   bool _searchOpen = false;
+
+  /// الوضع من الكبسولة: ٠ = ملصقات، ١ = إيموجي. الإيموجي بقى لوحة
+  /// جوه نفس الشيت، مش منتقي تفاعل منفصل.
+  int _mode = 0;
+  bool get _emojiMode => _mode == 1;
   final TextEditingController _searchController = TextEditingController();
 
   /// الحزمة اللي بيتنفذ عليها الحذف دلوقتي — بتمنع ضغطة تانية وقت النداء.
@@ -740,8 +745,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             child: _modeSegment(
               key: const ValueKey<String>('sticker_tab_emoji'),
               icon: Icons.emoji_emotions_outlined,
-              selected: false,
-              onTap: _pickEmoji,
+              selected: _emojiMode,
+              onTap: () => setState(() => _mode = 1),
             ),
           ),
           Container(width: Sizes.borderWidth, color: border),
@@ -749,8 +754,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             child: _modeSegment(
               key: const ValueKey<String>('sticker_mode_stickers'),
               icon: Icons.sticky_note_2_outlined,
-              selected: true,
-              onTap: () {},
+              selected: !_emojiMode,
+              onTap: () => setState(() => _mode = 0),
             ),
           ),
         ],
@@ -945,14 +950,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         color: selected ? context.colors.primary : context.colors.textSecondary,
       ),
     );
-  }
-
-  /// تاب «إيموجي»: بيفتح منتقي الإيموجي اللي في التطبيق، والاختيار
-  /// بيرجع للمحادثة كإيموجي (مش ملصق) وبيتحط في مربع الكتابة.
-  Future<void> _pickEmoji() async {
-    final emoji = await showReactionEmojiPicker(context);
-    if (emoji == null || !mounted) return;
-    Navigator.of(context).pop(emoji);
   }
 
   /// تاب «إدارة» (فريم `g_296`): كل الحزم بعدد ملصقاتها، حذف الحزم
@@ -1445,6 +1442,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                             .copyWith(color: context.colors.danger),
                       ),
                     ),
+                  if (_emojiMode)
+                    Expanded(
+                      child: EmojiPanel(
+                        searchQuery: _query,
+                        // الإيموجي بيرجع للمحادثة زي الملصق: الشيت بيتقفل
+                        // والقيمة اللي بترجع هي الإيموجي.
+                        onPick: (String emoji) =>
+                            Navigator.of(context).pop(emoji),
+                      ),
+                    )
+                  else
                   Expanded(
                     child: packs == null
                         ? const _StickerSkeletonGrid()
