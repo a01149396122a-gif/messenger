@@ -25,6 +25,12 @@ on:
       - 'test/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      # البوابة نفسها والـscripts والـtool: تعديل في البوابة من غير ما تتفلح هو
+      # نفس عيلة «بوابة بتعدّي من غير ما تفحص». وكمان الـapk preflight بيسأل
+      # عن رن أخضر على نفس الـSHA بالحرف، فأي كوميت مش بيلاقي رن بيقفل البناء.
+      - '.github/workflows/**'
+      - 'scripts/**'
+      - 'tool/**'
   pull_request:
     branches:
       - main
@@ -33,6 +39,9 @@ on:
       - 'test/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      - '.github/workflows/**'
+      - 'scripts/**'
+      - 'tool/**'
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
