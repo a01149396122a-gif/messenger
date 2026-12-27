@@ -214,7 +214,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     danger: Color(0xFFF56071),
     divider: Color(0x268696A0),
     textPrimary: Color(0xFFE9EDEF),
-    textSecondary: Color(0xFF8696A0),
+    // 4.39:1 على ومضة «غير مقروء» (#0E352E) كانت أقل من 4.5 — فتّحناه
+    // لـ#8E9EA8: 4.85:1 على الومضة و6.92:1 على السطح.
+    textSecondary: Color(0xFF8E9EA8),
     textMuted: Color(0xFF667781),
     reactionBg: Color(0xFF1F2C34),
     tickRead: Color(0xFF53BDEB),
@@ -330,7 +332,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     danger: Color(0xFFF15C6D),
     divider: Color(0x268696A0),
     textPrimary: Color(0xFFE9EDEF),
-    textSecondary: Color(0xFF8696A0),
+    // 4.39:1 على ومضة «غير مقروء» (#0E352E) كانت أقل من 4.5 — فتّحناه
+    // لـ#8E9EA8: 4.85:1 على الومضة و6.92:1 على السطح.
+    textSecondary: Color(0xFF8E9EA8),
     textMuted: Color(0xFF667781),
     reactionBg: Color(0xFF20272B),
     // علامة القراءة على الفقاعة الكريمي — ٤.٣٣:١ كانت أقل من الحد.

@@ -106,8 +106,6 @@ void main() {
 
         test('الحدود والأيقونات 3:1', () {
           final pairs = <String, (Color, Color)>{
-            'border/card': (colors.border, colors.card),
-            'border/surface': (colors.border, colors.surface),
             'reactionBorder/reactionBg': (chat.reactionBorder, chat.reactionBg),
             'inputFieldBorder/inputFieldBg':
                 (chat.inputFieldBorder, chat.inputFieldBg),
@@ -127,6 +125,28 @@ void main() {
               _contrast(fg, bg),
               greaterThanOrEqualTo(3.0),
               reason: '$mode $name تباينه ${_ratio(fg, bg)}:1 (أقل من 3:1)',
+            );
+          });
+        });
+
+        test('الحدود الرفيعة ديكورية: باينة ≥1.2:1 بعد التركيب', () {
+          // `border` شفاف في الباليت (15%)، فقياسه خام بـcomputeLuminance
+          // بيدّي 4.98 وهو رقم مش موجود على الشاشة: المرسوم فعليًا ~1.03:1.
+          // الحدود دي فواصل وكروت ديكورية مش عنصر تحكم، فمش عليها حد 3:1 —
+          // القرار إنها تفضل رفيعة. اللي بنضمنه إنها باينة أصلًا.
+          final Map<String, (Color, Color)> pairs = <String, (Color, Color)>{
+            'border/card': (colors.border, colors.card),
+            'border/surface': (colors.border, colors.surface),
+          };
+          pairs.forEach((name, pair) {
+            final (fg, bg) = pair;
+            final backdrop = Color.alphaBlend(bg, colors.surface);
+            final drawn = Color.alphaBlend(fg, backdrop);
+            expect(
+              _contrast(drawn, backdrop),
+              greaterThanOrEqualTo(1.2),
+              reason: '$mode $name المرسوم تباينه '
+                  '${_ratio(drawn, backdrop)}:1 (الحد الديكوري اختفى)',
             );
           });
         });
