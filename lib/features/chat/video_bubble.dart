@@ -751,7 +751,12 @@ class _VideoBubbleState extends State<VideoBubble>
     );
   }
 
-  /// الفيديو شغال جوّه الفقاعة: صورة + شريط تحكم بسيط.
+  /// الفيديو شغال جوّه الفقاعة: الفيديو وأدواته فوقه.
+  ///
+  /// الأدوات **فوق الفيديو** في Stack وعلى حافته، مش تحته في عمود: مكانها
+  /// محسوب من حدود الفيديو نفسه، فمابتزيدش ارتفاع الفقاعة، وبتفضل في نفس
+  /// المكان لو الفيديو أطول أو أقصر. قبل كده (قياس بناء ٢٩٤) الفيديو كان
+  /// ٢٢٠×١٦٥ وزرار الإغلاق ٤٨×٤٨ على بُعد ٢٣px تحت حافته.
   Widget _playing(VideoPlayerController controller, double width) {
     final colors = context.colors;
     final value = controller.value;
@@ -759,136 +764,192 @@ class _VideoBubbleState extends State<VideoBubble>
     const maxHeight = 320.0;
     final videoWidth = maxHeight * ratio < width ? maxHeight * ratio : width;
     final videoHeight = videoWidth / ratio;
-    // **الفقاعة بتاخد عرض الفيديو نفسه.** كانت بتاخد العرض الكامل (٢٢٠ أو
-    // أوسع على الويب) والفيديو بيتحط جوّاها بنسبته، فبتسيب مساحة خضراء
-    // فاضية جنبه والأدوات بترسم فيها وشريط التقدم بيطلع بره حدود الفيديو.
     return SizedBox(
       width: videoWidth,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      height: videoHeight,
+      child: Stack(
         children: <Widget>[
-          if (kIsWeb)
-            VideoSurface(
-              controller: controller,
-              width: videoWidth,
-              height: videoHeight,
-            )
-          else
-            GestureDetector(
-              onTap: _togglePlay,
-              child: AspectRatio(
-                aspectRatio: ratio,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    VideoPlayer(controller),
-                    if (!value.isPlaying)
-                      Center(
-                        child: Container(
-                          height: 44,
-                          width: 44,
-                          decoration: BoxDecoration(
-                            color: colors.mediaScrim,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.play_arrow_rounded,
-                            semanticLabel: 'تشغيل الفيديو',
-                            color: colors.onMedia,
-                            size: 28,
-                          ),
-                        ),
-                      ),
-                  ],
+          // الفيديو بمقاس صريح (شوف VideoSurface): على الويب هو عنصر HTML
+          // منفصل، والمقاس الصريح هو اللي بيثبّت مكانه ومقاسه.
+          VideoSurface(
+            controller: controller,
+            width: videoWidth,
+            height: videoHeight,
+          ),
+          if (!value.isPlaying)
+            Center(
+              child: Container(
+                height: 44,
+                width: 44,
+                decoration: BoxDecoration(
+                  color: colors.mediaScrim,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  semanticLabel: 'تشغيل الفيديو',
+                  color: colors.onMedia,
+                  size: 28,
                 ),
               ),
             ),
-          // شريط التقدم ٢px تحت الصورة مباشرة: بيقول فاضل قد إيه من غير
-          // ما ياخد مساحة، وشريط السحب مكانه المشغل الكامل.
-          VideoProgressLine(
-            value: value.duration.inMilliseconds == 0
-                ? 0
-                : value.position.inMilliseconds /
-                    value.duration.inMilliseconds,
+          // طبقة الضغط على الفيديو نفسه (تشغيل/إيقاف): فوق الصورة وتحت
+          // الأدوات، فالأزرار بتاخد دوسها.
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: _togglePlay,
+              behavior: HitTestBehavior.opaque,
+            ),
           ),
-          Container(
-            color: colors.mediaScrim,
-            padding: const EdgeInsets.symmetric(horizontal: Space.u4),
-            child: Row(
+          // الأدوات على الحافة السفلية جوه حدود الفيديو.
+          PositionedDirectional(
+            start: 0,
+            end: 0,
+            bottom: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                IconButton(
-                  onPressed: _togglePlay,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: Sizes.touchTargetMin,
-                    minHeight: Sizes.touchTargetMin,
-                  ),
-                  iconSize: 20,
-                  color: colors.onMedia,
-                  tooltip: value.isPlaying ? 'إيقاف' : 'تشغيل',
-                  icon: Icon(
-                    value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  ),
+                _controlsBar(value),
+                // شريط التقدم على الحافة نفسها: بيقول فاضل قد إيه من غير
+                // ما ياخد مساحة.
+                VideoProgressLine(
+                  value: value.duration.inMilliseconds == 0
+                      ? 0
+                      : value.position.inMilliseconds /
+                          value.duration.inMilliseconds,
                 ),
-                Expanded(
-                  child: Text(
-                    '${_clock(value.position)} من ${_clock(value.duration)}',
-                    // العدّاد بيتحرك كل ثانية أثناء التشغيل: أرقام بعرض
-                    // ثابت عشان الشريط ما يرجّعش ويتقدّم.
-                    style: context.typography.meta.copyWith(
-                      color: colors.onMediaDim,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                    ),
-                  ),
-                ),
-                IconButton(
-                  // الصوت حالة مشتركة: نفس الزرار بيشتغل على الفيديو اللي
-                  // في الشات من غير ما يفتح الشاشة الكبيرة.
-                  onPressed: () {
-                    VideoPlayback.instance.muted.value =
-                        !VideoPlayback.instance.muted.value;
-                  },
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: Sizes.touchTargetMin,
-                    minHeight: Sizes.touchTargetMin,
-                  ),
-                  iconSize: 18,
-                  color: colors.onMedia,
-                  tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
-                  icon: Icon(
-                    _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                  ),
-                ),
-                _expandButton(),
-                  // 48×48 زي عارض الصور + tooltip + Semantics: كان 30×30
-                  // من غير اسم لقارئ الشاشة.
-                  Semantics(
-                    button: true,
-                    label: 'إغلاق الفيديو',
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: IconButton(
-                        onPressed: () => VideoPlayback.instance.stop(_id),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 48,
-                          height: 48,
-                        ),
-                        iconSize: 22,
-                        color: context.colors.onMedia,
-                        tooltip: 'إغلاق',
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
+          // الإغلاق والتكبير في الأركان: زرارين ٤٨ في شريط عرضه ٢٢٠ كانوا
+          // بيسيبوا ٢٠px للوقت فيتكسّر على سبع سطور ويرفع ارتفاع الشريط.
+          PositionedDirectional(
+            top: Space.u4,
+            start: Space.u4,
+            child: _cornerButton(
+              icon: Icons.close_rounded,
+              tooltip: 'إغلاق',
+              semanticLabel: 'إغلاق الفيديو',
+              onPressed: () => VideoPlayback.instance.stop(_id),
+            ),
+          ),
+          PositionedDirectional(
+            top: Space.u4,
+            end: Space.u4,
+            child: _expandButton(alignment: AlignmentDirectional.topEnd),
+          ),
         ],
+      ),
+    );
+  }
+
+  /// شريط أدوات الفيديو فوق صورته: تشغيل/إيقاف، الوقت، الصوت.
+  ///
+  /// الوقت سطر واحد: عرض الشريط هو عرض الفيديو (٢٢٠)، فاللي فاضل بعد
+  /// الزرارين بيتقصّ بنقط بدل ما يلفّ ويكبّر الشريط.
+  Widget _controlsBar(VideoPlayerValue value) {
+    final colors = context.colors;
+    return Container(
+      // خلفية متدرّجة مش لون مسطّح: الشريط جوّه الفيديو، والتدرّج بيدوّب
+      // حافته العلوية في الصورة (زي واتساب) بدل ما يبان شريط منفصل تحته.
+      padding: const EdgeInsets.symmetric(horizontal: Space.u4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: <Color>[colors.mediaScrimStrong, Colors.transparent],
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            onPressed: _togglePlay,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(
+              minWidth: Sizes.touchTargetMin,
+              minHeight: Sizes.touchTargetMin,
+            ),
+            iconSize: Sizes.iconMd,
+            color: colors.onMedia,
+            tooltip: value.isPlaying ? 'إيقاف' : 'تشغيل',
+            icon: Icon(
+              value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              '${_clock(value.position)} من ${_clock(value.duration)}',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              // العدّاد بيتحرك كل ثانية أثناء التشغيل: أرقام بعرض ثابت عشان
+              // الشريط ما يرجّعش ويتقدّم.
+              style: context.typography.meta.copyWith(
+                color: colors.onMediaDim,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            // الصوت حالة مشتركة: نفس الزرار بيشتغل على الفيديو اللي في
+            // الشات من غير ما يفتح الشاشة الكبيرة.
+            onPressed: () {
+              VideoPlayback.instance.muted.value =
+                  !VideoPlayback.instance.muted.value;
+            },
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(
+              minWidth: Sizes.touchTargetMin,
+              minHeight: Sizes.touchTargetMin,
+            ),
+            iconSize: Sizes.iconSm,
+            color: colors.onMedia,
+            tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
+            icon: Icon(
+              _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// زرار في ركن الفيديو (إغلاق): الشكل ١٦ جوه هدف لمس ٤٨ زي شيب التكبير
+  /// بالظبط، بخلفية معتمة عشان يبان على فيديو فاتح.
+  Widget _cornerButton({
+    required IconData icon,
+    required String tooltip,
+    required String semanticLabel,
+    required VoidCallback onPressed,
+  }) {
+    final colors = context.colors;
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: SizedBox(
+        width: Sizes.touchTargetMin,
+        height: Sizes.touchTargetMin,
+        child: Align(
+          alignment: AlignmentDirectional.topStart,
+          child: Tooltip(
+            message: tooltip,
+            excludeFromSemantics: true,
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: BorderRadius.circular(Corners.small),
+              child: Container(
+                padding: const EdgeInsets.all(Space.u4),
+                decoration: BoxDecoration(
+                  color: colors.mediaScrim,
+                  borderRadius: BorderRadius.circular(Corners.small),
+                ),
+                child: Icon(icon, size: Sizes.iconXs, color: colors.onMedia),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
