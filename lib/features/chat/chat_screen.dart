@@ -282,15 +282,20 @@ class _ChatScreenState extends State<ChatScreen>
       <String, _PendingImage>{};
 
   /// رسالة صورة مؤقتة بتظهر في المحادثة قبل الرفع.
-  void _showPendingImage(PickedMedia media, String clientMsgId, String? caption) {
+  void _showPendingUpload(
+    PickedMedia media,
+    String clientMsgId,
+    String? caption,
+  ) {
     final String typed = caption?.trim() ?? '';
+    final bool image = media.isImage;
     final ChatMessage optimistic = ChatMessage(
       id: 'local-$clientMsgId',
       chatId: widget.chat.id,
       seq: _localSeq(),
       senderId: widget.me.id,
-      content: typed.isNotEmpty ? typed : 'صورة',
-      type: 'image',
+      content: typed.isNotEmpty ? typed : (image ? 'صورة' : media.name),
+      type: image ? 'image' : 'file',
       createdAt: DateTime.now(),
       // نفس الميتاداتا اللي بتروح للسيرفر: العرض والارتفاع بيفضلوا من
       // غير مسار، فالصندوق بيحجز مقاسه الصح من أول فريم.
@@ -301,6 +306,7 @@ class _ChatScreenState extends State<ChatScreen>
     _pendingImages[optimistic.id] = _PendingImage(
       bytes: media.bytes,
       path: media.localFile?.path,
+      media: media,
     );
     setState(() => _outgoing.insert(0, optimistic));
   }
@@ -309,7 +315,7 @@ class _ChatScreenState extends State<ChatScreen>
   void _clearPendingImage(String clientMsgId, {bool rebuild = true}) {
     void apply() {
       _outgoing.removeWhere((ChatMessage m) => m.clientMsgId == clientMsgId);
-      _pendingImages.remove('local-$clientMsgId');
+      _pendingImages.remove('local-$clientMsgId')?.progress.dispose();
     }
 
     if (rebuild && mounted) {
@@ -317,6 +323,17 @@ class _ChatScreenState extends State<ChatScreen>
     } else {
       apply();
     }
+  }
+
+  /// المستخدم لغى رفع ملف من الفقاعة: التوكن بيقفل السوكت، والفقاعة
+  /// بتتشال فورًا (مش بنستنى الرفع يرد).
+  void _cancelUpload(String clientMsgId) {
+    final _PendingImage? pending = _pendingImages['local-$clientMsgId'];
+    if (pending == null) return;
+    pending.cancel.cancel();
+    _clearPendingImage(clientMsgId);
+    _dismissUpload();
+    _toast('اتلغى إرسال الملف');
   }
 
   /// إضافة/إزالة رسالة من التحديد المتعدد.
@@ -618,7 +635,23 @@ class _ChatScreenState extends State<ChatScreen>
   /// مع اللينك، وبنجدده قبل ما يموت.
   final Map<String, _SignedMedia> _signedUrls = <String, _SignedMedia>{};
 
-  bool _sendingMedia = false;
+  /// عدد الرفعات الشغالة دلوقتي.
+  ///
+  /// قبل كده كان بوليان: أول ملف بيرفع بيقفل كل حاجة، فأي ملف تاني
+  /// بيتصاد بالرسالة «في حاجة بتتبعت دلوقتي — استنى تخلص» ورسالة نصية
+  /// عادية كانت بتستنى كمان. واتساب بيسمح بكل ده بالتوازي، وكل رفع
+  /// عنده نسبته. العدّاد بيخلّي الكومبوزر يعرف إن في رفع شغال من غير
+  /// ما يمنع اللي بعده.
+  int _activeUploads = 0;
+
+  bool get _sendingMedia => _activeUploads > 0;
+
+  void _uploadStarted() => setState(() => _activeUploads++);
+
+  void _uploadFinished() {
+    if (!mounted) return;
+    setState(() => _activeUploads = _activeUploads > 0 ? _activeUploads - 1 : 0);
+  }
 
   /// منتقي ملفات مفتوح دلوقتي. أثناءه المايك مقفول: «ملفات وصوت» بيفتح
   /// منتقي النظام اللي بياخد لحظة، والمستخدم كان بيدوس تاني في نفس المكان
@@ -6715,7 +6748,7 @@ class _ChatScreenState extends State<ChatScreen>
             ColoredBox(color: context.colors.scrim.withValues(alpha: 0.35)),
             Center(
               child: ValueListenableBuilder<double?>(
-                valueListenable: _uploadProgress,
+                valueListenable: pending.progress,
                 builder: (BuildContext context, double? value, Widget? _) =>
                     _pendingImageProgress(value),
               ),
@@ -7083,6 +7116,99 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// فقاعة الملف: بطاقة المستند في [ChatDocumentCard]، وهنا فتح اللينك بس.
+  /// فقاعة ملف لسه بيترفع: نفس بطاقة المستند الحقيقية (الاسم، الحجم،
+  /// الصيغة) وعليها حلقة نسبة الرفع.
+  ///
+  /// قبل كده الملف ما كانش بيبان خالص لحد ما الرفع يخلص — المستخدم
+  /// بيدوس إرسال ويبص على شات فاضي، فبيحس إن حاجة واقفة. واتساب بيحط
+  /// الفقاعة فورًا وبيحرّك النسبة جوّاها.
+  Widget _pendingFileBubble(ChatMessage message) {
+    final _PendingImage? pending = _pendingImages[message.id];
+    final PickedMedia? media = pending?.media;
+    return Stack(
+      children: <Widget>[
+        ChatDocumentCard(
+          name: message.attachmentName ?? (media?.name ?? 'ملف'),
+          mime: message.attachmentMime ?? media?.mime,
+          sizeLabel: _humanSize(message.attachmentSize ?? media?.size ?? 0),
+          mine: true,
+          onTap: () {},
+        ),
+        // ✕ إلغاء: على حرف البطاقة فوق، بعيد عن الاسم والحجم.
+        if (pending != null)
+          PositionedDirectional(
+            top: Space.u4,
+            end: Space.u4,
+            child: Material(
+              color: context.colors.scrim.withValues(alpha: 0.55),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _cancelUpload(message.clientMsgId ?? ''),
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.u4),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16, // design-lint: ok (زرار إلغاء صغير جوه الفقاعة)
+                    color: context.colors.onMedia,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // حلقة صغيرة **على أيقونة النوع** جوه مساحة المعاينة.
+        //
+        // البطاقة نفسها ما بتتلمسش: الاسم والحجم والصيغة بيقروا من أول
+        // لحظة زي واتساب. قبل كده كانت طبقة رمادية + حلقة كبيرة في نص
+        // البطاقة بتدفن الاسم، والفقاعة كانت بتبان مكسورة.
+        if (pending != null)
+          PositionedDirectional(
+            top: DocCardMetrics.iconCenterY - _pendingRingSize / 2,
+            start: 0,
+            end: 0,
+            child: Center(
+              child: ValueListenableBuilder<double>(
+                valueListenable: pending.progress,
+                builder: (BuildContext context, double value, Widget? _) {
+                  final bool known = value > 0;
+                  final int percent = (value * 100).clamp(0, 100).round();
+                  return SizedBox(
+                    width: _pendingRingSize,
+                    height: _pendingRingSize,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          value: known ? value.clamp(0.0, 1.0) : null,
+                          color: context.colors.primary,
+                          backgroundColor:
+                              context.colors.primary.withValues(alpha: 0.18),
+                        ),
+                        if (known)
+                          Text(
+                            Ar.number(percent),
+                            style: context.typography.meta.copyWith(
+                              fontSize: 9, // design-lint: ok (رقم جوه حلقة صغيرة)
+                              height: 1,
+                              color: context.colors.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// قطر حلقة الرفع اللي بتقعد على أيقونة الملف.
+  static const double _pendingRingSize = 28;
+
   Widget _fileBubble(ChatMessage message, {Widget? meta, bool flush = false}) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -7501,6 +7627,10 @@ class _ChatScreenState extends State<ChatScreen>
             {
               final String text = caption.trim();
               final String? itemCaption = text.isEmpty ? null : text;
+              // الفيديو بيفضل بالتسلسل (الضغط والمصغرة تقيلة)، لكن الصور
+              // والملفات بتترفع مع بعض ٣ في المرة. الرفع المتسلسل القديم
+              // كان بيخلي ٥ ملفات تاخد مجموع أوقاتهم.
+              final List<PickedMedia> plain = <PickedMedia>[];
               for (var i = 0; i < prepared.length; i++) {
                 if (!mounted) return;
                 final PickedMedia media = prepared[i];
@@ -7518,8 +7648,18 @@ class _ChatScreenState extends State<ChatScreen>
                     caption: itemCaption,
                   );
                 } else {
-                  await _sendMedia(media, caption: itemCaption);
+                  plain.add(media);
                 }
+              }
+              const int parallel = 3;
+              for (var i = 0; i < plain.length; i += parallel) {
+                if (!mounted) return;
+                final int end =
+                    i + parallel > plain.length ? plain.length : i + parallel;
+                await Future.wait(<Future<void>>[
+                  for (final PickedMedia media in plain.sublist(i, end))
+                    _sendMedia(media, caption: itemCaption),
+                ]);
               }
             }
           },
@@ -7852,7 +7992,7 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     final replyTo = _replyingTo?.id;
-    setState(() => _sendingMedia = true);
+    _uploadStarted();
     // الـid بيتعمل مرة واحدة قبل `_beginUpload` ويتقفل عليه في إعادة
     // المحاولة: كل محاولة كانت بتولّد id جديد، والسيرفر ماعندهوش حاجة
     // يمنع بيها تكرار الرسالة لو المحاولة الأولى وصلت والرد ضاع.
@@ -7968,7 +8108,7 @@ class _ChatScreenState extends State<ChatScreen>
       // بياخد نسخة دائمة من الملف قبل ما نوصل هنا.
       await VideoService.instance.discard(thumb);
       await VideoService.instance.discard(compressed);
-      if (mounted) setState(() => _sendingMedia = false);
+      _uploadFinished();
     }
   }
 
@@ -8362,12 +8502,10 @@ class _ChatScreenState extends State<ChatScreen>
     String? caption,
     String? clientMsgId,
   }) async {
-    if (_sendingMedia) {
-      // قبل كده كان بيرجع بسكوت: المستخدم يدوس تاني ويفتكر إن الزرار
-      // ميت وهو مستني رفع شغّال.
-      _toast('في حاجة بتتبعت دلوقتي — استنى تخلص');
-      return;
-    }
+    // مفيش قفل هنا: أكتر من ملف بيترفعوا مع بعض، وكل واحد ليه فقاعته
+    // ونسبته (زي واتساب). القفل القديم كان بيخلي المستخدم يستنى الملف
+    // الأول يخلص قبل ما يقدر يبعت أي حاجة تانية.
+    //
     // سقف الحجم قبل الرفع: قبل كده المستخدم كان بيستنى الرفع كله وبعدين
     // يشوف «فشل» من غير سبب مفهوم.
     final int limit =
@@ -8379,11 +8517,14 @@ class _ChatScreenState extends State<ChatScreen>
     }
     final replyTo = _replyingTo?.id;
     final label = media.isImage ? 'الصورة' : 'الملف';
-    setState(() => _sendingMedia = true);
+    _uploadStarted();
     // نفس الـclientMsgId للفقاعة المؤقتة وللرسالة الحقيقية، فالاستبدال
     // بيمشي على نفس مسار التطابق الموجود (clientMsgId).
     final String clientId = clientMsgId ?? newClientMessageId();
-    if (media.isImage) _showPendingImage(media, clientId, caption);
+    // فقاعة فورية لكل ملف، مش للصور بس: قبل كده الملف كان بيختفي من
+    // الشات لحد ما الرفع يخلص، والمستخدم مش شايف أي حاجة غير شريط فوق
+    // الكومبوزر — فبيحس إن الإرسال واقف.
+    _showPendingUpload(media, clientId, caption);
     // إعادة المحاولة بتعيد نفس الملف بنفس التعليق **وبنفس الـclientMsgId**:
     // الشبكة تقطع في النص فالمستخدم ما يبقاش مضطر يختار الملف ويكتب
     // التعليق من الأول، والسيرفر بيمنع تكرار الرسالة بنفس الـid.
@@ -8407,7 +8548,13 @@ class _ChatScreenState extends State<ChatScreen>
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
-        onProgress: _onUploadProgress,
+        // النسبة بتتكتب على فقاعة الملف نفسه، وبرضه على الشريط العام
+        // (التوافق مع مسارات تانية).
+        onProgress: (double value) {
+          _pendingImages['local-$clientId']?.progress.value = value;
+          _onUploadProgress(value);
+        },
+        cancel: _pendingImages['local-$clientId']?.cancel,
       );
       final String? thumbPath = media.isImage
           ? await _uploadImageThumb(thumbWork)
@@ -8443,6 +8590,13 @@ class _ChatScreenState extends State<ChatScreen>
       }
     } catch (e) {
       if (!mounted) return;
+      // المستخدم لغى بنفسه: الفقاعة بتتشال بهدوء، ومفيش رسالة فشل ولا
+      // «إعادة محاولة» — الإلغاء قرار مش عطل.
+      if (e is UploadCancelled) {
+        _clearPendingImage(clientId);
+        _dismissUpload();
+        return;
+      }
       // الفقاعة المؤقتة بتتشال مع أي فشل: شريط الرفع فوق الكومبوزر هو
       // اللي بيقول للمستخدم إيه حصل، وإعادة المحاولة بتحط الفقاعة تاني.
       _clearPendingImage(clientId);
@@ -8496,7 +8650,7 @@ class _ChatScreenState extends State<ChatScreen>
         _failUpload('فشل رفع $label — ${AuthService.arabicError(e)}');
       }
     } finally {
-      if (mounted) setState(() => _sendingMedia = false);
+      _uploadFinished();
     }
   }
 
@@ -9646,11 +9800,13 @@ class _ChatScreenState extends State<ChatScreen>
                     ),
                   ),
                 if (message.isFile && !message.isVideo)
-                  _fileBubble(
-                    message,
-                    flush: bareDoc,
-                    meta: bareDoc ? _meta(message, mine: mine) : null,
-                  ),
+                  _pendingImages.containsKey(message.id)
+                      ? _pendingFileBubble(message)
+                      : _fileBubble(
+                          message,
+                          flush: bareDoc,
+                          meta: bareDoc ? _meta(message, mine: mine) : null,
+                        ),
                 if (message.isVoice) _voiceBubble(message, mine: mine),
                 // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
                 // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
@@ -10549,6 +10705,13 @@ class _ChatScreenState extends State<ChatScreen>
     final error = _uploadError;
     final progress = _uploadProgress.value;
     if (error == null && progress == null) return const SizedBox.shrink();
+    // النسبة بقت جوه فقاعة الملف نفسها: شريط فوق الكومبوزر بيقول نفس
+    // الحاجة مرتين وبياخد مساحة. واتساب ماعندهوش الشريط ده أصلًا.
+    // لو الرفع مش ظاهر في الشات (رسالة صوتية مثلًا) أو فيه فشل محتاج
+    // «إعادة محاولة»، الشريط بيفضل زي ما هو.
+    if (error == null && _pendingImages.isNotEmpty) {
+      return const SizedBox.shrink();
+    }
     final percent = ((progress ?? 0) * 100).clamp(0, 100).round();
     final failed = error != null;
     return Container(
@@ -12895,8 +13058,20 @@ class _SelectableMedia extends StatelessWidget {
 
 /// ملف صورة لسه بتترفع: البايتات على الويب، والمسار على الموبايل.
 class _PendingImage {
-  const _PendingImage({this.bytes, this.path});
+  _PendingImage({this.bytes, this.path, this.media})
+      : progress = ValueNotifier<double>(0),
+        cancel = UploadCancelToken();
 
   final Uint8List? bytes;
   final String? path;
+
+  /// الملف اللي بيترفع — بطاقة المستند بتقرا منه الاسم والنوع والحجم.
+  final PickedMedia? media;
+
+  /// نسبة رفع الملف ده لوحده. قبل كده كانت نسبة واحدة للشات كله، فملفين
+  /// بيترفعوا مع بعض كانوا بيعرضوا رقم واحد مش بتاعهم.
+  final ValueNotifier<double> progress;
+
+  /// إلغاء الرفع ده: زرار ✕ على الفقاعة بيقفله، والرفع بيقفل السوكت.
+  final UploadCancelToken cancel;
 }

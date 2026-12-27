@@ -146,6 +146,49 @@ MediaVerifyFailure mediaVerifyFailureFrom(String? code) =>
 ///
 /// المزوّد الحالي Supabase. لما B2 يتفعّل، التنفيذ بيتغيّر من غير ما
 /// تلمس أي شاشة، لأن كل الشاشات بتتكلم مع الواجهة دي أو مع المسار.
+/// الرفع اتلغى من المستخدم — مش خطأ، فمفيش رسالة فشل ولا إعادة محاولة.
+class UploadCancelled implements Exception {
+  const UploadCancelled();
+}
+
+/// توكن إلغاء الرفع.
+///
+/// الواجهة بتقفله لما المستخدم يدوس ✕ على الفقاعة، والرفع بيسجّل فيه
+/// اللي محتاج يقفله (سوكت الـHttpClient على الموبايل). أي رفع بيشوف
+/// [throwIfCancelled] بيرمي [UploadCancelled]، فالبايتات بتبطل تتحوّل
+/// والرسالة المؤقتة بتتشال من الشات.
+class UploadCancelToken {
+  bool _cancelled = false;
+  final List<void Function()> _hooks = <void Function()>[];
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    for (final void Function() hook in List<void Function()>.of(_hooks)) {
+      try {
+        hook();
+      } catch (_) {
+        // خطّاف إغلاق فشل: الإلغاء نفسه حصل، والمحاولة التانية مش هتنفع.
+      }
+    }
+    _hooks.clear();
+  }
+
+  void onCancel(void Function() hook) {
+    if (_cancelled) {
+      hook();
+      return;
+    }
+    _hooks.add(hook);
+  }
+
+  void throwIfCancelled() {
+    if (_cancelled) throw const UploadCancelled();
+  }
+}
+
 abstract class MediaStorage {
   /// بيرفع ويرجّع المسار (مش اللينك).
   ///
@@ -156,6 +199,7 @@ abstract class MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   });
 
   /// لينك قراءة صالح 15 دقيقة، أو null لو مش قادر.
@@ -189,7 +233,9 @@ class SupabaseMediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
+    cancel?.throwIfCancelled();
     final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
     final path =
         '$chatId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
@@ -368,7 +414,9 @@ class B2MediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
+    cancel?.throwIfCancelled();
     final path = pathFor(chatId: chatId, uid: uid, name: media.name);
     final signed = await _uploadFunction(
       'media-upload-url',
@@ -401,6 +449,9 @@ class B2MediaStorage implements MediaStorage {
         bytes,
         onProgress,
       );
+      // على الويب مفيش طريقة نقفل XHR من هنا، فالإلغاء بيتحقق بعد الرد:
+      // الفقاعة بتتشال فورًا وقت الضغط، والباقي بيتجاهل.
+      cancel?.throwIfCancelled();
       if (!response.ok) {
         _throwPutError(response.status, response.body, media.size);
       }
@@ -410,6 +461,9 @@ class B2MediaStorage implements MediaStorage {
       // الطلب معلّق على السوكت القديم.
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
+      // الإلغاء بيقفل السوكت بالقوة: الطلب المعلّق بيتقفل والبايتات بتبطل
+      // تتحوّل بدل ما تكمّل في الخلفية بعد ما المستخدم لغى.
+      cancel?.onCancel(() => client.close(force: true));
       try {
         final request = await client.putUrl(url);
         headers.forEach(request.headers.set);
@@ -444,6 +498,7 @@ class B2MediaStorage implements MediaStorage {
         client.close(force: true);
       }
     }
+    cancel?.throwIfCancelled();
     // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
     // غير بعد ما السيرفر يتأكد من حجم الأوبجكت نفسه في B2.
     final verified = await _uploadFunction(
@@ -646,12 +701,14 @@ class FallbackMediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   }) =>
       _primary.upload(
         chatId: chatId,
         uid: uid,
         media: media,
         onProgress: onProgress,
+        cancel: cancel,
       );
 
   @override
