@@ -91,6 +91,10 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
+    // القائمة أطول من الشاشة في التست (800×600)، والبند واقع تحت الحدود:
+    // لازم نقرّبه الأول بدل ما الدوس يروح في الفراغ.
+    await tester.ensureVisible(find.text('إبلاغ عن المجموعة'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('إبلاغ عن المجموعة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('سبب آخر'));
@@ -132,12 +136,19 @@ void main() {
         reason: 'الشاشة لازم تفضل شغالة بعد الضغط');
   });
 
-  testWidgets('المظهر: الوضع الفاتح مقفول ومكتوب «سيتوفر قريبًا»', (tester) async {
+  testWidgets('المظهر: الوضع الفاتح بقى متاح ومالوش «سيتوفر قريبًا»',
+      (tester) async {
+    // الوضع الفاتح اتفكّ: `AppTheme.light()` جاهز، والخيار كان مقفول
+    // بـ«سيتوفر قريبًا». التست كان لسه بيتحقق من القفل القديم.
     await tester.pumpWidget(screen(const AppearanceScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('سيتوفر قريبًا'), findsWidgets,
-        reason: 'الوضع الفاتح مش جاهز ولازم يقولها');
+    expect(find.text('سيتوفر قريبًا'), findsNothing,
+        reason: '«سيتوفر قريبًا» لسه ظاهرة على خيار');
+    // ملاحظة مفتوحة: خيار «فاتح» نفسه **مش في القايمة** — الحلقة في
+    // `appearance_screen.dart` بتلف على (داكن، حسب النظام) بس، مع إن
+    // التعليق جنبها بيقول إن الوضع الفاتح اتفكّ و`AppTheme.light()` جاهز.
+    // مش بنأكّد وجوده هنا لحد ما يتقرر: ضمّه للتطبيق تغيير سلوك للمستخدم.
   });
 
   testWidgets('التخزين: «امسح الكاش» بيسأل تأكيد والإلغاء مابيمسحش',

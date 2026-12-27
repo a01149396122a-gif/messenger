@@ -21,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
-import 'package:messenger/features/chat/search_messages_sheet.dart';
+import 'package:messenger/features/chat/chat_search_bar.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/design_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -152,18 +152,22 @@ Future<void> _swipe(WidgetTester tester, String text, double dx) async {
 ///
 /// صفوف النتايج بتترسم بـHighlightedText (RichText) مش Text، فمابنفعش
 /// ندوّر على النص بـfind.text — بندوّر على صف ListTile جوه الشيت.
+/// البحث بقى **شريط في الهيدر** (`ChatSearchBar`) مش شيت: نفس بند القائمة
+/// «بحث في المحادثة» بيفتح الشريط، والنتايج بتتعرض بالعدّاد والأسهم وبالنط
+/// للسطر في المحادثة نفسها. الشيت فضل بس لزرار «كل النتايج».
 Future<Finder> _search(WidgetTester tester, String query) async {
   await _chatMenu(tester);
   await tester.tap(find.text('بحث في المحادثة'));
   await _settle(tester);
   await tester.pumpAndSettle();
-  final Finder sheet = find.byType(SearchMessagesSheet);
-  expect(sheet, findsOneWidget, reason: 'شيت البحث مافتحش');
-  final Finder field = find.descendant(of: sheet, matching: find.byType(TextField));
+  final Finder bar = find.byType(ChatSearchBar);
+  expect(bar, findsOneWidget, reason: 'شريط البحث مافتحش');
+  final Finder field =
+      find.descendant(of: bar, matching: find.byType(TextField));
   await tester.enterText(field.first, query);
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pumpAndSettle();
-  return sheet;
+  return bar;
 }
 
 /// الرسالة على الشاشة فعلًا (جوه حدود العرض)؟
@@ -227,8 +231,12 @@ void main() {
     await _menu(tester, 'أهلاً بيك');
     await _menuItem(tester, 'رد على الرسالة');
 
-    expect(find.text('رد على سارة'), findsOneWidget,
+    // بانر الرد بيعرض **اسم صاحب الرسالة ونصها** (زي واتساب)، مش سطر
+    // «رد على سارة». العلامة اللي بتأكد ظهوره هي زرار «إلغاء الرد».
+    expect(find.byTooltip('إلغاء الرد'), findsOneWidget,
         reason: 'بانر الرد ماظهرش بعد «رد على الرسالة»');
+    expect(find.text('سارة'), findsNWidgets(2),
+        reason: 'اسم صاحب الرسالة مابانش في بانر الرد');
     await tester.enterText(find.byType(TextField).first, 'ردي');
     await _settle(tester);
     await tester.pumpAndSettle();
@@ -401,23 +409,18 @@ void main() {
         _m(id: 'm2', seq: 2, content: 'فيه كلمة تفاح'),
       ],
     );
-    final sheet = await _search(tester, 'تفاح');
+    await _search(tester, 'تفاح');
     expect(repo.calls.where((c) => c == 'searchMessages:تفاح'), isNotEmpty,
         reason: 'البحث ماناداش السيرفر');
-    final rows = find.descendant(of: sheet, matching: find.byType(ListTile));
-    expect(rows, findsOneWidget, reason: 'البحث مارجّعش صف نتيجة');
-    expect(_rowText(tester, rows.first), contains('فيه كلمة تفاح'),
-        reason: 'صف النتيجة مش بيوري الرسالة الصح');
-
-    await tester.tap(rows.first);
-    await _settle(tester);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SearchMessagesSheet), findsNothing,
-        reason: 'الشيت ماقفلش بعد اختيار النتيجة');
+    expect(find.text('١ من ١'), findsOneWidget,
+        reason: 'العدّاد مش «١ من ١» — نتيجة واحدة بس فيها «تفاح»');
     expect(_onScreen(tester, 'فيه كلمة تفاح'), isTrue,
         reason: 'الرسالة اللي فيها النتيجة مش ظاهرة في الشات');
-    _verdict('بحث في المحادثة', 'شغال', 'searchMessages + الشيت قفل والرسالة ظاهرة');
+    _verdict('بحث في المحادثة', 'شغال', 'searchMessages + العدّاد + الرسالة ظاهرة');
+    // النط للسطر بيسيب مؤقت ٦٠٠ms (تمرير ناعم). من غير ما نستناه التست
+    // بيسقط بـ«Pending timers» وهو ناجح.
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('بحث في المحادثة: النتيجة القديمة تنط لها الشاشة',
@@ -433,13 +436,10 @@ void main() {
         ),
     ];
     final repo = await _open(tester, messages: many);
-    final sheet = await _search(tester, 'قديمة');
+    await _search(tester, 'قديمة');
     expect(repo.calls.where((c) => c == 'searchMessages:قديمة'), isNotEmpty);
-    final rows = find.descendant(of: sheet, matching: find.byType(ListTile));
-    expect(rows, findsOneWidget, reason: 'البحث مارجّعش صف نتيجة');
-    expect(_rowText(tester, rows.first), contains('رسالة رقم واحد قديمة'));
-
-    await tester.tap(rows.first);
+    expect(find.text('١ من ١'), findsOneWidget,
+        reason: 'العدّاد مش «١ من ١»');
     await _settle(tester);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -481,7 +481,7 @@ void main() {
     final repo = await _open(tester);
     final double trigger = Layout.swipeReplyThreshold;
     await _swipe(tester, 'أهلاً بيك', -(trigger + 30));
-    expect(find.text('رد على سارة'), findsOneWidget,
+    expect(find.byTooltip('إلغاء الرد'), findsOneWidget,
         reason: 'السحب على الفقاعة مافتحش بانر الرد');
 
     await tester.enterText(find.byType(TextField).first, 'رد بالسحب');
@@ -579,14 +579,14 @@ void main() {
     final repo = await _open(tester);
     await _menu(tester, 'أهلاً بيك');
     await _menuItem(tester, 'رد على الرسالة');
-    expect(find.text('رد على سارة'), findsOneWidget);
+    expect(find.byTooltip('إلغاء الرد'), findsOneWidget);
     await tester.tap(find.byTooltip('إلغاء الرد'));
     await _settle(tester);
     await tester.pumpAndSettle();
     // البانر بيتطوي (CollapsibleBar) ويفضل محتواه في الشجرة بارتفاع صفر
     // وبـIgnorePointer — فالمقياس الصح إنه بقى مش قابل للمس، مش إن النص
     // اتشال من الشجرة.
-    expect(find.text('رد على سارة').hitTestable(), findsNothing,
+    expect(find.byTooltip('إلغاء الرد').hitTestable(), findsNothing,
         reason: '«إلغاء الرد» ماقفلش البانر');
 
     await tester.enterText(find.byType(TextField).first, 'من غير رد');
@@ -606,6 +606,12 @@ void main() {
     expect(messageMenuLabel('حذف عندي'), findsWidgets,
         reason: '«حذف عندي» مش متاح على رسالة حد تاني');
     await _menuItem(tester, 'حذف عندي');
+    // الحذف بقى بيسأل الأول (نفس ديالوج «حذف عندي»/«حذف للجميع» بتاع
+    // واتساب) — من غير التأكيد مفيش أي نداء للسيرفر.
+    expect(find.byType(AlertDialog), findsOneWidget,
+        reason: 'ديالوج تأكيد الحذف مافتحش');
+    await tester.tap(find.byKey(const Key('delete_for_me')));
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
     expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')).length, 1,
