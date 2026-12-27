@@ -13129,8 +13129,12 @@ class _StickerMetaPill {
   static const double inset = 6; // design-lint: ok (مقاس عنصر صغير جوه المكوّن)
 
   /// حشو الكبسولة الداخلي.
-  static const double padH = 6; // design-lint: ok (حشو عنصر صغير)
-  static const double padV = 2; // design-lint: ok (حشو عنصر صغير)
+  ///
+  /// الرأسي مش ٢: الخط العربي أطول من اللاتيني و«م» ليها ذيل نازل، فـ٢px
+  /// كانت بتخلّي الوقت ملزوق في قاع الكبسولة. ٣ بيسيب فراغ تحت الذيل
+  /// وفوق الأرقام، وارتفاع الكبسولة بيطلع ~٢٠ مع مقاس الخط (نفس واتساب).
+  static const double padH = 8; // design-lint: ok (حشو عنصر صغير)
+  static const double padV = 3; // design-lint: ok (حشو عنصر صغير)
 
   /// استدارة كاملة: الكبسولة أقصر من نص قطرها فبتطلع بيضاوية.
   static const double radius = 9; // design-lint: ok (استدارة عنصر صغير)

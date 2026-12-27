@@ -126,5 +126,17 @@ void main() {
         reason: 'الكبسولة برّه الملصق — رجعت لتحت تاني');
     expect(pill.bottom, lessThanOrEqualTo(sticker.bottom + 1),
         reason: 'الكبسولة نازلة تحت حرف الملصق');
+
+    // الذيل النازل في الخط العربي («م») مايتقصّش: النص لازم يبقى جوه
+    // الكبسولة بفراغ فوقه وتحته، مش ملزوق في حرفها.
+    final Rect textRect = tester.getRect(timeText);
+    expect(textRect.top - pill.top, greaterThanOrEqualTo(2),
+        reason: 'النص ملزوق في أعلى الكبسولة');
+    expect(pill.bottom - textRect.bottom, greaterThanOrEqualTo(2),
+        reason: 'النص ملزوق في قاع الكبسولة — الذيل النازل بيتقص');
+    expect(textRect.left - pill.left, greaterThanOrEqualTo(4),
+        reason: 'الحشو الأفقي ضيق على الوقت والتك');
+    expect(pill.right - textRect.right, greaterThanOrEqualTo(4),
+        reason: 'الحشو الأفقي ضيق على الوقت والتك');
   });
 }
