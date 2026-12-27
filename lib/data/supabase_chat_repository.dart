@@ -1497,6 +1497,11 @@ class SupabaseChatRepository implements ChatRepository {
     var rerun = false;
     Timer? signalDebounce;
     Timer? pushTimer;
+    /// شبكة أمان: إشارة الـrealtime ممكن تتوه (قناة ماتت، جهاز صحّى من
+    /// النوم، RLS لحظة الإرسال). من غير سحب دوري، الشات المفتوح بيفضل
+    /// قديم **لحد reload** — وده اللي كان بيحصل مع «حذف للجميع»: السيرفر
+    /// نفّذ، والقايمة اتحدّثت، والنص فضل ظاهر في الشات المفتوح.
+    Timer? safetyTimer;
 
     void push() {
       state.trim();
@@ -1891,10 +1896,19 @@ class SupabaseChatRepository implements ChatRepository {
         // مخفية على جهاز واحد بس.
         unawaited(catchUp());
         unawaited(openChannel());
+        // كل ٣٠ ثانية والشات مفتوح: سحب التغييرات (جديد + معدّل +
+        // محذوف) بالـrevision. ده بيمسك أي إشارة ضاعت في أي مسار.
+        safetyTimer?.cancel();
+        safetyTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت مراجعة، مش حركة)
+          if (controller.isClosed) return;
+          unawaited(catchUp());
+        });
       },
       onCancel: () async {
         signalDebounce?.cancel();
         pushTimer?.cancel();
+        safetyTimer?.cancel();
+        safetyTimer = null;
         final current = channel;
         channel = null;
         // شاشة تانية ممكن تكون فتحت نفس المحادثة واشتركت قبل ما الاشتراك

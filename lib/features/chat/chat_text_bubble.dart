@@ -66,6 +66,19 @@ class ChatTextBubble extends StatelessWidget {
   static const int _longLines = 10;
   static const int _collapsedLines = 10;
 
+  /// سطر ثابت لكل الرسالة: الطول بيتحدد من التوكن مش من أطول جلايف.
+  static StrutStyle _strut(TextStyle style) => StrutStyle(
+        fontSize: style.fontSize ?? ChatTypography.messageSize,
+        height: style.height ?? ChatTypography.messageHeight,
+        forceStrutHeight: true,
+      );
+
+  /// مفيش فراغ زايد فوق أول سطر ولا تحت آخر سطر.
+  static const TextHeightBehavior _heightBehavior = TextHeightBehavior(
+    applyHeightToFirstAscent: false,
+    applyHeightToLastDescent: false,
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = AppChatColors.of(context);
@@ -139,6 +152,10 @@ class ChatTextBubble extends StatelessWidget {
             maxLines: maxLines,
             textAlign: TextAlign.start,
             textScaler: scaler,
+            // نفس السترت والسلوك اللي بيترسم بيهم، وإلا القياس بيطلع
+            // أطول من الرسم والفقاعة بتاخد ارتفاع مش بتستخدمه.
+            strutStyle: _strut(measureStyle),
+            textHeightBehavior: _heightBehavior,
           )..layout(maxWidth: width);
           double wide = 0;
           for (final LineMetrics m in tp.computeLineMetrics()) {
@@ -174,6 +191,12 @@ class ChatTextBubble extends StatelessWidget {
                   // start بتتحل على اتجاه النص نفسه، مش على اتجاه الواجهة.
                   textAlign: TextAlign.start,
                   textDirection: dir,
+                  // سطر ثابت مهما اختلط عربي/لاتيني أو ظهر إيموجي: من غير
+                  // `forceStrutHeight` السطر بيقفز لما يبقى فيه إيموجي.
+                  strutStyle: _strut(style),
+                  // الفراغ الزايد بيتوزّع افتراضيًا فوق أول سطر وتحت آخر
+                  // سطر — وده اللي كان بيخلّي ارتفاع السطر 1.73 يبان واسع.
+                  textHeightBehavior: _heightBehavior,
                 ),
               ),
               // الوقت بينزل 2dp تحت خط أساس آخر سطر (مقاس من لقطة
