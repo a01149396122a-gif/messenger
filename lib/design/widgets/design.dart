@@ -10,6 +10,7 @@ library;
 
 export './app_button.dart';
 export './app_card.dart';
+export './app_fab.dart';
 export './app_field.dart';
 export './app_header.dart';
 export './bubble_enter.dart';

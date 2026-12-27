@@ -941,6 +941,9 @@ abstract final class Sizes {
   static const double iconXxl = 32;
   static const double tickIcon = 16;
   static const double touchTargetMin = 48;
+
+  /// الزر العائم (محادثة جديدة / لوحة الأرقام): ٥٦dp.
+  static const double fab = 56;
   static const double avatarSm = 40;
   static const double avatarMd = 52;
   static const double avatarLg = 64;

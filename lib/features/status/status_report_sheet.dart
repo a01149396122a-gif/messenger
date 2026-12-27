@@ -136,27 +136,24 @@ class _ReportSheetState extends State<_ReportSheet> {
                 width: double.infinity,
                 height: 48,
                 child: AppFilledButton(
-                  onPressed: _sending ? null : _submit,
+                  onPressed: _submit,
+                  // حالة التحميل من المكوّن نفسه: مؤشر بحجم سطر النص
+                  // وبلون نص الزرار، بدل مؤشر ١٨ متعمول هنا.
+                  loading: _sending,
                   style: FilledButton.styleFrom(
                     backgroundColor: t.dangerFill,
                     foregroundColor: t.onDangerFill,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(context.radii.xl),
+                      // زاوية الأزرار في التطبيق ١٢ (Corners.medium). كانت
+                      // radii.xl (٢٤) — الزرار الوحيد في التطبيق بالشكل ده.
+                      borderRadius:
+                          BorderRadius.circular(Corners.medium),
                     ),
                   ),
-                  child: _sending
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: t.onDangerFill,
-                          ),
-                        )
-                      : const Text(
-                          'إرسال البلاغ',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
+                  child: const Text(
+                    'إرسال البلاغ',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ),

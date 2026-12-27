@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/design_tokens.dart';
 import './pressable.dart';
 
 /// `FilledButton` بلفّة [Pressable]: نفس الزرار بالظبط، بس بيصغّر لـ0.97 أول
@@ -11,6 +12,11 @@ import './pressable.dart';
 ///
 /// الطبقة (الـoverlay) مش من هنا: الزرار بيدّيها من الثيم، عشان مايبقاش
 /// فيه لونين ضغط فوق بعض. اللفّة دي مسؤولة عن التصغير بس.
+///
+/// [loading] هو حالة التحميل الموحّدة: بيقفل الزرار ويحط مؤشر بحجم
+/// [Sizes.iconMd] مكان المحتوى، وبلون نص الزرار نفسه (من [style] أو من
+/// الثيم) — فمفيش زرار بيرسم مؤشره بلون مختلف، ومفيش قفزة في العرض لأن
+/// المؤشر بيقعد في نفس مكان المحتوى.
 class AppFilledButton extends StatelessWidget {
   const AppFilledButton({
     super.key,
@@ -19,6 +25,7 @@ class AppFilledButton extends StatelessWidget {
     this.style,
     this.focusNode,
     this.autofocus = false,
+    this.loading = false,
   })  : icon = null,
         tonal = false;
 
@@ -31,6 +38,7 @@ class AppFilledButton extends StatelessWidget {
     this.style,
     this.focusNode,
     this.autofocus = false,
+    this.loading = false,
   })  : child = label,
         tonal = false;
 
@@ -43,6 +51,7 @@ class AppFilledButton extends StatelessWidget {
     this.style,
     this.focusNode,
     this.autofocus = false,
+    this.loading = false,
   })  : child = label,
         tonal = true;
 
@@ -54,39 +63,68 @@ class AppFilledButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
+  /// بيحمّل: الزرار مقفول والمؤشر بدل المحتوى. الشكل ما بينطّش لأن
+  /// المؤشر بياخد نفس مقاس سطر النص.
+  final bool loading;
+
+  /// لون المؤشر = لون نص الزرار في نفس الحالة (المعطّلة وقت التحميل)،
+  /// عشان المؤشر ما يطلعش أخضر على زرار أحمر أو أسود على زرار ذهبي.
+  Color _spinnerColor(BuildContext context, Set<WidgetState> states) {
+    final Color? fromStyle = style?.foregroundColor?.resolve(states);
+    if (fromStyle != null) return fromStyle;
+    final ButtonStyle? themed = Theme.of(context).filledButtonTheme.style;
+    return themed?.foregroundColor?.resolve(states) ??
+        Theme.of(context).colorScheme.onPrimary;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool enabled = onPressed != null && !loading;
+    final Set<WidgetState> states = enabled
+        ? const <WidgetState>{}
+        : const <WidgetState>{WidgetState.disabled};
+
+    final Widget content = loading
+        ? SizedBox.square(
+            dimension: Sizes.iconMd,
+            child: CircularProgressIndicator(
+              strokeWidth: Sizes.ringSpread,
+              color: _spinnerColor(context, states),
+            ),
+          )
+        : child;
+
     final Widget button;
-    if (icon == null) {
+    if (icon == null || loading) {
       button = FilledButton(
-        onPressed: onPressed,
+        onPressed: enabled ? onPressed : null,
         style: style,
         focusNode: focusNode,
         autofocus: autofocus,
-        child: child,
+        child: content,
       );
     } else if (tonal) {
       button = FilledButton.tonalIcon(
-        onPressed: onPressed,
+        onPressed: enabled ? onPressed : null,
         style: style,
         focusNode: focusNode,
         autofocus: autofocus,
         icon: icon!,
-        label: child,
+        label: content,
       );
     } else {
       button = FilledButton.icon(
-        onPressed: onPressed,
+        onPressed: enabled ? onPressed : null,
         style: style,
         focusNode: focusNode,
         autofocus: autofocus,
         icon: icon!,
-        label: child,
+        label: content,
       );
     }
 
     return Pressable(
-      enabled: onPressed != null,
+      enabled: enabled,
       // الطبقة من الزرار نفسه (الثيم) — هنا التصغير بس.
       overlay: false,
       child: button,
