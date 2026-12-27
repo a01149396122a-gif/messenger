@@ -2185,12 +2185,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return ChoiceChip(
       showCheckmark: false,
       side: BorderSide(
-        color: selected ? accent : context.colors.border,
+        color: selected
+            ? accent
+            : context.colors.border.withValues(alpha: Opacities.a35),
         width: Sizes.borderWidth,
       ),
-      // شفاف بأكسنت ألفاه صفر بدل اللون الخام، عشان بوابة الألوان
-      // الخام تفضل على حدها.
-      backgroundColor: accent.withValues(alpha: 0),
+      backgroundColor: context.colors.card.withValues(alpha: Opacities.a60),
       selectedColor: accent.withValues(alpha: Opacities.a16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
@@ -2461,7 +2461,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الأفاتار من المكتبة: صورة حقيقية للطرف التاني أو للجروب، والمحفوظات
     // بأيقونة كتاب على نفس الدايرة. الحلقة والنقطة مش مستخدمة هنا عشان
     // الشكل ما يتغيرش.
-    final Widget leading = saved
+    final bool isSelected = _selectedIds.contains(chat.id);
+    final Widget avatarWidget = saved
         ? RsAvatar.child(
             size: RsAvatarSize.list,
             name: title,
@@ -2498,6 +2499,37 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
             ),
           );
+
+    final Widget leading = isSelected
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              avatarWidget,
+              PositionedDirectional(
+                bottom: 0,
+                end: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.p.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: context.p.bg,
+                      width: Sizes.borderWidth * 2,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.u2),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: Sizes.iconXs,
+                      color: scheme.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : avatarWidget;
 
     // الصف من المكتبة: نفس اللمسة، ونفس الضغطة المطولة، ونفس الشارة —
     // بس الشكل من مكان واحد.
@@ -2626,6 +2658,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     ));
   }
 
+  Widget _chatsTabIcon(Widget icon, List<ChatSummary>? chats) {
+    if (chats == null || chats.isEmpty) return icon;
+    int unreadChats = 0;
+    for (final c in chats) {
+      if ((_flags[c.id]?.archived ?? false)) continue;
+      if (_unreadOf(c) > 0) unreadChats++;
+    }
+    if (unreadChats <= 0) return icon;
+    return Badge(
+      label: Text(unreadChats > 99 ? '+${Ar.number(99)}' : Ar.number(unreadChats)),
+      child: icon,
+    );
+  }
+
   /// شريط البحث اللي تحت الهيدر (فريم ٠٠٢): كبسولة بلون حقل الكتابة،
   /// أيقونة بحث على البداية ونص «ابحث». دوسة واحدة بتفتح وضع البحث
   /// الموجود (نفس `_toggleSearch`)، فالشريط ده مدخل مش حقل تاني.
@@ -2644,8 +2690,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         // «ابحث ابحث». الاسم اللي فوق كفاية.
         excludeSemantics: true,
         child: Material(
-          color: context.colors.card,
-          borderRadius: BorderRadius.circular(Radii.pill),
+          color: context.p.field ?? context.colors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            side: BorderSide(
+              color: context.colors.border.withValues(alpha: Opacities.a28),
+              width: Sizes.borderWidth,
+            ),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: const Key('chat_search_bar'),
@@ -2791,30 +2843,46 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (int i) => setState(() {
-          _tab = i;
-          _showArchived = false;
-          if (_searching) _toggleSearch();
-        }),
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: 'الدردشات',
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: context.colors.border.withValues(alpha: Opacities.a20),
+              width: Sizes.dividerThickness,
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.donut_large_outlined),
-            selectedIcon: Icon(Icons.donut_large),
-            label: 'التحديثات',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.call_outlined),
-            selectedIcon: Icon(Icons.call),
-            label: 'المكالمات',
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (int i) => setState(() {
+            _tab = i;
+            _showArchived = false;
+            if (_searching) _toggleSearch();
+          }),
+          destinations: <NavigationDestination>[
+            NavigationDestination(
+              icon: _chatsTabIcon(
+                const Icon(Icons.chat_bubble_outline),
+                chats,
+              ),
+              selectedIcon: _chatsTabIcon(
+                const Icon(Icons.chat_bubble),
+                chats,
+              ),
+              label: 'الدردشات',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.donut_large_outlined),
+              selectedIcon: Icon(Icons.donut_large),
+              label: 'التحديثات',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.call_outlined),
+              selectedIcon: Icon(Icons.call),
+              label: 'المكالمات',
+            ),
+          ],
+        ),
       ),
       body: _tab == 1
           ? StatusPage(

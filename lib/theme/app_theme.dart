@@ -631,6 +631,73 @@ class AppTheme {
         color: colors.textSecondary,
         size: sizes.iconLg,
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: p.bg,
+        surfaceTintColor: const Color(0x00000000),
+        elevation: 0,
+        indicatorColor: p.accent.withValues(alpha: isDark ? 0.20 : 0.14),
+        indicatorShape: const StadiumBorder(),
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? p.accent : colors.textSecondary,
+            size: sizes.iconLg,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
+          final selected = states.contains(WidgetState.selected);
+          return typography.caption.copyWith(
+            fontFamily: appFont,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? colors.textPrimary : colors.textSecondary,
+          );
+        }),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.card,
+        surfaceTintColor: const Color(0x00000000),
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radii.lg),
+          side: BorderSide(
+            color: colors.border.withValues(alpha: isDark ? 0.35 : 0.25),
+            width: sizes.borderWidth,
+          ),
+        ),
+        textStyle: typography.body.copyWith(
+          color: colors.textPrimary,
+          fontFamily: appFont,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+          return states.contains(WidgetState.selected)
+              ? colors.onPrimary
+              : colors.textSecondary;
+        }),
+        trackColor: WidgetStateProperty.resolveWith<Color>((states) {
+          return states.contains(WidgetState.selected)
+              ? colors.primary
+              : colors.card;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color>((states) {
+          return states.contains(WidgetState.selected)
+              ? colors.primary
+              : colors.border.withValues(alpha: 0.6);
+        }),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: colors.primary,
+        linearTrackColor: colors.border.withValues(alpha: 0.25),
+      ),
+      badgeTheme: BadgeThemeData(
+        backgroundColor: colors.unreadBadgeBg,
+        textColor: colors.unreadBadgeText,
+        textStyle: typography.badge.copyWith(
+          fontFamily: appFont,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       // حقول الكتابة: تسمية عائمة بتقعد فوق الحد وفيها خلفية بتقطع الخط،
       // ومسافات متساوية فوق وتحت عشان التسمية ما تتقصش عند الفوكس.
       inputDecorationTheme: InputDecorationTheme(
