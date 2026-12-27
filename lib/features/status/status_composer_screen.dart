@@ -792,7 +792,9 @@ class _Header extends StatelessWidget {
                     width: 72,
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(Radii.r20),
+                      // نفس زاوية كل أزرار التطبيق (١٢). كانت ٢٠، فزر
+                      // «نشر» كان الزرار الوحيد بشكل تالت.
+                      borderRadius: BorderRadius.circular(Corners.medium),
                     ),
                     child: TextButton(
                       onPressed: onPublish,
@@ -803,7 +805,7 @@ class _Header extends StatelessWidget {
                         minimumSize: const Size(72, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(Radii.r20),
+                          borderRadius: BorderRadius.circular(Corners.medium),
                         ),
                       ),
                       child: publishing

@@ -7,6 +7,7 @@ import '../../core/haptics/app_haptics.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
+import '../../design/widgets/app_fab.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart';
 import 'call_dialer_screen.dart';
@@ -328,12 +329,15 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'لوحة الأرقام',
+      // نفس الزر العائم بتاع قائمة المحادثات (`AppFab`): قبل كده كان
+      // `FloatingActionButton` خام، فكان بياخد لون M3 التلقائي (أخضر
+      // باهت) ويطلع بشكل تاني خالص لنفس الدور.
+      floatingActionButton: AppFab(
+        label: 'لوحة الأرقام',
+        icon: Icons.dialpad_rounded,
         onPressed: () => Navigator.of(context).push(
           AppPageRoute<void>(builder: (_) => const CallDialerScreen()),
         ),
-        child: const Icon(Icons.dialpad_rounded),
       ),
       body: DesktopSettingsBody(
         child: Column(

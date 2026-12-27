@@ -3220,54 +3220,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ],
       ),
-      // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.
-      // المواصفة: توهج ذهبي على زر المحادثة الجديدة (وممنوع في أي مكان
-      // تاني: لا صفوف ولا فقاعات).
-      // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
-      // ذهبية، وتوهج ذهبي.
+      // الزر العائم: مكوّن واحد للعائم في التطبيق (`AppFab`) — ٥٦dp،
+      // استدارة ١٦، خلفية كارت، حد ذهبي رفيع، أيقونة ذهبية، وتوهج ذهبي.
       // في الأفقي (ارتفاع < 480) الزر العائم بيقع في نص القايمة (الـ
       // viewport ١٢٠px) ويغطّي صف محادثة، فبيتحوّل لأيقونة في الهيدر.
-      floatingActionButton: (_tab != 0 || _selecting || _tight) ? null : Tooltip(
-        message: 'محادثة جديدة',
-        // نفس السبب: الـTooltip بيضيف اسم، والـSemantics تحته بيضيف نفس
-        // الاسم — «محادثة جديدة محادثة جديدة».
-        excludeFromSemantics: true,
-        child: Semantics(
-          button: true,
-          label: 'محادثة جديدة',
-          child: Pressable(
-            enabled: !_busy,
-            scale: 1,
-            borderRadius: BorderRadius.circular(Radii.r16),
-            child: Material(
-              color: context.colors.card,
-              borderRadius: BorderRadius.circular(Radii.r16),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: _busy ? null : _showNewChatSheet,
-                child: Container(
-                  key: const Key('new_chat_fab'),
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(Radii.r16),
-                    border: Border.all(
-                      color: context.colors.accentGoldBorder,
-                      width: Sizes.borderWidth,
-                    ),
-                    boxShadow: context.shadows.goldGlow,
-                  ),
-                  child: Icon(
-                    Icons.chat_rounded,
-                    size: Sizes.iconLg,
-                    color: context.colors.accentGold,
-                  ),
-                ),
-              ),
+      floatingActionButton: (_tab != 0 || _selecting || _tight)
+          ? null
+          : AppFab(
+              label: 'محادثة جديدة',
+              icon: Icons.chat_rounded,
+              innerKey: const Key('new_chat_fab'),
+              onPressed: _busy ? null : _showNewChatSheet,
             ),
-          ),
-        ),
-      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (int i) => setState(() {
