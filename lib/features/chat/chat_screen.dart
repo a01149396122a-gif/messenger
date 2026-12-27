@@ -5619,7 +5619,10 @@ class _ChatScreenState extends State<ChatScreen>
         metadata: const <String, dynamic>{},
       );
       if (mounted) {
-        setState(() => _putUnlessNewer(tombstone));
+        setState(() {
+          _deleteFailed.remove(message.id);
+          _putUnlessNewer(tombstone);
+        });
         _scheduleCacheSave();
       }
       // الردود اللي بتقتبس الرسالة دي: الاقتباس بيتعرض من اللمحة المحفوظة
@@ -5629,7 +5632,11 @@ class _ChatScreenState extends State<ChatScreen>
       if (mounted) _toast('الرسالة اتحذفت');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _putUnlessNewer(message));
+      setState(() {
+        // العلامة على الصف تفضل لحد ما الحذف ينجح — مش التوست اللي بيختفي.
+        _deleteFailed.add(message.id);
+        _putUnlessNewer(message);
+      });
       // حد السرعة (٣٠ حذف في الدقيقة) مش فشل: «استنى شوية». والسيرفر
       // بيرجّعه 429 أو 500، الاتنين بيتقروا من هنا.
       final SendRateLimit? rate = SendRateLimit.from(e);
@@ -6484,6 +6491,14 @@ class _ChatScreenState extends State<ChatScreen>
   /// بتفلتر كمان — لأن الإخفاء على السيرفر بيستثني الصف من القراءة، وأي
   /// مسار تاني (بث، نسخة قديمة، RPC) ممكن يرجّعه.
   final Set<String> _hidden = <String>{};
+
+  /// رسايل فشل «حذف للجميع» عليها. العلامة بتفضل على الصف لحد ما الحذف
+  /// ينجح أو المستخدم يدوس عليها تحاول تاني.
+  ///
+  /// ليه مش توست بس: التوست بيعيش ٦ ثواني، ونصه بيطلب من المستخدم يستنى
+  /// الشبكة ترجع — والانتظار ده ممكن ياخد دقايق. بعد ما التوست يختفي كان
+  /// مفيش أي أثر إن الحذف فشل، ومفيش زرار يحاول تاني.
+  final Set<String> _deleteFailed = <String>{};
 
   /// آخر `cleared_seq` عرفناه («مسح المحادثة عندي») — أي رسالة تحته ممنوعة
   /// تظهر، سواء جاية من الكاش أو من السيرفر.
@@ -8871,6 +8886,63 @@ class _ChatScreenState extends State<ChatScreen>
     return width;
   }
 
+  /// علامة فشل «حذف للجميع» على الصف نفسه.
+  ///
+  /// بتفضل لحد ما الحذف ينجح (أو المستخدم يدوس عليها تحاول تاني)، عشان
+  /// المستخدم ما يقعدش يدوّر على زرار اختفى مع توست.
+  /// المستخدم شال العلامة بنفسه: بنسكت عن الرسالة دي، والضغطة المطوّلة
+  /// بترجع تفتح القائمة العادية.
+  void _dismissDeleteFailure(ChatMessage message) {
+    if (!_deleteFailed.contains(message.id)) return;
+    setState(() => _deleteFailed.remove(message.id));
+  }
+
+  Widget _deleteFailedMark(ChatMessage message) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.u6),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        widthFactor: 1,
+        child: InkWell(
+          onTap: () => unawaited(_retryDeleteForEveryone(message)),
+          borderRadius: BorderRadius.circular(Radii.r6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.u4,
+              vertical: Space.u2,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.error_outline, size: 13, color: c.danger),
+                const SizedBox(width: Space.u4),
+                Text(
+                  'الحذف فشل — حاول تاني',
+                  style: TextStyle(
+                    fontSize: 11, // design-lint: ok (شارة صغيرة جوه الفقاعة)
+                    color: c.danger,
+                  ),
+                ),
+                const SizedBox(width: Space.u6),
+                // شيل العلامة: المستخدم شافها وقرر يكمل.
+                InkWell(
+                  onTap: () => _dismissDeleteFailure(message),
+                  borderRadius: BorderRadius.circular(Radii.r6),
+                  child: Semantics(
+                    label: 'شيل علامة فشل الحذف',
+                    button: true,
+                    child: Icon(Icons.close, size: 13, color: c.danger),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _meta(ChatMessage message, {required bool mine, Color? overlayOn}) {
     final c = AppChatColors.of(context);
     // الميتا بتترسم جوه الفقاعة، فالخلفية معروفة.
@@ -9250,9 +9322,15 @@ class _ChatScreenState extends State<ChatScreen>
     // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
     // كل مسارات فتح أفعال الرسالة (ضغط مطوّل، كليك يمين، وزرار ⋮ على
     // الـhover) بتمشي من هنا، عشان ما يبقاش كل مسار بيعمل حاجة لوحده.
+    // لو الحذف للجميع فشل، الضغطة المطوّلة على الرسالة بتحاول تاني على طول
+    // (النداء idempotent: نفس العملية، ونفس النتيجة لو فشلت تاني). القائمة
+    // العادية بترجع أول ما المستخدم يشيل العلامة.
+    final bool retryDelete = _deleteFailed.contains(message.id);
     final VoidCallback openActions = message.isLocal
         ? () => unawaited(_localMessageMenu(message))
-        : () => _openMessageMenu(message);
+        : retryDelete
+            ? () => unawaited(_retryDeleteForEveryone(message))
+            : () => _openMessageMenu(message);
 
     return Align(
       // جهة الفقاعة: الصادر عند end (شمال في RTL) والوارد عند start (يمين
@@ -9548,6 +9626,10 @@ class _ChatScreenState extends State<ChatScreen>
                       child: _meta(message, mine: mine),
                     ),
                   ),
+                // العلامة آخر حاجة في الفقاعة: سطر حالة تحت الرسالة، مش
+                // عنوان فوقها.
+                if (_deleteFailed.contains(message.id))
+                  _deleteFailedMark(message),
                     ],
                   ),
                 ),
