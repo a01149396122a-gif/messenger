@@ -165,14 +165,23 @@ def main() -> int:
     head_ranges = {f: changed_ranges(args.base, args.head, f) for f in head_files}
 
     # 1) الملفات الساخنة، اللقطات المرجعية، وتكرار الـimport
+    hotspots_touched: list[str] = []
     for path in head_files:
         if path.startswith("test/shots/") and path.endswith(".png"):
             errors.append(f"FORBIDDEN golden update outside CI: {path} (KNOWN_BUGS #10)")
         if path in HOTSPOTS:
-            warnings.append(f"HOTSPOT touched: {path} — coordinate merge order!")
+            hotspots_touched.append(path)
         if path.endswith(".dart"):
             for dup in duplicate_imports_in_ref(args.head, path):
                 errors.append(f"DUPLICATE IMPORT in {path}: {dup}")
+
+    # تحذير واحد للرن كله، مش سطر لكل ملف: التحذير المتكرر بيتعلّم الناس
+    # يتجاهلوا التحذير نفسه.
+    if hotspots_touched:
+        warnings.append(
+            f"HOTSPOT: {len(hotspots_touched)} ملف ساخن اتلمس "
+            f"({', '.join(hotspots_touched)}) — رتّب ترتيب الدمج."
+        )
 
     # 2) مقارنة HEAD ضد كل فروع الوكلاء التانية
     if args.no_cross_branch:

@@ -15,6 +15,10 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent / ".github" / "test_failures_baseline.txt"
 LINE = re.compile(r"(test/[A-Za-z0-9_./-]+\.dart): .*\[E\]")
+# سطر النتيجة النهائي في --reporter compact:
+#   +2949 ~159 -363: Some tests failed.
+#   +3012: All tests passed!
+SUMMARY = re.compile(r"(?:\d+:\d+ )?\+\d+(?: ~\d+)?(?: -\d+)?: (?:All tests passed!|Some tests failed\.?)")
 
 # ملفات «runner»: بتشغّل ملفات تست تانية جوه عمليات منفصلة، فكل فشل جوه ملف
 # تابع بيتحسب مرتين — مرة في ملفه ومرة في الـrunner. عدّ مزدوج = بوابة بتقول
@@ -49,6 +53,15 @@ def count_failures(text: str) -> dict[str, int]:
 
 def main() -> int:
     text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace") if len(sys.argv) > 1 else sys.stdin.read()
+    # لوج فاضي أو مقطوع = البوابة مش بتقدر تحكم. من غير الفحص ده، أي لوج ناقص
+    # (سقف وقت، timeout، tee اتقطع) بيعدّي كـ"مفيش فشل جديد" — بوابة بتعدّي من
+    # غير ما تفحص أسوأ من مفيش بوابة.
+    if not SUMMARY.search(text):
+        print(f"FAIL: اللوج مفيهوش سطر النتيجة النهائي (+N ~N -N: ...). "
+              f"الرن اتقطع أو السويت مكمّلتش — مش ممكن الحكم على الفشل. "
+              f"حجم اللوج: {len(text)} حرف.")
+        return 1
+
     baseline = load_baseline()
     now = count_failures(text)
 

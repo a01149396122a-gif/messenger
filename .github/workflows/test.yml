@@ -1,5 +1,20 @@
 name: test
 
+# ليه الوركفلو مقسوم:
+# السويت الكاملة بتاخد ٨٠+ دقيقة، والفرع بياخد push كل كام دقيقة — فكان بيبقى
+# فيه ٣ رنّات شغّالة في نفس الوقت ومحدش بيخلص، والطابور عمره ما بيفضى. القسمة:
+#   push              → analyze + الوحدات النقية بس (مفيش رندر). سقف ١٠ دقايق،
+#                       والـpush الجديد بيلغي اللي قبله — ده صح للبوابة السريعة.
+#   PR لـmain          → السويت الكاملة.
+#   كل ليلة ٢ص UTC     → السويت الكاملة (٤ص القاهرة).
+#   workflow_dispatch  → الاتنين.
+# السويت الكاملة من غير cancel-in-progress: كل رن يخلص، عشان أرقامه تبقى
+# قابلة للمقارنة بالبيسلاين.
+#
+# TZ: البوابة كانت بتشتغل UTC وجهاز المطوّر Africa/Cairo. التستات بتستخدم
+# DateTime.now() في بياناتها، فأي لابل مشتق من الساعة بيفرق. التثبيت هنا بيخلّي
+# الـCI زي الجهاز.
+
 on:
   push:
     branches:
@@ -11,21 +26,32 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
   pull_request:
+    branches:
+      - main
     paths:
       - 'lib/**'
       - 'test/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+  schedule:
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
-concurrency:
-  group: test-${{ github.sha }}
-  cancel-in-progress: true
+env:
+  TZ: Africa/Cairo
 
 jobs:
-  analyze-and-test:
+  # ============================================================
+  # البوابة السريعة: اللي بيمنع الـpush من إنه يعدّي وهو مكسور.
+  # ملفات اللي فيها testWidgets() محتاجة رندر وسيبت بره البوابة دي عن قصد.
+  # ============================================================
+  fast:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
+    concurrency:
+      group: test-fast-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -36,9 +62,54 @@ jobs:
       - run: flutter pub get
       - name: analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      # السويت فيها فشل قديم معروف (بيسلاين في .github/test_failures_baseline.txt).
-      # الخطوة دي مش بتفشّل الـjob؛ اللي بيفشّله هو البوابة اللي بعدها، وبتفشل
-      # بس لو ظهر فشل جديد أو رقم ملف زاد — عشان الرقم ينزل وميطلعش.
+
+      # continue-on-error هنا مقصود: السويت فيها فشل قديم معروف مسجّل في
+      # .github/test_failures_baseline.txt. اللي بيفشّل الـjob هي البوابة اللي
+      # بعدها، وبتفشل بس لو ظهر فشل جديد أو رقم ملف زاد. بتتشال لما البيسلاين
+      # يفضل فاضي.
+      - name: وحدات نقية (مفيش رندر)
+        id: pure
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mapfile -t PURE < <(grep -rL 'testWidgets(' test --include='*_test.dart' | sort || true)
+          echo "ملفات الوحدات النقية: ${#PURE[@]}"
+          if [ "${#PURE[@]}" -eq 0 ]; then
+            echo "::error::مفيش ولا ملف وحدة نقية اتلقى — الاختيار نفسه بايظ."
+            exit 1
+          fi
+          printf '%s\n' "${PURE[@]}" > /tmp/pure_files.txt
+          # سقف داخلي أقل من سقف الـjob، عشان بوابة الفشل تلحق تشتغل وتقول
+          # إن اللوج مقطوع بدل ما الـjob يموت من غير رسالة.
+          timeout 420 flutter test --reporter compact "${PURE[@]}" 2>&1 | tee /tmp/pure.log
+      - name: بوابة الفشل (مفيش فشل جديد)
+        run: python3 tool/test_failures_gate.py /tmp/pure.log
+
+  # ============================================================
+  # السويت الكاملة: PR لـmain، كل ليلة، أو تشغيل يدوي.
+  # ============================================================
+  full:
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # ١٢٠ مش ٩٠: الرن اللي خلص على 48d112d خد ٨٢ دقيقة، و٩٠ سقف ضيّق بيخلّي
+    # الرن يموت بدل ما يقول فشل إيه.
+    timeout-minutes: 120
+    concurrency:
+      group: test-full-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      # continue-on-error: نفس السبب اللي فوق — البيسلاين بيحمل الفشل القديم،
+      # والبوابة اللي بعده هي الحكم. بتتشال لما البيسلاين يفضل فاضي.
       - name: test
         id: suite
         continue-on-error: true
