@@ -26,9 +26,27 @@ object IncomingIntent {
         }
     }
 
+    /// نص المشاركة: تطبيق تاني ممكن يحط أي نوع مكان النص، و`getStringExtra`
+    /// بيرمي ClassCastException في الحالة دي — والنداء ده جوه `onCreate`
+    /// بتاع MainActivity قبل ما Flutter يشتغل.
+    private fun sharedText(intent: Intent): String? {
+        val raw = try {
+            @Suppress("DEPRECATION")
+            intent.extras?.get(Intent.EXTRA_TEXT)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val text = when (raw) {
+            is String -> raw
+            is Number, is Boolean, is CharSequence -> raw.toString()
+            else -> null
+        }
+        return text?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     private fun share(context: Context, intent: Intent): Map<String, Any?>? {
         val stream = streamUri(intent)
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
+        val text = sharedText(intent)
         if (stream == null) {
             if (text == null) return null
             return mapOf("kind" to "share", "text" to text)
@@ -58,7 +76,7 @@ object IncomingIntent {
     private fun shareMultiple(context: Context, intent: Intent): Map<String, Any?>? {
         val uris = streams(intent)
         if (uris.isEmpty()) return null
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
+        val text = sharedText(intent)
         val paths = ArrayList<String>()
         val names = ArrayList<String>()
         var type = intent.type?.takeIf { it.isNotBlank() && it != "*/*" }

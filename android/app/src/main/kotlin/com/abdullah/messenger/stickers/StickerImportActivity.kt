@@ -2,6 +2,7 @@ package com.abdullah.messenger.stickers
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -67,7 +69,17 @@ class StickerImportActivity : Activity() {
         root.addView(card, lp)
         setContentView(root)
 
-        dispatchIntent(intent)
+        // أي استثناء هنا كان بيقتل التطبيق قبل ما أي واجهة تظهر (ده اللي
+        // بيطلّع «التطبيق توقف» من غير أي تفسير). بقى بيتحوّل لكارت خطأ
+        // فيه نوع الاستثناء ونصه، فلو حصل تاني السبب يبقى في لقطة واحدة.
+        try {
+            dispatchIntent(intent)
+        } catch (error: Throwable) {
+            Log.e(TAG, "sticker import intent failed", error)
+            runCatching {
+                showErrorAndFinishOption(StickerImportError.InvalidIntent(describe(error)))
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -99,22 +111,29 @@ class StickerImportActivity : Activity() {
     private fun handleEnableStickerPack(i: Intent) {
         // المعرّف بييجي باسمين في التطبيقات المختلفة؛ واتساب نفسه بيستخدم
         // sticker_pack_identifier، وغيرها sticker_pack_id.
-        val packId = (i.getStringExtra(EXTRA_PACK_ID)
-            ?: i.getStringExtra(EXTRA_PACK_IDENTIFIER)).orEmpty()
-        val authority = i.getStringExtra(EXTRA_PACK_AUTHORITY).orEmpty()
-        val packName = i.getStringExtra(EXTRA_PACK_NAME)
+        val packId = (stringExtra(i, EXTRA_PACK_ID)
+            ?: stringExtra(i, EXTRA_PACK_IDENTIFIER)).orEmpty()
+        val authority = stringExtra(i, EXTRA_PACK_AUTHORITY).orEmpty()
+        val packName = stringExtra(i, EXTRA_PACK_NAME)
 
         showLoading("بقرا حزمة الملصقات…")
         ioExecutor.execute {
-            val res = importer.fetchPreviewFromProvider(authority, packId, packName)
+            // الخيط ده كان ممكن يموت باستثناء غير ملتقط (فتح قاعدة
+            // البيانات مثلًا)، والاستثناء ده بيقتل العملية كلها برضه.
+            val res = try {
+                importer.fetchPreviewFromProvider(authority, packId, packName)
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker preview failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
+            }
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 when (res) {
                     is FetchResult.Ok -> {
                         currentPreview = res.value
-                        showPreview(res.value)
+                        guardUi { showPreview(res.value) }
                     }
-                    is FetchResult.Err -> showErrorAndFinishOption(res.error)
+                    is FetchResult.Err -> guardUi { showErrorAndFinishOption(res.error) }
                 }
             }
         }
@@ -127,7 +146,12 @@ class StickerImportActivity : Activity() {
         }
         showLoading("بستورد ملف الملصقات…")
         ioExecutor.execute {
-            val res = importer.importFromWastickersZip(uri, uri.lastPathSegment)
+            val res = try {
+                importer.importFromWastickersZip(uri, uri.lastPathSegment)
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker zip import failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
+            }
             mainHandler.post { handleCommitResult(res) }
         }
     }
@@ -140,11 +164,16 @@ class StickerImportActivity : Activity() {
         }
         showLoading("بضيف الملصق لرسايل…")
         ioExecutor.execute {
-            val mime = contentResolver.getType(uri).orEmpty()
-            val res = if (mime.contains("zip") || uri.toString().endsWith(".wastickers", true)) {
-                importer.importFromWastickersZip(uri, uri.lastPathSegment)
-            } else {
-                importer.importFromWebpUris(listOf(uri))
+            val res = try {
+                val mime = contentResolver.getType(uri).orEmpty()
+                if (mime.contains("zip") || uri.toString().endsWith(".wastickers", true)) {
+                    importer.importFromWastickersZip(uri, uri.lastPathSegment)
+                } else {
+                    importer.importFromWebpUris(listOf(uri))
+                }
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker share import failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
             }
             mainHandler.post { handleCommitResult(res) }
         }
@@ -158,7 +187,12 @@ class StickerImportActivity : Activity() {
         }
         showLoading("بضيف ${uris.size} ملصق لرسايل…")
         ioExecutor.execute {
-            val res = importer.importFromWebpUris(uris)
+            val res = try {
+                importer.importFromWebpUris(uris)
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker multi import failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
+            }
             mainHandler.post { handleCommitResult(res) }
         }
     }
@@ -167,7 +201,12 @@ class StickerImportActivity : Activity() {
         val preview = currentPreview ?: return
         showLoading("بحفظ «${preview.name}»…")
         ioExecutor.execute {
-            val res = importer.commitImportFromProvider(preview)
+            val res = try {
+                importer.commitImportFromProvider(preview)
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker commit failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
+            }
             mainHandler.post { handleCommitResult(res) }
         }
     }
@@ -178,11 +217,11 @@ class StickerImportActivity : Activity() {
             is FetchResult.Ok -> {
                 // الرد للمرسل بيتحط قبل أي حاجة: تطبيق الملصقات بيقفل
                 // الانتظار بمجرد ما العملية تخلص.
-                setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_PACK_KEY, res.value.packKey))
+                setResult(Activity.RESULT_OK, successResult(res.value))
                 StickerBridgeChannel.notifyPacksChanged()
-                showSuccess(res.value)
+                guardUi { showSuccess(res.value) }
             }
-            is FetchResult.Err -> showErrorAndFinishOption(res.error)
+            is FetchResult.Err -> guardUi { showErrorAndFinishOption(res.error) }
         }
     }
 
@@ -220,7 +259,7 @@ class StickerImportActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         p.trayIconPreviewBytes?.let { bytes ->
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let(iconView::setImageBitmap)
+            runCatching { decodeCapped(bytes) }.getOrNull()?.let(iconView::setImageBitmap)
         }
         header.addView(iconView, LinearLayout.LayoutParams(dp(64), dp(64)))
 
@@ -324,8 +363,20 @@ class StickerImportActivity : Activity() {
             text = err.userMessageAr
             setTextColor(COLOR_TEXT_SECONDARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setPadding(0, dp(6), 0, dp(16))
+            setPadding(0, dp(6), 0, dp(6))
         })
+        // السبب التقني بالظبط: من غيره أي خطأ تاني محتاج دورة كاملة
+        // (لوج من الكمبيوتر) عشان نعرفه. النص قابل للتحديد عشان
+        // المستخدم ينسخه أو يصوّره.
+        if (err.techMessage.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = err.techMessage
+                setTextColor(COLOR_TEXT_SECONDARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setPadding(0, 0, 0, dp(14))
+                setTextIsSelectable(true)
+            })
+        }
         val closeBtn = buildButton("إغلاق", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
             cancelAndFinish("${err.code}: ${err.techMessage}")
         }
@@ -339,6 +390,85 @@ class StickerImportActivity : Activity() {
         val data = Intent().putExtra(EXTRA_VALIDATION_ERROR, validationError)
         setResult(Activity.RESULT_CANCELED, data)
         finish()
+    }
+
+    /// رد النجاح بالشكل اللي بروتوكول حزم الملصقات بيقوله.
+    ///
+    /// من غير `validation_result=true` التطبيق اللي بعت بيفتكر إننا
+    /// رفضنا الحزمة (وده كان بيخلي «ADD TO WHATSAPP» يبان فاشل عند
+    /// المستخدم حتى لو الحزمة اتحفظت عندنا فعلًا).
+    private fun successResult(pack: StoredStickerPack): Intent = Intent().apply {
+        putExtra(EXTRA_VALIDATION_RESULT, true)
+        putExtra(EXTRA_PACK_ID, pack.externalPackId)
+        putExtra(EXTRA_PACK_IDENTIFIER, pack.externalPackId)
+        putExtra(EXTRA_PACK_NAME, pack.name)
+        putExtra(EXTRA_PACK_KEY, pack.packKey)
+        putExtra(EXTRA_OPEN_PACK_KEY, pack.packKey)
+    }
+
+    /// قراءة نص من الـIntent من غير ما نقع.
+    ///
+    /// `getStringExtra` بيعمل cast لـString وبيرمي `ClassCastException`
+    /// لو التطبيق التاني حط رقم أو أي نوع تاني — وده كان بيحصل جوه
+    /// `onCreate` قبل أي واجهة، يعني التطبيق كان بيقفل من غير أي تفسير.
+    @Suppress("DEPRECATION")
+    private fun stringExtra(intent: Intent, key: String): String? {
+        val raw = try {
+            intent.extras?.get(key)
+        } catch (error: Throwable) {
+            // extras نفسها ممكن تكون مش قابلة للفك (BadParcelableException)
+            Log.e(TAG, "unreadable intent extra: $key", error)
+            null
+        } ?: return null
+        return when (raw) {
+            is String -> raw
+            is Number, is Boolean, is CharSequence -> raw.toString()
+            else -> null
+        }
+    }
+
+    /// نوع الاستثناء ونصه وأول سطر من الستاك — اللي بيظهر للمستخدم
+    /// في الكارت. من غيره أي خطأ تاني محتاج لوج من الكمبيوتر عشان نعرفه.
+    private fun describe(error: Throwable): String {
+        val where = error.stackTrace.firstOrNull()?.let {
+            " @${it.className}.${it.methodName}:${it.lineNumber}"
+        }.orEmpty()
+        val text = "${error::class.java.simpleName}: ${error.message.orEmpty()}$where".trim()
+        return if (text.length > 300) text.take(300) else text
+    }
+
+    /// أي استثناء في رسم الكارت بيتحوّل لكارت خطأ بدل ما العملية تقع.
+    private fun guardUi(block: () -> Unit) {
+        try {
+            block()
+        } catch (error: Throwable) {
+            Log.e(TAG, "sticker import ui failed", error)
+            runCatching {
+                card.removeAllViews()
+                card.addView(TextView(this).apply {
+                    text = "حصل خطأ وأنا بعرض الحزمة\n${describe(error)}"
+                    setTextColor(COLOR_ERROR)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    setTextIsSelectable(true)
+                })
+            }
+        }
+    }
+
+    /// فك أيقونة الحزمة بحد أقصى [maxSide] بكسل.
+    ///
+    /// الأيقونة بتيجي من تطبيق تاني: صورة ضخمة كانت بتفك لمئات الميجا
+    /// وتقتل العملية بـOutOfMemoryError قبل ما أي حاجة تظهر.
+    private fun decodeCapped(bytes: ByteArray, maxSide: Int = 256): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     private fun buildButton(
@@ -391,7 +521,11 @@ class StickerImportActivity : Activity() {
         const val EXTRA_PACK_AUTHORITY = "sticker_pack_authority"
         const val EXTRA_PACK_NAME = "sticker_pack_name"
         const val EXTRA_PACK_KEY = "sticker_pack_key"
+        const val EXTRA_OPEN_PACK_KEY = "open_sticker_pack_key"
+        const val EXTRA_VALIDATION_RESULT = "validation_result"
         const val EXTRA_VALIDATION_ERROR = "validation_error"
+
+        private const val TAG = "StickerImport"
 
         private const val SUCCESS_LINGER_MS = 3000L
 

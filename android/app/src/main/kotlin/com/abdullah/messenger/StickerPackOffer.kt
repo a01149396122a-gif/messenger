@@ -29,8 +29,8 @@ object StickerPackOffer {
     private const val EXTRA_AUTHORITY = "sticker_pack_authority"
     private const val EXTRA_URI = "sticker_pack_uri"
 
-    /// نفس حد ملف الحزمة في Dart (٢٥ ميجا) — الرفض بيحصل هنا قبل القراءة.
-    private const val MAX_BYTES = 25L * 1024L * 1024L
+    /// نفس حد ملف الحزمة في الدارت (١٥ ميجا) — الرفض بيحصل هنا قبل القراءة.
+    private const val MAX_BYTES = 15L * 1024L * 1024L
 
     /// معرّف الحزمة: حروف وأرقام و`_` و`-` و`.` ومسافة، لحد ١٢٨ حرف.
     /// المعرّف بيتبعت للعرض في الشاشة بس، مش بيتحفظ.
@@ -58,8 +58,8 @@ object StickerPackOffer {
         if (intent.action != ACTION) return null
 
         val identifier = (
-            intent.getStringExtra(EXTRA_IDENTIFIER)
-                ?: intent.getStringExtra(EXTRA_IDENTIFIER_ALT)
+            stringExtra(intent, EXTRA_IDENTIFIER)
+                ?: stringExtra(intent, EXTRA_IDENTIFIER_ALT)
             )?.trim().orEmpty()
         if (!identifierPattern.matches(identifier)) return null
 
@@ -75,20 +75,41 @@ object StickerPackOffer {
             "kind" to "sticker_pack",
             "identifier" to identifier,
             "name" to copied.second,
-            "publisher" to intent.getStringExtra(EXTRA_PUBLISHER)?.trim().orEmpty(),
-            "authority" to intent.getStringExtra(EXTRA_AUTHORITY)?.trim().orEmpty(),
+            "publisher" to stringExtra(intent, EXTRA_PUBLISHER)?.trim().orEmpty(),
+            "authority" to stringExtra(intent, EXTRA_AUTHORITY)?.trim().orEmpty(),
             "path" to copied.first.absolutePath,
         )
     }
 
+    /// قراءة نص من غير `getStringExtra`: الأخير بيرمي ClassCastException
+    /// لو التطبيق التاني حط رقم أو أي نوع تاني مكان النص.
+    internal fun stringExtra(intent: Intent, key: String): String? {
+        val raw = try {
+            @Suppress("DEPRECATION")
+            intent.extras?.get(key)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return when (raw) {
+            is String -> raw
+            is Number, is Boolean, is CharSequence -> raw.toString()
+            else -> null
+        }
+    }
+
     /// نتيجة البث الراجع: نفس المفاتيح اللي التطبيق التاني بيقراها.
-    fun resultExtras(identifier: String?, valid: Boolean): android.os.Bundle {
+    fun resultExtras(
+        identifier: String?,
+        valid: Boolean,
+        name: String? = null,
+    ): android.os.Bundle {
         val extras = android.os.Bundle()
         extras.putBoolean(EXTRA_VALIDATION_RESULT, valid)
         if (identifier != null) {
             extras.putString(EXTRA_IDENTIFIER, identifier)
             extras.putString(EXTRA_IDENTIFIER_ALT, identifier)
         }
+        if (!name.isNullOrBlank()) extras.putString(EXTRA_NAME, name)
         return extras
     }
 

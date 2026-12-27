@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 
 /// مستقبل عرض حزمة الملصقات من تطبيق تاني (`ENABLE_STICKER_PACK`).
 ///
@@ -15,11 +16,23 @@ import android.os.Looper
 /// العملية عايشة لحد `finish()`.
 class StickerPackReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // onReceive بيتنفّذ على المين ثريد: أي استثناء غير ملتقط هنا
+        // بيقتل العملية ويطلّع «التطبيق توقف» من غير أي تفسير.
+        try {
+            handle(context, intent)
+        } catch (error: Throwable) {
+            Log.e(TAG, "sticker offer failed", error)
+        }
+    }
+
+    private fun handle(context: Context, intent: Intent) {
         if (intent.action != StickerPackOffer.ACTION) return
 
+        // قراءة آمنة: `getStringExtra` بيرمي ClassCastException لو
+        // التطبيق التاني حط رقم أو أي نوع تاني مكان النص.
         val identifier = (
-            intent.getStringExtra("sticker_pack_identifier")
-                ?: intent.getStringExtra("sticker_pack_id")
+            StickerPackOffer.stringExtra(intent, "sticker_pack_identifier")
+                ?: StickerPackOffer.stringExtra(intent, "sticker_pack_id")
             )?.trim()
         val pending = goAsync()
         val app = context.applicationContext
@@ -32,6 +45,7 @@ class StickerPackReceiver : BroadcastReceiver() {
                 null
             }
             val valid = offer != null
+            val name = offer?.get("name") as? String
             // setResultCode/setResultExtras لازم يكونوا على المين ثريد قبل
             // finish — الرد بيروح للتطبيق اللي بعت البث.
             main.post {
@@ -40,8 +54,10 @@ class StickerPackReceiver : BroadcastReceiver() {
                         if (valid) Activity.RESULT_OK else Activity.RESULT_CANCELED,
                     )
                     pending.setResultExtras(
-                        StickerPackOffer.resultExtras(identifier, valid),
+                        StickerPackOffer.resultExtras(identifier, valid, name),
                     )
+                } catch (error: Throwable) {
+                    Log.e(TAG, "broadcast result failed", error)
                 } finally {
                     pending.finish()
                 }
@@ -66,5 +82,9 @@ class StickerPackReceiver : BroadcastReceiver() {
             // مفيش صلاحية فتح أنشطة من الخلفية (أندرويد ١٠+): العرض
             // محفوظ، والمستخدم هيشوفه لما يفتح التطبيق.
         }
+    }
+
+    private companion object {
+        const val TAG = "StickerPackReceiver"
     }
 }

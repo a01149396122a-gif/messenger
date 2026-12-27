@@ -177,6 +177,7 @@ class StickerPackImporter(private val appContext: Context) {
 
             val storedStickers = mutableListOf<StoredSticker>()
             var packHasAnimated = preview.isAnimated
+            var totalBytes = trayBytes.size.toLong()
 
             preview.stickerEntries.forEachIndexed { idx, (rawName, emojis) ->
                 val maxBytes = if (preview.isAnimated) MAX_ANIM_STICKER_BYTES else MAX_STATIC_STICKER_BYTES
@@ -188,6 +189,12 @@ class StickerPackImporter(private val appContext: Context) {
                 if (!isWebp(bytes)) {
                     // ملف تالف في حزمة فيها غيره: بنتخطاه بدل ما نرمي الحزمة كلها.
                     return@forEachIndexed
+                }
+                // سقف إجمالي للحزمة: ٣٠ ملف × ٢ ميجا = ٦٠ ميجا على القرص
+                // من تطبيق مش بتاعنا، وده كان ممكن يملّي مساحة التطبيق.
+                totalBytes += bytes.size
+                if (totalBytes > MAX_PACK_BYTES) {
+                    throw SizeExceededException("Pack exceeded $MAX_PACK_BYTES bytes")
                 }
                 val animated = isAnimatedWebp(bytes)
                 if (animated) packHasAnimated = true
@@ -233,6 +240,10 @@ class StickerPackImporter(private val appContext: Context) {
         } catch (e: Throwable) {
             tempDir.deleteRecursively()
             return FetchResult.Err(StickerImportError.IoFailure(e.message ?: e::class.java.simpleName))
+        } finally {
+            // على النجاح المجلد اتنقل مكانه، فالمسار ده مش موجود؛ على أي
+            // فشل تاني (return جوّه الـtry مثلًا) بيتشال هنا.
+            if (tempDir.exists()) tempDir.deleteRecursively()
         }
     }
 
@@ -247,6 +258,7 @@ class StickerPackImporter(private val appContext: Context) {
             var publisher = "مستورد محليًا"
             var trayName: String? = null
             var hasAnimated = false
+            var totalBytes = 0L
             val webpFiles = mutableListOf<Pair<String, Boolean>>()
 
             resolver.openInputStream(uri)?.use { raw ->
@@ -262,6 +274,10 @@ class StickerPackImporter(private val appContext: Context) {
                         val leaf = entry.name.substringAfterLast('/').substringAfterLast('\\')
                         val safeLeaf = sanitizeFileName(leaf, fallback = "item_$count")
                         val bytes = readStreamCapped(zis, MAX_ANIM_STICKER_BYTES)
+                        totalBytes += bytes.size
+                        if (totalBytes > MAX_PACK_BYTES) {
+                            throw SizeExceededException("Pack exceeded $MAX_PACK_BYTES bytes")
+                        }
 
                         when {
                             safeLeaf.equals("title.txt", ignoreCase = true) -> {
@@ -318,6 +334,9 @@ class StickerPackImporter(private val appContext: Context) {
                 stickers = storedStickers,
             )
             return FetchResult.Ok(pack)
+        } catch (e: SizeExceededException) {
+            tempDir.deleteRecursively()
+            return FetchResult.Err(StickerImportError.TooLarge(e.message ?: "Size limit exceeded"))
         } catch (e: Throwable) {
             tempDir.deleteRecursively()
             return FetchResult.Err(StickerImportError.IoFailure(e.message ?: e::class.java.simpleName))
@@ -607,6 +626,7 @@ class StickerPackImporter(private val appContext: Context) {
         private const val LOCAL_SHARE_AUTHORITY = "local.shared.webp"
 
         private const val MAX_STICKERS_PER_PACK = 30
+        private const val MAX_PACK_BYTES = 15L * 1024L * 1024L
         private const val MAX_TRAY_BYTES = 256 * 1024
         private const val MAX_STATIC_STICKER_BYTES = 512 * 1024
         private const val MAX_ANIM_STICKER_BYTES = 2 * 1024 * 1024
