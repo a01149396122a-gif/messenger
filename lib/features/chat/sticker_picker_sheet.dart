@@ -18,6 +18,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
+import 'gif_panel.dart';
 import 'sticker_import_sheet.dart';
 import 'emoji_panel.dart';
 import 'sticker_keywords.dart';
@@ -158,10 +159,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// زي واتساب — مش صف بحث دايم تحت العنوان.
   bool _searchOpen = false;
 
-  /// الوضع من الكبسولة: ٠ = ملصقات، ١ = إيموجي. الإيموجي بقى لوحة
-  /// جوه نفس الشيت، مش منتقي تفاعل منفصل.
+  /// الوضع من الكبسولة: ٠ = ملصقات، ١ = إيموجي، ٢ = GIF.
+  ///
+  /// الإيموجي بقى لوحة جوه نفس الشيت (مش منتقي تفاعل منفصل)، والـGIF
+  /// بيتبني **لحظة ما المستخدم يختاره** — عشان فتح اللوحة يفضل من غير أي
+  /// طلب شبكة زي ما كان.
   int _mode = 0;
   bool get _emojiMode => _mode == 1;
+  bool get _gifMode => _mode == 2;
   final TextEditingController _searchController = TextEditingController();
 
   /// الحزمة اللي بيتنفذ عليها الحذف دلوقتي — بتمنع ضغطة تانية وقت النداء.
@@ -691,29 +696,36 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// صف الكبسولة: [بحث] [كبسولة ملصقات|إيموجي] [استيراد] [إغلاق].
+  /// صف الكبسولة: [بحث] [كبسولة إيموجي|GIF|ملصقات] [استيراد] [إغلاق].
+  ///
+  /// في وضع GIF بيختفي «بحث» و«استيراد»: الأول بيبحث في الملصقات
+  /// المحمّلة، والتاني بيستورد حزم — والاتنين مالهمش معنى واللوحة بتعرض
+  /// GIF. البحث بقى جوه تاب الـGIF نفسه.
   Widget _pillRow(Widget? reorder) {
+    final bool stickers = !_emojiMode && !_gifMode;
     return Row(
       children: <Widget>[
-        IconButton(
-          key: const ValueKey<String>('sticker_search_open'),
-          tooltip: 'بحث',
-          visualDensity: VisualDensity.compact,
-          onPressed: () => setState(() => _searchOpen = true),
-          icon: const Icon(Icons.search, size: Sizes.iconMd),
-        ),
+        if (stickers)
+          IconButton(
+            key: const ValueKey<String>('sticker_search_open'),
+            tooltip: 'بحث',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() => _searchOpen = true),
+            icon: const Icon(Icons.search, size: Sizes.iconMd),
+          ),
         Expanded(
           child: Center(child: _modePill()),
         ),
-        if (reorder != null) reorder,
-        IconButton(
-          key: const ValueKey<String>('sticker_import_button'),
-          tooltip: 'استيراد ملصقات',
-          visualDensity: VisualDensity.compact,
-          onPressed: _importing ? null : _import,
-          icon: const Icon(Icons.add_photo_alternate_outlined,
-              size: Sizes.iconSm),
-        ),
+        if (stickers && reorder != null) reorder,
+        if (stickers)
+          IconButton(
+            key: const ValueKey<String>('sticker_import_button'),
+            tooltip: 'استيراد ملصقات',
+            visualDensity: VisualDensity.compact,
+            onPressed: _importing ? null : _import,
+            icon: const Icon(Icons.add_photo_alternate_outlined,
+                size: Sizes.iconSm),
+          ),
         IconButton(
           key: const ValueKey<String>('sticker_panel_close'),
           tooltip: 'إغلاق',
@@ -725,8 +737,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// كبسولة واحدة مقسومة نصين: إيموجي على اليمين (أول عنصر في RTL)
-  /// والملصقات على الشمال، والحد الفاصل رفيع زي اللقطة.
+  /// كبسولة واحدة مقسومة تلات أقسام: إيموجي (اليمين، أول عنصر في RTL)،
+  /// GIF، والملصقات (الشمال) — زي شريط التابات السفلي في واتساب
+  /// (ب-١٥ / ن-٥: إيموجي / GIF / ملصقات).
+  ///
+  /// إيموجي بيفضل يفتح المنتقي المنفصل (بترجّع إيموجي بيتحط في الحقل)،
+  /// وGIF والملصقات بيبدّلوا جسم اللوحة.
   Widget _modePill() {
     final Color border = context.colors.border;
     return Container(
@@ -752,9 +768,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           Container(width: Sizes.borderWidth, color: border),
           Expanded(
             child: _modeSegment(
+              key: const ValueKey<String>('sticker_tab_gif'),
+              icon: Icons.gif_box_outlined,
+              selected: _gifMode,
+              onTap: () => setState(() => _mode = 2),
+            ),
+          ),
+          Container(width: Sizes.borderWidth, color: border),
+          Expanded(
+            child: _modeSegment(
               key: const ValueKey<String>('sticker_mode_stickers'),
               icon: Icons.sticky_note_2_outlined,
-              selected: !_emojiMode,
+              selected: !_emojiMode && !_gifMode,
               onTap: () => setState(() => _mode = 0),
             ),
           ),
@@ -1454,7 +1479,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     )
                   else
                   Expanded(
-                    child: packs == null
+                    child: _gifMode
+                        ? const GifPanel()
+                        : packs == null
                         ? const _StickerSkeletonGrid()
                         : packs.isEmpty
                             ? AppEmptyState(

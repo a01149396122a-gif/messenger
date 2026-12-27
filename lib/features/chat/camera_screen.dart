@@ -6,12 +6,15 @@ import 'package:flutter/material.dart';
 import '../../data/chat_repository.dart';
 import '../../data/media_service.dart';
 import '../../design/widgets/app_filled_button.dart';
+import '../../design/widgets/camera_glyph.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
+import '../../data/video_media.dart';
+import '../../data/video_service.dart';
 import 'camera_capture.dart';
-import 'media_preview_screen.dart' show previewForImage;
+import 'media_preview_screen.dart' show VideoPreviewFrame, previewForImage;
 
 /// شاشة الكاميرا: بتصوّر صورة/فيديو بكاميرا الجهاز، وبعدها تختار المحادثة
 /// اللي هتتبعت لها. مفيش أيقونة كاميرا من غير الشاشة دي.
@@ -37,11 +40,18 @@ class CameraScreen extends StatefulWidget {
   State<CameraScreen> createState() => _CameraScreenState();
 }
 
+/// وضع الكاميرا: صورة ولا فيديو.
+///
+/// قبل كده الشاشة دي كانت بتصوّر صورة بس (`video: false` ثابت)، والفيديو
+/// كان متاح من الشات بس. و-٣ في المرجع: الكاميرا بتصوّر الاتنين.
+enum _CaptureMode { photo, video }
+
 class _CameraScreenState extends State<CameraScreen> {
   PickedMedia? _media;
   List<ChatSummary>? _chats;
   bool _sending = false;
   bool _preparing = false;
+  _CaptureMode _mode = _CaptureMode.photo;
 
   @override
   void initState() {
@@ -70,6 +80,7 @@ class _CameraScreenState extends State<CameraScreen> {
   /// مايفشلش بسبب الضغط أبدًا.
   Future<PickedMedia> _prepare(PickedMedia original) async {
     if (!original.isImage || original.animated) return original;
+    // فيديو: مفيش ضغط صور؛ المدة والمصغّرة بيتعملوا وقت الإرسال.
     try {
       final prepared = await MediaService.instance.prepareImageForSend(original);
       return prepared.preferred;
@@ -78,13 +89,38 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
+  /// رفع مصغّرة الفيديو. فشلها مش سبب يفشّل الإرسال: الفيديو بيتبعت
+  /// ببديل بسيط على الفقاعة.
+  Future<String?> _uploadThumb(ChatSummary chat, File thumb) async {
+    try {
+      final int size = await thumb.length();
+      final int stamp = DateTime.now().millisecondsSinceEpoch;
+      return await MediaService.instance.upload(
+        chatId: chat.id,
+        uid: widget.me.id,
+        media: PickedMedia(
+          file: thumb,
+          name: 'مصغرة_$stamp.jpg',
+          mime: 'image/jpeg',
+          size: size,
+          isImage: true,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _capture() async {
+    if (_preparing) return;
     final injected = widget.capture;
+    final bool video = _mode == _CaptureMode.video;
     // على الويب `image_picker` مالوش كاميرا (بيرجع null من غير أي واجهة)،
     // فزرار «افتح الكاميرا» هنا كان ميّت على الويب. [captureFromCamera]
     // بيفتح معاينة getUserMedia هناك (نفس الشات: خلفية + زرار تبديل)،
     // وعلى الموبايل بيمشي على كاميرا النظام زي الأول بالحرف.
-    final picker = injected ?? () => captureFromCamera(context, video: false);
+    // الحقن في التست بيصوّر صورة؛ الوضع الحقيقي بيحدّد صورة ولا فيديو.
+    final picker = injected ?? () => captureFromCamera(context, video: video);
     // الكاميرا ممكن ترفض لأسباب كتير (إذن مرفوض، الجهاز مشغول، مفيش كاميرا).
     // قبل كده الاستثناء كان بيطلع من غير أي رسالة، والمستخدم يحسب الزرار ميّت.
     final PickedMedia? picked;
@@ -123,13 +159,39 @@ class _CameraScreenState extends State<CameraScreen> {
       // ولا ضغط ولا مصغّرة في المعرض. نفس القاعدة المستخدمة في
       // chat_screen: media.isImage ? 'image' : 'file'.
       final bool isImage = media.isImage;
+      // فيديو: مصغّرة ومدة، زي مسار الإرسال في الشات بالحرف. من غيرهم
+      // الفيديو بيوصل بلا صورة ولا طول على الفقاعة، والمستخدم يحسب إن
+      // التصوير مش شغال.
+      String? thumbPath;
+      int durationMs = 0;
+      final File? videoFile = media.isVideo ? media.localFile : null;
+      if (videoFile != null) {
+        final File? thumb = await VideoService.instance.thumbnailFor(videoFile);
+        final Duration? duration =
+            await VideoService.instance.durationOf(videoFile);
+        durationMs = duration?.inMilliseconds ?? 0;
+        if (thumb != null) {
+          thumbPath = await _uploadThumb(chat, thumb);
+          await VideoService.instance.discard(thumb);
+        }
+      }
+      if (!mounted) return;
       await widget.repository.sendMessage(
         chatId: chat.id,
         senderId: widget.me.id,
-        // نص الرسالة زي الشات: «صورة» للصور، واسم الملف لغيرها.
-        text: isImage ? 'صورة' : media.name,
+        // نص الرسالة زي الشات: «صورة» للصور، واسم الفيديو من غير امتداد،
+        // واسم الملف لغيرهم.
+        text: isImage
+            ? 'صورة'
+            : media.isVideo
+                ? VideoMedia.displayName(media.name)
+                : media.name,
         type: isImage ? 'image' : 'file',
-        metadata: media.toMetadata(path),
+        metadata: <String, dynamic>{
+          ...media.toMetadata(path),
+          if (thumbPath != null) 'thumb': thumbPath,
+          if (durationMs > 0) 'duration_ms': durationMs,
+        },
       );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -155,10 +217,82 @@ class _CameraScreenState extends State<CameraScreen> {
       child: SizedBox(
         width: Space.u48,
         height: Space.u48,
-        child: previewForImage(
-          bytes: media.bytes,
-          path: media.localFile?.path,
+        child: media.isVideo
+            // فيديو: أول فريم حقيقي بدل مربع رمادي — المستخدم يشوف اللي
+            // صوّره قبل ما يبعته.
+            ? VideoPreviewFrame(
+                path: media.localFile?.path,
+                bytes: media.bytes,
+                mime: media.mime,
+              )
+            : previewForImage(
+                bytes: media.bytes,
+                path: media.localFile?.path,
+              ),
+      ),
+    );
+  }
+
+  /// كبسولة «صورة / فيديو»: اختيار وضع الكاميرا قبل ما تفتح.
+  Widget _modePill() {
+    Widget segment(_CaptureMode mode, IconData icon, String label) {
+      final bool selected = _mode == mode;
+      return Expanded(
+        child: InkWell(
+          key: ValueKey<String>('camera-mode-${mode.name}'),
+          borderRadius: BorderRadius.circular(Radii.pill),
+          onTap: _preparing || _sending
+              ? null
+              : () => setState(() => _mode = mode),
+          child: Container(
+            height: Space.u40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? context.colors.accentGoldSubtle : null,
+              borderRadius: BorderRadius.circular(Radii.pill),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  icon,
+                  size: Sizes.iconSm,
+                  color: selected
+                      ? context.colors.accentGold
+                      : context.colors.textSecondary,
+                ),
+                const SizedBox(width: Space.u6),
+                Text(
+                  label,
+                  style: context.typography.meta.copyWith(
+                    color: selected
+                        ? context.colors.textPrimary
+                        : context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
+      );
+    }
+
+    return Container(
+      width: CameraMetrics.modePillWidth,
+      padding: const EdgeInsets.all(Space.u4),
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(Radii.pill),
+        border: Border.all(
+          color: context.colors.border,
+          width: context.sizes.borderWidth,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          segment(_CaptureMode.photo, Icons.photo_camera_outlined, 'صورة'),
+          segment(_CaptureMode.video, Icons.videocam_outlined, 'فيديو'),
+        ],
       ),
     );
   }
@@ -175,10 +309,15 @@ class _CameraScreenState extends State<CameraScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(Icons.photo_camera_outlined,
-                      size: Sizes.iconHero),
+                  CameraGlyph(size: Sizes.iconHero, color: context.colors.accentGold),
                   const SizedBox(height: Space.u16),
-                  const Text('صوّر صورة وابعتها في أي محادثة'),
+                  Text(
+                    _mode == _CaptureMode.video
+                        ? 'صوّر فيديو وابعته في أي محادثة'
+                        : 'صوّر صورة وابعتها في أي محادثة',
+                  ),
+                  const SizedBox(height: Space.u16),
+                  _modePill(),
                   const SizedBox(height: Space.u16),
                   AppFilledButton.icon(
                     onPressed: _preparing ? null : _capture,
@@ -188,8 +327,18 @@ class _CameraScreenState extends State<CameraScreen> {
                             height: Space.u16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.camera_alt),
-                    label: Text(_preparing ? 'بجهّز الصورة' : 'افتح الكاميرا'),
+                        : Icon(
+                            _mode == _CaptureMode.video
+                                ? Icons.videocam
+                                : Icons.camera_alt,
+                          ),
+                    label: Text(
+                      _preparing
+                          ? 'بجهّز'
+                          : _mode == _CaptureMode.video
+                              ? 'صوّر فيديو'
+                              : 'افتح الكاميرا',
+                    ),
                   ),
                 ],
               ),

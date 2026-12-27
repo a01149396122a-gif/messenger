@@ -20,6 +20,7 @@ import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_header.dart';
+import '../../design/widgets/app_menu.dart';
 import 'media_io_stub.dart'
     if (dart.library.js_interop) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
@@ -129,6 +130,78 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   /// مسار الملف، والمسار مش موجود في الـid.
   final Map<GalleryKind, List<ChatMessage>> _loaded =
       <GalleryKind, List<ChatMessage>>{};
+
+  /// ترتيب العناصر الحالي — مشترك بين كل التبويبات، زي قائمة «ترتيب بحسب»
+  /// في واتساب: الاختيار بيتطبق على النافذة كلها مش على تبويب واحد.
+  GallerySort _sort = GallerySort.newest;
+
+  /// مكان زرار «ترتيب بحسب» على الشاشة — القائمة بتفتح تحته.
+  final GlobalKey _sortKey = GlobalKey();
+
+  /// فتح قائمة «ترتيب بحسب»: الأحدث / الأقدم / الأكبر حجمًا، والراديو على
+  /// المختار زي واتساب.
+  ///
+  /// الترتيب بيتغيّر على السيرفر (شوف [ChatRepository.loadGallery])، فالتبويبات
+  /// بتقرا الصفحة الأولى من جديد لما الاختيار يتغيّر.
+  Future<void> _openSortMenu() async {
+    final RenderBox? box =
+        _sortKey.currentContext?.findRenderObject() as RenderBox?;
+    final Rect anchor;
+    if (box == null || !box.hasSize) {
+      anchor = Rect.fromLTWH(Space.u8, MediaQuery.paddingOf(context).top + 48,
+          Sizes.touchTargetMin, 1);
+    } else {
+      final Offset pos = box.localToGlobal(Offset.zero);
+      anchor = Rect.fromLTWH(pos.dx, pos.dy + box.size.height, box.size.width, 1);
+    }
+    final GallerySort? picked = await showAppMenu<GallerySort>(
+      context: context,
+      anchor: anchor,
+      color: context.p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r8),
+      ),
+      semanticLabel: 'ترتيب بحسب',
+      items: <PopupMenuEntry<GallerySort>>[
+        // عنوان القسم: بند معطّل، مش قابل للاختيار — زي عنوان «ترتيب بحسب»
+        // الصغير الرمادي في واتساب.
+        const PopupMenuItem<GallerySort>(
+          enabled: false,
+          height: 32, // design-lint: ok (سطر عنوان في قائمة)
+          padding: EdgeInsets.symmetric(horizontal: Space.u16),
+          child: Text('ترتيب بحسب'),
+        ),
+        for (final GallerySort option in GallerySort.values)
+          PopupMenuItem<GallerySort>(
+            value: option,
+            height: 44, // design-lint: ok (صف قائمة)
+            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+            child: Row(
+              children: <Widget>[
+                Expanded(child: Text(_sortLabel(option))),
+                Icon(
+                  option == _sort
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  size: Sizes.iconSm,
+                  color: option == _sort
+                      ? context.colors.accentGold
+                      : context.colors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (!mounted || picked == null || picked == _sort) return;
+    setState(() => _sort = picked);
+  }
+
+  static String _sortLabel(GallerySort sort) => switch (sort) {
+        GallerySort.newest => 'الأحدث',
+        GallerySort.oldest => 'الأقدم',
+        GallerySort.largest => 'الأكبر حجمًا',
+      };
 
   /// بيزيد لما الحذف يخلص: كل تبويب بيعيد القراءة.
   int _reloadToken = 0;
@@ -318,7 +391,19 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
                 ),
               ],
             )
-          : const SettingsAppBar('جميع الوسائط'),
+          : SettingsAppBar(
+              'جميع الوسائط',
+              // ل-٤: زرار «ترتيب بحسب» في الهيدر بيفتح قائمة الأحدث/الأقدم/
+              // الأكبر. من غير وضع التحديد — التحديد ليه هيدره هو.
+              headerActions: <AppHeaderAction>[
+                AppHeaderAction(
+                  key: _sortKey,
+                  icon: Icons.swap_vert,
+                  tooltip: 'ترتيب بحسب',
+                  onPressed: () => unawaited(_openSortMenu()),
+                ),
+              ],
+            ),
       body: Column(
         children: <Widget>[
           // شريط شرائح قابل للتمرير زي الفيديو المرجعي (كان TabBar ثابت
@@ -355,6 +440,7 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
                     repository: widget.repository,
                     chatId: widget.chatId,
                     kind: spec.kind,
+                    sort: _sort,
                     onItems: (items) => _loaded[spec.kind] = items,
                     selecting: _selecting,
                     selectedIds: _selected,
@@ -468,6 +554,7 @@ class _GalleryTab extends StatefulWidget {
     required this.repository,
     required this.chatId,
     required this.kind,
+    this.sort = GallerySort.newest,
     this.onItems,
     this.selecting = false,
     this.selectedIds = const <String>{},
@@ -478,6 +565,9 @@ class _GalleryTab extends StatefulWidget {
   final ChatRepository repository;
   final String chatId;
   final GalleryKind kind;
+
+  /// ترتيب العناصر — بيتغيّر من قائمة «ترتيب بحسب» في الهيدر.
+  final GallerySort sort;
 
   /// آخر عناصر محمّلة — الشاشة الأم بتستخدمها للمشاركة/الحذف.
   final ValueChanged<List<ChatMessage>>? onItems;
@@ -533,6 +623,9 @@ class _GalleryTabState extends State<_GalleryTab>
   bool _firstLoad = true;
   bool _failed = false;
 
+  /// طلب إعادة قراءة اتطلب وانت في وسط تحميل — بيتنفّذ أول ما التحميل يخلص.
+  bool _reloadAfterLoad = false;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -547,6 +640,11 @@ class _GalleryTabState extends State<_GalleryTab>
   void didUpdateWidget(_GalleryTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.reloadToken != oldWidget.reloadToken) {
+      _load(reset: true);
+    }
+    // الترتيب اتغيّر: الصفحة الأولى بتتقرا من جديد بالترتيب الجديد. من غير
+    // السطر ده كانت القائمة بتتغيّر والعلامة بس، والشبكة تفضل زي ما هي.
+    if (widget.sort != oldWidget.sort) {
       _load(reset: true);
     }
   }
@@ -581,7 +679,13 @@ class _GalleryTabState extends State<_GalleryTab>
   }
 
   Future<void> _load({required bool reset}) async {
-    if (_loading) return;
+    if (_loading) {
+      // طلب شغّال والترتيب/التحديث اتغيّر في النص: الطلب الحالي هيرجع بترتيب
+      // قديم، فبنتجاهله ونعيد من الأول بعد ما يخلص. من غير السطر ده كان
+      // المستخدم يختار «الأقدم» وما يحصلش حاجة لما يختار بسرعة.
+      if (reset) _reloadAfterLoad = true;
+      return;
+    }
     setState(() {
       _loading = true;
       if (reset) _failed = false;
@@ -590,10 +694,19 @@ class _GalleryTabState extends State<_GalleryTab>
       final page = await widget.repository.loadGallery(
         chatId: widget.chatId,
         kind: widget.kind,
+        sort: widget.sort,
         offset: reset ? 0 : _items.length,
         limit: _pageSize,
         // أول صفحة من غير cursor، والباقي «اللي قبل آخر seq شفناه».
-        beforeSeq: reset || _items.isEmpty ? null : _items.last.seq,
+        //
+        // «الأقدم» بيمشي في الاتجاه التاني فبياخد «اللي بعد آخر seq»،
+        // و«الأكبر» مالوش cursor (الحجم مش فريد) فبيترقّم بالإزاحة.
+        beforeSeq: widget.sort == GallerySort.newest && !reset && _items.isNotEmpty
+            ? _items.last.seq
+            : null,
+        afterSeq: widget.sort == GallerySort.oldest && !reset && _items.isNotEmpty
+            ? _items.last.seq
+            : null,
       );
       if (!mounted) return;
       setState(() {
@@ -608,6 +721,10 @@ class _GalleryTabState extends State<_GalleryTab>
         _firstLoad = false;
       });
       widget.onItems?.call(List<ChatMessage>.unmodifiable(_items));
+      if (_reloadAfterLoad) {
+        _reloadAfterLoad = false;
+        await _load(reset: true);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -615,6 +732,10 @@ class _GalleryTabState extends State<_GalleryTab>
         _firstLoad = false;
         _failed = true;
       });
+      if (_reloadAfterLoad) {
+        _reloadAfterLoad = false;
+        await _load(reset: true);
+      }
     }
   }
 

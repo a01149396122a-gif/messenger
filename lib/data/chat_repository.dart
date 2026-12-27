@@ -7,6 +7,7 @@ import '../domain/models/chat_summary.dart';
 import 'message_delivery.dart';
 import '../domain/models/message.dart';
 import '../domain/models/linked_device.dart';
+import '../domain/models/poll.dart';
 import '../domain/models/privacy_settings.dart';
 import '../domain/models/profile_card.dart';
 
@@ -569,6 +570,42 @@ abstract class ChatRepository {
   /// بيضيف/بيشيل/بيبدّل رد فعلي. بيرجع الإمبوجي الجديد أو null لو اتشال.
   Future<String?> toggleReaction({required String messageId, required String emoji});
 
+  /// استطلاعات الرسايل المعروضة (patch_172)، مفتاحها message_id.
+  ///
+  /// النداء الواحد بيرجّع الخيارات وعدد الأصوات وإجمالي المصوّتين وأصواتي
+  /// أنا — الدالة على السيرفر بتفرض إخفاء أسماء المصوّتين، فالمخفي بيرجع
+  /// بقائمة فاضية مش بترشيح في الواجهة.
+  Future<Map<String, Poll>> loadPolls({
+    required String chatId,
+    required List<String> messageIds,
+  });
+
+  /// إنشاء استطلاع: الرسالة والاستطلاع والخيارات في معاملة واحدة على
+  /// السيرفر. بيرجّع الرسالة جاهزة للمخزن مع الاستطلاع.
+  ///
+  /// بيرمي لو السيرفر رفض (مش عضو، قارئ، حدود السؤال/الخيارات، وقت انتهاء
+  /// في الماضي، أو عدّى حد المحاولات).
+  Future<CreatedPoll?> createPoll({
+    required String chatId,
+    required String question,
+    required List<String> options,
+    bool allowMultiple = false,
+    bool hideVoters = false,
+    DateTime? closesAt,
+    String? replyTo,
+    String? clientMsgId,
+  });
+
+  /// تصويت: [optionIds] هي اختياراتي النهائية (قائمة فاضية = إلغاء أصواتي).
+  /// بيرجّع شكل الاستطلاع بعد التصويت زي ما السيرفر شافه.
+  Future<Poll?> votePoll({
+    required String pollId,
+    required List<String> optionIds,
+  });
+
+  /// تغييرات الأصوات في المحادثة (realtime) — بترجّع message_id.
+  Stream<String> watchPollChanges(String chatId);
+
   /// تغييرات ردود الفعل على الرسايل (realtime).
   ///
   /// بترجّع message_id لكل تغيير. الإشارة بتيجي على نفس قناة المحادثة
@@ -640,7 +677,28 @@ abstract class ChatRepository {
     /// الجديدة بتزق القديمة لصفحة تانية. الـcursor بيثبّت النافذة على آخر
     /// seq اتشاف.
     int? beforeSeq,
+
+    /// صفحة **بعد** الرسالة دي — بيستخدمها ترتيب «الأقدم»، اللي بيمشي في
+    /// اتجاه seq التاني (نفس فكرة [beforeSeq] بس على الطرف المقابل).
+    int? afterSeq,
+
+    /// ترتيب العناصر: الأحدث (الافتراضي، زي واتساب)، الأقدم، أو الأكبر
+    /// حجمًا. الترتيب بيتعمل على السيرفر — ترتيب صفحة واحدة على العميل
+    /// كان هيخلي «الأكبر» يختار أكبر عناصر أول ٦٠ وبس.
+    GallerySort sort = GallerySort.newest,
   });
+}
+
+/// ترتيب نافذة الوسائط (قائمة «ترتيب بحسب» في واتساب).
+enum GallerySort {
+  /// الأحدث الأول — الافتراضي، وبيترقّم بـseq تنازلي.
+  newest,
+
+  /// الأقدم الأول — seq تصاعدي.
+  oldest,
+
+  /// الأكبر حجمًا الأول — حجم المرفق (`metadata.size`) تنازلي.
+  largest,
 }
 
 /// uuid v4 من غير أي باكدج زيادة — العميل بيولّد بيه client_msg_id.

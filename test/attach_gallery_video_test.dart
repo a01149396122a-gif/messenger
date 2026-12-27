@@ -117,8 +117,10 @@ void main() {
     MediaService.debugGalleryPicker = () async => fakeVideo();
 
     await openChips(tester);
-    expect(find.text('المعرض'), findsOneWidget);
-    await tester.tap(find.text('المعرض'));
+    // ورقة المرفقات بقت ٨ عناصر بأيقونات (ب-١٤): البند اسمه «الصور
+    // ومقاطع الفيديو» ومفتاحه `attach-gallery`.
+    expect(find.byKey(const ValueKey<String>('attach-gallery')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('attach-gallery')));
     await tester.pumpAndSettle();
 
     // المنتقي رجّع فيديو، فالمعاينة بتفتح قبل الإرسال — زي أي مرفق.
@@ -154,7 +156,7 @@ void main() {
         );
 
     await openChips(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.byKey(const ValueKey<String>('attach-gallery')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('إرسال'), findsOneWidget);
     await tester.tap(find.byTooltip('إرسال'));
@@ -173,7 +175,7 @@ void main() {
   testWidgets('«كاميرا» بيسأل: صورة ولا فيديو؟', (tester) async {
     await openChat(tester);
     await openChips(tester);
-    await tester.tap(find.text('كاميرا'));
+    await tester.tap(find.byKey(const ValueKey<String>('attach-camera')));
     await tester.pumpAndSettle();
 
     expect(find.text('صورة'), findsOneWidget);
@@ -193,7 +195,7 @@ void main() {
     };
 
     await openChips(tester);
-    await tester.tap(find.text('كاميرا'));
+    await tester.tap(find.byKey(const ValueKey<String>('attach-camera')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('فيديو'));
     await tester.pumpAndSettle();

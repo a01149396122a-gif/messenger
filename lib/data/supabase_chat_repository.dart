@@ -28,6 +28,7 @@ import 'media_storage.dart' show activeMediaStorage;
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import '../domain/models/message.dart';
+import '../domain/models/poll.dart';
 import 'message_columns.dart';
 import 'perf_log.dart';
 import '../domain/models/privacy_settings.dart';
@@ -80,6 +81,14 @@ class SupabaseChatRepository implements ChatRepository {
   /// في تغييرات الجدول كان بيوصل لكل الأجهزة المفتوحة على أي محادثة.
   final StreamController<_ReactionSignal> _reactionSignals =
       StreamController<_ReactionSignal>.broadcast();
+
+  /// إشارات تغيّر أصوات الاستطلاعات، بتيجي من قناة المحادثة نفسها.
+  ///
+  /// التريجر `tg_broadcast_poll_vote` بيبعت `poll_changed` على
+  /// `chat:<id>` (patch_172) ومعاه poll_id و message_id بس. الشاشة بتعيد
+  /// قراءة الاستطلاع من `poll_results`، والـRLS بتتحقق على كل قراءة.
+  final StreamController<_PollSignal> _pollSignals =
+      StreamController<_PollSignal>.broadcast();
 
   /// إشارات تثبيت/إلغاء تثبيت رسالة، بتيجي على نفس قناة المحادثة.
   ///
@@ -1699,6 +1708,18 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
+    /// تغيّرت أصوات استطلاع في المحادثة دي (تصويت، تبديل، أو إلغاء).
+    ///
+    /// الإشارة فيها message_id و poll_id بس — مفيش أسماء ولا أعداد. الشاشة
+    /// بتعيد قراءة الاستطلاع من `poll_results`.
+    void onPollSignal(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      final id = signal?['message_id'];
+      if (id is String && id.isNotEmpty && !_pollSignals.isClosed) {
+        _pollSignals.add(_PollSignal(chatId: chatId, messageId: id));
+      }
+    }
+
     /// تثبيت أو إلغاء تثبيت رسالة في المحادثة دي.
     ///
     /// الإشارة فيها chat_id و message_id و event (INSERT/DELETE)، ومش
@@ -1727,6 +1748,7 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'message_changed', callback: onSignal)
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
+            .onBroadcast(event: 'poll_changed', callback: onPollSignal)
             .onBroadcast(event: 'message_pinned', callback: onPinSignal)
             // إعداد الاختفاء اتغير من عضو تاني: الشاشة تحدّث الشريط فورًا.
             .onBroadcast(event: 'disappearing_changed', callback: (payload) {
@@ -2817,6 +2839,127 @@ class SupabaseChatRepository implements ChatRepository {
     return _pinSignals.stream.where((id) => id == chatId);
   }
 
+  // ---------- استطلاع الرأي (patch_172) ----------
+
+  @override
+  Future<Map<String, Poll>> loadPolls({
+    required String chatId,
+    required List<String> messageIds,
+  }) async {
+    if (messageIds.isEmpty) return <String, Poll>{};
+    final dynamic result = await _db.rpc(
+      'poll_results',
+      params: <String, dynamic>{
+        'p_chat': chatId,
+        'p_message_ids': messageIds,
+      },
+    );
+    final Map<String, Poll> out = <String, Poll>{};
+    if (result is List) {
+      for (final dynamic row in result) {
+        if (row is! Map) continue;
+        final Poll poll = Poll.fromMap(Map<String, dynamic>.from(row));
+        if (poll.messageId.isEmpty) continue;
+        out[poll.messageId] = poll;
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<CreatedPoll?> createPoll({
+    required String chatId,
+    required String question,
+    required List<String> options,
+    bool allowMultiple = false,
+    bool hideVoters = false,
+    DateTime? closesAt,
+    String? replyTo,
+    String? clientMsgId,
+  }) async {
+    final Map<String, dynamic> params = <String, dynamic>{
+      'p_chat': chatId,
+      'p_question': question,
+      'p_options': options,
+      'p_allow_multiple': allowMultiple,
+      'p_hide_voters': hideVoters,
+      'p_closes_at': closesAt?.toUtc().toIso8601String(),
+      'p_reply_to': replyTo,
+      'p_client_msg_id': clientMsgId,
+    };
+    try {
+      final dynamic result = await _db.rpc('create_poll', params: params);
+      final CreatedPoll? created = _createdPollOf(result);
+      if (created != null) invalidateChatListCache();
+      return created;
+    } on PostgrestException catch (e) {
+      // إعادة الإرسال بعد انقطاع: نفس client_msg_id بيرجع 23505 من الفهرس
+      // الفريد، والاستطلاع موجود فعلًا. بنرجّعه بدل ما نطلع خطأ للمستخدم
+      // ونخلّيه يعمل استطلاع تاني مكرر.
+      final String detail = '${e.message} ${e.details ?? ''}';
+      final bool isDuplicate = e.code == '23505' &&
+          (detail.contains('client_msg_id') ||
+              detail.contains('messages_sender_client_uidx'));
+      if (!isDuplicate || clientMsgId == null) rethrow;
+      final ChatMessage? existing = await fetchByClientMsgId(
+        chatId: chatId,
+        clientMsgId: clientMsgId,
+      );
+      if (existing == null) rethrow;
+      final Map<String, Poll> polls = await loadPolls(
+        chatId: chatId,
+        messageIds: <String>[existing.id],
+      );
+      final Poll? poll = polls[existing.id];
+      if (poll == null) rethrow;
+      invalidateChatListCache();
+      return CreatedPoll(message: existing, poll: poll);
+    }
+  }
+
+  /// بيقرا شكل `{message, poll}` اللي `create_poll` بترجّعه.
+  CreatedPoll? _createdPollOf(dynamic result) {
+    if (result is! Map) return null;
+    final dynamic rawMessage = result['message'];
+    final dynamic rawPoll = result['poll'];
+    if (rawMessage is! Map || rawPoll is! Map) return null;
+    try {
+      return CreatedPoll(
+        message: ChatMessage.fromMap(Map<String, dynamic>.from(rawMessage)),
+        poll: Poll.fromMap(Map<String, dynamic>.from(rawPoll)),
+      );
+    } catch (_) {
+      // شكل غير متوقع: الشاشة بتعامله كأن الإنشاء ما نجحش (بترجع للشبكة
+      // بدل ما تحط رسالة ناقصة في المخزن).
+      return null;
+    }
+  }
+
+  @override
+  Future<Poll?> votePoll({
+    required String pollId,
+    required List<String> optionIds,
+  }) async {
+    final dynamic result = await _db.rpc(
+      'poll_vote',
+      params: <String, dynamic>{
+        'p_poll': pollId,
+        'p_option_ids': optionIds,
+      },
+    );
+    if (result is! Map) return null;
+    return Poll.fromMap(Map<String, dynamic>.from(result));
+  }
+
+  @override
+  Stream<String> watchPollChanges(String chatId) {
+    // نفس قناة المحادثة اللي الرسايل والتفاعلات بتيجي عليها: التريجر
+    // `tg_broadcast_poll_vote` بيبعت `poll_changed` عليها (patch_172).
+    return _pollSignals.stream
+        .where((signal) => signal.chatId == chatId)
+        .map((signal) => signal.messageId);
+  }
+
   /// المسار القديم: قناة زيادة + اشتراك في تغييرات الجدول.
   ///
   /// متساب كاحتياطي لو تريجر patch_034 لسه ما اتطبقش — التبديل من
@@ -2968,6 +3111,8 @@ class SupabaseChatRepository implements ChatRepository {
     int offset = 0,
     int limit = 60,
     int? beforeSeq,
+    int? afterSeq,
+    GallerySort sort = GallerySort.newest,
   }) async {
     try {
       return await _galleryPage(
@@ -2976,6 +3121,8 @@ class SupabaseChatRepository implements ChatRepository {
         offset: offset,
         limit: limit,
         beforeSeq: beforeSeq,
+        afterSeq: afterSeq,
+        sort: sort,
         includeUnknownMime: true,
       );
     } catch (_) {
@@ -2989,6 +3136,8 @@ class SupabaseChatRepository implements ChatRepository {
         offset: offset,
         limit: limit,
         beforeSeq: beforeSeq,
+        afterSeq: afterSeq,
+        sort: sort,
         includeUnknownMime: false,
       );
     }
@@ -3001,6 +3150,8 @@ class SupabaseChatRepository implements ChatRepository {
     required int limit,
     required bool includeUnknownMime,
     int? beforeSeq,
+    int? afterSeq,
+    GallerySort sort = GallerySort.newest,
   }) async {
     // العدّاد استعلام لوحده (count فقط) والصفحة استعلام تاني — الاتنين
     // بيتنفذوا على السيرفر، فالعميل بيستلم [limit] صف بس مهما كان عدد
@@ -3009,14 +3160,33 @@ class SupabaseChatRepository implements ChatRepository {
     // cursor: كل الصفحات اللي بعد أول واحدة بتتقرا «اللي قبل آخر seq
     // شفناه» — مش «بعد أول N عنصر». العناصر الجديدة اللي بتوصل فوق بتفضل
     // فوق ومش بتزح الصفحة الجاية.
-    final rows = beforeSeq == null
-        ? await _galleryQuery(chatId, kind, includeUnknownMime)
-            .order('seq', ascending: false)
-            .range(offset, offset + limit - 1)
-        : await _galleryQuery(chatId, kind, includeUnknownMime)
-            .lt('seq', beforeSeq)
-            .order('seq', ascending: false)
-            .limit(limit);
+    //
+    // ترتيب «الأكبر» مالوش cursor (الحجم مش عمود فريد)، فبيترقّم بالإزاحة
+    // زي أي ترتيب مش زمني.
+    final rows = switch (sort) {
+      GallerySort.newest => beforeSeq == null
+          ? await _galleryQuery(chatId, kind, includeUnknownMime)
+              .order('seq', ascending: false)
+              .range(offset, offset + limit - 1)
+          : await _galleryQuery(chatId, kind, includeUnknownMime)
+              .lt('seq', beforeSeq)
+              .order('seq', ascending: false)
+              .limit(limit),
+      GallerySort.oldest => afterSeq == null
+          ? await _galleryQuery(chatId, kind, includeUnknownMime)
+              .order('seq', ascending: true)
+              .range(offset, offset + limit - 1)
+          : await _galleryQuery(chatId, kind, includeUnknownMime)
+              .gt('seq', afterSeq)
+              .order('seq', ascending: true)
+              .limit(limit),
+      // `metadata->size` بيترتب رقميًا لو الحقل رقم في الـJSON، وبيرجع
+      // للحجم المخزّن في الموديل لو السيرفر رفض الترتيب على مسار JSON
+      // (شوف الـcatch في loadGallery).
+      GallerySort.largest => await _galleryQuery(chatId, kind, includeUnknownMime)
+          .order('metadata->size', ascending: false)
+          .range(offset, offset + limit - 1),
+    };
     final items = rows.map(ChatMessage.fromMap).toList(growable: false);
     final loadedTo = offset + items.length;
     // لو العدّاد رجع صفر (إصدار postgrest مختلف أو الرد مش رقم) منسيبش
@@ -3092,6 +3262,14 @@ class SupabaseChatRepository implements ChatRepository {
 /// إشارة تغيير تفاعل، جاية على قناة المحادثة نفسها.
 class _ReactionSignal {
   const _ReactionSignal({required this.chatId, required this.messageId});
+
+  final String chatId;
+  final String messageId;
+}
+
+/// إشارة تغيّر أصوات استطلاع: المحادثة والرسالة اللي الاستطلاع مربوط بيها.
+class _PollSignal {
+  const _PollSignal({required this.chatId, required this.messageId});
 
   final String chatId;
   final String messageId;

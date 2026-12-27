@@ -12,6 +12,7 @@ import 'package:messenger/domain/models/linked_device.dart';
 import 'package:messenger/data/saved_chat.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/domain/models/privacy_settings.dart';
+import 'package:messenger/domain/models/poll.dart';
 import 'package:messenger/domain/models/profile_card.dart';
 
 /// ريبو في الذاكرة للاختبارات: بيسجّل كل نداء، وبيرجّع بيانات ثابتة
@@ -292,6 +293,8 @@ class FakeRepository implements ChatRepository {
     int offset = 0,
     int limit = 60,
     int? beforeSeq,
+    int? afterSeq,
+    GallerySort sort = GallerySort.newest,
   }) async {
     if (beforeSeq != null) {
       calls.add('loadGallery:${kind.name}:seq:$beforeSeq');
@@ -301,7 +304,19 @@ class FakeRepository implements ChatRepository {
     final all = <ChatMessage>[
       for (final message in _messages[chatId] ?? const <ChatMessage>[])
         if (!message.isDeleted && _inGallery(kind, message)) message,
-    ]..sort((a, b) => b.seq.compareTo(a.seq));
+    ]..sort(switch (sort) {
+        GallerySort.newest => (a, b) => b.seq.compareTo(a.seq),
+        GallerySort.oldest => (a, b) => a.seq.compareTo(b.seq),
+        GallerySort.largest => (a, b) =>
+            b.attachmentSize.compareTo(a.attachmentSize),
+      });
+    if (afterSeq != null) {
+      final newer = all.where((m) => m.seq > afterSeq).toList();
+      return GalleryPage(
+        items: newer.take(limit).toList(growable: false),
+        total: all.length,
+      );
+    }
     if (beforeSeq != null) {
       final older = all.where((m) => m.seq < beforeSeq).toList();
       return GalleryPage(
@@ -630,6 +645,155 @@ class FakeRepository implements ChatRepository {
 
   @override
   Stream<String> watchReactionChanges(String chatId) => const Stream<String>.empty();
+
+  // ---------- استطلاع الرأي (patch_172) ----------
+
+  /// استطلاعات في الذاكرة: message_id → استطلاع.
+  final Map<String, Poll> polls = <String, Poll>{};
+
+  /// كل تصويت اتحصل: «poll_id|option_id» — الاختبار بيتأكد إن الزرار بعت.
+  final List<String> pollVotes = <String>[];
+
+  /// لو اتحط، createPoll بيرمي بيه (حالة فشل الإرسال في الاختبارات).
+  Object? createPollError;
+
+  @override
+  Future<Map<String, Poll>> loadPolls({
+    required String chatId,
+    required List<String> messageIds,
+  }) async {
+    await _gate();
+    return <String, Poll>{
+      for (final String id in messageIds)
+        if (polls[id] != null) id: polls[id]!,
+    };
+  }
+
+  @override
+  Future<CreatedPoll?> createPoll({
+    required String chatId,
+    required String question,
+    required List<String> options,
+    bool allowMultiple = false,
+    bool hideVoters = false,
+    DateTime? closesAt,
+    String? replyTo,
+    String? clientMsgId,
+  }) async {
+    final Object? failure = createPollError;
+    if (failure != null) throw failure;
+    calls.add('createPoll:$chatId');
+    final int seq = ++_seq;
+    final String messageId = 'poll-msg-$seq';
+    final String pollId = 'poll-$seq';
+    final ChatMessage message = ChatMessage(
+      id: messageId,
+      chatId: chatId,
+      seq: seq,
+      senderId: me.id,
+      content: question,
+      type: 'poll',
+      createdAt: DateTime.now(),
+      replyTo: replyTo,
+      clientMsgId: clientMsgId,
+      metadata: <String, dynamic>{'poll_id': pollId},
+    );
+    final Poll poll = Poll(
+      id: pollId,
+      messageId: messageId,
+      chatId: chatId,
+      question: question,
+      allowMultiple: allowMultiple,
+      hideVoters: hideVoters,
+      closesAt: closesAt,
+      createdBy: me.id,
+      options: <PollOption>[
+        for (int i = 0; i < options.length; i++)
+          PollOption(
+            id: '$pollId-opt-$i',
+            text: options[i],
+            position: i,
+            votes: 0,
+          ),
+      ],
+    );
+    polls[messageId] = poll;
+    _messages.putIfAbsent(chatId, () => <ChatMessage>[]).add(message);
+    return CreatedPoll(message: message, poll: poll);
+  }
+
+  /// مصدر الحقيقة للتصويت في الذاكرة: option_id → مين صوّت له.
+  ///
+  /// التصويت بيتحسب من الخرايط دي مش من الشكل اللي الواجهة بعتته، عشان
+  /// إعادة النداء بنفس الاختيارات ما تزوّدش الأرقام مرتين (زي السيرفر).
+  final Map<String, Set<String>> _optionVoters = <String, Set<String>>{};
+
+  @override
+  Future<Poll?> votePoll({
+    required String pollId,
+    required List<String> optionIds,
+  }) async {
+    calls.add('votePoll:$pollId');
+    MapEntry<String, Poll>? entry;
+    for (final MapEntry<String, Poll> candidate in polls.entries) {
+      if (candidate.value.id == pollId) {
+        entry = candidate;
+        break;
+      }
+    }
+    if (entry == null) return null;
+    final Poll current = entry.value;
+
+    for (final PollOption option in current.options) {
+      final Set<String> voters = _optionVoters.putIfAbsent(
+        option.id,
+        () => <String>{},
+      );
+      if (!optionIds.contains(option.id) && voters.remove(me.id)) {
+        pollVotes.add('$pollId|${option.id}|remove');
+      }
+    }
+    for (final String optionId in optionIds) {
+      final Set<String> voters = _optionVoters.putIfAbsent(
+        optionId,
+        () => <String>{},
+      );
+      if (voters.add(me.id)) {
+        pollVotes.add('$pollId|$optionId|add');
+      }
+    }
+
+    // إجمالي المصوّتين = اتحاد المصوّتين على كل الخيارات (مش مجموع الأصوات).
+    final Set<String> allVoters = <String>{};
+    for (final PollOption option in current.options) {
+      allVoters.addAll(_optionVoters[option.id] ?? const <String>{});
+    }
+
+    final Poll updated = Poll(
+      id: current.id,
+      messageId: current.messageId,
+      chatId: current.chatId,
+      question: current.question,
+      allowMultiple: current.allowMultiple,
+      hideVoters: current.hideVoters,
+      totalVoters: allVoters.length,
+      myOptionIds: optionIds,
+      closesAt: current.closesAt,
+      closed: current.closed,
+      createdBy: current.createdBy,
+      options: <PollOption>[
+        for (final PollOption option in current.options)
+          option.copyWith(
+            votes: (_optionVoters[option.id] ?? const <String>{}).length,
+          ),
+      ],
+    );
+    polls[entry.key] = updated;
+    return updated;
+  }
+
+  @override
+  Stream<String> watchPollChanges(String chatId) => const Stream<String>.empty();
 
   @override
   Stream<String> watchPinnedChanges(String chatId) => const Stream<String>.empty();

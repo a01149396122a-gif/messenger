@@ -96,7 +96,7 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.byKey(const ValueKey<String>('attach-gallery')));
     await _settle(tester);
 
     expect(find.text('بنجهّز الفيديو… ٠٪'), findsNothing,

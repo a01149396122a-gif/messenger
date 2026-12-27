@@ -43,10 +43,12 @@ import '../../data/media_cache.dart';
 import '../../data/message_limits.dart';
 import '../../data/media_download_preferences.dart';
 import '../../domain/models/chat_wallpaper.dart';
+import '../../data/gif_service.dart';
 import '../../data/image_compressor.dart';
 import '../../data/image_thumbnail.dart';
 import '../../data/media_service.dart';
 import 'camera_capture.dart';
+import 'video_recorder_screen.dart';
 import 'manual_media_box.dart';
 import 'media_send_sheet.dart';
 import 'media_size_note.dart';
@@ -81,11 +83,13 @@ import '../../data/wall_clock.dart';
 import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
 import '../../data/chat_exit_cleanup.dart';
+import '../../data/contact_match_service.dart';
 import '../../data/chat_list_cache.dart';
 import '../../data/local_message_store.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
+import '../../domain/models/poll.dart';
 import '../../domain/models/reply_snapshot.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/call_tokens.dart';
@@ -94,11 +98,17 @@ import '../../theme/tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'attach_sheet.dart';
+import 'contact_pick_sheet.dart';
+import 'sticker_editor_screen.dart';
 import '../report/report_screen.dart';
 import 'chat_document_card.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
+import 'poll_bubble.dart';
+import 'poll_create_screen.dart';
+import 'poll_voters_sheet.dart';
 import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
 import 'voice/audio_recorder_adapter.dart';
@@ -846,6 +856,19 @@ class _ChatScreenState extends State<ChatScreen>
   /// الاستعلام مع كل رسالة جديدة بتوصل.
   final Set<String> _reactionsLoaded = <String>{};
 
+  /// استطلاعات الرسايل المعروضة: message_id → استطلاع (patch_172).
+  Map<String, Poll> _polls = <String, Poll>{};
+
+  /// الرسايل اللي سألنا عن استطلاعاتها خلاص.
+  final Set<String> _pollsLoaded = <String>{};
+
+  /// استطلاعات فيها طلب تصويت في الطريق — اللمس بيتقفل عليها لحد ما يرد
+  /// السيرفر، عشان ضغطتين بسرعة ما يبعتوش نتيجتين متضادتين.
+  final Set<String> _pollBusy = <String>{};
+
+  StreamSubscription<String>? _pollSub;
+  Timer? _pollRefresh;
+
   /// طابور عمليات لكل رسالة. ضغطتين بسرعة على نفس الرسالة بيتبعتوا
   /// بالترتيب، فمفيش رد قديم بيسبق رد أحدث ويحط شكله مكانه.
   final Map<String, Future<void>> _reactionOps = <String, Future<void>>{};
@@ -1156,6 +1179,16 @@ class _ChatScreenState extends State<ChatScreen>
         unawaited(_loadReactions());
       });
     });
+    // صوت على استطلاع من عضو تاني: التريجر بيبعت `poll_changed` على نفس
+    // قناة المحادثة (patch_172)، والشاشة بتعيد قراءة الاستطلاع اللي اتغير.
+    _pollSub = widget.repository.watchPollChanges(widget.chat.id).listen(
+      (String messageId) {
+        _pollRefresh?.cancel();
+        _pollRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          unawaited(_loadPolls(onlyIds: <String>[messageId]));
+        });
+      },
+    );
     // التثبيت/الإلغاء بيوصل من الطرف التاني على نفس قناة المحادثة.
     // بنعيد قراءة القائمة كلها (RLS بتتحقق على كل قراءة)، مع تأخير بسيط
     // لأن الإشارة ممكن توصل قبل ما الصف يظهر في القراءة.
@@ -1175,6 +1208,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(presence.open());
     unawaited(_refreshCeilings());
     unawaited(_loadReactions());
+    unawaited(_loadPolls());
     // المؤقتات اللي بتشتغل طول ما الشات مفتوح. في دالة لوحدها عشان
     // الإيقاف في الخلفية والرجوع يرجعوا يشغّلوها بدل ما يتكرروا.
     _startLiveTimers();
@@ -1454,6 +1488,8 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_userReceiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
+    unawaited(_pollSub?.cancel());
+    _pollRefresh?.cancel();
     unawaited(_typing.dispose());
     _sub?.cancel();
     _ceilings.dispose();
@@ -2046,6 +2082,7 @@ class _ChatScreenState extends State<ChatScreen>
         _repairMissingMedia(incoming);
         _scheduleCacheSave();
         _loadReactionsSoon();
+        _loadPollsSoon();
         // جهازي استلم الرسايل دي: بلاغ التسليم للمُرسل (✓✓ الرمادية).
         unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
         // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
@@ -3159,6 +3196,133 @@ class _ChatScreenState extends State<ChatScreen>
       final missing = _visible().any((m) => !_reactionsLoaded.contains(m.id));
       if (missing) unawaited(_loadReactions(onlyMissing: true));
     });
+  }
+
+  /// استطلاعات الرسايل المعروضة.
+  ///
+  /// [onlyIds] بيستخدم لما يوصل تغيير صوت على استطلاع واحد: بنقرا ده بس،
+  /// مش الشاشة كلها. [onlyMissing] بيستخدم مع كل دفعة رسايل جديدة.
+  Future<void> _loadPolls({bool onlyMissing = false, List<String>? onlyIds}) async {
+    final List<String> ids = onlyIds ??
+        _visible()
+            .where((ChatMessage m) => m.isPoll)
+            .map((ChatMessage m) => m.id)
+            .where((String id) => !onlyMissing || !_pollsLoaded.contains(id))
+            .toList();
+    if (ids.isEmpty) return;
+    try {
+      final Map<String, Poll> map = await widget.repository.loadPolls(
+        chatId: widget.chat.id,
+        messageIds: ids,
+      );
+      if (!mounted) return;
+      _setStateBatched(() {
+        _polls = <String, Poll>{..._polls, ...map};
+        _pollsLoaded.addAll(ids);
+      });
+    } catch (error, stack) {
+      // الترحيل لسه ما اتطبقش، أو الشبكة قطعت: الشات شغال، والاستطلاع
+      // بيفضل على «بيتحمّل» لحد ما الطلب ده ينجح في مرة جاية.
+      if (!isOfflineError(error)) {
+        CrashReporting.record(error, stack, reason: 'chat.loadPolls');
+      }
+    }
+  }
+
+  /// استطلاعات الرسايل اللي لسه ما سألناش عنها (بعد أي دفعة رسايل جديدة).
+  void _loadPollsSoon() {
+    final bool missing = _visible()
+        .any((ChatMessage m) => m.isPoll && !_pollsLoaded.contains(m.id));
+    if (!missing) return;
+    _pollRefresh?.cancel();
+    _pollRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      unawaited(_loadPolls(onlyMissing: true));
+    });
+  }
+
+  /// ضغطة على خيار في استطلاع.
+  ///
+  /// الشكل بيتغيّر في نفس الفريم (نفس قاعدة ردود الفعل)، والسيرفر هو
+  /// المرجع: ردُّه بيستبدل الشكل المحلي بالكامل. لو الطلب فشل، بنرجّع الشكل
+  /// القديم بدل ما نسيب المستخدم شايف تصويت مش متسجل.
+  Future<void> _votePoll(ChatMessage message, String optionId) async {
+    if (!mounted) return;
+    final Poll? current = _polls[message.id];
+    if (current == null) return;
+    if (_pollBusy.contains(message.id)) return;
+    if (current.isClosedAt(widget.repository.now)) return;
+
+    final Poll optimistic = current.withMyVote(optionId);
+    setState(() {
+      _pollBusy.add(message.id);
+      _polls = <String, Poll>{..._polls, message.id: optimistic};
+    });
+    try {
+      final Poll? updated = await widget.repository.votePoll(
+        pollId: current.id,
+        optionIds: optimistic.myOptionIds,
+      );
+      if (!mounted) return;
+      setState(() {
+        _pollBusy.remove(message.id);
+        if (updated != null) {
+          _polls = <String, Poll>{..._polls, message.id: updated};
+        }
+        _pollsLoaded.add(message.id);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _pollBusy.remove(message.id);
+        _polls = <String, Poll>{..._polls, message.id: current};
+      });
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// «شوف الأصوات»: شيت فيه كل خيار ومين صوّت له.
+  Future<void> _openPollVoters(ChatMessage message) async {
+    final Poll? poll = _polls[message.id];
+    if (poll == null) return;
+    await showPollVotersSheet(context: context, poll: poll);
+  }
+
+  /// فتح شاشة إنشاء استطلاع، وإدخال النتيجة في المحادثة على طول.
+  Future<void> _openCreatePoll() async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    if (_adminsOnlyForMe) {
+      _toast('المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.');
+      return;
+    }
+    // الاستطلاع محتاج السيرفر (الرسالة والخيارات بيتعملوا في معاملة واحدة
+    // هناك)، فمن غير نت بنقول للمستخدم بدل ما نحاول ويفشل بصمت.
+    if (!NetworkStatus.instance.isOnline) {
+      _toast('مفيش نت — الاستطلاع محتاج اتصال عشان يتبعت');
+      return;
+    }
+    // النوع صريح: `route()` بترجّع `Route<CreatedPoll?>` (الشاشة بترجّع
+    // null لو المستخدم قفل)، والاستنتاج كان بيعمل `Route<CreatedPoll>`.
+    final CreatedPoll? created = await Navigator.of(context).push<CreatedPoll?>(
+      PollCreateScreen.route(
+        repository: widget.repository,
+        chatId: widget.chat.id,
+        replyTo: _replyingTo?.id,
+      ),
+    );
+    if (!mounted || created == null) return;
+    setState(() {
+      _replyingTo = null;
+      _bySeq[created.message.seq] = created.message;
+      _polls = <String, Poll>{..._polls, created.message.id: created.poll};
+      _pollsLoaded.add(created.message.id);
+    });
+    _scrollToLatest();
+    _read.sentByMe(created.message.seq);
+    _scheduleRead();
+    unawaited(_refreshCeilings());
   }
 
   /// التفاعل بيتحط على الشاشة في نفس الفريم، والنداء للسيرفر بيتصفّ ورا
@@ -7533,9 +7697,63 @@ class _ChatScreenState extends State<ChatScreen>
     if (choice == null || !mounted) return;
     if (choice == 'photo') {
       await _capturePhoto();
-    } else {
-      await _pickAndSendVideo(camera: true);
+      return;
     }
+    await _recordVideoInApp();
+  }
+
+  /// «فيديو» من الكاميرا: كاميرا **جوه التطبيق** (حزمة camera) بمؤقت وحد
+  /// ٦٠ ثانية وقفل تسجيل، ولو الجهاز/المنصة مش مدعومة بنرجع لكاميرا النظام
+  /// زي الأول — مفيش جهاز يبقى عنده زرار ميّت.
+  Future<void> _recordVideoInApp() async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    if (_sendingMedia) return;
+    // الإذنين قبل ما الكاميرا تفتح: كاميرا للصورة وميك للصوت في الفيديو.
+    if (!kIsWeb) {
+      final camera = await askForPermission(context, AppPermission.camera,
+          service: widget.permissionService);
+      if (!mounted) return;
+      if (camera != PermissionOutcome.granted) return;
+      await askForPermission(context, AppPermission.microphone,
+          service: widget.permissionService);
+      if (!mounted) return;
+    }
+    // النوع مستنتج: الشات مش محتاج يعرف حزمة الكاميرا، الحزمة محصورة
+    // في شاشة التسجيل.
+    final cameras = await availableRecordingCameras();
+    if (!mounted) return;
+    if (cameras.isEmpty) {
+      // ويب أو جهاز من غير حزمة الكاميرا: المسار القديم (كاميرا النظام).
+      await _pickAndSendVideo(camera: true);
+      return;
+    }
+    final RecordedVideo? recorded = await recordVideo(context);
+    if (recorded == null || !mounted) return;
+    final int size;
+    try {
+      size = await recorded.file.length();
+    } catch (_) {
+      _toast('مش قادر أقرا الفيديو — جرّب تاني');
+      return;
+    }
+    final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
+    final PickedMedia media = PickedMedia(
+      file: recorded.file,
+      name: 'فيديو_$stamp.mp4',
+      mime: 'video/mp4',
+      size: size,
+      isVideo: true,
+    );
+    // نفس مسار فيديو المعرض: مصغّرة + مدة + ضغط اختياري.
+    await _sendVideo(
+      media,
+      original: recorded.file,
+      duration: recorded.duration,
+      caption: '',
+    );
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
@@ -8564,8 +8782,52 @@ class _ChatScreenState extends State<ChatScreen>
       );
       return;
     }
+    // GIF من تاب الـGIF: بنزّل البايتات ونبعتها كصورة متحركة — نفس مسار
+    // الصورة، فبتاخد فقاعة صورة وشارة «GIF» في المحادثة (زي واتساب).
+    if (picked is GifItem) {
+      await _sendGif(picked);
+      return;
+    }
     if (picked is! StickerItem) return;
     await _sendSticker(picked, BuiltinStickers.packIdForPath(picked.path));
+  }
+
+  /// إرسال GIF: تنزيل النسخة الأصلية من Giphy ثم إرسالها كصورة متحركة.
+  ///
+  /// التنزيل هنا مش في اللوحة: اللوحة بتقفل فورًا بعد الاختيار، والمستخدم
+  /// بيشوف فقاعة الرفع في المحادثة بدل ما يستنى في لوحة مفتوحة.
+  Future<void> _sendGif(GifItem gif) async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    final List<int> bytes;
+    try {
+      bytes = await GifService.instance.download(gif);
+    } on GifException catch (error) {
+      _toast(
+        error.failure == GifFailure.offline
+            ? 'مفيش نت — مش قادر أجيب الـGIF'
+            : 'مش قادر أجيب الـGIF — جرّب تاني',
+      );
+      return;
+    } catch (_) {
+      _toast('مش قادر أجيب الـGIF — جرّب تاني');
+      return;
+    }
+    if (!mounted) return;
+    // `animated: true`: البايتات بتتبعت زي ما هي (الضغط بيقتل الحركة)،
+    // والشات بيعرض شارة «GIF» على الفقاعة.
+    final PickedMedia media = PickedMedia.fromBytes(
+      bytes: Uint8List.fromList(bytes),
+      name: '${gif.id}.gif',
+      mime: 'image/gif',
+      isImage: true,
+      animated: true,
+      width: gif.width,
+      height: gif.height,
+    );
+    await _sendMedia(media, caption: '');
   }
 
   Future<void> _sendMedia(
@@ -9878,9 +10140,24 @@ class _ChatScreenState extends State<ChatScreen>
                           meta: bareDoc ? _meta(message, mine: mine) : null,
                         ),
                 if (message.isVoice) _voiceBubble(message, mine: mine),
+                // استطلاع رأي: السؤال والخيارات والنسب في فقاعة واحدة،
+                // والوقت والتكات في سطرها الأخير. المحذوف بيقع على مسار
+                // النص العادي (يعرض «تم حذف هذه الرسالة»).
+                if (message.isPoll && !message.isDeleted)
+                  PollBubble(
+                    poll: _polls[message.id],
+                    mine: mine,
+                    now: widget.repository.now,
+                    meta: _meta(message, mine: mine),
+                    busy: _pollBusy.contains(message.id),
+                    onVote: (String optionId) =>
+                        unawaited(_votePoll(message, optionId)),
+                    onViewVotes: () => unawaited(_openPollVoters(message)),
+                  ),
                 // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
                 // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
-                if ((!isMedia || _hasUserCaption(message)) &&
+                if ((!message.isPoll || message.isDeleted) &&
+                    (!isMedia || _hasUserCaption(message)) &&
                     !_isVideoNameOnly(message)) ...<Widget>[
                   _messageText(message, mine: mine),
                   // مفيش كارت معاينة تاني هنا: `_messageText` بيرجّع الفقاعة
@@ -11250,63 +11527,119 @@ class _ChatScreenState extends State<ChatScreen>
   /// «المعرض» بيفتح صور وفيديو في منتقي واحد، و«كاميرا» بيسأل صورة ولا
   /// فيديو قبل ما يفتح.
   Widget _attachChipsRow() {
-    Widget chip(IconData icon, String label, VoidCallback onTap) {
-      return Material(
-          color: AppChatColors.of(context).inputFieldBg,
-          borderRadius: BorderRadius.circular(Corners.large),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(Corners.large),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: Space.u12,
-                vertical: Space.u8,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(icon, size: Sizes.iconSm,
-                      color: context.colors.textSecondary),
-                  const SizedBox(width: Space.u6),
-                  Text(label, style: context.typography.meta),
-                ],
-              ),
-            ),
-          ),
-      );
-    }
-
     void close() => _setAttachChips(false);
 
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        Space.u16,
-        Space.u6,
-        Space.u16,
-        Space.u2,
-      ),
-      // Wrap مش Row جوه سكرول أفقي: على 390 كان آخر شريحة («كاميرا»)
-      // بتتقص من الشمال والمستخدم ما بيلاقيهاش. الـWrap بينزّل الشريحة
-      // لسطر تاني بدل ما يقصها، فمفيش حاجة مخفية على أي عرض.
-      child: Wrap(
-        spacing: Space.u8,
-        runSpacing: Space.u6,
-        children: <Widget>[
-          chip(Icons.photo_library_outlined, 'المعرض', () {
-            close();
-            unawaited(_pickAndSendGallery());
-          }),
-          chip(Icons.folder_outlined, 'ملفات وصوت', () {
-            close();
-            _pickAndSend(image: false);
-          }),
-          chip(Icons.photo_camera_outlined, 'كاميرا', () {
-            close();
-            unawaited(_showCameraChooser());
-          }),
-        ],
+    return AttachSheet(
+      // البندان اللي لسه مش مبنيين بيظهروا باهتين ومكتوب عليهم «قريبًا»
+      // بدل ما يبقوا أزرار ميّتة: «استطلاع رأي» و«مناسبة» محتاجين نوع
+      // رسالة جديد في `messages.type` (الأنواع الحالية: text/image/file/
+      // voice/system/sticker) + جداول أصوات/ردود، وده شغل سيرفر مش شكل.
+      // «مناسبة» لسه محتاجة نوع رسالة جديد؛ الاستطلاع جاهز (patch_172).
+      comingSoon: const <AttachAction>{AttachAction.event},
+      onSelected: (AttachAction action) {
+        close();
+        unawaited(_onAttachAction(action));
+      },
+    );
+  }
+
+  /// تنفيذ بند من ورقة المرفقات.
+  ///
+  /// كل بند هنا بيعمل حاجة حقيقية؛ اللي مش جاهز بيقول للمستخدم السبب بدل
+  /// ما الضغطة تعدي من غير أي حاجة.
+  Future<void> _onAttachAction(AttachAction action) async {
+    switch (action) {
+      case AttachAction.document:
+        await _pickAndSend(image: false);
+        break;
+      case AttachAction.gallery:
+        await _pickAndSendGallery();
+        break;
+      case AttachAction.camera:
+        await _showCameraChooser();
+        break;
+      case AttachAction.audio:
+        // نفس زرار المايك في الكومبوزر: التسجيل بيبدأ فورًا والشريط بيبان
+        // مكان مربّع الكتابة.
+        await _startRecording();
+        break;
+      case AttachAction.contact:
+        await _sendContactCard();
+        break;
+      case AttachAction.sticker:
+        await _createNewSticker();
+        break;
+      case AttachAction.poll:
+        await _openCreatePoll();
+        break;
+      case AttachAction.event:
+        _toast('المناسبات محتاجة تحديث للسيرفر — مش جاهزة بعد.');
+        break;
+    }
+  }
+
+  /// «جهة اتصال»: بنختار من دفتر الجهاز، والاسم والرقم بيتحطّوا في مربّع
+  /// الكتابة كرسالة جاهزة.
+  ///
+  /// مش بيتبعت لوحده عن قصد: لو المستخدم كاتب حاجة في المربّع، الإرسال
+  /// التلقائي كان هيبعت الاتنين في رسالة واحدة من غير ما يشوف. الكومبوزر
+  /// الفاضي بقى بيتبعت على طول زي واتساب.
+  Future<void> _sendContactCard() async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    final DeviceContactsResult? picked = await pickDeviceContact(context);
+    if (!mounted || picked == null) return;
+    if (picked.denied) {
+      _toast('محتاج إذن جهات الاتصال عشان تبعت رقم من دفتر تليفونك');
+      return;
+    }
+    if (picked.contacts.isEmpty) return;
+    final DeviceContact contact = picked.contacts.first;
+    final String name = contact.name.trim().isEmpty
+        ? contact.phone
+        : contact.name.trim();
+    final String card = '$name\n${contact.phone}';
+    final bool empty = _input.text.trim().isEmpty;
+    _input.text = empty ? card : '${_input.text.trim()}\n$card';
+    _input.selection = TextSelection.collapsed(offset: _input.text.length);
+    if (empty) {
+      await _send();
+    } else {
+      _toast('جهة الاتصال جاهزة في مربّع الكتابة — ابعتها مع اللي كتبته');
+    }
+  }
+
+  /// «ملصق جديد»: صورة من الجهاز بتتحوّل ملصق في «ملصقاتي» (نفس محرّر
+  /// القص اللي بيطلع من عارض الصور).
+  Future<void> _createNewSticker() async {
+    if (kIsWeb) {
+      // محرّر الملصق بيشتغل على ملف محلي (`File`)، والويب مالوش ملفات.
+      _toast('إنشاء الملصقات من صورة على الموبايل بس');
+      return;
+    }
+    PickedMedia? picked;
+    try {
+      picked = await MediaService.instance.pickImage();
+    } catch (_) {
+      _toast('مش قادر أفتح المعرض');
+      return;
+    }
+    if (picked == null || !mounted) return;
+    final File? file = picked.localFile;
+    if (file == null) {
+      _toast('مش قادر أجهّز الصورة');
+      return;
+    }
+    final CreatedSticker? created =
+        await Navigator.of(context).push<CreatedSticker>(
+      AppPageRoute<CreatedSticker>(
+        builder: (_) => StickerEditorScreen(image: file),
       ),
     );
+    if (!mounted || created == null) return;
+    _toast('اتحفظ في «${StickerEditorScreen.myStickersPackName}» — هتلاقيه في لوحة الملصقات');
   }
 
   Widget _composerBar({required bool focused}) {

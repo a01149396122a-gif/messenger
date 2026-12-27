@@ -65,26 +65,30 @@ void main() {
     await open(tester);
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    expect(find.text('المعرض'), findsOneWidget, reason: 'الشرائح اتفتحت');
+    // ورقة المرفقات بقت ٨ عناصر بأيقونات (ب-١٤)، فأول بند بقى «مستند»
+    // بدل شريحة «المعرض» النصّية.
+    expect(find.byKey(const ValueKey<String>('attach-document')), findsOneWidget,
+        reason: 'الورقة اتفتحت');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
-    expect(find.text('المعرض'), findsNothing, reason: 'Escape قفلها');
+    expect(find.byKey(const ValueKey<String>('attach-document')), findsNothing,
+        reason: 'Escape قفلها');
   });
 
   testWidgets('الإرسال بيقفل شرائح المرفقات', (tester) async {
     final FakeRepository repo = await open(tester);
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    expect(find.text('المعرض'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('attach-document')), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'رسالة');
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey<String>('composer-send')));
     await _settle(tester);
 
-    expect(find.text('المعرض'), findsNothing,
-        reason: 'الشرائح قفلت مع الإرسال');
+    expect(find.byKey(const ValueKey<String>('attach-document')), findsNothing,
+        reason: 'الورقة قفلت مع الإرسال');
     expect(repo.sent, isNotEmpty, reason: 'الرسالة اتبعتت');
   });
 }

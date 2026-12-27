@@ -9,6 +9,7 @@ import '../../core/settings/app_settings_store.dart';
 import '../../data/message_limits.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
+import '../../design/widgets/camera_glyph.dart';
 import '../../design/widgets/design.dart';
 import 'voice/voice_composer_widgets.dart';
 import 'widgets/circle_action_button.dart';
@@ -391,16 +392,20 @@ class ChatComposerBar extends StatelessWidget {
                     // نفس السبب: الكاميرا بتفتح دايمًا، والحارس على الرفع
                     // نفسه (بيقول للمستخدم لو فيه رفع شغال).
                     //
-                    // على العرض الضيق (320dp) الأيقونة دي بتاكل عرض الحقل
-                    // كله، والكاميرا موجودة في شرائح المرفقات بنفس الفعل.
-                    if (!narrow)
-                      _icon(
-                        context,
-                        c,
-                        Icons.photo_camera_outlined,
-                        'كاميرا',
-                        onOpenCamera,
+                    // الكاميرا دايمًا ظاهرة، على أي عرض. كانت بتختفي تحت
+                    // ٣٦٠dp بحجة إنها بتاكل عرض الحقل، واللي على شاشة ٣٢٠ كان
+                    // بيدوّر عليها ومش لاقيها في الكومبوزر خالص. العرض اللي
+                    // اتوفّر وقتها بقى أقل من إنه يستاهل غياب زرار أساسي.
+                    _iconWidget(
+                      context,
+                      c,
+                      CameraGlyph(
+                        size: Sizes.iconLg,
+                        color: c.inputIcon,
                       ),
+                      'كاميرا',
+                      onOpenCamera,
+                    ),
                     // الإرسال جوه الكبسولة جنب الحقل: بيوفّر عرض الشريط
                     // اللي كان الزرار واخده بره، والحقل بيكسبه.
                     _sendAction(context, c),
@@ -438,6 +443,28 @@ class ChatComposerBar extends StatelessWidget {
     String tooltip,
     VoidCallback? onTap,
   ) {
+    return _iconWidget(
+      context,
+      c,
+      Icon(
+        icon,
+        size: _scaled(context, 22, maxFactor: 1.2),
+        color: c.inputIcon,
+      ),
+      tooltip,
+      onTap,
+    );
+  }
+
+  /// نفس [_icon] بس بأي ودجت جوه — الكاميرا أيقونة مرسومة ([CameraGlyph])
+  /// مش أيقونة Material، ومحتاجة نفس مساحة اللمس والتباعد بالحرف.
+  Widget _iconWidget(
+    BuildContext context,
+    AppChatColors c,
+    Widget icon,
+    String tooltip,
+    VoidCallback? onTap,
+  ) {
     return IconButton(
       tooltip: tooltip,
       onPressed: onTap,
@@ -454,11 +481,7 @@ class ChatComposerBar extends StatelessWidget {
           maxFactor: 1.2,
         ).clamp(context.sizes.touchTargetMin, double.infinity),
       ),
-      icon: Icon(
-        icon,
-        size: _scaled(context, 22, maxFactor: 1.2),
-        color: c.inputIcon,
-      ),
+      icon: icon,
     );
   }
 

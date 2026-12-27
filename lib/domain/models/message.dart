@@ -124,6 +124,16 @@ class ChatMessage {
   bool get isFile => type == 'file';
   bool get isVoice => type == 'voice';
 
+  /// استطلاع رأي (patch_172).
+  ///
+  /// محتوى الرسالة هو سؤال الاستطلاع نفسه (عشان معاينة القايمة والإشعار
+  /// يشتغلوا)، والخيارات والأصوات في جداول `polls` / `poll_options` /
+  /// `poll_votes` مربوطة بالرسالة من `polls.message_id`.
+  bool get isPoll => type == 'poll';
+
+  /// معرّف الاستطلاع من ميتاداتا الرسالة.
+  String? get pollId => metadata?['poll_id'] as String?;
+
   /// فيديو قابل للتشغيل.
   ///
   /// نوعه في الداتابيز 'file' — أنواع الرسايل المسموحة مفيهاش 'video' —

@@ -114,7 +114,7 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await settle(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.byKey(const ValueKey<String>('attach-gallery')));
     await settle(tester);
 
     // معاينة واحدة فيها الدفعة كلها، وتعليق واحد.
@@ -141,7 +141,7 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await settle(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.byKey(const ValueKey<String>('attach-gallery')));
     await settle(tester);
 
     // صورة واحدة: نفس شاشة المعاينة القديمة (اسم الملف مش «١ عناصر»).

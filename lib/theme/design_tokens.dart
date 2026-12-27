@@ -1255,6 +1255,7 @@ abstract final class Opacities {
   static const double a25 = 0.25;
   static const double a28 = 0.28;
   static const double a35 = 0.35;
+  static const double a38 = 0.38;
   static const double a40 = 0.40;
   static const double a45 = 0.45;
   static const double a54 = 0.54;
@@ -2170,4 +2171,29 @@ abstract final class TypeSizes {
   static const double s14 = 14;
   static const double s15 = 15;
   static const double s16 = 16;
+}
+
+/// ألوان أيقونات ورقة المرفقات الثمانية.
+///
+/// في واتساب كل عنصر في ورقة المرفقات ليه أيقونة مصمتة بلونه، واللون جزء
+/// من التعرّف على العنصر (مش زينة). القيم دي **مش** في [AppColors] عن قصد:
+/// دول ألوان علامات على أيقونات صغيرة، ثابتة في الداكن والفاتح، ومش ألوان
+/// واجهة بتتغيّر مع الثيم — وزيادتهم في [AppColors] كانت هتجبر كل باليت
+/// (waDark / waOled / imperialOled) يمرّر ٨ ألوان جديدة مالهاش لازمة هناك.
+abstract final class AttachColors {
+  static const Color document = Color(0xFF7F66FF);
+  static const Color gallery = Color(0xFFE5426E);
+  static const Color camera = Color(0xFFFF3B5C);
+  static const Color audio = Color(0xFFF0A32E);
+  static const Color contact = Color(0xFF3B7DFF);
+  static const Color poll = Color(0xFF00A884);
+  static const Color event = Color(0xFF6C63FF);
+  static const Color sticker = Color(0xFF34C759);
+}
+
+/// مقاسات شاشة الكاميرا.
+abstract final class CameraMetrics {
+  /// عرض كبسولة «صورة / فيديو» — نفس عرض كبسولة وضع لوحة الملصقات
+  /// (`StickerPanelMetrics.modePillWidth`)، فالاثنين بيقروا بنفس الشكل.
+  static const double modePillWidth = 220;
 }

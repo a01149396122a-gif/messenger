@@ -126,6 +126,7 @@ class _MessageInfoSheetState extends State<_MessageInfoSheet> {
     if (m.isVideo) return 'فيديو';
     if (m.isFile) return 'ملف';
     if (m.type == 'sticker') return 'ملصق';
+    if (m.isPoll) return 'استطلاع رأي';
     if (m.type == 'location') return 'موقع';
     if (m.type == 'contact') return 'جهة اتصال';
     return 'نص';

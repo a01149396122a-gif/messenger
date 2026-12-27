@@ -39,6 +39,7 @@ String mediaPreviewLabel(String? type) => switch (type) {
       'image' => 'صورة',
       'voice' => 'رسالة صوتية',
       'sticker' => 'ملصق',
+      'poll' => 'استطلاع رأي',
       'file' || 'video' => 'ملف',
       _ => '',
     };
