@@ -12,4 +12,3 @@ test/audit/settings_inventory_test.dart
 test/audit/status_composer_audit_test.dart
 test/media_cold_start_measure_test.dart
 test/mouse_probe_test.dart
-test/notifications_troubleshoot_shots_test.dart

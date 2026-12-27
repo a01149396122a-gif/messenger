@@ -118,3 +118,7 @@ test/web_service_worker_no_hijack_test.dart | قيد المراجعة — في �
 test/web_share_result_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/web_sw_registration_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/widget_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/cache_decode_isolate_test.dart | بيأكد فك ترميز الكاش في isolate — قيم راجعة، مفيش فعل واجهة
+test/perf_log_batch_test.dart | بيأكد تجميع سجلات الأداء — قيم راجعة، مفيش فعل واجهة
+test/media_limits_parity_test.dart | بيقارن media_limits.ts بثوابت MediaService — قراءة ملف وقيم
+test/upload_error_message_test.dart | بيأكد نص رسالة الخطأ من دالة نقية — مفيش فعل أو حدث
