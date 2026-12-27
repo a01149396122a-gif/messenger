@@ -275,6 +275,13 @@ class MediaService {
     if (camera) {
       final hook = debugCameraPicker;
       if (hook != null) return hook(video: false);
+    } else {
+      // نفس توافق `pickGalleryMediaMulti`: زر «المعرض» بيمشي على
+      // `pickImage`، واختبارات الودجت بتحط `debugGalleryPicker` — من غير
+      // السطر ده الاختيار بيروح للبلجن الأصلي ويرمي في التست، فالتست
+      // بيفشل بسبب الهارنس مش بسبب الشاشة.
+      final hook = debugGalleryPicker;
+      if (hook != null) return hook();
     }
     final picked = await _picker.pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,

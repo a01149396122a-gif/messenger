@@ -7634,9 +7634,30 @@ class _ChatScreenState extends State<ChatScreen>
     } else {
       guarded = future;
     }
+    // حاجز الأمان بمؤقّت بنقفله بنفسنا بدل `Future.timeout`.
+    //
+    // `timeout(onTimeout: () => null)` كان بيرمي TypeError وقت التشغيل:
+    // الـ`timeout` بتاخد نوعها من نوع الـFuture اللي بتنادى عليه، والـFuture
+    // اللي راجع من المنتقي المتعدد `Future<List<PickedMedia>>` (مش
+    // nullable)، فكانت مستنية `() => FutureOr<List<PickedMedia>>` —
+    // و`() => null` مش كده. النتيجة إن كل نداء للمنتقي المتعدد كان بيفشل
+    // فورًا ورسالة «مش قادر أفتح المعرض» تظهر على كل منصة.
+    final Completer<T?> done = Completer<T?>();
+    final Timer guard = Timer(kPickerTimeout, () {
+      if (!done.isCompleted) done.complete(null);
+    });
+    guarded.then<void>(
+      (T? value) {
+        if (!done.isCompleted) done.complete(value);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!done.isCompleted) done.completeError(error, stack);
+      },
+    );
     try {
-      return await guarded.timeout(kPickerTimeout, onTimeout: () => null);
+      return await done.future;
     } finally {
+      guard.cancel();
       _webPickerReturn = null;
     }
   }
