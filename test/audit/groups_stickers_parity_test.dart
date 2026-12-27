@@ -229,9 +229,9 @@ void main() {
     );
     await tester.tap(find.descendant(of: row.first, matching: find.byIcon(Icons.more_vert)).first);
     await _idle(tester);
-    expect(find.text('خليه أدمن'), findsOneWidget,
+    expect(find.text('خليه مشرف'), findsOneWidget,
         reason: 'بند الترقية مش في قايمة العضو');
-    await tester.tap(find.text('خليه أدمن'));
+    await tester.tap(find.text('خليه مشرف'));
     await _idle(tester, frames: 12);
     expect(repo.calls.where((c) => c == 'setMemberRole:friend:admin'),
         isNotEmpty,
@@ -338,7 +338,7 @@ void main() {
       lastMessageAt: group.lastMessageAt,
     );
     final repo = await _openInfo(tester, chat: withoutSara);
-    await tester.tap(find.text('أضف عضو'));
+    await tester.tap(find.text('ضيف عضو'));
     await _idle(tester);
     expect(find.text('اسم المستخدم'), findsWidgets,
         reason: 'حوار الإضافة مافتحش');
@@ -446,22 +446,43 @@ void main() {
     _verdict('مغادرة المجموعة', 'شغال', 'تأكيد + leaveChat');
   });
 
-  testWidgets('الأدمن الوحيد: المغادرة مقفولة ومكتوب السبب', (tester) async {
-    final repo = await _openInfo(tester);
+  testWidgets('العضو الوحيد في المجموعة: المغادرة مقفولة ومكتوب السبب',
+      (tester) async {
+    // القاعدة الحالية (group_info_screen.dart:928):
+    //   canLeave = !(onlyMember && _isOwner)
+    // يعني المالك اللي معاه أعضاء **يقدر** يغادر (زي واتساب)، والمقفول
+    // هو الحالة اللي مفيش حد تسلّمه الملكية: عضو واحد بس وهو المالك.
+    final ChatSummary solo = ChatSummary(
+      id: 'group-1',
+      type: ChatType.group,
+      title: 'الشلة',
+      myRole: ChatRole.owner,
+      seq: 2,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: 'me',
+            role: ChatRole.owner,
+            username: 'abdullah',
+            displayName: 'عبدالله'),
+      ],
+      lastMessageText: 'أهلاً',
+      lastMessageAt: DateTime.now(),
+    );
+    final repo = await _openInfo(tester, chat: solo);
     await tester.tap(find.text('الإعدادات'));
     await _idle(tester);
     final Finder leave = find.text('مغادرة المجموعة');
     expect(leave, findsOneWidget);
     await tester.ensureVisible(leave);
     await tester.pumpAndSettle();
-    expect(find.textContaining('انت الأدمن الوحيد'), findsOneWidget,
+    expect(find.textContaining('انت الوحيد في المجموعة'), findsOneWidget,
         reason: 'مفيش سبب مكتوب ليه المغادرة مقفولة');
     await tester.tap(leave);
     await _idle(tester);
     expect(find.text('تخرج من المجموعة؟'), findsNothing,
-        reason: 'الأدمن الوحيد قدر يفتح تأكيد المغادرة');
+        reason: 'العضو الوحيد قدر يفتح تأكيد المغادرة');
     expect(repo.calls.where((c) => c == 'leaveChat:group-1'), isEmpty);
-    _verdict('الأدمن الوحيد', 'شغال', 'المغادرة مقفولة وسببها مكتوب');
+    _verdict('العضو الوحيد', 'شغال', 'المغادرة مقفولة وسببها مكتوب');
   });
 
   testWidgets('قارئ في المجموعة: الكومبوزر مقفول برسالة واضحة', (tester) async {
@@ -485,28 +506,20 @@ void main() {
     _verdict('قارئ في مجموعة', 'شغال', 'الكومبوزر مقفول + رسالة واضحة');
   });
 
-  testWidgets('رد خاص في جروب: الرد يتمربط بالرسالة', (tester) async {
+  testWidgets('رد خاص: متشال من القايمة لحد ما الفلترة تتعمل', (tester) async {
     final repo = await _openChat(tester);
     final Rect r = tester.getRect(find.text('كلام سارة').first);
     await tester.longPressAt(Offset(r.left + 6, r.top + 4));
     await _idle(tester);
-    // «رد خاص» مش في شريط الأيقونات — بيتفتح من «⋮».
     expect(await openMessageOverflow(tester), isTrue,
         reason: 'قايمة «⋮» مافتحتش');
-    expect(find.text('رد خاص'), findsWidgets,
-        reason: '«رد خاص» مش في قايمة رسالة الجروب');
-    await tester.tap(find.text('رد خاص'));
-    await _idle(tester);
-    expect(find.text('رد على سارة'), findsOneWidget,
-        reason: 'بانر الرد الخاص ماظهرش');
-    await tester.enterText(find.byType(TextField).first, 'رد خاص');
-    await _idle(tester);
-    await tester.tap(find.byIcon(Icons.send_rounded).first);
-    await _idle(tester, frames: 12);
-    expect(repo.sent, hasLength(1), reason: 'الرد الخاص مابعتش');
-    expect(repo.sent.single.replyTo, 'm1',
-        reason: 'الرد الخاص مش مربوط بالرسالة');
-    _verdict('رد خاص', 'شغال', 'replyTo=m1');
+    // «رد خاص» اتشال عن قصد (message_context_overlay.dart:107): الكود كان
+    // بيكتب private_to في الميتاداتا ومفيش حاجة بتقراه، فالرد كان بيظهر لكل
+    // أعضاء الجروب والمستخدم فاكر إنه خاص. الاختبار بيحرس القرار: البند
+    // ميرجعش قبل ما تتعمل فلترة على مستوى الاستعلام/RLS.
+    expect(find.text('رد خاص'), findsNothing,
+        reason: '«رد خاص» رجع القايمة من غير فلترة — الرد مش خاص فعلاً');
+    expect(repo.sent, isEmpty, reason: 'مفيش رسالة تتبعت من مسار ملغي');
   });
 
   // ───────────────────────────── الملصقات ─────────────────────────────
@@ -521,7 +534,11 @@ void main() {
         reason: 'تاب الإيموجي مش موجود');
     await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_emoji')));
     await tester.pumpAndSettle();
-    expect(find.text('❤️'), findsWidgets, reason: 'شبكة الإيموجي فاضية');
+    // أول قسم في اللوحة «الوجوه» (emoji_panel.dart:38) — القلب في قسم
+    // لاحق مش مبني على طول. التأكيد على أول إيموجي ظاهر بيثبت إن
+    // الشبكة اتبنت فعلًا.
+    expect(find.text('الوجوه'), findsWidgets, reason: 'أقسام الإيموجي مش موجودة');
+    expect(find.text('😀'), findsWidgets, reason: 'شبكة الإيموجي فاضية');
     _verdict('لوحة الملصقات', 'شغال', 'تابات + شبكة إيموجي');
   });
 
