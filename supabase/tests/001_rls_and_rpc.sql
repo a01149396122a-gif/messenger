@@ -1,17 +1,20 @@
 -- تغطية مسار السيرفر: RLS + الدوال + الـview.
 --
--- ⚠️ بيتشغّل على قاعدة Supabase كاملة (فيها auth و storage و realtime و pgcrypto)،
---    مش على Postgres عادي. الـschema هنا مش بيتبني من 000a + الباتشات لوحده على
---    Postgres فاضي، لأن الباتشات بتلمس storage.objects وcron وpg_net وrealtime.
---    محليًا: supabase start ثم تطبيق 000a والباتشات بالترتيب (بدون ملفات _ROLLBACK).
+-- ⚠️ بيتشغّل على قاعدة Supabase كاملة (auth و storage و realtime و pgcrypto)،
+--    مش على Postgres عادي: الباتشات بتلمس storage.objects وcron وpg_net
+--    وrealtime، و 000a لوحدها بتفشل على تطبيق من الصفر عند إعادة إنشاء
+--    chat_list. محليًا: supabase start ثم تطبيق 000a والباتشات بالترتيب
+--    (بدون ملفات _ROLLBACK).
 --
--- تصحيحان اتعملوا بعد مراجعة الـschema الفعلي (كانوا هيفشلوا من أول سطر):
---   ١) إدخال auth.users محتاج raw_user_meta_data.username، لأن التريجر
---      handle_new_user (patch_016) بيرمي «اسم المستخدم مطلوب» من غيره.
---   ٢) إدخال public.chats محتاج created_by، لأنه not null بدون default.
+-- تصحيحان لازمين بعد مراجعة الـschema الفعلي (كانوا هيفشلوا من أول سطر):
+--   ١) auth.users محتاج raw_user_meta_data.username (تريجر patch_016) و
+--      email_confirmed_at (سياسة الإرسال بتشترط is_verified()).
+--   ٢) public.chats محتاج created_by، not null بدون default.
 --
 -- ملاحظة اتأكدت منها: chats.seq و chat_members.last_read_seq موجودين فعلًا
--- (الأخير جاي من patch_002)، و chat_list view موجودة.
+-- (الأخير من patch_002)، و chat_list فيها id و seq و unread_count و
+-- my_last_read_seq (آخر تعريف patch_152).
+--
 
 begin;
 
@@ -19,13 +22,15 @@ begin;
 -- ملاحظة: الأرقام دي بتتولد في القاعدة، فمفيش IDs ثابتة في الملف.
 create temp table t_ids (k text primary key, v uuid) on commit drop;
 
--- التريجر handle_new_user (patch_016) بياخد الـusername من raw_user_meta_data
--- وبيرمي «اسم المستخدم مطلوب» لو مش موجود، فهو إلزامي هنا.
-insert into auth.users (id, email, raw_user_meta_data)
+-- username إلزامي: التريجر handle_new_user (patch_016) بيقراه من
+-- raw_user_meta_data ويرمي «اسم المستخدم مطلوب» لو مش موجود.
+-- email_confirmed_at إلزامي كمان: سياسة الإرسال بتشترط public.is_verified()،
+-- ومن غيرها اختبار الإرسال الإيجابي (٩) هيفشل لعيب في التست مش في السيرفر.
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
 values
-  ('00000000-0000-0000-0000-00000000000a', 'a@test.local', '{"username":"user_a","display_name":"أ"}'::jsonb),
-  ('00000000-0000-0000-0000-00000000000b', 'b@test.local', '{"username":"user_b","display_name":"ب"}'::jsonb),
-  ('00000000-0000-0000-0000-00000000000c', 'c@test.local', '{"username":"user_c","display_name":"ج"}'::jsonb)
+  ('00000000-0000-0000-0000-00000000000a', 'a@test.local', now(), '{"username":"user_a","display_name":"أ"}'::jsonb),
+  ('00000000-0000-0000-0000-00000000000b', 'b@test.local', now(), '{"username":"user_b","display_name":"ب"}'::jsonb),
+  ('00000000-0000-0000-0000-00000000000c', 'c@test.local', now(), '{"username":"user_c","display_name":"ج"}'::jsonb)
 on conflict (id) do nothing;
 
 insert into public.profiles (id, username, display_name)
@@ -114,8 +119,11 @@ begin
   set local role authenticated;
   begin
     perform public.mark_chat_read('00000000-0000-0000-0000-0000000000c1');
-  exception when others then
-    blocked := true;
+  exception
+    -- مفيش `when others`: لو الدالة نفسها فيها خطأ (عمود مش موجود مثلًا)
+    -- لازم يبان، مش يتحسب «اتمنع بنجاح».
+    when insufficient_privilege or raise_exception then
+      blocked := true;
   end;
   if not blocked then
     raise exception 'الغريب قدر يعلّم المحادثة مقروءة';
@@ -146,6 +154,108 @@ begin
    where c.id = '00000000-0000-0000-0000-0000000000c1';
   if not (after_u < before_u or after_u = 0) then
     raise exception 'غير المقروء ما نقصش: قبل % بعد %', before_u, after_u;
+  end if;
+end $$;
+
+-- ── ٧) الـview الحقيقية اللي التطبيق بيقراها: unread_count ──────────────
+do $$
+declare u int; s bigint; r bigint;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+  set local role authenticated;
+  select unread_count, seq, my_last_read_seq into u, s, r
+    from public.chat_list
+   where id = '00000000-0000-0000-0000-0000000000c1';
+  if u is distinct from greatest(s - coalesce(r, 0), 0) then
+    raise exception 'chat_list.unread_count = % لكن seq=% last_read=%', u, s, r;
+  end if;
+end $$;
+
+-- ── ٨) RLS على الإرسال: الغريب ممنوع يبعت في الشات ──────────────────────
+do $$
+declare blocked boolean := false;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-00000000000c","role":"authenticated"}', true);
+  set local role authenticated;
+  begin
+    insert into public.messages (chat_id, sender_id, seq, content)
+    values ('00000000-0000-0000-0000-0000000000c1',
+            '00000000-0000-0000-0000-00000000000c', 99, 'تسلل');
+  exception
+    when insufficient_privilege or raise_exception or foreign_key_violation then
+      blocked := true;
+  end;
+  if not blocked then
+    raise exception 'الغريب قدر يبعت رسالة في شات مش بتاعه';
+  end if;
+end $$;
+
+-- ── ٩) الإرسال: العضو يقدر يبعت، والـseq بيزيد ─────────────────────────
+do $$
+declare s bigint;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+  set local role authenticated;
+  insert into public.messages (chat_id, sender_id, content)
+  values ('00000000-0000-0000-0000-0000000000c1',
+          '00000000-0000-0000-0000-00000000000a', 'بعد التلاتة')
+  returning seq into s;
+  if s is null or s <= 3 then
+    raise exception 'الإرسال رجّع seq=% والمفروض أكبر من ٣', s;
+  end if;
+end $$;
+
+-- ── ١٠) التعديل: الغريب ما يقدرش يعدّل رسالة غيره (٠ صف) ────────────────
+do $$
+declare n int;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-00000000000c","role":"authenticated"}', true);
+  set local role authenticated;
+  update public.messages set content = 'تعديل متسلل'
+   where chat_id = '00000000-0000-0000-0000-0000000000c1';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'الغريب عدّل % رسالة', n;
+  end if;
+end $$;
+
+-- ── ١١) الحذف: مفيش DELETE مباشر على الرسايل (حذف ناعم بس) ──────────────
+do $$
+declare n int;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+  set local role authenticated;
+  delete from public.messages
+   where chat_id = '00000000-0000-0000-0000-0000000000c1';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'الحذف المباشر مسح % رسالة — المفروض صفر (حذف ناعم)', n;
+  end if;
+end $$;
+
+-- ── ١٢) دُفعة إرسال: seq بيزيد واحد واحد ────────────────────────────────
+do $$
+declare a bigint; b bigint; c bigint;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+  set local role authenticated;
+  insert into public.messages (chat_id, sender_id, content)
+  values ('00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-00000000000a','د١')
+  returning seq into a;
+  insert into public.messages (chat_id, sender_id, content)
+  values ('00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-00000000000a','د٢')
+  returning seq into b;
+  insert into public.messages (chat_id, sender_id, content)
+  values ('00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-00000000000a','د٣')
+  returning seq into c;
+  if not (b = a + 1 and c = b + 1) then
+    raise exception 'الـseq مش متسلسل: % → % → %', a, b, c;
   end if;
 end $$;
 

@@ -16,6 +16,13 @@ name: agent-guard
 
 on:
   pull_request:
+  # على الفرع اللي بيتشحن منه (ui/*) البوابة لازم تشتغل على push كمان:
+  # الوكلاء بيدفعوا على ui/polish-294 مباشرة من غير PR، فبوابة على pull_request
+  # لوحدها عمرها ما بتشتغل. ده نفس اللي اتعمل في test.yml و mutation.yml.
+  push:
+    branches:
+      - integration/next
+      - 'ui/**'
   workflow_dispatch:
 
 permissions:
@@ -33,18 +40,35 @@ jobs:
     env:
       # على PR: فرع الأساس. على التشغيل اليدوي: فرع التكامل.
       BASE_REF: ${{ github.base_ref || 'integration/next' }}
+      GITHUB_EVENT_NAME: ${{ github.event_name }}
+      BEFORE_SHA: ${{ github.event.before }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # لازم نضمن إن refs/remotes/origin/<base> موجود، لأن كل الفحوصات
-      # بتقارن بـ"base...HEAD".
-      - name: جلب فرع الأساس
+      # أساس المقارنة:
+      #   PR   → فرع الأساس (origin/<base_ref>)، ومقارنة مع فروع الوكلاء.
+      #   push → الكوميت اللي قبله (github.event.before)، من غير مقارنة فروع،
+      #          لأن مفيش أساس مشترك بين الفروع وقت الـpush.
+      - name: تحديد أساس المقارنة
+        id: base
         run: |
           set -euo pipefail
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          git rev-parse --short "origin/${BASE_REF}"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            sha="${BEFORE_SHA}"
+            if [ -z "$sha" ] || ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+              sha="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+            fi
+            echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+            echo "cross=--no-cross-branch" >> "$GITHUB_OUTPUT"
+          else
+            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            echo "sha=origin/${BASE_REF}" >> "$GITHUB_OUTPUT"
+            echo "cross=" >> "$GITHUB_OUTPUT"
+          fi
+          echo "المقارنة ضد: $(git rev-parse --short "$(grep '^sha=' "$GITHUB_OUTPUT" | cut -d= -f2)")"
+
 
       - name: pubspec بدون label deps-approved
         if: github.event_name == 'pull_request'
@@ -52,7 +76,7 @@ jobs:
           LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
         run: |
           set -euo pipefail
-          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -qxE 'pubspec\.(yaml|lock)'; then
+          if git diff --name-only "${{ steps.base.outputs.sha }}...HEAD" | grep -qxE 'pubspec\.(yaml|lock)'; then
             if ! printf '%s' "$LABELS" | grep -q '"deps-approved"'; then
               echo "::error::pubspec.yaml/pubspec.lock اتغيّر بدون label deps-approved (AI_RULES §1)."
               exit 1
@@ -65,12 +89,13 @@ jobs:
       - name: تعارضات الوكلاء + import مكرر
         run: |
           set -euo pipefail
-          python3 scripts/agent_conflict_check.py --base "origin/${BASE_REF}" --head HEAD
+          python3 scripts/agent_conflict_check.py \
+            --base "${{ steps.base.outputs.sha }}" --head HEAD ${{ steps.base.outputs.cross }}
 
       - name: فحص باتشات SQL
         run: |
           set -euo pipefail
-          python3 scripts/verify_sql_patches.py --base "origin/${BASE_REF}"
+          python3 scripts/verify_sql_patches.py --base "${{ steps.base.outputs.sha }}"
 
       - name: اختبار بوابة النشر
         run: |

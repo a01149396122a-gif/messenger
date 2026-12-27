@@ -3,17 +3,19 @@ name: test-quality
 # بوابة الجودة: (١) مفيش ملف تست «ميت» جديد، (٢) كل ملف «بيانات» له سبب مكتوب،
 # (٣) مسار السيرفر (RLS + RPC) مغطّى.
 #
-# ليه: عندنا ٦٧٠ ملف تست، ١٥ فيهم مفيش expect خالص، و١٥ بس بيشغّلوا أحداث
+# ليه: عندنا ٦٧٧ ملف تست، ١٥ فيهم مفيش expect خالص، و١٤ بس بيشغّلوا أحداث
 # realtime. التستات بتنجح والتطبيق بيكدب — البوابة دي بتمنع الزيادة.
 #
-# ليه مفيش job لـflutter هنا: .github/workflows/test.yml بيشغّل flutter analyze
-# وكل التستات على كل PR بالفعل. والمسار اللي كان مكتوب (flutter test test/quality)
-# مايشتغلش أصلًا لأن المجلد test/quality مش موجود في الريبو.
+# ليه مفيش job لـflutter: .github/workflows/test.yml بيشغّل analyze وكل
+# التستات على كل push لـui/** وعلى كل PR. والمسار اللي كان مكتوب
+# (flutter test test/quality) بيفشل فورًا لأن المجلد test/quality مش موجود
+# في الريبو، و--exclude-tags quality بيفترض تاجات مش موجودة في أي ملف.
 
 on:
   pull_request:
   push:
-    branches: [integration/next, main]
+    # ui/* هو الفرع اللي بيتشحن منه (نفس قاعدة test.yml و mutation.yml)
+    branches: [integration/next, main, 'ui/**']
   workflow_dispatch:
 
 concurrency:
@@ -38,8 +40,8 @@ jobs:
           python3 - "$RUNNER_TEMP/scan.json" <<'PY'
           import json, pathlib, sys
           scan = json.load(open(sys.argv[1], encoding='utf-8'))
-          base = set(p.strip() for p in pathlib.Path('.github/test_quality_baseline.txt')
-                     .read_text(encoding='utf-8').splitlines() if p.strip())
+          bp = pathlib.Path('.github/test_quality_baseline.txt')
+          base = set(p.strip() for p in bp.read_text(encoding='utf-8').splitlines() if p.strip()) if bp.exists() else set()
           now = set(scan.get('dead', []))
           new = sorted(now - base)
           fixed = sorted(base - now)
@@ -82,14 +84,16 @@ jobs:
     name: مسار السيرفر (RLS + RPC)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # ⚠️ warn مش fail لحد ما يبقى أخضر فعلًا.
+    # ⚠️ warn مش fail لحد ما يبان أخضر مرة على الفرع.
     #
-    # السبب: الملف بيتشغّل على قاعدة Supabase كاملة (auth/storage/realtime/cron/
-    # pg_net/pgcrypto)، وإحنا مش قادرين نأكّده محليًا. الـschema نفسه مش بيتبني
-    # من 000a + الباتشات على Postgres فاضي: جربت على Postgres حقيقي و٣٨ ملف باتش
-    # بيفشل (storage/cron/pg_net/pgcrypto/realtime)، والفشل بيتسلسل لأن الباتشات
-    # بتعتمد على بعض. على صورة supabase هينجح أكتر، بس مش مضمون.
-    # لما يبقى أخضر على الفرع، شيل السطرين دول وابقى خليه بوابة حقيقية.
+    # السبب: الـjob ده محتاج سكيما Supabase مبنية بالكامل. جرّبت بناءها على
+    # Postgres حقيقي محلي: ٣٨ ملف باتش بيفشل لأن الريبو بيعتمد على
+    # storage/cron/pg_net/pgcrypto/realtime، والفشل بيتسلسل (باتش بيعتمد على
+    # اللي قبله). وكمان 000a نفسها بتفشل على تطبيق من الصفر عند إعادة إنشاء
+    # chat_list. يعني الفشل هنا متوقع لحد ما يتصلّح الـschema، ومش عيب في التست.
+    #
+    # مهم: مفيش `|| echo` جوّه — أي فشل بيوقف الخطوة والـjob بيبان أحمر
+    # (بس مش بيفشّل الـworkflow). «warn» غير «الخطأ مبلوع».
     continue-on-error: true
     services:
       postgres:
@@ -107,14 +111,14 @@ jobs:
         env:
           DB_URL: postgresql://postgres:postgres@localhost:54322/postgres
         run: |
-          set -uo pipefail
-          files=$(ls supabase/000a_schema.sql supabase/000b_private_schema_push_config.sql \
-                       supabase/patch_*.sql 2>/dev/null | grep -v '_ROLLBACK\.sql$' | sort)
+          set -euo pipefail
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/000a_schema.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/000b_private_schema_push_config.sql
+          # ملفات _ROLLBACK بتلغي الباتشات اللي قبلها — مستثناة.
+          files=$(ls supabase/patch_*.sql | grep -v '_ROLLBACK\.sql$' | sort -V)
           for f in $files; do
             echo "== $f"
-            # الباتشات مش كلها متسلسلة بالترتيب الرقمي، والفشل هنا متوقع:
-            # بنكمل عشان اللي بعده ياخد فرصته.
-            psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$f" || echo "تخطّي: $f"
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
           done
 
       - name: RLS + RPC

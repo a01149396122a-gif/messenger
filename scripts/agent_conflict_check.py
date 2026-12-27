@@ -145,6 +145,10 @@ def main() -> int:
     parser.add_argument("--base", default="origin/integration/next")
     parser.add_argument("--prefix", default="agent/", help="بادئة فروع الوكلاء (افتراضي agent/)")
     parser.add_argument("--head", default="HEAD")
+    # على push مفيش فرع أساس مشترك بين الوكلاء، فمقارنة الفروع بتدي ضوضاء
+    # (كل الفرق بين الفرعين). بنقارن التغيير نفسه بس.
+    parser.add_argument("--no-cross-branch", action="store_true",
+                        help="اتخطّى مقارنة فروع الوكلاء (لـpush مش PR)")
     args = parser.parse_args()
 
     if not rev(args.base):
@@ -171,6 +175,16 @@ def main() -> int:
                 errors.append(f"DUPLICATE IMPORT in {path}: {dup}")
 
     # 2) مقارنة HEAD ضد كل فروع الوكلاء التانية
+    if args.no_cross_branch:
+        for w in warnings:
+            print(f"WARN: {w}")
+        for e in errors:
+            print(f"FAIL: {e}", file=sys.stderr)
+        if errors:
+            return 1
+        print("OK: فحص الفرع الواحد عدّى (بدون مقارنة فروع).")
+        return 0
+
     mine = self_refs(args.head)
     my_sha = rev(args.head)
     others: list[str] = []
