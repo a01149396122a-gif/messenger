@@ -754,8 +754,14 @@ class CallService {
         downSince != null && DateTime.now().difference(downSince).inSeconds >= 90;
     final bool burst =
         _fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!);
-    final bool fast =
-        !connected ? !downLong : (!slowWhenHealthy || burst);
+    // «مش متصل» عند الإقلاع مش معناه «القناة واقعة»: الاشتراك لسه في
+    // السكة. قبل التفرقة دي كانت أول قراءة (عند ~٢ ثانية) بتلاقي القناة
+    // لسه ما اشتركتش، فبتسلّح poll كل ٤ ثواني — وده اللي كان بيطلّع
+    // `call_sessions` تاني عند ٥٫٥–٦ ثواني في قياس ٣٠٨.
+    final bool neverConnected = !connected && !UserRealtime.instance.everConnected;
+    final bool fast = neverConnected
+        ? false
+        : (!connected ? !downLong : (!slowWhenHealthy || burst));
     // ومكالمة مفتوحة أصلًا: فيه مؤقت تاني بيقرا نفس الصف كل ١٫٥ ثانية
     // لمتابعة المكالمة نفسها، فالقراءة دي بقت مكرّرة. ١٥ ثانية كفاية
     // لالتقاط مكالمة تانية جاية، وتوفر تلات أرباع الطلبات طول المكالمة.

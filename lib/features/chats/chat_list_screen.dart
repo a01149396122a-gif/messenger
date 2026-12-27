@@ -261,9 +261,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
-    // المحظورين مش شرط لرسم القايمة (القراءة دي بتضيف رحلة شبكة تالتة في
-    // نفس لحظة الإقلاع مع البروفايل واللقطة) — بتتنادي بعد ما القايمة توصل،
-    // في `_load`، وبعد الرجوع من أي محادثة كمان.
+    // المحظورين مستقلة تمامًا عن القايمة (الفلاتر بتتطبق في الواجهة)،
+    // فبتتبعت مع الموجة الأولى بدل ما تقعد لوحدها بعدها (اتقاس ٦٢٦ مللي
+    // في ٣٠٨ كطلب منفرد بين الموجتين).
+    unawaited(_loadBlocked());
     unawaited(_loadManualUnread());
     _startOutboxTimer();
     NetworkStatus.instance.start();
@@ -347,6 +348,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     NotificationService.instance.detachNativeChatOpener(_openNativeChat);
     _searchDebounce?.cancel();
     _flashTimer?.cancel();
+    _rowRefreshRetry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _outboxTimer?.cancel();
     unawaited(_networkSub?.cancel());
@@ -1435,8 +1437,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         if (mounted) unawaited(_ensureSavedChat(chats));
       });
       unawaited(_loadDrafts());
-      // بعد ما القايمة رسمت: قراءة المحظورين مش داخلة في أول رسم.
-      unawaited(_loadBlocked());
       unawaited(_syncLocalPreviews(chats));
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;
@@ -1765,7 +1765,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// رسالة، وعدد غير المقروء. تحميل القايمة كلها (٥٠ محادثة + الرايات)
   /// كان بيرجّع نفس الصفوف التانية زي ما هي ويعيد بناءها من الأول.
   /// ولو الصف ما اتغيّرش خالص، مفيش setState أصلًا: صفر إعادة بناء.
-  Future<void> _refreshChatAfterOpen(String chatId) async {
+  /// مؤقّت إعادة قراءة صف واحد بعد الرجوع من شات.
+  Timer? _rowRefreshRetry;
+
+  Future<void> _refreshChatAfterOpen(String chatId, {bool retry = true}) async {
     final current = _chats;
     if (current == null) {
       // مفيش قايمة في الرام (التحميل الأول لسه ما وصلش): الكامل هو الصح.
@@ -1795,13 +1798,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       unawaited(_load(silent: true));
       return;
     }
-    if (_sameRow(current[index], updated)) return;
+    if (_sameRow(current[index], updated)) {
+      // الصف زي ما هو، بس لسه فيه غير مقروء؟ يعني الشارة اللي كانت قبل
+      // الفتح لسه موجودة. الشات بيبعت `mark_read` بعد ٦٠٠ مللي (تجميع)،
+      // والرجوع بيسبقه، فالقراءة دي بترجع الصف القديم. إعادة قراءة واحدة
+      // بعد ثانية — من غيرها الشارة تفضل على الشاشة لحد إعادة التشغيل،
+      // والسيرفر يكون سجّل القراءة فعلًا (اتشافت في ٣٠٨).
+      if (retry && updated.unreadCount > 0) _retryRowRefresh(chatId);
+      return;
+    }
     final next = updated;
     setState(() {
       current[index] = next;
       _sortChats(current);
     });
     unawaited(ChatListCache.instance.save(widget.me.id, current));
+  }
+
+  /// إعادة قراءة صف واحد مرة واحدة، بعد ما القراءة توصل السيرفر.
+  void _retryRowRefresh(String chatId) {
+    _rowRefreshRetry?.cancel();
+    _rowRefreshRetry = Timer(const Duration(seconds: 1), () { // design-lint: ok (مؤقت، مش حركة)
+      _rowRefreshRetry = null;
+      if (mounted) unawaited(_refreshChatAfterOpen(chatId, retry: false));
+    });
   }
 
   /// معاينات الصفوف من الكاش المحلي (شوف [LocalPreviewSource]).

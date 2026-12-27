@@ -61,6 +61,10 @@ class UserRealtime {
   /// مثلًا): طول ما الاشتراك سليم مفيش داعي نضرب السيرفر كل شوية.
   bool get isConnected => _connectedOnce;
 
+  /// اشتركنا مرة واحدة على الأقل من أول التشغيل. بتفرّق بين «القناة لسه
+  /// بتشترك» و«القناة كانت شغالة ووقعت»: الأولى مش سبب لـpoll سريع.
+  bool get everConnected => _everConnected;
+
   bool _connectedOnce = false;
 
   static Map<String, dynamic> payloadOf(Map<String, dynamic> event) {

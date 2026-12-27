@@ -87,8 +87,8 @@ void main() {
         reason: 'مفيش قراءة قايمة تانية (كانت الخدمة بتقراها بعد أول إطار)');
     expect(repo.calls.where((c) => c.startsWith('loadChatFlags')), isEmpty,
         reason: 'الرايات جوه اللقطة، مش طلب تاني');
-    expect(repo.calls, isNot(contains('myBlockedIds')),
-        reason: 'المحظورين بيتقروا بعد ما القايمة توصل، مش في نفس لحظة الإقلاع');
+    expect(repo.calls, contains('myBlockedIds'),
+        reason: 'المحظورين مستقلة عن القايمة: بتتبعت في الموجة الأولى');
 
     gate.complete();
     await tester.pump();
@@ -96,8 +96,8 @@ void main() {
 
     // ٢٠ صف مش كلهم على الشاشة، فبنتأكد إن فيه صفوف رسمت مش صف بعينه.
     expect(find.textContaining('فريق '), findsWidgets, reason: 'القايمة رسمت');
-    expect(repo.calls, contains('myBlockedIds'),
-        reason: 'التأجيل مش إلغاء: القراءة حصلت بعد الرسم');
+    expect(repo.calls.where((c) => c == 'myBlockedIds').length, 1,
+        reason: 'قراءة واحدة بس — مش في initState وبعد الرسم كمان');
     // مؤقت فحص إذن الإشعارات (٩٠ ثانية) بيتفضّى قبل نهاية التست.
     await tester.pump(const Duration(minutes: 2));
   });
@@ -182,6 +182,82 @@ void main() {
 
     expect(repo.calls.where((c) => c.startsWith('loadChats')), isNotEmpty,
         reason: 'اللقطة رجعت سقفها بالظبط: لازم نسأل عن الصفحة اللي بعدها');
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+
+  _badgeRegressionTests();
+}
+
+/// ريبو بيعدّ قراءات صف المحادثة بعد الرجوع من الشات.
+///
+/// أول قراءة بترجّع الصف **لسه فيه غير مقروء** (زي الواقع: `mark_read`
+/// بيتبعت بعد ٦٠٠ مللي تجميع، والرجوع بيسبقه)، والتانية بعد كده بترجّع
+/// الصف مقروء. من غير إعادة القراءة الشارة كانت بتفضل على الشاشة.
+class _LateReadRepository extends FakeRepository {
+  _LateReadRepository({required super.chats});
+
+  int loadChatCalls = 0;
+
+  /// القراءة وصلت السيرفر خلاص؟ الاختبار بيقلبها بعد أول قراءة بعد الرجوع.
+  bool readLanded = false;
+
+  @override
+  Future<ChatSummary?> loadChat(String chatId) async {
+    loadChatCalls++;
+    final ChatSummary? base = await super.loadChat(chatId);
+    if (base == null) return null;
+    return readLanded ? base.copyWith(unreadCount: 0) : base;
+  }
+
+
+  _badgeRegressionTests();
+}
+
+void _badgeRegressionTests() {
+  testWidgets('الرجوع من شات: الصف بيتقرا تاني لما القراءة تتأخر',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final rows = <ChatSummary>[row(1).copyWith(unreadCount: 1)];
+    final repo = _LateReadRepository(chats: rows)
+      ..bootSnapshotResult =
+          BootSnapshot(chats: rows, flags: <String, ChatFlags>{});
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+        statusRepository: FakeStatusRepository(feed: const StatusFeed.empty()),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tap(find.text('فريق 1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // قراءات الشات نفسه (فتح المحادثة) بتتحسب برضه، فبناخد نقطة البداية
+    // لحظة الرجوع بالظبط.
+    final before = repo.loadChatCalls;
+    // زر الرجوع في شاشة الشات مخصص، فبنقفل الراوت من الـNavigator مباشرة.
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repo.loadChatCalls, before + 1,
+        reason: 'قراءة الصف بعد الرجوع مباشرة');
+
+    // دلوقتي القراءة وصلت السيرفر (كانت لسه في الطريق وقت الرجوع).
+    repo.readLanded = true;
+    await tester.pump(const Duration(seconds: 2));
+    expect(repo.loadChatCalls, before + 2,
+        reason: 'الشارة ما كانتش هتختفي من غير إعادة القراءة دي');
     await tester.pump(const Duration(minutes: 2));
   });
 }
