@@ -133,14 +133,15 @@ void main() {
   testWidgets('كل تاب بيعرض محتواه بس', (tester) async {
     await open(tester);
 
-    // الأعضاء (الافتراضي): إضافة عضو + الأعضاء.
-    expect(find.text('أضف عضو'), findsOneWidget);
+    // الأعضاء (الافتراضي): صف «ضيف عضو» + الأعضاء. (الليبل كان «أضف عضو»
+    // وبقى «ضيف عضو» — نفس الفعل، صياغة اتغيّرت.)
+    expect(find.text('ضيف عضو'), findsOneWidget);
     expect(find.text('عمر'), findsOneWidget);
     expect(find.text('وسائط وروابط ومستندات'), findsNothing);
 
     await openTab(tester, 'الوسائط');
     expect(find.text('وسائط وروابط ومستندات'), findsOneWidget);
-    expect(find.text('أضف عضو'), findsNothing);
+    expect(find.text('ضيف عضو'), findsNothing);
 
     await openTab(tester, 'الإعدادات');
     expect(find.text('مغادرة المجموعة'), findsOneWidget);
@@ -189,8 +190,8 @@ void main() {
     expect(find.text('شلة الشغل'), findsWidgets);
     expect(find.text('مجموعة · ٣ أعضاء'), findsOneWidget);
 
-    // لينك الوصف الأخضر للأدمن لما مفيش وصف.
-    expect(find.text('إضافة وصف للمجموعة'), findsOneWidget);
+    // لينك الوصف الأخضر للأدمن لما مفيش وصف (نصه «ضيف وصف للمجموعة»).
+    expect(find.text('ضيف وصف للمجموعة'), findsOneWidget);
 
     // الدواير: الوسائط + بحث (الوسائط مكتوبة كمان في التاب، فالدايرة
     // بتتأكد من الأيقونة والنص اللي برة شريط التابات).
@@ -200,7 +201,7 @@ void main() {
 
   testWidgets('عضو عادي من غير وصف: مفيش لينك إضافة', (tester) async {
     await open(tester, myRole: ChatRole.member);
-    expect(find.text('إضافة وصف للمجموعة'), findsNothing);
+    expect(find.text('ضيف وصف للمجموعة'), findsNothing);
   });
 
   testWidgets('وصف موجود: بيظهر تحت الاسم وبيفتح للقراءة للعضو',

@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/content_report.dart';
+import 'package:messenger/features/admin/admin_models.dart';
+import 'package:messenger/features/admin/admin_repository.dart';
 import 'package:messenger/features/admin/reported_users.dart';
 import 'package:messenger/features/admin/reports_repository.dart';
 import 'package:messenger/features/admin/reports_review_screen.dart';
@@ -10,6 +12,27 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+
+/// إدارة وهمية: الشاشة بتحظر عن طريق `AdminRepository.setUserState`، ولو
+/// الريبو ده مش محقون الشاشة بتحاول تبني واحد على Supabase (مش مهيّأ في
+/// التست) فالنداء بيفشل والحظر مابيتمش — وده اللي كان بيخلّي التست يفشل
+/// من غير ما يكون فيه عيب في الشاشة.
+class _FakeAdmin implements AdminRepository {
+  final List<String> banned = <String>[];
+
+  @override
+  Future<void> setUserState(
+    String userId,
+    AdminUserState state, {
+    String? reason,
+  }) async {
+    banned.add('$userId:${state.name}');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
+}
 
 ContentReport _report({
   required String id,
@@ -140,9 +163,14 @@ void main() {
         _report(id: 'r2', minutesAgo: 5),
         _report(id: 'r3', minutesAgo: 9, status: ReportStatus.dismissed),
       ]);
+      final _FakeAdmin admin = _FakeAdmin();
       await _pump(
         tester,
-        ReportsReviewScreen(reports: repo, chat: FakeRepository()),
+        ReportsReviewScreen(
+          reports: repo,
+          chat: FakeRepository(),
+          admin: admin,
+        ),
       );
       await tester.tap(find.text('على نفس المستخدم: ٢ بلاغات تانية').first);
       await tester.pumpAndSettle();

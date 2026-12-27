@@ -316,9 +316,24 @@ DateTime serverAnchoredNow(List<StatusItem> items, DateTime deviceNow) {
   }
   if (newest == null) return deviceNow;
   final DateTime anchor = newest.toLocal();
-  if (deviceNow.isAfter(anchor.add(skewTolerance))) return anchor;
+  // القفل كان بيتفعّل بمجرد ما الجهاز يسبق أحدث صف بـ٥ دقايق — وده بيحصل
+  // دايمًا (الصف بيتعمل في الماضي)، فالنتيجة إن «دلوقتي» كانت بتبقى **لحظة
+  // إنشاء أحدث صف** في كل الحالات تقريبًا. معناها إن حالة عمرها ٣٠ ساعة
+  // (خلصت من ٦ ساعات) بتتقارن بوقت إنشائها وتطلع «لسه شغالة» — والشريط
+  // بيعرض حالة منتهية.
+  //
+  // الفرق بين «جهاز ساعته مقدّمة» و«الحالة خلصت فعلًا» هو المدى: الحالة
+  // بتعيش [maxStatusAge]، فلو ساعة الجهاز عدّت انتهاء أحدث حالة بمدة أكبر
+  // من عمر الحالة نفسه، يبقى الجهاز سابق أكيد (مستحيل تكون فيه حالة سارية
+  // في الوقت ده) وبنقفل عند لحظة الإنشاء. غير كده ساعة الجهاز هي الصح.
+  final DateTime ceiling = anchor.add(maxStatusAge).add(maxStatusAge);
+  if (deviceNow.isAfter(ceiling)) return anchor;
   return deviceNow;
 }
+
+/// عمر الحالة: ٢٤ ساعة من إنشائها (نفس الافتراضي في [StatusItem.fromMap]).
+const Duration maxStatusAge =
+    Duration(hours: 24); // design-lint: ok (عمر حالة، مش حركة)
 
 /// أكبر فارق مقبول بين ساعة الجهاز وأحدث صف جاي من السيرفر قبل ما نعتبر
 /// ساعة الجهاز متقدّمة.
