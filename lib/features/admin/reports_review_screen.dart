@@ -11,6 +11,7 @@ import '../../design/widgets/app_empty_state.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'admin_chat_viewer_screen.dart';
+import 'admin_models.dart';
 import 'admin_repository.dart';
 import 'report_media_preview.dart';
 import 'reported_users.dart';
@@ -78,9 +79,10 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
     final sure = await showAppDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('تحظر صاحب المحتوى؟'),
+        title: const Text('تحظر حساب صاحب المحتوى؟'),
         content: const Text(
-            'الحظر بيمنع الطرفين من المراسلة، والبلاغ هيتعلّم «اتحظر».'),
+            'ده حظر حساب: هيقفل حسابه، وأي حساب تاني على نفس جهازه، '
+            'والبلاغ هيتعلّم «اتحظر».'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -97,7 +99,7 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
     if (sure != true || !mounted) return;
     setState(() => _busyId = report.id);
     try {
-      await widget.chat.blockUser(userId);
+      await _banAccount(userId);
       await widget.reports.setStatus(report.id, ReportStatus.blocked);
       if (!mounted) return;
       _toast('اتحظر والبلاغ اتقفل');
@@ -108,6 +110,37 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
+  }
+
+  /// الحظر من شاشة البلاغات = **حظر حساب** (`admin_set_user_state`)،
+  /// مش حظر شخصي.
+  ///
+  /// قبل كده كان بينادي `blockUser` اللي بيكتب في `blocked_users` بين
+  /// المالك والمخالف: المخالف كان بيكمّل يبعت لكل الناس، والبلاغ يتعلّم
+  /// «اتحظر». الحظر الحقيقي بيمنع الإرسال من السيرفر (`account_can_send`)
+  /// وبيطرد الجلسات، ومعه انتشاره على أجهزة المخالف (patch_162).
+  Future<void> _banAccount(String userId) async {
+    AdminRepository? admin = widget.admin;
+    if (admin == null) {
+      // مش محقون (مسار الإعدادات/تست): بنبني نفس الريبو اللي اللوحة
+      // بتبنيه. بناءه مش بيعمل شبكة، فالبناء هنا آمن.
+      try {
+        admin = SupabaseAdminRepository();
+      } catch (_) {
+        admin = null;
+      }
+    }
+    if (admin == null) {
+      // مفيش أي طريقة نوصل للسيرفر: بنرجع للحظر الشخصي بدل ما الزرار
+      // يبقى بلا أي مفعول، والتوست تحت بيقول اللي حصل.
+      await widget.chat.blockUser(userId);
+      return;
+    }
+    await admin.setUserState(
+      userId,
+      AdminUserState.banned,
+      reason: 'بلاغ محتوى مخالف',
+    );
   }
 
   Future<void> _dismiss(ContentReport report) async {
@@ -207,12 +240,12 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
     final bool? sure = await showAppDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('تحظر وتقفل البلاغات؟'),
+        title: const Text('تحظر حساب صاحب المحتوى؟'),
         content: Text(
           pending > 1
-              ? 'هتحظر صاحب المحتوى مرة واحدة، وهتقفل ${Ar.number(pending)} '
-                  'بلاغ مفتوح عليه.'
-              : 'هتحظر صاحب المحتوى وتقفل البلاغ.',
+              ? 'هتحظر حسابه (وأي حساب تاني على نفس جهازه) مرة واحدة، '
+                  'وهتقفل ${Ar.number(pending)} بلاغ مفتوح عليه.'
+              : 'هتحظر حسابه (وأي حساب تاني على نفس جهازه) وتقفل البلاغ.',
         ),
         actions: <Widget>[
           TextButton(
@@ -231,7 +264,7 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
 
     setState(() => _busyId = report.id);
     try {
-      await widget.chat.blockUser(userId);
+      await _banAccount(userId);
       // نداء واحد لكل بلاغ مفتوح — السيرفر بيسجّل الحالة والمراجع والوقت.
       for (final ContentReport item in same) {
         if (item.status != ReportStatus.pending) continue;

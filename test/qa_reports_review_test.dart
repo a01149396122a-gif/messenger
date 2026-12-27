@@ -1,5 +1,5 @@
 // مراجعة البلاغات: القايمة والفلاتر، والحظر والتجاهل بيكتبوا الحالة
-// على الصف فعلًا، والحظر بينادي blockUser.
+// على الصف فعلًا، والحظر بينادي حظر الحساب (`admin_set_user_state`).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/content_report.dart';
@@ -10,6 +10,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'support/recording_admin_repository.dart';
 
 class _FakeReports implements ReportsRepository {
   _FakeReports(this.items);
@@ -73,16 +74,19 @@ ContentReport _report(
       targetPreview: preview,
     );
 
-Future<({_FakeReports reports, FakeRepository chat})> _pump(
+Future<({_FakeReports reports, FakeRepository chat, RecordingAdminRepository admin})>
+    _pump(
   WidgetTester tester,
-  List<ContentReport> items,
-) async {
+  List<ContentReport> items, {
+  RecordingAdminRepository? admin,
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(412, 915);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final reports = _FakeReports(items);
   final chat = FakeRepository();
+  final adminRepo = admin ?? RecordingAdminRepository();
   await tester.pumpWidget(MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: AppTheme.dark(),
@@ -90,10 +94,10 @@ Future<({_FakeReports reports, FakeRepository chat})> _pump(
       textDirection: TextDirection.rtl,
       child: child ?? const SizedBox.shrink(),
     ),
-    home: ReportsReviewScreen(reports: reports, chat: chat),
+    home: ReportsReviewScreen(reports: reports, chat: chat, admin: adminRepo),
   ));
   await tester.pumpAndSettle();
-  return (reports: reports, chat: chat);
+  return (reports: reports, chat: chat, admin: adminRepo);
 }
 
 Future<void> _pumpTile(
@@ -175,16 +179,19 @@ void main() {
     expect(ctx.reports.calls, contains('load:-:dismissed'));
   });
 
-  testWidgets('B4 الحظر بينادي blockUser ويكتب الحالة',
+  testWidgets('B4 الحظر بينادي حظر الحساب ويكتب الحالة',
       (WidgetTester tester) async {
     final ctx = await _pump(tester, <ContentReport>[_report('r1')]);
     await tester.tap(find.text('حظر'));
     await tester.pumpAndSettle();
-    expect(find.text('تحظر صاحب المحتوى؟'), findsOneWidget);
+    expect(find.text('تحظر حساب صاحب المحتوى؟'), findsOneWidget);
     await tester.tap(find.text('احظر'));
     await tester.pumpAndSettle();
-    expect(ctx.chat.calls.any((String c) => c.startsWith('blockUser')),
-        isTrue, reason: 'الحظر اتنفّذ على الريبو');
+    expect(ctx.admin.calls,
+        contains('setUserState:u1:banned:بلاغ محتوى مخالف'),
+        reason: 'الحظر اتنفّذ على السيرفر كحظر حساب');
+    expect(ctx.chat.calls.any((String c) => c.startsWith('blockUser')), isFalse,
+        reason: 'الحظر الشخصي مش بديل لحظر الحساب');
     expect(ctx.reports.calls, contains('setStatus:r1:blocked'),
         reason: 'الحالة اتكتبت على صف البلاغ');
   });

@@ -67,15 +67,21 @@ abstract class AdminRepository {
 }
 
 class SupabaseAdminRepository implements AdminRepository {
-  SupabaseAdminRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  SupabaseAdminRepository({SupabaseClient? client}) : _client = client;
 
-  final SupabaseClient _client;
+  /// العميل بيتجاب عند أول نداء مش عند البناء.
+  ///
+  /// الشاشات بتعمل الريبو وقت فتح الشاشة، وبناءه قبل تهيئة Supabase
+  /// كان بيرمي في التست وفي أي مسار مبكر — يعني مجرد فتح شاشة كان
+  /// ممكن يقع من غير أي نداء شبكة.
+  final SupabaseClient? _client;
+
+  SupabaseClient get _db => _client ?? Supabase.instance.client;
 
   @override
   Future<bool> isAdmin() async {
     try {
-      final Object? result = await _client.rpc('is_app_staff');
+      final Object? result = await _db.rpc('is_app_staff');
       return result == true;
     } catch (_) {
       // الدالة مش منشورة أو مفيش جلسة: مش أدمن.
@@ -86,7 +92,7 @@ class SupabaseAdminRepository implements AdminRepository {
   @override
   Future<String> myRole() async {
     try {
-      final Object? result = await _client.rpc('admin_my_role');
+      final Object? result = await _db.rpc('admin_my_role');
       return result is String ? result : '';
     } catch (_) {
       // الدالة من patch_142: لو مش متطبقة، الشاشة بتشتغل بصلاحية قراءة
@@ -97,7 +103,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async {
-    final Object? rows = await _client.rpc(
+    final Object? rows = await _db.rpc(
       'admin_users_search',
       params: <String, Object?>{
         'p_query': query.trim().isEmpty ? null : query.trim(),
@@ -113,7 +119,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<AdminUserDetail?> userDetail(String userId) async {
-    final Object? rows = await _client.rpc(
+    final Object? rows = await _db.rpc(
       'admin_user_detail',
       params: <String, Object?>{'p_user': userId},
     );
@@ -127,7 +133,7 @@ class SupabaseAdminRepository implements AdminRepository {
     AdminUserState state, {
     String? reason,
   }) async {
-    await _client.rpc('admin_set_user_state', params: <String, Object?>{
+    await _db.rpc('admin_set_user_state', params: <String, Object?>{
       'p_user': userId,
       'p_state': state.wire,
       'p_reason': reason == null || reason.trim().isEmpty ? null : reason.trim(),
@@ -136,7 +142,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<int> clearSessions(String userId) async {
-    final Object? result = await _client.rpc(
+    final Object? result = await _db.rpc(
       'admin_clear_user_sessions',
       params: <String, Object?>{'p_user': userId},
     );
@@ -147,14 +153,14 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<AdminStats> stats() async {
-    final Object? rows = await _client.rpc('admin_stats');
+    final Object? rows = await _db.rpc('admin_stats');
     if (rows is! List || rows.isEmpty) return const AdminStats();
     return AdminStats.fromJson(rows.first);
   }
 
   @override
   Future<AdminRemoteConfig> loadConfig() async {
-    final Object? rows = await _client.rpc('admin_remote_config_get');
+    final Object? rows = await _db.rpc('admin_remote_config_get');
     if (rows is! List || rows.isEmpty) {
       return const AdminRemoteConfig(version: 0);
     }
@@ -163,7 +169,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<AdminRemoteConfig> saveConfig(Map<String, Object?> patch) async {
-    await _client.rpc(
+    await _db.rpc(
       'admin_remote_config_set',
       params: <String, Object?>{'p_patch': patch},
     );
@@ -173,7 +179,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<List<AdminChatHit>> searchChats(String query, {int limit = 30}) async {
-    final Object? rows = await _client.rpc(
+    final Object? rows = await _db.rpc(
       'admin_chat_search',
       params: <String, Object?>{
         'p_query': query.trim().isEmpty ? null : query.trim(),
@@ -193,7 +199,7 @@ class SupabaseAdminRepository implements AdminRepository {
     DateTime? before,
     int limit = 50,
   }) async {
-    final Object? rows = await _client.rpc(
+    final Object? rows = await _db.rpc(
       'admin_chat_messages',
       params: <String, Object?>{
         'p_chat_id': chatId,
@@ -210,7 +216,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> deleteMessage(String messageId, {String? reason}) async {
-    await _client.rpc('admin_delete_message', params: <String, Object?>{
+    await _db.rpc('admin_delete_message', params: <String, Object?>{
       'p_message_id': messageId,
       'p_reason':
           reason == null || reason.trim().isEmpty ? null : reason.trim(),
@@ -219,7 +225,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> blockPhone(String phone, {String? reason}) async {
-    await _client.rpc('admin_block_phone', params: <String, Object?>{
+    await _db.rpc('admin_block_phone', params: <String, Object?>{
       'p_phone': phone,
       'p_reason':
           reason == null || reason.trim().isEmpty ? null : reason.trim(),
@@ -228,7 +234,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> unblockPhone(String phone) async {
-    await _client.rpc(
+    await _db.rpc(
       'admin_unblock_phone',
       params: <String, Object?>{'p_phone': phone},
     );
@@ -236,7 +242,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<List<BlockedPhone>> blockedPhones() async {
-    final Object? rows = await _client.rpc(
+    final Object? rows = await _db.rpc(
       'admin_blocked_phones',
       params: <String, Object?>{'p_limit': 200},
     );
@@ -249,7 +255,7 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async {
-    final Object? rows = await _client.rpc(
+    final Object? rows = await _db.rpc(
       'admin_access_log_read',
       params: <String, Object?>{'p_limit': limit},
     );
