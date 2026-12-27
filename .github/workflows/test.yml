@@ -31,6 +31,9 @@ on:
       - '.github/workflows/**'
       - 'scripts/**'
       - 'tool/**'
+      # ملفات البوابة النصية: بيسلاينات واستثناءات. تعديلها بيغيّر حكم البوابة.
+      - '.github/*.txt'
+      - 'test_quality_exceptions.txt'
   pull_request:
     branches:
       - main
@@ -42,6 +45,8 @@ on:
       - '.github/workflows/**'
       - 'scripts/**'
       - 'tool/**'
+      - '.github/*.txt'
+      - 'test_quality_exceptions.txt'
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
@@ -62,7 +67,10 @@ jobs:
       group: test-fast-${{ github.ref }}
       cancel-in-progress: true
     steps:
+      # fetch-depth: 0 ضروري — الاختيار بيعتمد على git diff ضد الأساس.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
@@ -72,27 +80,42 @@ jobs:
       - name: analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      # التستات بتتحدد بالـdiff، مش بقايمة ثابتة: كل تست (نقي أو widget)
+      # استيراداته بتوصل لملف اتغيّر. القايمة الثابتة كانت بتسيب
+      # chat_list_screen.dart (٦٧ ملف widget، صفر نقي) يعدّي من غير فحص.
+      - name: اختيار التستات من الـdiff
+        id: pick
+        run: |
+          set -euo pipefail
+          BASE="${{ github.event.before }}"
+          if [ -z "$BASE" ] \
+            || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+            || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+            BASE="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          python3 tool/fast_tests.py --base "$BASE" --head HEAD --out /tmp/fast_tests.txt
+          echo "n=$(grep -c . /tmp/fast_tests.txt || true)" >> "$GITHUB_OUTPUT"
+
       # continue-on-error هنا مقصود: السويت فيها فشل قديم معروف مسجّل في
       # .github/test_failures_baseline.txt. اللي بيفشّل الـjob هي البوابة اللي
       # بعدها، وبتفشل بس لو ظهر فشل جديد أو رقم ملف زاد. بتتشال لما البيسلاين
       # يفضل فاضي.
-      - name: وحدات نقية (مفيش رندر)
-        id: pure
+      - name: التستات المختارة
+        id: run
+        if: steps.pick.outputs.n != '0'
         continue-on-error: true
         run: |
           set -o pipefail
-          mapfile -t PURE < <(grep -rL 'testWidgets(' test --include='*_test.dart' | sort || true)
-          echo "ملفات الوحدات النقية: ${#PURE[@]}"
-          if [ "${#PURE[@]}" -eq 0 ]; then
-            echo "::error::مفيش ولا ملف وحدة نقية اتلقى — الاختيار نفسه بايظ."
-            exit 1
-          fi
-          printf '%s\n' "${PURE[@]}" > /tmp/pure_files.txt
+          mapfile -t FILES < /tmp/fast_tests.txt
           # سقف داخلي أقل من سقف الـjob، عشان بوابة الفشل تلحق تشتغل وتقول
           # إن اللوج مقطوع بدل ما الـjob يموت من غير رسالة.
-          timeout 420 flutter test --reporter compact "${PURE[@]}" 2>&1 | tee /tmp/pure.log
+          timeout 720 flutter test --reporter compact "${FILES[@]}" 2>&1 | tee /tmp/fast.log
       - name: بوابة الفشل (مفيش فشل جديد)
-        run: python3 tool/test_failures_gate.py /tmp/pure.log
+        if: steps.pick.outputs.n != '0'
+        run: python3 tool/test_failures_gate.py /tmp/fast.log
+      - name: مفيش كود متغيّر — مفيش تست
+        if: steps.pick.outputs.n == '0'
+        run: echo "الـdiff ملمسش lib/ ولا test/ — مفيش تست لازم. (السبب مطبوع فوق.)"
 
   # ============================================================
   # السويت الكاملة: PR لـmain، كل ليلة، أو تشغيل يدوي.
