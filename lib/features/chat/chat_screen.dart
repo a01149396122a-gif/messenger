@@ -5492,16 +5492,18 @@ class _ChatScreenState extends State<ChatScreen>
   /// أصلًا. لو السيرفر رفض، بترجع في مكانها بالخطأ المكتوب.
   Future<void> _deleteForEveryone(ChatMessage message) async {
     if (!mounted) return;
-    // بنطويها الأول (200ms) وبعدين بنشيلها، بدل ما تختفي في فريم واحد
-    // والصفوف اللي تحتها تنط لفوق.
+    // **الصف بيفضل ظاهر لحد ما السيرفر يرد.**
+    //
+    // قبل كده كان بيتشال من القايمة قبل النداء، فالرسالة تختفي والمستخدم
+    // شاف إنها اتحذفت — ولو الطلب ما وصلش (شبكة، جلسة، خطأ في القاعدة)
+    // السيرفر يفضل شايفها والتطبيق بيقول إنها اتحذفت. الشيل المبكر كان
+    // بيكدب في الحالتين: نجاح مش مضمون، وإعادة الفتح بترجّعها.
+    // النجاح = السيرفر رد → الصف بيتحوّل tombstone في [_commitDelete].
     setState(() => _collapsing.add(message.id));
     final settle = context.motion.normal;
     await Future<void>.delayed(settle);
     if (!mounted) return;
-    setState(() {
-      _collapsing.remove(message.id);
-      _bySeq.remove(message.seq);
-    });
+    setState(() => _collapsing.remove(message.id));
     // **مفيش مهلة تراجع هنا.** الحذف للجميع بيتنفّذ فورًا زي واتساب:
     // المهلة كانت وعد في الذاكرة بس — المستخدم يقفل التطبيق أو يعمل
     // reload في الست ثواني، المؤقّت يموت، والرسالة تفضل على السيرفر
@@ -5648,7 +5650,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// المتكرر بيرجّعه بنفس الرسالة، والنجاح بيسيب الـtombstone.
   Future<void> _retryDeleteForEveryone(ChatMessage message) async {
     if (!mounted) return;
-    setState(() => _bySeq.remove(message.seq));
+    // مفيش شيل للصف قبل المحاولة: نفس قاعدة الضغطة الأصلية.
     await _commitDelete(message);
   }
 

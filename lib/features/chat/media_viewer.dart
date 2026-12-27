@@ -920,17 +920,13 @@ class _MediaViewerState extends State<MediaViewer>
       ),
       child: Row(
         children: <Widget>[
-          // اسم واحد للزر: الـTooltip لوحده كان بيضيف عقدة تانية، فقارئ
-          // الشاشة كان بيقول «رجوع رجوع».
-          Semantics(
-            button: true,
-            label: 'رجوع',
-            excludeSemantics: true,
-            child: IconButton(
-              tooltip: 'رجوع',
-              icon: Icon(Icons.arrow_back, color: c.onMedia),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
+          // اسم واحد للزر: `IconButton` بـ`tooltip` بيعمل عقدة الوصول
+          // بنفسه. الـ`Semantics(label:)` اللي كان حواليه كان بيضيف اسم
+          // تاني فوقه، فقارئ الشاشة كان بيقول «رجوع رجوع».
+          IconButton(
+            tooltip: 'رجوع',
+            icon: Icon(Icons.arrow_back, color: c.onMedia),
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
           // عنوان سطرين زي الفيديو: اسم المرسل فوق (والعدّاد جنبه)،
           // وتحته اسم المحادثة على سطر كامل. العدّاد كان على سطر الاسم
@@ -1723,15 +1719,12 @@ class _MediaViewerState extends State<MediaViewer>
         backgroundColor: c.mediaCanvas,
         foregroundColor: c.onMedia,
         elevation: 0,
-        leading: Semantics(
-          button: true,
-          label: 'رجوع',
-          excludeSemantics: true,
-          child: IconButton(
-            tooltip: 'رجوع',
-            icon: Icon(Icons.arrow_back, color: c.onMedia),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
+        // الاسم من الـtooltip بس (شوف التعليق في الشريط العلوي فوق):
+        // تكرار الاسم كان بيخلي قارئ الشاشة يقول «رجوع رجوع».
+        leading: IconButton(
+          tooltip: 'رجوع',
+          icon: Icon(Icons.arrow_back, color: c.onMedia),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
       body: Center(

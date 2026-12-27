@@ -289,15 +289,32 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
+        var current = new URL('sw.js', location.href).href;
+        var had = false;
         navigator.serviceWorker.getRegistrations().then(function (regs) {
-          var scope = new URL('./', location.href).href;
-          for (var i = 0; i < regs.length; i++) {
-            if (regs[i].scope === scope) return; // مفيش تسجيل تاني
+          // **كل تسجيل قديم بيتشال.** كانت التسجيلات بتتراكم: نسخة
+          // `preview/b279` و`b283` و`b285` بتفضل مسجّلة، والجديد بيفضل
+          // `waiting` فالتحديث التلقائي ما بيحصلش أبدًا.
+          return Promise.all(regs.map(function (reg) {
+            var url = (reg.active && reg.active.scriptURL) ||
+                      (reg.waiting && reg.waiting.scriptURL) ||
+                      (reg.installing && reg.installing.scriptURL) || '';
+            if (url === current) { had = true; return null; }
+            return reg.unregister();
+          }));
+        }).catch(function () {}).then(function () {
+          if (had) {
+            // التسجيل الحالي موجود: مفيش داعي لتسجيل تاني.
+            //
+            // **مش بنبعت `SKIP_WAITING` من هنا.** `web/sw.js` فيه قرار
+            // موثّق (٢٠٢٥-١٢-٢٥) إن الـSW الجديد يستنى في `waiting` بدل ما
+            // ياخد تحكم في تاب شغال: التبديل في نص الجلسة كان بيعرض شاشة
+            // البوت للمستخدم (الجرد: 105540). التفعيل اليدوي مسموح من
+            // الصفحة بعد ما المستخدم يوافق، مش تلقائي عند التحميل.
+            return null;
           }
-          navigator.serviceWorker.register('sw.js').catch(function () {});
-        }).catch(function () {
-          navigator.serviceWorker.register('sw.js').catch(function () {});
-        });
+          return navigator.serviceWorker.register('sw.js').catch(function () {});
+        }).catch(function () {});
       });
     }
   </script>

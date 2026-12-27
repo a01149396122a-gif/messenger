@@ -633,6 +633,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         // محادثة فشلت ما توقفش الباقي.
       }
     }
+    // «قراءة الكل» بتمسح العلامات اليدوية كمان: العلامة إضافة فوق غير
+    // المقروء الحقيقي، ولو فضلت الشارة تفضل بعد ما المستخدم قال «علّم
+    // الكل مقروء».
+    if (_manualUnread.isNotEmpty) {
+      final flagged = _manualUnread.toList();
+      if (mounted) setState(() => _manualUnread.clear());
+      for (final id in flagged) {
+        unawaited(ManualUnreadStore.instance.clear(id));
+      }
+    }
     if (!mounted) return;
     // «مفيش حاجة غير مقروءة» رد على تبويب «غير مقروءة» ولقاه فاضي — مش
     // رسالة عامة. في أي فلتر تاني (المفضلة/المجموعات/الكل) البانر كان
@@ -1360,6 +1370,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         PerfLog.channels('list');
         unawaited(PerfLog.mark('boot_list'));
       }
+      // علامات «غير مقروء» اليدوية اللي بقت قديمة (وصلت رسالة أحدث):
+      // بتتشال قبل الرسم عشان الشارة تعكس الواقع.
+      _dropStaleManualUnread(chats);
       setState(() {
         _chats = chats;
         _flags = flags;
@@ -1658,6 +1671,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<void> _pushChat(ChatSummary chat) {
+    // «غير مقروء» اليدوية بتتشال بمجرد الفتح: العلامة كانت بتتحط ومحدش
+    // بيشيلها أبدًا، فالشارة تفضل على المحادثة للأبد حتى والسيرفر بيقول
+    // صفر غير مقروء.
+    if (_manualUnread.remove(chat.id)) {
+      setState(() {});
+      unawaited(ManualUnreadStore.instance.clear(chat.id));
+    }
     return Navigator.of(context).push(
       appChatPageRoute<void>(
         (_) => BlockSemantics(
@@ -1813,6 +1833,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return chat.unreadCount > 0
         ? chat.unreadCount
         : (_manualUnread.contains(chat.id) ? 1 : 0);
+  }
+
+  /// وصلت رسالة أحدث في محادثة معلّمة يدويًا: العلامة بقت قديمة، وخلاص
+  /// السيرفر هو اللي بيقول فيه غير مقروء ولا لأ.
+  void _dropStaleManualUnread(List<ChatSummary> chats) {
+    if (_manualUnread.isEmpty) return;
+    final stale = <String>{
+      for (final chat in chats)
+        if (chat.unreadCount > 0 && _manualUnread.contains(chat.id)) chat.id,
+    };
+    if (stale.isEmpty) return;
+    _manualUnread.removeAll(stale);
+    for (final id in stale) {
+      unawaited(ManualUnreadStore.instance.clear(id));
+    }
   }
 
   Future<void> _loadDrafts() async {
@@ -3143,14 +3178,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           _tab = i;
           _showArchived = false;
           if (_searching) _toggleSearch();
-          // الرجوع لتبويب «الدردشات» كان بيسيب آخر فلتر مستخدم: لو كان
-          // «المفضلة» وهي فاضية، المستخدم يلاقي «مفيش محادثات في المفضلة»
-          // بدل قائمته. الفلتر اللي مفيش تحته ولا محادثة بيرجع «الكل».
+          // الرجوع لتبويب «الدردشات» بيرجّع الفلتر «الكل» دايمًا.
+          // قبل كده كان بيرجّعه بس لو الفلتر فاضي، فـ«المفضلة» كانت تفضل
+          // مفعّلة بعد الرجوع من «المكالمات» — والمستخدم يفتكر إن قائمته
+          // ناقصة. التبويب هو نقطة البداية، فيبدأ من غير فلتر.
           if (i == 0 && _listFilter != ChatListFilter.all) {
-            final chats = _chats;
-            if (chats != null && _filtered(chats).isEmpty) {
-              _listFilter = ChatListFilter.all;
-            }
+            _listFilter = ChatListFilter.all;
           }
         }),
         destinations: const <NavigationDestination>[
