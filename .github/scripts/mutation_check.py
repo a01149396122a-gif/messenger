@@ -60,6 +60,8 @@ def run_test(test_file: str, test_name: str) -> str:
         ROOT,
     )
     saw_load_error = False
+    names: dict[int, str] = {}
+    wanted = " ".join(test_name.split())
     for line in proc.stdout.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -68,15 +70,30 @@ def run_test(test_file: str, test_name: str) -> str:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if event.get("type") == "error" and event.get("testID") is None:
+        kind = event.get("type")
+        if kind == "testStart":
+            test = event.get("test") or {}
+            names[test.get("id")] = " ".join((test.get("name") or "").split())
+            continue
+        if kind == "error" and event.get("testID") is None:
             saw_load_error = True
-        if event.get("type") == "testDone":
-            if event.get("skipped"):
-                continue
-            if event.get("result") == "failure" or event.get("result") == "error":
-                return "failure"
-            if event.get("result") == "success":
-                return "success"
+            continue
+        if kind != "testDone":
+            continue
+        if event.get("hidden"):
+            continue  # «loading <file>» واخواتها — مش تست حقيقي
+        if event.get("skipped"):
+            continue
+        name = names.get(event.get("testID"), "")
+        if name.startswith("loading "):
+            continue
+        if name != wanted:
+            continue  # مش التست اللي بنقيسه
+        result = event.get("result")
+        if result in ("failure", "error"):
+            return "failure"
+        if result == "success":
+            return "success"
     if saw_load_error:
         return "loadError"
     return "missing"
