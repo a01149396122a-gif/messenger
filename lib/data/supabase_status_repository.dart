@@ -155,39 +155,46 @@ class SupabaseStatusRepository implements StatusRepository {
 
     final authorIds = <String>{for (final item in items) item.userId};
     final authors = <String, StatusAuthor>{};
-    try {
-      // profiles_public هي الواجهة المسموحة للقراءة (profiles نفسها RLS بيخفي
-      // أعمدتها). ولو الحساب مش مفعّل مش بيشوف بروفايلات أصلاً — ساعتها بنعرض
-      // الاسم الافتراضي بدل ما الشريط يقع.
-      final profiles = await _db
-          .from('profiles_public')
-          .select('id, display_name, avatar_url')
-          .inFilter('id', authorIds.toList());
-      for (final row in profiles as List) {
-        if (row is Map) {
-          final author = StatusAuthor.fromMap(Map<String, dynamic>.from(row));
-          authors[author.id] = author;
-        }
+    // البروفايلات والمشاهدات مستقلين — الاتنين بيعتمدوا على `items` بس،
+    // ومفيش أي واحد فيهم محتاج نتيجة التاني. كانوا ورا بعض، فالشريط كان
+    // بيدفع تمن رحلتين شبكة متسلسلتين قبل ما يرسم (وعلى شبكة بطيئة
+    // الرحلة ٢–٢.٥ ثانية).
+    //
+    // كل قراءة بتفشل بهدوء لوحدها: البروفايل مش أساسي (اسم افتراضي)،
+    // وفشل المشاهدات معناه «كل حاجة غير مقروءة».
+    Future<List<Map<String, dynamic>>> soft(
+      Future<List<Map<String, dynamic>>> Function() run,
+    ) async {
+      try {
+        return await run();
+      } catch (_) {
+        return const <Map<String, dynamic>>[];
       }
-    } catch (_) {
-      // البروفايل مش أساسي: لو رجع فاضي بنعرض الحالة باسم افتراضي.
     }
 
-    final seen = <String>{};
-    try {
-      final views = await _db
+    final results = await Future.wait<List<Map<String, dynamic>>>([
+      // profiles_public هي الواجهة المسموحة للقراءة (profiles نفسها RLS
+      // بيخفي أعمدتها). ولو الحساب مش مفعّل مش بيشوف بروفايلات أصلاً.
+      soft(() => _db
+          .from('profiles_public')
+          .select('id, display_name, avatar_url')
+          .inFilter('id', authorIds.toList())),
+      soft(() => _db
           .from('status_views')
           .select('status_id')
           .eq('viewer_id', _me)
-          .inFilter('status_id', <String>[for (final item in items) item.id]);
-      for (final row in views as List) {
-        if (row is Map && row['status_id'] is String) {
-          seen.add(row['status_id'] as String);
-        }
-      }
-    } catch (_) {
-      // القراءة فشلت: بنعتبر كل حاجة غير مقروءة، والحلقة هتتصلح أول ما
-      // التسجيل ينجح تاني.
+          .inFilter('status_id', <String>[for (final item in items) item.id])),
+    ]);
+
+    for (final row in results[0]) {
+      final author = StatusAuthor.fromMap(Map<String, dynamic>.from(row));
+      authors[author.id] = author;
+    }
+
+    final seen = <String>{};
+    for (final row in results[1]) {
+      final id = row['status_id'];
+      if (id is String) seen.add(id);
     }
 
     return StatusFeed(items: items, authors: authors, mySeenIds: seen);

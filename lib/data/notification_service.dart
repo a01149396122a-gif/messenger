@@ -592,13 +592,14 @@ class NotificationService with WidgetsBindingObserver {
     // الخلفية): بيتقرا من الطابور على الجهاز ويتنفّذ ويتأكّد.
     _nativeBridge.listen(retryNativeActions);
     unawaited(_drainNativeActions());
-    // قراءة القايمة كلها هنا بتزاحم استعلام الإقلاع: الاتنين بيتبعتوا في
-    // نفس الموجة، والـ`chat_list` ده بيرجّع نفس الصفوف اللي `boot_snapshot`
-    // بيرجّعها بعدها بـ~٣٠٠ مللي. بنأجله لما بعد أول إطار — الإشعارات مش
-    // مستعجلة على ٣٠٠ مللي، والقايمة مستعجلة.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_refreshChats());
-    });
+    // مفيش قراءة قايمة هنا خلاص.
+    //
+    // كان فيه `_refreshChats()` بعد أول إطار: قراءة `chat_list` كاملة
+    // بترجّع **نفس الصفوف** اللي `boot_snapshot` بيرجّعها في نفس اللحظة،
+    // يعني رحلة شبكة كاملة زيادة في الإقلاع على الفاضي (وعلى شبكة بطيئة
+    // رحلة = ٢–٢.٥ ثانية). القايمة بقت هي اللي تدفع صفوفها هنا من
+    // `applyChats` أول ما توصل، واللي محتاج القراءة (الرجوع من الخلفية)
+    // بيناديها بنفسه في `didChangeAppLifecycleState`.
   }
 
   Future<void> stop() => _stopping = _stop();
@@ -661,6 +662,34 @@ class NotificationService with WidgetsBindingObserver {
 
   // ================= الاشتراك في المحادثات =================
 
+  /// صفوف القايمة جاية من الشاشة نفسها (لقطة الإقلاع، أو أي تحميل بعدها).
+  ///
+  /// الخدمة مش بتقراها بنفسها في الإقلاع: `boot_snapshot` بيرجّع نفس
+  /// الصفوف، وقراءة تانية في نفس اللحظة رحلة شبكة كاملة على الفاضي.
+  void applyChats(Iterable<ChatSummary> chats) {
+    if (_uid == null) return;
+    _adoptChats(chats);
+  }
+
+  void _adoptChats(Iterable<ChatSummary> chats) {
+    final rows = chats.toList(growable: false);
+    _chats
+      ..clear()
+      ..addEntries(rows.map((chat) => MapEntry(chat.id, chat)));
+
+    // الرسايل اللي وصلت والتطبيق مقفول: قناة المستخدم مبتبعتش إشارة لجهاز
+    // قافل، فمفيش حدث يقول «وصلت». أول ما القايمة تتحمّل (بداية التشغيل أو
+    // الرجوع من الخلفية) الجهاز بيعرف آخر رقم في كل محادثة فيها غير مقروء،
+    // وده بالظبط اللي بيتبلّغ عنه كتسليم.
+    for (final chat in rows) {
+      if (chat.unreadCount > 0 && chat.seq > 0) {
+        unawaited(DeliveryMarker.instance.markNow(chat.id, chat.seq));
+      }
+    }
+  }
+
+  /// القراءة الكاملة — بقت للرجوع من الخلفية بس (بداية التشغيل بتاخد
+  /// القايمة من الشاشة عن طريق [applyChats]).
   Future<void> _refreshChats() async {
     final repository = _repository;
     final uid = _uid;
@@ -674,20 +703,7 @@ class NotificationService with WidgetsBindingObserver {
     }
 
     if (_uid != uid) return;
-    _chats
-      ..clear()
-      ..addEntries(chats.map((chat) => MapEntry(chat.id, chat)));
-
-    // الرسايل اللي وصلت والتطبيق مقفول: قناة المستخدم مبتبعتش إشارة لجهاز
-    // قافل، فمفيش حدث يقول «وصلت». أول ما القايمة تتحمّل (بداية التشغيل أو
-    // الرجوع من الخلفية) الجهاز بيعرف آخر رقم في كل محادثة فيها غير مقروء،
-    // وده بالظبط اللي بيتبلّغ عنه كتسليم.
-    for (final chat in chats) {
-      if (chat.unreadCount > 0 && chat.seq > 0) {
-        unawaited(DeliveryMarker.instance.markNow(chat.id, chat.seq));
-      }
-    }
-
+    _adoptChats(chats);
   }
 
   // ================= إشعار الرسالة =================

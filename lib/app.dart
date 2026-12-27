@@ -374,7 +374,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // التطبيق: بنكمّل ونعيد السؤال أول ما النت يرجع.
       _inviteFuture ??= _inviteGate(user.id)
           .whenComplete(() => unawaited(PerfLog.mark('boot_invite')));
-      unawaited(_loadDownloadSettings());
+      // إعدادات التنزيل التلقائي (قراءة `privacy_settings`) مش شرط لرسم
+      // الشاشة — التأجيل لبعد أول إطار بيخلي طلبات الإقلاع المستعجلة
+      // (البروفايل واللقطة) تاخد الشبكة لوحدها.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_loadDownloadSettings());
+      });
     }
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.

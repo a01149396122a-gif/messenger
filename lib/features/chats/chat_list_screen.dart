@@ -260,7 +260,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
-    unawaited(_loadBlocked());
+    // المحظورين مش شرط لرسم القايمة (القراءة دي بتضيف رحلة شبكة تالتة في
+    // نفس لحظة الإقلاع مع البروفايل واللقطة) — بتتنادي بعد ما القايمة توصل،
+    // في `_load`، وبعد الرجوع من أي محادثة كمان.
     unawaited(_loadManualUnread());
     _startOutboxTimer();
     NetworkStatus.instance.start();
@@ -1360,6 +1362,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       NotificationService.instance.setMutedChats(
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
+      // نفس الصفوف اللي وصلت هنا هي اللي الخدمة محتاجاها لأسماء الإشعارات
+      // وعلامات التسليم — بدل ما كانت تقرا `chat_list` كلها تاني بعد أول
+      // إطار (رحلة شبكة زيادة في الإقلاع بترجّع نفس الصفوف).
+      NotificationService.instance.applyChats(chats);
       // المثبّت الأول، وبعد كده الأحدث
       _flags = flags;
       _sortChats(chats);
@@ -1385,6 +1391,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
       unawaited(_ensureSavedChat(chats));
       unawaited(_loadDrafts());
+      // بعد ما القايمة رسمت: قراءة المحظورين مش داخلة في أول رسم.
+      unawaited(_loadBlocked());
       unawaited(_syncLocalPreviews(chats));
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;

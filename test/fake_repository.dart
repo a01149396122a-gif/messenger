@@ -76,9 +76,15 @@ class FakeRepository implements ChatRepository {
   /// لو اتحط، `_load` بياخد القايمة والرايات من هنا بدل النداءين.
   BootSnapshot? bootSnapshotResult;
 
+  /// لو اتحط، `bootSnapshot` بيستنى لحد ما يتقفل: الاختبار بيثبت بيه إن
+  /// الشاشة مابتبعتش قراءات تانية قبل ما اللقطة توصل.
+  Completer<void>? bootGate;
+
   @override
   Future<BootSnapshot?> bootSnapshot() async {
     calls.add('bootSnapshot');
+    final Completer<void>? g = bootGate;
+    if (g != null) await g.future;
     return bootSnapshotResult;
   }
 
@@ -669,7 +675,10 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
-  Future<List<String>> myBlockedIds() async => blocked.toList();
+  Future<List<String>> myBlockedIds() async {
+    calls.add('myBlockedIds');
+    return blocked.toList();
+  }
 
   @override
   Future<List<AppUser>> blockedUsers() async {

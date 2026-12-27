@@ -100,7 +100,14 @@ class StatusTrayState extends State<StatusTray> {
     super.initState();
     // التنظيف مسؤولية السيرفر (pg_cron كل ساعة) — العميل بيعرض الشغال بس
     // وبيفلتر المنتهي بنفسه لو السيرفر اتأخر لحظة.
-    unawaited(_load());
+    //
+    // القراءة بعد أول إطار: الشريط مش شرط لرسم القايمة، وقبل كده كانت
+    // طلباته بتتبعت في نفس لحظة طلب القايمة (`boot_snapshot`) — أربع طلبات
+    // بتزاحم اللي الشاشة مستنياها. الاشتراك في الريل تايم مش طلب HTTP
+    // فبيفضل هنا على طول.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_load());
+    });
     _subscribeRealtime();
   }
 
@@ -175,15 +182,20 @@ class StatusTrayState extends State<StatusTray> {
   Future<void> _load({bool silent = false}) async {
     if (!silent && mounted) setState(() => _loading = true);
     try {
-      final feed =
-          await widget.repository.loadFeed().timeout(widget.loadTimeout);
-      // الكتم محلي ومش حرج: لو التخزين مش متاح (اختبار، جهاز جديد) الشريط
-      // بيتعرض عادي من غير انتظار.
-      var muted = <String>{};
-      try {
-        muted =
-            await widget.repository.mutedAuthorIds().timeout(statusDur1500ms);
-      } catch (_) {}
+      // القايمة والكتم مستقلين تمامًا (الكتم جدول تاني ومش بيعتمد على أي
+      // صف في القايمة) — كانوا ورا بعض، فالوقت كان مجموعهم. دلوقتي
+      // الاتنين في نفس الموجة.
+      final results = await Future.wait<Object?>([
+        widget.repository.loadFeed().timeout(widget.loadTimeout),
+        // الكتم مش حرج: لو التخزين مش متاح (اختبار، جهاز جديد) الشريط
+        // بيتعرض عادي من غير انتظار.
+        widget.repository
+            .mutedAuthorIds()
+            .timeout(statusDur1500ms)
+            .catchError((Object _) => <String>{}),
+      ]);
+      final feed = results[0] as StatusFeed;
+      final muted = (results[1] as Set<String>?) ?? <String>{};
       if (!mounted) return;
       setState(() {
         _feed = feed;
