@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/next
+      - 'ui/**'
     paths:
       - 'lib/**'
       - 'test/**'

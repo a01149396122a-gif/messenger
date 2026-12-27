@@ -3,6 +3,9 @@ name: Mutation pairs (does each bug test actually fail without the fix?)
 # مش على كل PR — الوقت مش مستاهل. nightly + يدوي.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'ui/**'
   schedule:
     - cron: '0 2 * * *'
 
