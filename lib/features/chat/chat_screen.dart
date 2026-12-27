@@ -9269,6 +9269,52 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// فتح أفعال الرسالة من أي مسار (ضغط مطوّل، كليك يمين، زرار ⋮، أو غلاف
+  /// الملصق). مصدر واحد عشان السلوك ما يتفرّقش بين المسارات.
+  VoidCallback _openActionsFor(ChatMessage message) {
+    if (message.isLocal) return () => unawaited(_localMessageMenu(message));
+    // حذف للجميع فشل: الضغطة المطوّلة بتحاول تاني على طول.
+    if (_deleteFailed.contains(message.id)) {
+      return () => unawaited(_retryDeleteForEveryone(message));
+    }
+    return () => _openMessageMenu(message);
+  }
+
+  /// الملصق من غير فقاعة، بس بنفس غلاف اللمس بتاع أي رسالة تانية.
+  ///
+  /// قبل كده [_bubbleCore] كان بيرجّع [_stickerOnlyBubble] بدري، فكان
+  /// بيتخطى الـGestureDetector وSwipeToReply اللي تحت في نفس الدالة:
+  /// مفيش ضغط مطوّل يفتح منيو الرسالة، ومفيش سحب للرد، والتحديد المتعدد
+  /// مش واصل للملصق أصلاً. الشكل ما اتغيّرش — الغلاف بس هو اللي اتضاف.
+  ///
+  /// الضغطة القصيرة **من غير فعل** (زي واتساب) إلا في حالتين: رسالة فشل
+  /// إرسالها فبترجع تتبعت، ووضع التحديد المتعدد فبتتحدد.
+  Widget _stickerWithGestures(ChatMessage message) {
+    final Widget sticker = _stickerOnlyBubble(message);
+    // نفس شروط السحب في الفقاعة العادية، مطبقة على الملصق.
+    final bool canSwipeReply = !message.isLocal &&
+        !_collapsing.contains(message.id) &&
+        _selection.isEmpty &&
+        message.type != 'system';
+    return GestureDetector(
+      // opaque مقصود: المساحة الشفافة حوالين رسم الملصق لازم تتلمس،
+      // وإلا الضغط المطول بيروح للخلفية وما بيفتحش القايمة.
+      behavior: HitTestBehavior.opaque,
+      onLongPress: _openActionsFor(message),
+      onTap: message.localStatus == MessageStatus.failed
+          ? () => _retryOutgoing(message)
+          : _selecting
+              ? () => _toggleSelection(message)
+              : null,
+      child: canSwipeReply
+          ? SwipeToReply(
+              onReply: () => setState(() => _replyingTo = message),
+              child: sticker,
+            )
+          : sticker,
+    );
+  }
+
   Widget _bubbleCore(
     ChatMessage message, {
     bool firstInGroup = true,
@@ -9282,12 +9328,14 @@ class _ChatScreenState extends State<ChatScreen>
     // الملصق: مالوش فقاعة خالص في واتساب — الملصق بحجمه المربع وبس،
     // والوقت والتك بيقعدوا في شريط صغير تحته. بنرجّعه من هنا بدري عشان
     // ما يعديش على صف الفقاعة اللي بيوسّع نفسه ويوسّط الملصق في الشاشة.
+    // الرجوع المبكر ده كان بيتخطى غلاف اللمس كمان، فبنلفّ الملصق في
+    // [_stickerWithGestures]: نفس الشكل، وبضغط مطوّل وسحب وتحديد.
     // نفس شرط الرسم اللي تحت: أي صف معاه pack_id ملصق، حتى لو نوعه في
     // الداتابيز مش 'sticker' (صفوف قديمة/خربانة). من غير الشرط ده الصف
     // كان بيعدّي على مسار الفقاعة ويطلع فقاعة صادرة فاضية.
     if ((message.isSticker || message.stickerPackId != null) &&
         !message.isDeleted) {
-      return _stickerOnlyBubble(message);
+      return _stickerWithGestures(message);
     }
     final mine = message.senderId == widget.me.id;
     // مختارة في وضع التحديد المتعدد؟ الفقاعة بتاخد حلقة وصبغة، عشان
@@ -9342,12 +9390,7 @@ class _ChatScreenState extends State<ChatScreen>
     // لو الحذف للجميع فشل، الضغطة المطوّلة على الرسالة بتحاول تاني على طول
     // (النداء idempotent: نفس العملية، ونفس النتيجة لو فشلت تاني). القائمة
     // العادية بترجع أول ما المستخدم يشيل العلامة.
-    final bool retryDelete = _deleteFailed.contains(message.id);
-    final VoidCallback openActions = message.isLocal
-        ? () => unawaited(_localMessageMenu(message))
-        : retryDelete
-            ? () => unawaited(_retryDeleteForEveryone(message))
-            : () => _openMessageMenu(message);
+    final VoidCallback openActions = _openActionsFor(message);
 
     return Align(
       // جهة الفقاعة: الصادر عند end (شمال في RTL) والوارد عند start (يمين
