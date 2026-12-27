@@ -1384,12 +1384,6 @@ class _ChatScreenState extends State<ChatScreen>
           : _commitDeleteForMeSilently(pending.message));
     }
     _pendingDeletes.clear();
-    // مسح محادثة لسه في مهلة التراجع: بيتنفذ على طول، زي الحذف المعلّق.
-    if (_clearChatTimer != null) {
-      _clearChatTimer!.cancel();
-      _clearChatTimer = null;
-      unawaited(_commitClearChat(_clearChatSeq));
-    }
     // شبكة أمان أخيرة: اللي شفته على الشاشة بيتسجل مقروء وانت خارج،
     // مهما كان مسار الرسالة اللي وصّلته (نص، صورة، صوت، ملصق). من غير
     // كده أي مسار إرسال مش بينادي _scheduleRead بيخلّي شارة «غير مقروء»
@@ -3292,38 +3286,24 @@ class _ChatScreenState extends State<ChatScreen>
     );
     if (sure != true || !mounted) return;
 
-    // المسح بيتنفذ بعد مهلة «تراجع» زي حذف الرسالة: الشاشة بتفضى على طول،
-    // والنداء للسيرفر (clear_chat بيرفع cleared_seq) بيستنى المهلة. مفيش RPC
-    // بيرجّع cleared_seq لتحت، فالتراجع هنا معناه «متبعتش النداء» أصلًا.
+    // مفيش مهلة تراجع هنا. كانت ٦ ثواني: النداء بيتأجل، والتوست بيقول
+    // «اتمسحت» فورًا — ولو الشاشة اتقفلت في المهلة النداء ممكن ما يوصلش
+    // والسيرفر عمره ما يعرف، والمستخدم شاف نجاح. واتساب ماعندهاش تراجع
+    // لمسح المحادثة أصلًا.
     final snapshot = Map<int, ChatMessage>.of(_bySeq);
     final seq = _latestSeq > 0 ? _latestSeq : widget.chat.seq;
     setState(_bySeq.clear);
     // مفيش رسايل، فمفيش حد «جديد» بعد المسح.
     _fresh.clear();
-    _clearChatTimer?.cancel();
-    _clearChatSeq = seq;
-    _clearChatTimer = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      _clearChatTimer = null;
-      unawaited(_commitClearChat(seq));
-    });
-    _toast(
-      'اتمسحت',
-      actionLabel: 'تراجع',
-      onAction: () {
-        if (!mounted) return;
-        _clearChatTimer?.cancel();
-        _clearChatTimer = null;
-        setState(() {
-          for (final ChatMessage m in snapshot.values) {
-            _putUnlessNewer(m);
-          }
-        });
-      },
-    );
+    await _commitClearChat(seq, restore: snapshot);
   }
 
-  /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
-  Future<void> _commitClearChat(int seq) async {
+  /// نداء المسح للسيرفر. «اتمسحت» ما تتقالش غير بعد ما السيرفر يرد،
+  /// والفشل بيرجّع اللي كان معروض وبيقول السبب بزر محاولة.
+  Future<void> _commitClearChat(
+    int seq, {
+    Map<int, ChatMessage>? restore,
+  }) async {
     // السيرفر الأول، والمحلي بعد ما ينجح: مسح الكاش قبل النداء كان معناه
     // إن فشل النداء بيسيب الشاشة فاضية والمخزن رايح، والرسايل ترجع من
     // السيرفر أول ما المحادثة تتفتح تاني — يعني «اتمسحت» وبعدين رجعت.
@@ -3335,7 +3315,21 @@ class _ChatScreenState extends State<ChatScreen>
         } catch (_) {}
       }
     } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+      if (!mounted) return;
+      // الشاشة مفتوحة: الرسايل ترجع زي ما كانت (السيرفر لسه شايفها)،
+      // والخطأ بيقول السبب ومعاه محاولة تانية.
+      if (restore != null && restore.isNotEmpty) {
+        setState(() {
+          for (final ChatMessage m in restore.values) {
+            _putUnlessNewer(m);
+          }
+        });
+      }
+      _toast(
+        AuthService.arabicError(e),
+        actionLabel: 'حاول تاني',
+        onAction: () => unawaited(_retryClearChat(restore)),
+      );
       return;
     }
     // «مسح المحادثة» لازم يمسح اللي على الجهاز كمان: الرسايل في المخزن
@@ -3347,6 +3341,19 @@ class _ChatScreenState extends State<ChatScreen>
     } catch (_) {
       // المخزن مش متاح: السيرفر اتمسح خلاص.
     }
+    // النجاح بيتقال هنا: السيرفر رد والمحلي اتمسح. قبل كده كان بيتقال
+    // قبل النداء خالص.
+    if (mounted) _toast('اتمسحت');
+  }
+
+  /// «حاول تاني» بعد فشل المسح: بيفضّي الشاشة تاني ويبعته للسيرفر.
+  Future<void> _retryClearChat(Map<int, ChatMessage>? restore) async {
+    if (!mounted) return;
+    final snapshot = restore ?? Map<int, ChatMessage>.of(_bySeq);
+    final seq = _latestSeq > 0 ? _latestSeq : widget.chat.seq;
+    setState(_bySeq.clear);
+    _fresh.clear();
+    await _commitClearChat(seq, restore: snapshot);
   }
 
   Future<void> _loadFlags() async {
@@ -5334,9 +5341,7 @@ class _ChatScreenState extends State<ChatScreen>
   final Map<String, ({ChatMessage message, bool forEveryone})> _pendingDeletes =
       <String, ({ChatMessage message, bool forEveryone})>{};
 
-  /// مؤقت التراجع عن مسح المحادثة، والرقم اللي بيتبعت للسيرفر لو نفّذنا.
-  Timer? _clearChatTimer;
-  int _clearChatSeq = 0;
+
 
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
   /// القيمة = تأخير الحركة (لتدرّج أول دفعة رسايل لما الشات يفتح).

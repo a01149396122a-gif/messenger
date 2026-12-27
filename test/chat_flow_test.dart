@@ -182,12 +182,9 @@ void main() {
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();
 
-    // المسح بيتنفذ بعد مهلة «تراجع» زي حذف الرسالة، الشاشة بتفضى على طول،
-    // والنداء للسيرفر بيتأجل لحد ما مهلة الست ثواني تخلص.
-    expect(repo.cleared.contains('chat-1'), isFalse);
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-
+    // النداء للسيرفر بيتبعت فورًا: مفيش مهلة تراجع لمسح المحادثة (كانت
+    // ٦ ثواني، والتوست بيقول «اتمسحت» قبلها — ولو الشاشة اتقفلت في المهلة
+    // النداء كان يضيع والسيرفر ما يعرفش).
     expect(repo.cleared.contains('chat-1'), isTrue);
     expect(repo.calls.any((c) => c.startsWith('markRead')), isTrue);
   });
