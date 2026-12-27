@@ -47,7 +47,9 @@ class RasayelStickerDb(context: Context) :
         // ON DELETE CASCADE مش بيشتغل غير لما يكون المفتاح ده مفعّل،
         // وSQLite بيقفله افتراضيًا في كل اتصال.
         db.setForeignKeyConstraintsEnabled(true)
-        db.execSQL("PRAGMA busy_timeout=3000")
+        // لو الـPRAGMA فشل لأي سبب، قاعدة البيانات تفضل شغالة: مهلة
+        // الانتظار تحسين أداء مش شرط لفتح القاعدة.
+        runCatching { db.execSQL("PRAGMA busy_timeout=3000") }
     }
 
     init {

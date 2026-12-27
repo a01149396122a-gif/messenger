@@ -26,10 +26,16 @@ class LocalStickerPacks {
     final result = <StickerPack>[];
     for (final summary in summaries) {
       // القايمة بترجع ملخصات من غير ملصقات، والشيت محتاج الملصقات نفسها.
-      final full = await StickerRepository.instance.getPack(summary.packKey);
-      final pack = full ?? summary;
-      if (pack.stickers.isEmpty) continue;
-      result.add(_toStickerPack(pack));
+      try {
+        final full = await StickerRepository.instance.getPack(summary.packKey);
+        final pack = full ?? summary;
+        if (pack.stickers.isEmpty) continue;
+        result.add(_toStickerPack(pack));
+      } catch (_) {
+        // حزمة واحدة بايظة (مسار ملف اتشال، صف تالف) مش المفروض تخفي
+        // باقي الحزم.
+        continue;
+      }
     }
     return result;
   }

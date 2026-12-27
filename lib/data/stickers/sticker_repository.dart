@@ -88,7 +88,13 @@ final class ImportedStickerPack {
 class StickerRepository {
   StickerRepository._() {
     if (!kIsWeb) {
-      _channel.setMethodCallHandler(_handleCallback);
+      // لو القناة اتركّبت قبل ما الـengine يجهز، الاستثناء ده كان هيطلع
+      // من أول بناء للسينجلتون — يعني من أول فتح للشيت.
+      try {
+        _channel.setMethodCallHandler(_handleCallback);
+      } catch (_) {
+        // الشيت بيكمّل بالحزم التانية بدل ما يقع.
+      }
     }
   }
 
@@ -103,7 +109,14 @@ class StickerRepository {
   Stream<void> get onPacksChanged => _changes.stream;
 
   Future<void> _handleCallback(MethodCall call) async {
-    if (call.method == 'onStickerPacksChanged') _changes.add(null);
+    if (call.method != 'onStickerPacksChanged') return;
+    // الـcontroller بيقفل مع التطبيق؛ الإضافة على controller مقفول بترمي
+    // في مسار الـplatform channel (استثناء غير ملتقط).
+    try {
+      _changes.add(null);
+    } catch (_) {
+      // متعمّد.
+    }
   }
 
   /// كل الحزم المستوردة، الأحدث الأول.

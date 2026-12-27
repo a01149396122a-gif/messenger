@@ -94,7 +94,11 @@ sealed class FetchResult<out T> {
 class StickerPackImporter(private val appContext: Context) {
     private val resolver = appContext.contentResolver
     private val db = RasayelStickerDb.get(appContext)
-    private val stickersRoot = File(appContext.filesDir, "stickers").apply { mkdirs() }
+    // mkdirs بترمي SecurityException لو مساحة التطبيق في حالة غريبة،
+    // وكانت بترمي من الباني نفسه = قبل ما أي واجهة تظهر.
+    private val stickersRoot = File(appContext.filesDir, "stickers").apply {
+        runCatching { if (!exists()) mkdirs() }
+    }
 
     /** المرحلة ١: قراءة الميتاداتا وقائمة الملفات وأيقونة الصينية للمعاينة. */
     fun fetchPreviewFromProvider(

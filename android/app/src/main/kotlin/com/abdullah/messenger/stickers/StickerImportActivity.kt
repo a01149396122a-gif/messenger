@@ -43,6 +43,19 @@ class StickerImportActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // كل حاجة من أول السطر ده لآخر onCreate جوّه try: أي استثناء قبل
+        // ما الكارت يترسم (فتح مجلد الملفات، بناء قاعدة البيانات، بناء
+        // الواجهة، أو بيانات الـIntent) كان بيقفل التطبيق قبل ما يظهر أي
+        // حاجة على الشاشة — وده أسوأ نوع عيب لأن مفيش أثر يتشخّص.
+        try {
+            buildAndDispatch()
+        } catch (error: Throwable) {
+            Log.e(TAG, "sticker import screen failed to start", error)
+            crashSafeFinish(error)
+        }
+    }
+
+    private fun buildAndDispatch() {
         importer = StickerPackImporter(applicationContext)
 
         val root = FrameLayout(this).apply {
@@ -82,8 +95,52 @@ class StickerImportActivity : Activity() {
         }
     }
 
+    /// آخر خط دفاع: لو الواجهة نفسها ما اتبنتش، بنحاول نعرض الكارت بأي
+    /// طريقة، ولو فشل ده كمان بنقفل بهدوء وبنبعت للمرسل إن الإضافة
+    /// ما تمّتش بدل ما نقتل العملية.
+    private fun crashSafeFinish(error: Throwable) {
+        runCatching {
+            val fallback = FrameLayout(this)
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dp(20), dp(18), dp(20), dp(20))
+                background = roundRect(COLOR_CARD_BG, dp(22).toFloat(), COLOR_BORDER, dp(1))
+            }
+            box.addView(TextView(this).apply {
+                text = "معرفناش نفتح شاشة إضافة الحزمة"
+                setTextColor(COLOR_ERROR)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            box.addView(TextView(this).apply {
+                text = describe(error)
+                setTextColor(COLOR_TEXT_SECONDARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                maxLines = 4
+                setPadding(0, dp(6), 0, 0)
+            })
+            fallback.addView(
+                box,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM,
+                ).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(12)
+                    bottomMargin = dp(20)
+                },
+            )
+            setContentView(fallback)
+            cancelAndFinish("startup_failed: ${describe(error)}")
+        }.onFailure {
+            finish()
+        }
+    }
+
     override fun onDestroy() {
-        ioExecutor.shutdownNow()
+        runCatching { ioExecutor.shutdownNow() }
         super.onDestroy()
     }
 

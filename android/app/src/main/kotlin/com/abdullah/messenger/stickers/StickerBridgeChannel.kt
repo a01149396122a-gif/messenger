@@ -46,12 +46,14 @@ object StickerBridgeChannel {
                         }
                         else -> throw NotImplementedError(call.method)
                     }
-                    mainHandler.post { result.success(reply) }
+                    mainHandler.post { replySafely { result.success(reply) } }
                 } catch (_: NotImplementedError) {
-                    mainHandler.post { result.notImplemented() }
+                    mainHandler.post { replySafely { result.notImplemented() } }
                 } catch (e: Throwable) {
                     mainHandler.post {
-                        result.error("STICKER_BRIDGE_ERROR", e.message ?: "error", null)
+                        replySafely {
+                            result.error("STICKER_BRIDGE_ERROR", e.message ?: "error", null)
+                        }
                     }
                 }
             }
@@ -71,7 +73,25 @@ object StickerBridgeChannel {
     /// بيقرا القايمة من جديد أول ما يفتح.
     fun notifyPacksChanged() {
         mainHandler.post {
-            activeChannel?.invokeMethod("onStickerPacksChanged", null)
+            // المحرك ممكن يكون اتقفل في اللحظة دي (التطبيق كان مقفول
+            // واتفتح بس لشاشة الإضافة)؛ invokeMethod على قناة ميتة بترمي
+            // على المين ثريد وتقفل التطبيق بعد ما الحزمة اتحفظت.
+            try {
+                activeChannel?.invokeMethod("onStickerPacksChanged", null)
+            } catch (_: Throwable) {
+                // مفيش محرك يسمع: الشيت بيقرا القايمة من جديد أول ما يفتح.
+            }
+        }
+    }
+
+    /// الرد على Dart ممكن يرمي لو القناة اتقفلت في النص (المستخدم قفل
+    /// الشيت أو المحرك اتدمر) — الرد وقتها مالوش لازمة، بس مش المفروض
+    /// يقتل العملية.
+    private inline fun replySafely(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: Throwable) {
+            // متعمّد: القناة راحت.
         }
     }
 
