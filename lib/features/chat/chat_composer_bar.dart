@@ -27,9 +27,15 @@ import 'voice/voice_record_controller.dart';
 bool enterSendsEnabled({required bool webDefault}) =>
     webDefault || AppSettingsStore.instance.enterSends.value;
 
-/// أقل عرض بيسمح بأربع أيقونات 48 + المايك وحقل مقروء. تحته بنقص حشو
-/// الشريط وبنسيب الكاميرا لشرائح المرفقات.
-const double narrowComposerWidth = 360;
+/// مقاسات الشريط الموحّدة لكل العروض.
+///
+/// كان فيه تفريع «ضيق/واسع» عند ٣٦٠: الضيق بيصغّر والواسع لأ. عمل فخّين:
+/// (١) `width < 360` خلّى شاشة ٣٦٠ بالظبط تاخد قواعد الواسع فطلعت أضيق من
+/// ٣٢٠. (٢) على ٤١٢ كان الحقل ١٠٩px مقابل ١٢٨px على ٣٦٠ — شاشة أكبر بحقل
+/// أضيق. دلوقتي مقاس واحد للكل: الحقل بيكبر مع الشاشة، مش بيصغر. الزرار
+/// ٤٤ (منطقة لمس مريحة) والأيقونة جواه ٢٠، فالشكل بيصغر واللمس لأ.
+const double _composerButton = 44;
+const double _composerGlyph = 20;
 
 class ChatComposerBar extends StatelessWidget {
   const ChatComposerBar({
@@ -200,17 +206,12 @@ class ChatComposerBar extends StatelessWidget {
       );
     }
 
-    // 320dp: أربع أيقونات 48 + المايك 44 كانت بتسيب للحقل ~40dp، فالنص
-    // كان بينزل حرف في سطر والتلميح بيتقص لـ«مرا...». على العرض الضيق
-    // بنقص حشو الشريط وبنسيب «كاميرا» لشرائح المرفقات (فيها شريحة «كاميرا»
-    // بنفس الفعل)، فالحقل بيرجع له عرض يكفي للكتابة.
-    final bool narrow = MediaQuery.sizeOf(context).width < narrowComposerWidth;
     return Container(
       color: c.inputBarBg,
       // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
       // فوقه متوسّطة في النص.
       padding: EdgeInsets.symmetric(
-        horizontal: (narrow ? Space.u8 : Space.u16) + sideInset,
+        horizontal: Space.u2 + sideInset,
         vertical: Space.u8,
       ),
       child: SafeArea(
@@ -238,7 +239,7 @@ class ChatComposerBar extends StatelessWidget {
                       : c.inputFieldBg,
                   borderRadius: BorderRadius.circular(Corners.round),
                 ),
-                padding: const EdgeInsets.all(Space.u4),
+                padding: EdgeInsets.zero,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
@@ -410,7 +411,7 @@ class ChatComposerBar extends StatelessWidget {
                       context,
                       c,
                       CameraGlyph(
-                        size: Sizes.iconLg,
+                        size: _composerGlyph,
                         color: c.inputIcon,
                       ),
                       'كاميرا',
@@ -423,7 +424,7 @@ class ChatComposerBar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: Space.u8),
+            const SizedBox(width: 0),
             // المايك زرار منفصل بره الكبسولة على الشمال. الإرسال بقى جوه
             // الكبسولة جنب الحقل (شوف آخر الـRow اللي فوق).
             //
@@ -458,7 +459,7 @@ class ChatComposerBar extends StatelessWidget {
       c,
       Icon(
         icon,
-        size: _scaled(context, 22, maxFactor: 1.2),
+        size: _scaled(context, _composerGlyph, maxFactor: 1.2),
         color: c.inputIcon,
       ),
       tooltip,
@@ -475,22 +476,17 @@ class ChatComposerBar extends StatelessWidget {
     String tooltip,
     VoidCallback? onTap,
   ) {
+    // منطقة اللمس ٤٤ حتى لو الأيقونة نفسها ٢٠: الشكل بيصغر، اللمس لأ.
+    // ٤٨×٣ جوه الكبسولة كانت بتسيب للحقل ~٦٦px على ٣٢٠ والتلميح بيتقص
+    // لـ«...ة».
+    // مقاس ثابت، مش متدرّج مع حجم الخط: التكبير خلّى ٤٤ تبقى ٤٨.٤ على
+    // textScale 1.3، والحقل على ٣٢٠ نزل لـ٦٢px.
+    const double side = _composerButton;
     return IconButton(
       tooltip: tooltip,
       onPressed: onTap,
       padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tightFor(
-        width: _scaled(
-          context,
-          34,
-          maxFactor: 1.2,
-        ).clamp(context.sizes.touchTargetMin, double.infinity),
-        height: _scaled(
-          context,
-          46,
-          maxFactor: 1.2,
-        ).clamp(context.sizes.touchTargetMin, double.infinity),
-      ),
+      constraints: BoxConstraints.tightFor(width: side, height: side),
       icon: icon,
     );
   }
@@ -506,6 +502,7 @@ class ChatComposerBar extends StatelessWidget {
         final hasText = value.text.trim().isNotEmpty;
         return ChatCircleAction(
           key: const ValueKey<String>('composer-send'),
+          size: _composerButton,
           onPressed: hasText ? onSend : null,
           // معطّل = نفس الدايرة بلون أهدى وظل منزوع، مش اختفاء.
           background: hasText
@@ -549,7 +546,7 @@ class ChatComposerBar extends StatelessWidget {
     final blocked = voice != null || sending || sendingVoice || pending;
     return ChatCircleAction(
       key: const ValueKey<String>('composer-mic'),
-      size: _scaled(context, 44, maxFactor: 1.2),
+      size: _composerButton,
       onPressed: blocked ? null : onStartRecording,
       background: voiceUnsupported ? context.colors.card : context.p.accent,
       border: voiceUnsupported

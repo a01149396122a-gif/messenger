@@ -267,4 +267,41 @@ void main() {
   testWidgets('chat state light', (WidgetTester tester) async {
     await shot(tester, width: 412, scale: 1.0, state: 'default', name: 'state_light_412', brightness: Brightness.light);
   });
+
+  // حارس شريط الكتابة: (١) عرض الحقل بيكبر مع الشاشة، مش بيصغر — كان على
+  // ٤١٢ أضيق منه على ٣٦٠ لأن التفريع «ضيق/واسع» عند ٣٦٠ كان بيدّي ٣٦٠
+  // قواعد الواسع. (٢) مساحة لمس كل زرار ≥٤٤ حتى لو الأيقونة نفسها ٢٠.
+  final Map<double, double> fieldWidths = <double, double>{};
+  for (final double w in <double>[320, 360, 412]) {
+    testWidgets('عرض حقل الكتابة على ${w.toInt()}', (WidgetTester tester) async {
+      tester.view.physicalSize = Size(w, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(textScale: 1.3, state: 'long'));
+      await tester.pump();
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final double width = tester.getSize(find.byType(TextField).first).width;
+      fieldWidths[w] = width;
+      expect(width, greaterThanOrEqualTo(84),
+          reason: 'حقل الكتابة على ${w.toInt()}dp بقى $width — «مراسلة» بتتقص');
+      for (final String tip in <String>['ملصقات وإيموجي', 'مرفقات', 'كاميرا']) {
+        final Size size = tester.getSize(find.byTooltip(tip));
+        expect(size.width, greaterThanOrEqualTo(44),
+            reason: 'مساحة لمس «$tip» بقت ${size.width}dp — أقل من ٤٤');
+        expect(size.height, greaterThanOrEqualTo(44),
+            reason: 'مساحة لمس «$tip» بقت ${size.height}dp — أقل من ٤٤');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('عرض الحقل بيكبر مع عرض الشاشة', (WidgetTester tester) async {
+    expect(fieldWidths.length, 3, reason: 'التستات اللي فوق لازم تكون اجرت');
+    expect(fieldWidths[360]!, greaterThan(fieldWidths[320]!),
+        reason: '٣٦٠ أضيق من ٣٢٠: ${fieldWidths[320]} → ${fieldWidths[360]}');
+    expect(fieldWidths[412]!, greaterThan(fieldWidths[360]!),
+        reason: '٤١٢ أضيق من ٣٦٠: ${fieldWidths[360]} → ${fieldWidths[412]}');
+  });
 }
