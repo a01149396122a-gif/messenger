@@ -49,6 +49,11 @@ jobs:
       - run: flutter pub get
 
       - name: Build release APK (arm64 only)
+        # --target-platform لوحده مش كفاية: build.gradle.kts بيرجع للاتنين لو
+        # abiFilter مش متحدد، فالنتيجة بتشيل lib/armeabi-v7a (~4.2MB) وملفات
+        # Flutter للـarm64 بس، فالأجهزة 32-بت بتثبت وتكرش. السطر ده بيقفلها.
+        env:
+          ORG_GRADLE_PROJECT_abiFilter: arm64-v8a
         run: flutter build apk --release --target-platform android-arm64
 
       - name: Size and hash

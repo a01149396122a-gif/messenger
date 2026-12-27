@@ -116,7 +116,8 @@ android {
     // جوه الـ APK. الاستبعاد الصريح ده هو اللي بيشيلها فعلاً.
     packaging {
         jniLibs {
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            // armeabi-v7a كمان: البيلد بقى arm64 بس، والـ32-بت كانت بتتثبت وتكرش.
+            excludes += listOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
         }
     }
 
