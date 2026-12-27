@@ -267,6 +267,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_loadBlocked());
     unawaited(_loadManualUnread());
     _startOutboxTimer();
+    _startRealtimeFallback();
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online) return;
@@ -351,6 +352,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _rowRefreshRetry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _outboxTimer?.cancel();
+    _realtimeFallback?.cancel();
     unawaited(_networkSub?.cancel());
     _changesDebounce?.cancel();
     unawaited(_messageChanges?.cancel());
@@ -363,6 +365,26 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     ChatFavouritesStore.instance.ids.removeListener(_onFavouritesChanged);
     ChatLockStore.instance.ids.removeListener(_onFavouritesChanged);
     super.dispose();
+  }
+
+  /// شبكة أمان للرسالة الواصلة: القايمة بتعتمد على قناة `user:<uid>` إن
+  /// رسالة جديدة تبان. لو القناة وقعت (سوكت ميت من غير ما المكتبة تعرف)،
+  /// مفيش أي حدث بيوصل — والصف بيفضل زي ما هو لحد ريفريش يدوي. اتقاس على
+  /// ٣٢١: رسالة وصلت وظهرت في القايمة بعد ~٤٩ ثانية، و`inbound` ٢٦٩٥ms.
+  ///
+  /// بنسأل السيرفر كل ٢٠ ثانية **بس** لما القناة مش متصلة، ووقت ما القايمة
+  /// ظاهرة والتطبيق في المقدمة. القناة سليمة = صفر طلبات زيادة.
+  static const Duration _fallbackEvery = Duration(seconds: 20); // design-lint: ok (دورة شبكة، مش حركة)
+  Timer? _realtimeFallback;
+
+  void _startRealtimeFallback() {
+    _realtimeFallback?.cancel();
+    _realtimeFallback = Timer.periodic(_fallbackEvery, (_) { // design-lint: ok (مؤقت شبكة)
+      if (!mounted || !_appActive) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (UserRealtime.instance.isConnected) return;
+      unawaited(_load(silent: true));
+    });
   }
 
   void _startOutboxTimer() {
