@@ -6973,31 +6973,47 @@ class _ChatScreenState extends State<ChatScreen>
   /// تحته في سطر صغير — من غير أي فقاعة ولا خلفية.
   Widget _stickerOnlyBubble(ChatMessage message) {
     final bool mine = message.senderId == widget.me.id;
-    final AppChatColors c = AppChatColors.of(context);
-    final Color metaColor = context.colors.textSecondary;
-    final TextStyle metaStyle =
-        _metaStyle(c, mine: mine, onColor: null).copyWith(color: metaColor);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // الملصق مالوش فقاعة، فالميتا كانت بتترسم **نص عريان على خلفية
+    // المحادثة** تحت الملصق. على خلفية فيها نقوش الوقت بيبان باهت ومعلّق
+    // في الفراغ. زي واتساب أندرويد: كبسولة صغيرة شفافة على ركن الملصق
+    // نفسه، نص فاتح على غامق — بتفضل مقروءة على أي خلفية.
+    // النص أبيض ثابت: `_metaStyle` بتختار أعلى تباين مع خلفية الفقاعة،
+    // وهنا الخلفية سوداء شفافة معروفة، فاللون بيتحدد هنا مش من الثيم.
+    final TextStyle metaStyle = _metaStyle(AppChatColors.of(context),
+            mine: mine, onColor: _StickerMetaPill.background)
+        .copyWith(color: _StickerMetaPill.textOn);
+    final Widget meta = DefaultTextStyle(
+      style: metaStyle,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text('\u2066${_clock(message.createdAt)}\u2069', style: metaStyle),
+          if (mine && !message.isDeleted) ...<Widget>[
+            const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)
+            _tick(message),
+          ],
+        ],
+      ),
+    );
+    return Stack(
+      // الكبسولة جوه حدود الملصق، فالقطع مش محتاجينه.
+      clipBehavior: Clip.none,
       children: <Widget>[
         _stickerBubble(message),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(top: 2, start: 2),
-          child: DefaultTextStyle(
-            style: metaStyle,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  '\u2066${_clock(message.createdAt)}\u2069',
-                  style: metaStyle,
-                ),
-                if (mine && !message.isDeleted) ...<Widget>[
-                  const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)
-                  _tick(message),
-                ],
-              ],
+        PositionedDirectional(
+          end: _StickerMetaPill.inset,
+          bottom: _StickerMetaPill.inset,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _StickerMetaPill.background,
+              borderRadius: BorderRadius.circular(_StickerMetaPill.radius),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _StickerMetaPill.padH,
+                vertical: _StickerMetaPill.padV,
+              ),
+              child: meta,
             ),
           ),
         ),
@@ -13098,4 +13114,30 @@ class _PendingImage {
 
   /// إلغاء الرفع ده: زرار ✕ على الفقاعة بيقفله، والرفع بيقفل السوكت.
   final UploadCancelToken cancel;
+}
+
+/// كبسولة وقت الملصق: خلفية سوداء شفافة على ركن الملصق ونص فاتح.
+///
+/// الملصق مالوش فقاعة، فالميتا كانت بتترسم على خلفية المحادثة نفسها. على
+/// خلفية فيها نقوش الوقت كان بيبان باهت ومعلّق في الفراغ. المقاسات دي زي
+/// واتساب أندرويد: الكبسولة بتلف سطر الميتا (وقت + تكات) بحواف دايرية
+/// كاملة، وبتبعد عن حرف الملصق مسافة صغيرة عشان ما تلزقش في الحرف.
+class _StickerMetaPill {
+  const _StickerMetaPill._();
+
+  /// المسافة بين الكبسولة وحرف الملصق.
+  static const double inset = 6; // design-lint: ok (مقاس عنصر صغير جوه المكوّن)
+
+  /// حشو الكبسولة الداخلي.
+  static const double padH = 6; // design-lint: ok (حشو عنصر صغير)
+  static const double padV = 2; // design-lint: ok (حشو عنصر صغير)
+
+  /// استدارة كاملة: الكبسولة أقصر من نص قطرها فبتطلع بيضاوية.
+  static const double radius = 9; // design-lint: ok (استدارة عنصر صغير)
+
+  /// أسود ٤٥٪: بيغمّق اللي تحته من غير ما يخفي الملصق.
+  static const Color background = Color(0x73000000);
+
+  /// لون النص فوق الكبسولة. ثابت مهما كان الثيم: الخلفية سوداء دايمًا.
+  static const Color textOn = Color(0xFFFFFFFF);
 }
