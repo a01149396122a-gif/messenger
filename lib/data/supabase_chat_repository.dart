@@ -1666,6 +1666,30 @@ class SupabaseChatRepository implements ChatRepository {
     /// النسخة القديمة (مفيش `msg`) أو فجوة في الـ seq → بنرجع للمزامنة
     /// العادية اللي بتقرأ من الجدول. يعني البث السريع ما بيلغيش التحقق اللي
     /// كان موجود، هو بس بيوفّر الطلب في الحالة العادية.
+    /// قراءة رسالة واحدة بالـ`seq` بتاعها: بتغطي التحديثات (حذف للجميع،
+    /// تعديل) اللي مزامنة `revision` بتفوتها لأن رقم الـrevision بتاع
+    /// الرسالة القديمة أقل من أعلى رقم شفناه.
+    Future<void> readSeq(int seq) async {
+      if (controller.isClosed || seq <= 0) return;
+      try {
+        final rows = await _db
+            .from('messages')
+            .select(kMessageColumns)
+            .eq('chat_id', chatId)
+            .eq('seq', seq)
+            .limit(1);
+        if (controller.isClosed) return;
+        if (rows.isEmpty) return;
+        final message = ChatMessage.fromMap(rows.first);
+        if (message.chatId != chatId) return;
+        state.applyBroadcast(message);
+        pushSoon();
+      } catch (_) {
+        // فشل الشبكة: المزامنة الكاملة بتغطي.
+        unawaited(catchUp());
+      }
+    }
+
     void onSignal(Map<String, dynamic> payload) {
       if (_applyFromBroadcast(payload)) {
         // مفيش حاجة فاتت: مفيش قراءة من الجدول. بنلمّ الرسم في دورة واحدة
@@ -1675,12 +1699,26 @@ class SupabaseChatRepository implements ChatRepository {
         pushSoon();
         return;
       }
-      // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
-      // بدل مطاردة كل seq لوحده.
       signalDebounce?.cancel();
-      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-        unawaited(catchUp());
-      });
+      final signal = _signalOf(payload);
+      switch (MessageSyncState.actionFor(signal)) {
+        case MessageSignalAction.readSeq:
+          // الإشارة فيها `seq` بس (التريجر ما بيبعتش الصف): بنقرا الرسالة
+          // دي بالظبط بدل ما نستنى catchUp اللي بيمشي على `revision` —
+          // وده اللي كان بيخلّي الحذف للجميع والتعديل ما يوصلوش للشات
+          // المفتوح (الرسالة القديمة `revision` بتاعها أقل من المؤشر).
+          final int seq = (signal!['seq'] as num).toInt();
+          signalDebounce = Timer(Duration.zero, () {
+            unawaited(readSeq(seq));
+          });
+        case MessageSignalAction.applyInline:
+        case MessageSignalAction.catchUp:
+          // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
+          // بدل مطاردة كل seq لوحده.
+          signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+            unawaited(catchUp());
+          });
+      }
     }
 
     void onMemberRemoved(Map<String, dynamic> payload) {

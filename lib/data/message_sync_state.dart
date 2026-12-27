@@ -95,6 +95,24 @@ class MessageSyncState {
   /// وأي حالة تانية (seq بعيد عن المؤشر) معناها فيه رسالة في النص مش عندنا:
   /// بترجّع `false` من غير ما تلمس المخزن، واللي بينادي بيعمل مزامنة عادية
   /// تجيب الناقص. كده البث السريع ما بيحوّلش فجوة لضياع دائم.
+  /// إيه اللي إشارة البث بتطلبه من العميل؟
+  ///
+  /// التريجر المنشور بيبعت `{chat_id, seq, event}` **من غير صف الرسالة**،
+  /// والعميل كان بيدوّر على `msg` وبس: كل إشارة بترجع false فيسقط على
+  /// `catchUp` بعد ٥٠٠ مللي — والـcatchUp بيمشي على مؤشر `revision`، فأي
+  /// تحديث لرسالة قديمة (حذف للجميع، تعديل) `revision` بتاعها أقل من أعلى
+  /// revision شفناه، فالرسالة ما بتتقراش أبدًا والنص بيفضل ظاهر.
+  ///
+  /// الحل: الإشارة نفسها فيها `seq` — بنقرا الرسالة دي بالظبط.
+  static MessageSignalAction actionFor(Map<String, dynamic>? signal) {
+    if (signal == null) return MessageSignalAction.catchUp;
+    if (signal['truncated'] == true) return MessageSignalAction.catchUp;
+    if (signal['msg'] is Map) return MessageSignalAction.applyInline;
+    final seq = signal['seq'];
+    if (seq is num && seq > 0) return MessageSignalAction.readSeq;
+    return MessageSignalAction.catchUp;
+  }
+
   bool applyBroadcast(ChatMessage message) {
     final existing = _buffer[message.seq];
     if (existing == null && message.seq != _cursor + 1) return false;
@@ -149,3 +167,7 @@ class MessageSyncState {
     }
   }
 }
+
+/// اللي إشارة البث بتطلبه: تطبيق الصف اللي جوه الإشارة، أو قراءة رسالة
+/// واحدة بالـ`seq`، أو مزامنة كاملة.
+enum MessageSignalAction { applyInline, readSeq, catchUp }
