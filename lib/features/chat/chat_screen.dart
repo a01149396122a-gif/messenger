@@ -1625,6 +1625,7 @@ class _ChatScreenState extends State<ChatScreen>
     final revisionFuture = _store.loadRevision(widget.chat.id);
     final hiddenFuture = _store.loadHidden(widget.chat.id);
     final pendingFuture = _store.loadPendingHides(widget.chat.id);
+    final clearedFuture = _store.loadClearedSeq(widget.chat.id);
     final hintFuture = _store.loadHint(widget.chat.id);
     // طالما النجمة ما وصلتش، ما بنرميش اللي وقته عدّى في الفك: بنستناه
     // ونقرر بعد ما نعرف المحفوظين (بدل ما الفقاعة تختفي ثم ترجع).
@@ -1638,6 +1639,7 @@ class _ChatScreenState extends State<ChatScreen>
           widget.chat.id,
           keep: _starred,
           dropExpired: _starredLoaded,
+          maxSeq: _seqCeiling,
         );
     // الاستعلام ده طلع من البصمة قبل الفك؟ (بيتحسب هنا لأن
     // `_cachedRevision` بيتصفّر تحت لو الكاش طلع فاضي.)
@@ -1647,6 +1649,10 @@ class _ChatScreenState extends State<ChatScreen>
     // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
     final hidden = await hiddenFuture;
     final pendingHides = await pendingFuture;
+    // قبل أي رسم من الكاش: رقم المسح اللي عرفناه، وسقف الشات اللي جاي من
+    // القايمة (بيتحدّث من السيرفر في [_applyServerClearState]).
+    _clearedSeq = await clearedFuture;
+    _seqCeiling = widget.chat.seq;
     if (!mounted) return;
     _hidden
       ..clear()
@@ -1697,6 +1703,11 @@ class _ChatScreenState extends State<ChatScreen>
         // نفس فلاتر [LocalMessageStore.load]: المخفي ما يرجعش، واللي وقته
         // عدّى بيتشال بس لما نكون عارفين المحفوظين.
         if (_hidden.contains(m.id)) continue;
+        // نفس فلاتر القراءة بتاعة المخزن: تحت المسح، أو فوق سقف السيرفر.
+        if (_clearedSeq > 0 && m.seq > 0 && m.seq <= _clearedSeq) continue;
+        if (_seqCeiling > 0 && m.seq > _seqCeiling && m.localStatus == null) {
+          continue;
+        }
         if (_starredLoaded && m.isExpiredAt(now) && !_starred.contains(m.id)) {
           continue;
         }
@@ -1750,6 +1761,10 @@ class _ChatScreenState extends State<ChatScreen>
         }
       });
     }
+
+    // أرقام السيرفر (المسح وسقف الشات) بتتجاب بعد أول رسم: الكاش بيفتح
+    // الشاشة فورًا، وبعدها بنضيّق لو السيرفر شايف حاجة تانية.
+    unawaited(_applyServerClearState());
 
     // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
     // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
@@ -3298,6 +3313,53 @@ class _ChatScreenState extends State<ChatScreen>
     await _commitClearChat(seq, restore: snapshot);
   }
 
+  /// بياخد `cleared_seq` و`chats.seq` من السيرفر ويضيّق بيهم المعروض.
+  ///
+  /// الكاش المحلي مش مصدر حقيقة للاتنين: ممكن يكون فيه ٢٠٠ رسالة
+  /// والسيرفر بيقول آخر رسالة ١٧ (رسايل اتمسحت)، وممكن يبقى فيه رسايل
+  /// تحت `cleared_seq` (المسح حصل من جهاز تاني). الاتنين بيتفلتروا وقت
+  /// القراءة، والكاش على القرص بيتنضّف بعدها.
+  Future<void> _applyServerClearState() async {
+    int cleared;
+    int serverSeq;
+    try {
+      cleared = await widget.repository.fetchClearedSeq(widget.chat.id);
+      serverSeq = await widget.repository.fetchChatSeq(widget.chat.id);
+    } catch (_) {
+      // شبكة: الفلتر المحلي اللي اتطبق في البداية كفاية دلوقتي.
+      return;
+    }
+    if (!mounted) return;
+    final int nextCleared = cleared > _clearedSeq ? cleared : _clearedSeq;
+    final int nextCeiling = serverSeq > 0 ? serverSeq : _seqCeiling;
+    if (nextCleared == _clearedSeq && nextCeiling == _seqCeiling) return;
+    _clearedSeq = nextCleared;
+    _seqCeiling = nextCeiling;
+    await _store.saveClearedSeq(widget.chat.id, nextCleared);
+    if (!mounted) return;
+    final doomed = <int>{
+      for (final entry in _bySeq.entries)
+        if ((_clearedSeq > 0 &&
+                entry.value.seq > 0 &&
+                entry.value.seq <= _clearedSeq) ||
+            (_seqCeiling > 0 &&
+                entry.value.seq > _seqCeiling &&
+                entry.value.localStatus == null))
+          entry.key,
+    };
+    if (doomed.isNotEmpty) {
+      setState(() {
+        for (final seq in doomed) {
+          _bySeq.remove(seq);
+        }
+      });
+    }
+    // الحفظ لازم يحصل حتى لو الذاكرة فاضية: الكاش على القرص ممكن يكون فيه
+    // ٢٠٠ رسالة والذاكرة ضيّقتها لصفر قبل ما نوصل هنا — والقرص لازم
+    // يتنضّف زي الشاشة بالظبط.
+    _scheduleCacheSave();
+  }
+
   /// نداء المسح للسيرفر. «اتمسحت» ما تتقالش غير بعد ما السيرفر يرد،
   /// والفشل بيرجّع اللي كان معروض وبيقول السبب بزر محاولة.
   Future<void> _commitClearChat(
@@ -3340,6 +3402,14 @@ class _ChatScreenState extends State<ChatScreen>
       await _store.clear(widget.chat.id);
     } catch (_) {
       // المخزن مش متاح: السيرفر اتمسح خلاص.
+    }
+    // الرقم يتسجل بعد المسح (المسح بيشيل المفاتيح كلها): الفتحة الجاية
+    // بتعرف إن أي رسالة تحته ممسوحة حتى لو الكاش رجع من مكان تاني.
+    _clearedSeq = seq;
+    try {
+      await _store.saveClearedSeq(widget.chat.id, seq);
+    } catch (_) {
+      // مش حرج: السيرفر لسه بيفلتر.
     }
     // النجاح بيتقال هنا: السيرفر رد والمحلي اتمسح. قبل كده كان بيتقال
     // قبل النداء خالص.
@@ -4442,6 +4512,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// تاني ممكن يرجّعه، والرسالة المخفية ممنوع ترجع للشاشة.
   void _put(ChatMessage message) {
     if (_hidden.contains(message.id)) return;
+    // تحت cleared_seq = اتمسحت من عندي. الفلتر على القراءة مش على الكتابة:
+    // الكاش القديم لسه فيه الرسايل دي.
+    if (_clearedSeq > 0 && message.seq > 0 && message.seq <= _clearedSeq) {
+      return;
+    }
     _bySeq[message.seq] = message;
     // نسخة جديدة لنفس الـseq (تعديل، إصلاح ميديا، تأكيد رسالة): الطول
     // ما اتغيّرش، فالمفتاح الرخيص مش هيلقطها.
@@ -4456,6 +4531,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// يطلع فوق شاهد قبر. نفس حماية [_repairMissingMedia] بالظبط.
   void _putUnlessNewer(ChatMessage message) {
     if (_hidden.contains(message.id)) return;
+    if (_clearedSeq > 0 && message.seq > 0 && message.seq <= _clearedSeq) {
+      return;
+    }
     final ChatMessage? current = _bySeq[message.seq];
     if (current != null && current.revision > message.revision) return;
     _bySeq[message.seq] = message;
@@ -6405,6 +6483,15 @@ class _ChatScreenState extends State<ChatScreen>
   /// بتفلتر كمان — لأن الإخفاء على السيرفر بيستثني الصف من القراءة، وأي
   /// مسار تاني (بث، نسخة قديمة، RPC) ممكن يرجّعه.
   final Set<String> _hidden = <String>{};
+
+  /// آخر `cleared_seq` عرفناه («مسح المحادثة عندي») — أي رسالة تحته ممنوعة
+  /// تظهر، سواء جاية من الكاش أو من السيرفر.
+  int _clearedSeq = 0;
+
+  /// سقف الرسايل اللي السيرفر بيعرفه (`chats.seq`). الكاش المحلي ممكن يكون
+  /// أكبر منه (رسايل اتمسحت على السيرفر) — والفرق ده هو اللي كان بيعرض
+  /// ٢٠٠ رسالة في محادثة السيرفر بيقول إن آخرها ١٧.
+  int _seqCeiling = 0;
 
   /// رسايل اتشالت عنها علامة الفشل في الفريم ده (صورة رجعت اترسمت).
   /// بيتجمّعوا في setState واحد بدل setState لكل صورة.

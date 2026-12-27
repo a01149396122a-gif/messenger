@@ -519,6 +519,24 @@ class FakeRepository implements ChatRepository {
   @override
   Future<int> fetchReadCeiling(String chatId) async => readCeiling;
 
+  /// `cleared_seq` بتاعي في المحاكي (بيتغيّر في التستات).
+  int clearedSeq = 0;
+
+  @override
+  Future<int> fetchClearedSeq(String chatId) async {
+    calls.add('fetchClearedSeq');
+    return clearedSeq;
+  }
+
+  /// `chats.seq` على «السيرفر» (صفر = مفيش رقم، الشات هي المصدر).
+  int serverChatSeq = 0;
+
+  @override
+  Future<int> fetchChatSeq(String chatId) async {
+    calls.add('fetchChatSeq');
+    return serverChatSeq;
+  }
+
   /// آخر رقم وصل جهاز الطرف التاني.
   int deliveredCeiling = 0;
 

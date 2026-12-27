@@ -34,6 +34,13 @@ class LocalMessageStore {
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
   String _hiddenKey(String chatId) => 'hidden_v1_${_scope}_$chatId';
 
+  /// آخر `cleared_seq` عرفناه للمحادثة (مسح المحادثة عندي).
+  ///
+  /// السيرفر بيفلتر الرسايل اللي تحته، بس الكاش المحلي كان بيفضل يعرضها:
+  /// المسح من جهاز تاني (أو بعد إعادة فتح التطبيق) كان بيرجّع الرسايل
+  /// القديمة من القرص — الكتابة كانت صح والقراءة من الكاش هي الناقصة.
+  String _clearedKey(String chatId) => 'clr_v1_${_scope}_$chatId';
+
   /// «حذف عندي» اتطلب والمهلة لسه ما خلصتش.
   ///
   /// الطلب بيوصل السيرفر بعد مهلة التراجع (٦ ثواني)، ولو التطبيق اتقفل أو
@@ -128,6 +135,7 @@ class LocalMessageStore {
     String chatId, {
     Set<String> keep = const <String>{},
     bool dropExpired = true,
+    int maxSeq = 0,
   }) async {
     // المفتاح والنطاق بيتحسبوا قبل الـawait: `getInstance` ممكن تاخد وقت،
     // ولو المستخدم سجّل خروج (أو حساب تاني دخل) في النص، الحساب بعد
@@ -146,6 +154,9 @@ class LocalMessageStore {
       // مخفية على السيرفر، وبعد الخروج والدخول ترجع من الكاش. الفلتر هنا
       // هو اللي بيخليها مخفية فعلاً من غير ما نمسح الكاش كله.
       final hidden = _decodeHidden(prefs.getString(_hiddenKey(chatId)));
+      // الرسايل اللي تحت `cleared_seq` اتمسحت من عندي: السيرفر مش
+      // بيرجّعها، والكاش كان بيرجّعها.
+      final cleared = prefs.getInt(_clearedKey(chatId)) ?? 0;
       // الفك بيتنفّذ على isolate تاني لما النص كبير: `jsonDecode` +
       // `fromMap` لكل رسالة + الترتيب كانوا بيتنفّذوا على الـUI isolate
       // جوه `initState` شاشة المحادثة، يعني أول فريم بعد الضغطة على
@@ -154,8 +165,17 @@ class LocalMessageStore {
       // تحت السقف ده بنفك على طول: isolate بيكلّف أكتر من الفك نفسه
       // في الشات القصير، ومش عايزين ندفع تمنه في كل شات صغير.
       final messages = await _decode(raw, keep, dropExpired);
-      if (hidden.isEmpty) return messages;
-      return messages.where((m) => !hidden.contains(m.id)).toList();
+      final ceiling = maxSeq > 0 ? maxSeq : 0;
+      if (hidden.isEmpty && cleared <= 0 && ceiling <= 0) return messages;
+      // تلات فلاتر على **القراءة**: المخفي («حذف عندي»)، اللي تحت
+      // `cleared_seq` (مسح المحادثة)، واللي فوق `chats.seq` (رسايل
+      // السيرفر مابقاش فيها — الكاش كان أقدم أو أكبر منه).
+      return messages
+          .where((m) =>
+              !hidden.contains(m.id) &&
+              m.seq > cleared &&
+              (ceiling <= 0 || m.seq <= ceiling || m.localStatus != null))
+          .toList();
     } catch (_) {
       return <ChatMessage>[];
     }
@@ -470,6 +490,37 @@ class LocalMessageStore {
     }
   }
 
+  /// آخر `cleared_seq` محفوظ للمحادثة (صفر = مفيش مسح معروف).
+  Future<int> loadClearedSeq(String chatId) async {
+    try {
+      final key = _clearedKey(chatId);
+      final scope = _scope;
+      final prefs = await debugPrefs();
+      if (scope != _scope) return 0;
+      return prefs.getInt(key) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// بيثبّت `cleared_seq` (بيزيد بس: مسح بيرفع الرقم، ومفيش رجوع لتحت).
+  Future<void> saveClearedSeq(String chatId, int seq) async {
+    if (seq <= 0) return;
+    final purge = _purgeGeneration[chatId] ?? 0;
+    try {
+      final key = _clearedKey(chatId);
+      final scope = _scope;
+      final prefs = await debugPrefs();
+      if (scope != _scope) return;
+      if ((_purgeGeneration[chatId] ?? 0) != purge) return;
+      final current = prefs.getInt(key) ?? 0;
+      if (seq <= current) return;
+      await prefs.setInt(key, seq);
+    } catch (_) {
+      // مش حرج: أسوأ حالة إن رسايل ممسوحة تبان لحد ما السيرفر يفلترها.
+    }
+  }
+
   Future<void> saveRevision(String chatId, int revision) async {
     if (revision <= 0) return;
     final purge = _purgeGeneration[chatId] ?? 0;
@@ -517,15 +568,17 @@ class LocalMessageStore {
     final hiddenKey = _hiddenKey(chatId);
     final hintKey = _hintKey(chatId);
     final pendingKey = _pendingHideKey(chatId);
+    final clearedKey = _clearedKey(chatId);
     final scope = _scope;
     // المسح بياخد رقم جديد: أي حفظ بدأ قبله وما كتبش لسه بيتلغي، وإلا
     // رسايل محادثة خرجت منها (أو حساب اتسجّل خروجه) بترجع للقرص بعد المسح.
     _purgeGeneration[chatId] = (_purgeGeneration[chatId] ?? 0) + 1;
     final previous = _writeQueue[key] ?? Future<bool>.value(false);
     final queued = previous.then(
-      (_) => _removeKeys(key, revKey, hiddenKey, hintKey, pendingKey, scope),
-      onError: (Object _) =>
-          _removeKeys(key, revKey, hiddenKey, hintKey, pendingKey, scope),
+      (_) => _removeKeys(
+          key, revKey, hiddenKey, hintKey, pendingKey, clearedKey, scope),
+      onError: (Object _) => _removeKeys(
+          key, revKey, hiddenKey, hintKey, pendingKey, clearedKey, scope),
     );
     _writeQueue[key] = queued;
     try {
@@ -542,6 +595,7 @@ class LocalMessageStore {
     String hiddenKey,
     String hintKey,
     String pendingKey,
+    String clearedKey,
     String scope,
   ) async {
     try {
@@ -552,6 +606,7 @@ class LocalMessageStore {
       await prefs.remove(hiddenKey);
       await prefs.remove(hintKey);
       await prefs.remove(pendingKey);
+      await prefs.remove(clearedKey);
       return true;
     } catch (_) {
       return false;

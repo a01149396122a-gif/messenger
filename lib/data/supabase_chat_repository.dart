@@ -1161,6 +1161,45 @@ class SupabaseChatRepository implements ChatRepository {
       (await fetchCeilings(chatId)).read;
 
   @override
+  Future<int> fetchClearedSeq(String chatId) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return 0;
+    try {
+      final row = await _db
+          .from('chat_members')
+          .select('cleared_seq')
+          .eq('chat_id', chatId)
+          .eq('user_id', me)
+          .maybeSingle();
+      final value = row?['cleared_seq'];
+      return value is num ? value.toInt() : 0;
+    } catch (_) {
+      // شبكة أو صلاحيات: صفر = مفيش فلتر محلي، والسيرفر لسه بيفلتر.
+      return 0;
+    }
+  }
+
+  /// `chats.seq` الحقيقي: أعلى رقم رسالة موجود على السيرفر للمحادثة.
+  ///
+  /// الكاش المحلي ممكن يكون **أقدم** أو **أكبر** منه (رسايل اتمسحت أو
+  /// اتمسح المحادثة من جهاز تاني)، والفرق ده هو اللي كان بيعرض ٢٠٠ رسالة
+  /// في محادثة السيرفر بيقول إن آخرها ١٧.
+  @override
+  Future<int> fetchChatSeq(String chatId) async {
+    try {
+      final row = await _db
+          .from('chats')
+          .select('seq')
+          .eq('id', chatId)
+          .maybeSingle();
+      final value = row?['seq'];
+      return value is num ? value.toInt() : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  @override
   Future<int> markDelivered({required String chatId, required int seq}) async {
     if (seq <= 0) return 0;
     try {

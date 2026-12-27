@@ -425,6 +425,19 @@ abstract class ChatRepository {
   /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
   Future<int> fetchReadCeiling(String chatId);
 
+  /// `cleared_seq` بتاعي في المحادثة دي («مسح المحادثة عندي»).
+  ///
+  /// السيرفر بيفلتر الرسايل اللي تحته، والكاش المحلي لازم يفلترها كمان:
+  /// المسح من جهاز تاني أو بعد إعادة فتح التطبيق كان بيرجّع الرسايل
+  /// القديمة من القرص.
+  Future<int> fetchClearedSeq(String chatId);
+
+  /// أعلى رقم رسالة موجود على السيرفر (`chats.seq`).
+  ///
+  /// الكاش المحلي ممكن يكون أكبر منه (رسايل اتمسحت على السيرفر) أو أصغر،
+  /// والفلتر على القراءة محتاج الرقم ده عشان يرمي اللي مش موجود.
+  Future<int> fetchChatSeq(String chatId);
+
   /// بلاغ من جهازي إن الرسايل لحد [seq] وصلت. بيرجع الرقم الجديد.
   Future<int> markDelivered({required String chatId, required int seq});
 
