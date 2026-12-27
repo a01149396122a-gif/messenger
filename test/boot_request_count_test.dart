@@ -128,4 +128,60 @@ void main() {
     expect(find.text('فريق 1'), findsOneWidget);
     await tester.pump(const Duration(minutes: 2));
   });
+
+  testWidgets('لقطة أقل من سقفها = القايمة كلها: مفيش طلب صفحة تانية',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // ٣ محادثات، واللقطة سقفها ١٠: مفيش صفحة تانية على السيرفر.
+    final rows = <ChatSummary>[for (var i = 1; i <= 3; i++) row(i)];
+    final repo = FakeRepository(chats: rows)
+      ..bootSnapshotResult = BootSnapshot(chats: rows, flags: <String, ChatFlags>{});
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+        statusRepository: FakeStatusRepository(feed: const StatusFeed.empty()),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.textContaining('فريق '), findsWidgets);
+    expect(repo.calls.where((c) => c.startsWith('loadChats')), isEmpty,
+        reason: 'اللقطة رجعت أقل من سقفها، فمفيش صفحة تانية تتطلب');
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('لقطة بسقفها (١٠ صفوف): الترقيم لسه شغال', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // ١٠ صفوف = سقف اللقطة: فيه احتمال صفحة تانية، فالترقيم لازم يشتغل.
+    final rows = <ChatSummary>[for (var i = 1; i <= 10; i++) row(i)];
+    final repo = FakeRepository(chats: rows)
+      ..bootSnapshotResult = BootSnapshot(chats: rows, flags: <String, ChatFlags>{});
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+        statusRepository: FakeStatusRepository(feed: const StatusFeed.empty()),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(repo.calls.where((c) => c.startsWith('loadChats')), isNotEmpty,
+        reason: 'اللقطة رجعت سقفها بالظبط: لازم نسأل عن الصفحة اللي بعدها');
+    await tester.pump(const Duration(minutes: 2));
+  });
 }

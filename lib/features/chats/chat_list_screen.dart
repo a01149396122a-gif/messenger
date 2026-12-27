@@ -1420,11 +1420,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         // `boot_snapshot` بيرجّع عدد محدود من المحادثات (مش كل الحساب)،
         // فالحكم إن «مفيش صفحات تانية» مايتاخدش منه: كان بيقفل الترقيم
         // عند ١٠ محادثات وحساب فيه ٢٠٥. النداء الجاي هو اللي بيحسم.
-        _hasMoreChats = snapshot != null || chats.length >= want;
+        //
+        // لكن لما اللقطة ترجع **أقل من سقفها** يبقى دي القايمة كلها،
+        // فتشغيل الترقيم ساعتها معناه طلب `chat_list` زيادة بيرجع صفر
+        // صفوف — وده اللي كان بياخد الموجة التانية كلها في القياس.
+        _hasMoreChats = snapshot == null
+            ? chats.length >= want
+            : snapshot.chats.length >= kBootSnapshotRowCap;
         _error = null;
         _loading = false;
       });
-      unawaited(_ensureSavedChat(chats));
+      // بعد ما القايمة ترسم: سؤال «الرسائل المحفوظة» مش داخل في أول رسم.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_ensureSavedChat(chats));
+      });
       unawaited(_loadDrafts());
       // بعد ما القايمة رسمت: قراءة المحظورين مش داخلة في أول رسم.
       unawaited(_loadBlocked());
