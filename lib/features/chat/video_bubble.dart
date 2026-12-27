@@ -196,8 +196,15 @@ class _VideoBubbleState extends State<VideoBubble>
     VideoPlayback.instance.active.removeListener(_onActiveChanged);
     VideoPlayback.instance.expanded.removeListener(_onExpandedChanged);
     VideoPlayback.instance.muted.removeListener(_onMutedChanged);
-    // الفقاعة خرجت من الشاشة (سكرول أو قفل الشات): الفيديو يقف.
-    VideoPlayback.instance.stop(_id);
+    // الفقاعة خرجت من الشاشة (سكرول أو قفل الشات): الفيديو يقف — بس بعد
+    // ما الفريم يخلص. `stop` بينادي listeners المشغّل المشترك، والفقاعات
+    // التانية بترد بـsetState؛ ووقت dispose الشجرة بتكون مقفولة، فبيرمي
+    // «setState() or markNeedsBuild() called when widget tree was locked».
+    // ده كان بيحصل فعليًا: فقاعة شغّالة تخرج وسيبها فقاعة تانية على الشاشة.
+    final String stoppedId = _id;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => VideoPlayback.instance.stop(stoppedId),
+    );
     _disposeController();
     super.dispose();
   }

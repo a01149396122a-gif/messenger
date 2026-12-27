@@ -60,6 +60,11 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  // المشغّل المشترك singleton: حالته بتفضل بين التستات لو ما اتصفّرتش.
+  tearDown(() {
+    VideoPlayback.instance.stopAll();
+    VideoPlayback.instance.expanded.value = null;
+  });
 
   testWidgets('الفقاعة بتعرض المدة والمصغّرة وزرار التشغيل', (tester) async {
     await tester.pumpWidget(_app(
@@ -130,6 +135,64 @@ void main() {
     await _settle(tester);
     expect(VideoPlayback.instance.active.value, 'v-tap',
         reason: 'الضغط بيقول للمشغل يشتغل على الرسالة دي');
+  });
+
+  testWidgets('الفقاعة بتتشال من الشجرة وهي شغّالة: مفيش استثناء', (tester) async {
+    // المراجع الخارجي قال إن فيه setState أثناء dispose في الفقاعة. الحارس
+    // `if (mounted)` موجود في `_onActiveChanged`، فالاختبار ده بيثبت السلوك
+    // اللي المستخدم بيشوفه: الفقاعة تخرج من الشجرة (سكرول أو قفل الشات)
+    // والمشغّل المشترك يتصفّر، ومن غير استثناء.
+    await tester.pumpWidget(_app(
+      Scaffold(
+        body: Center(
+          child: VideoBubble(message: _video(), maxWidth: 220),
+        ),
+      ),
+    ));
+    await _settle(tester);
+
+    // المستخدم دوس تشغيل على الفيديو ده.
+    VideoPlayback.instance.active.value = 'v1';
+    await _settle(tester);
+
+    // الفقاعة خرجت من الشجرة.
+    await tester.pumpWidget(_app(const SizedBox.shrink()));
+    await _settle(tester);
+
+    expect(tester.takeException(), isNull,
+        reason: 'خروج الفقاعة أثناء التشغيل رمى استثناء (setState بعد dispose؟)');
+    expect(VideoPlayback.instance.active.value, isNull,
+        reason: 'المشغّل المشترك لازم يتصفّر لما الفقاعة تخرج');
+  });
+
+  testWidgets('فقاعتين: واحدة تخرج والتانية لسه على الشاشة', (tester) async {
+    Widget two(String first) => _app(
+          Scaffold(
+            body: Column(
+              children: <Widget>[
+                if (first.isNotEmpty)
+                  VideoBubble(
+                      key: const ValueKey<String>('a'),
+                      message: _video(id: first),
+                      maxWidth: 200),
+                VideoBubble(
+                    key: const ValueKey<String>('b'),
+                    message: _video(id: 'v2'),
+                    maxWidth: 200),
+              ],
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(two('v1'));
+    await _settle(tester);
+    VideoPlayback.instance.active.value = 'v1';
+    await _settle(tester);
+    // الأولى تخرج والتانية لسه مركّبة: إشعار المشغّل المشترك بيوصل لها.
+    await tester.pumpWidget(two(''));
+    await _settle(tester);
+    expect(tester.takeException(), isNull,
+        reason: 'إشعار المشغّل المشترك أثناء خروج فقاعة رمى استثناء');
   });
 
   testWidgets('SHOT فيديو ٤١٢: الفقاعة بمصغّرة ومن غيرها', (tester) async {
