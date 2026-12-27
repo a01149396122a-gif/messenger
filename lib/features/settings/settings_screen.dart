@@ -268,11 +268,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
+            child: const Text('إلغاء'),
           ),
           destructiveTextButton(
             dialogContext,
-            label: 'اخرج',
+            label: 'خروج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],

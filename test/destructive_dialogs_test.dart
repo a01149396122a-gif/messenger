@@ -86,15 +86,13 @@ void main() {
         ?.foregroundColor
         ?.resolve(<WidgetState>{});
 
-    // ديالوج الإعدادات بيقول «لا» / «اخرج» (ديالوج البروفايل بيقول
-    // «إلغاء» / «خروج») — التست كان بيدوّر على صياغة البروفايل جوه
-    // الإعدادات، فمكانش بيلاقيها.
-    final cancel = colorOf('لا');
-    final signOut = colorOf('اخرج');
+    // ديالوج الإعدادات بقى بنفس صياغة ديالوج البروفايل: «إلغاء» / «خروج».
+    final cancel = colorOf('إلغاء');
+    final signOut = colorOf('خروج');
     expect(signOut, isNotNull);
-    // «لا» بياخد لون الثيم الافتراضي، و«اخرج» لون التحذير.
+    // «إلغاء» بياخد لون الثيم الافتراضي، و«خروج» لون التحذير.
     expect(signOut, isNot(cancel));
-    expect(signOut, settingsDanger(tester.element(find.text('اخرج'))));
+    expect(signOut, settingsDanger(tester.element(find.text('خروج'))));
   });
 
   testWidgets('كاش فاضي بيقول «مفيش حاجة متخزنة» مش «فاضي»',
