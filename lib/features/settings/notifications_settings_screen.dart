@@ -244,7 +244,7 @@ class _NotificationsSettingsScreenState
       // الشيت بيبان شفاف. سطح صريح هنا بيقفل الباب ده.
       // وعلى الشاشات العريضة الشيت كان بيفرد على العرض كله؛ بنحصوره
       // في عمود مقروء زي باقي الشيتات.
-      constraints: const BoxConstraints(maxWidth: 560),
+      constraints: const BoxConstraints(maxWidth: Layout.maxWidthSheet),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.r16)),
       ),

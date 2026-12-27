@@ -709,7 +709,7 @@ class _CameraDialogState extends State<_CameraDialog> {
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: const BoxDecoration(
-                    color: Color(0xCC000000),
+                    color: Color(0xCC000000), // design-lint: ok (ستارة سوداء شفافة فوق الكاميرا على الويب)
                     borderRadius: BorderRadius.all(Radius.circular(Radii.r12)),
                   ),
                   child: Padding(

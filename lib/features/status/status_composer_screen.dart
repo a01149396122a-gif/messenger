@@ -860,7 +860,7 @@ class _CounterCapsule extends StatelessWidget {
     // عداد أفقي بسطر واحد: ارتفاع ثابت 26 كان بيقصّ النص على تكبير 1.3،
     // والقيمة اللي جوه الحد الأدنى بقت تتوسّع مع الخط بدل ما تتداخل.
     return Container(
-      constraints: const BoxConstraints(minHeight: 28),
+      constraints: const BoxConstraints(minHeight: Space.u28),
       padding: const EdgeInsets.symmetric(
         horizontal: Space.u12,
         vertical: Space.u4,

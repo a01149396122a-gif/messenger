@@ -156,7 +156,7 @@ class VoicePreviewPage extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         child: Container(
           constraints: const BoxConstraints(
-            maxWidth: 393 * Sizes.messageMaxWidthFraction,
+            maxWidth: Layout.referenceWidth * Sizes.messageMaxWidthFraction,
           ),
           child: CustomPaint(
             painter: _BubbleFramePainter(
@@ -178,18 +178,18 @@ class VoicePreviewPage extends StatelessWidget {
                     avatar: withAvatar
                         ? VoiceSenderAvatar(
                             badgeColor: bubbleColor,
-                            badgeIconColor: const Color(0xFF53BDEB),
+                            badgeIconColor: const Color(0xFF53BDEB), // design-lint: ok (شاشة معاينة للمطوّرين: بتحاكي ألوان واتساب الحقيقية، مش مسار مستخدم)
                             child: Container(
                               width: Sizes.voiceAvatarSize,
                               height: Sizes.voiceAvatarSize,
                               decoration: const BoxDecoration(
-                                color: Color(0xFF1D5C8F),
+                                color: Color(0xFF1D5C8F), // design-lint: ok (شاشة معاينة للمطوّرين: بتحاكي ألوان واتساب الحقيقية، مش مسار مستخدم)
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
                                 Icons.person,
-                                size: 24,
-                                color: Color(0xFFBFD8EA),
+                                size: Sizes.iconLg,
+                                color: Color(0xFFBFD8EA), // design-lint: ok (شاشة معاينة للمطوّرين: بتحاكي ألوان واتساب الحقيقية، مش مسار مستخدم)
                               ),
                             ),
                           )
@@ -205,7 +205,7 @@ class VoicePreviewPage extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(at, style: metaStyle),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: Space.u4),
                       // علامة استلام مقروءة (✓✓) — مش ساعة الانتظار.
                       Icon(
                         Icons.done_all_rounded,
@@ -217,11 +217,11 @@ class VoicePreviewPage extends StatelessWidget {
                   style: metaStyle,
                   speed: speed,
                   playColor:
-                      mine ? const Color(0xFFE9EDEF) : const Color(0xFF8696A0),
+                      mine ? const Color(0xFFE9EDEF) : const Color(0xFF8696A0), // design-lint: ok (شاشة معاينة للمطوّرين: بتحاكي ألوان واتساب الحقيقية، مش مسار مستخدم)
                   wavePlayed:
-                      mine ? const Color(0xFFE9EDEF) : const Color(0xFF53BDEB),
+                      mine ? const Color(0xFFE9EDEF) : const Color(0xFF53BDEB), // design-lint: ok (شاشة معاينة للمطوّرين: بتحاكي ألوان واتساب الحقيقية، مش مسار مستخدم)
                   wavePending:
-                      mine ? const Color(0xFF4F8A7E) : const Color(0xFF667781),
+                      mine ? const Color(0xFF4F8A7E) : const Color(0xFF667781), // design-lint: ok (شاشة معاينة للمطوّرين: بتحاكي ألوان واتساب الحقيقية، مش مسار مستخدم)
                   onToggle: () {},
                   onSeek: (Duration _) {},
                   onCycleSpeed: () {},

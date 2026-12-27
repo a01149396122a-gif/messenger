@@ -467,8 +467,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
                   onPressed: saving ? null : submit,
                   child: saving
                       ? const SizedBox(
-                          width: 16,
-                          height: 16,
+                          width: Space.u16,
+                          height: Space.u16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2, // design-lint: ok (مؤشر صغير)
                           ),

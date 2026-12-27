@@ -325,7 +325,7 @@ class _CameraScreenState extends State<CameraScreen> {
                         ? const SizedBox(
                             width: Space.u16,
                             height: Space.u16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(strokeWidth: Sizes.spinnerStroke),
                           )
                         : Icon(
                             _mode == _CaptureMode.video

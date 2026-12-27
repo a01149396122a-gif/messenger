@@ -7548,8 +7548,8 @@ class _ChatScreenState extends State<ChatScreen>
           children: [
             // الشريط الجانبي: لون الاقتباس الصادر (أخضر واتساب).
             Container(
-              width: 3,
-              height: 32,
+              width: Space.u3,
+              height: Space.u32,
               decoration: BoxDecoration(
                 color: c.quoteOutBar,
                 borderRadius: BorderRadiusDirectional.circular(Corners.small),
@@ -13599,8 +13599,8 @@ class _StickerMetaPill {
   static const double radius = 9; // design-lint: ok (استدارة عنصر صغير)
 
   /// أسود ٤٥٪: بيغمّق اللي تحته من غير ما يخفي الملصق.
-  static const Color background = Color(0x73000000);
+  static const Color background = Color(0x73000000); // design-lint: ok (أسود ٤٥٪ ثابت: الكبسولة فوق الملصق مهما كان الثيم)
 
   /// لون النص فوق الكبسولة. ثابت مهما كان الثيم: الخلفية سوداء دايمًا.
-  static const Color textOn = Color(0xFFFFFFFF);
+  static const Color textOn = Color(0xFFFFFFFF); // design-lint: ok (أبيض ثابت فوق الخلفية السودا)
 }

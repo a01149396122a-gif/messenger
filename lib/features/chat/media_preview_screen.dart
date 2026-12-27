@@ -315,13 +315,13 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
   final decodeWidth = previewDecodeWidthForScreen();
   if (bytes != null) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 520),
+      constraints: const BoxConstraints(maxHeight: Layout.mediaPreviewMaxHeight),
       child: Image.memory(bytes, fit: BoxFit.contain, cacheWidth: decodeWidth),
     );
   }
   if (path != null) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 520),
+      constraints: const BoxConstraints(maxHeight: Layout.mediaPreviewMaxHeight),
       child: Image.file(
         File(path),
         fit: BoxFit.contain,
@@ -346,7 +346,7 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
 Widget previewForVideo({Uint8List? bytes}) {
   if (bytes == null || bytes.isEmpty) return previewFallback(isVideo: true);
   return ConstrainedBox(
-    constraints: const BoxConstraints(maxHeight: 520),
+    constraints: const BoxConstraints(maxHeight: Layout.mediaPreviewMaxHeight),
     child: Image.memory(
       bytes,
       fit: BoxFit.contain,

@@ -790,6 +790,9 @@ abstract final class Space {
   static const double u48 = 48;
   static const double u56 = 56;
   static const double u64 = 64;
+
+  /// ارتفاع صف إعداد بحد أدنى (شاشة إعدادات التحديث): ٦٨dp.
+  static const double u68 = 68;
   static const double u72 = 72;
   static const double u88 = 88;
   static const double u108 = 108;
@@ -950,6 +953,10 @@ abstract final class Sizes {
 
   /// أيقونة الحالة الفارغة الكبيرة (شاشة الكاميرا من غير صورة).
   static const double iconHero = 64;
+
+  /// أيقونة كبيرة في شاشة خطأ/حالة (أكبر من iconXxl وأصغر من iconHero).
+  /// اسمها مش iconXl لأن iconXl موجودة بـ٢٨ ومستخدمة في ١٣ مكان.
+  static const double iconDisplay = 56;
 
   /// سُمك حلقة التحميل الدائرية الصغيرة.
   static const double spinnerStroke = 2;
@@ -1280,6 +1287,12 @@ abstract final class Layout {
 
   /// أقصى عرض لشيت سفلي أو حوار.
   static const double maxWidthSheet = 560;
+
+  /// العرض المرجعي اللي نِسَب الواجهة بتتحسب عليه (٣٩٣ = عرض مرجعي).
+  static const double referenceWidth = 393;
+
+  /// سقف ارتفاع معاينة الوسائط (صورة/فيديو) قبل السكرول.
+  static const double mediaPreviewMaxHeight = 520;
 
   /// أقصى عرض لقائمة سياق (قائمة الرسالة المطوّلة): بتطلع عند نقطة
   /// الضغط، فمحتاجة تبقى أضيق من الشيت.

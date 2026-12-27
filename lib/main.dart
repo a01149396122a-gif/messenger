@@ -289,7 +289,7 @@ class SetupNeededApp extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.settings_suggest, size: 56, color: AppTheme.seed),
+                  Icon(Icons.settings_suggest, size: Sizes.iconDisplay, color: AppTheme.seed),
                   SizedBox(height: Space.u18),
                   Text(
                     'محتاج بيانات Supabase الأول',
@@ -372,7 +372,7 @@ class _BootFailedAppState extends State<BootFailedApp> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Icon(Icons.error_outline, size: 56, color: AppTheme.seed),
+                  const Icon(Icons.error_outline, size: Sizes.iconDisplay, color: AppTheme.seed),
                   const SizedBox(height: Space.u18),
                   const Text(
                     'التطبيق مش قادر يبدأ',

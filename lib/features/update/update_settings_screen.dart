@@ -162,7 +162,7 @@ class _ToggleRow extends StatelessWidget {
       child: InkWell(
         onTap: onChanged == null ? null : () => onChanged!(!value),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 68),
+          constraints: const BoxConstraints(minHeight: Space.u68),
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: Space.u16,
             vertical: Space.u12,
@@ -229,7 +229,7 @@ class _LinkRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: Space.u56),
         padding: const EdgeInsetsDirectional.symmetric(
           horizontal: Space.u16,
           vertical: Space.u12,
