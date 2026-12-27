@@ -198,15 +198,14 @@ class ChatComposerBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
             Expanded(
-              child: Container(
+              child: AnimatedContainer(
+                duration: context.motion.fast,
+                curve: context.motion.standardCurve,
                 constraints: BoxConstraints(
                   // 48dp من الـAPK (dimen الحقل)، مش مقاس زرار الإرسال.
                   minHeight: _scaled(context, Space.u48, maxFactor: 1.2),
                 ),
                 decoration: BoxDecoration(
-                  // مفيش حد رفيع حوالين الكبسولة: الفرق بين inputFieldBg
-                  // وinputBarBg هو اللي بيرسمها، زي الفقاعات. التركيز
-                  // بيتشاف بسطح أفتح شوية، مش بخط.
                   color: focused
                       ? Color.alphaBlend(
                           context.colors.accentGoldSubtle,
@@ -214,6 +213,12 @@ class ChatComposerBar extends StatelessWidget {
                         )
                       : c.inputFieldBg,
                   borderRadius: BorderRadius.circular(Radii.r24),
+                  border: Border.all(
+                    color: focused
+                        ? context.p.accent.withValues(alpha: Opacities.a45)
+                        : context.colors.border.withValues(alpha: Opacities.a20),
+                    width: Sizes.borderWidth,
+                  ),
                 ),
                 padding: const EdgeInsets.all(Space.u4),
                 child: Row(
