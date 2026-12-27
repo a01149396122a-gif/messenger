@@ -97,6 +97,7 @@ class _CountingStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   }) async =>
       'chat-media/$chatId/$uid/${media.name}';
 }

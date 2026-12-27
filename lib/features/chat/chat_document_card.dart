@@ -58,6 +58,10 @@ abstract final class DocCardMetrics {
   /// أيقونة نوع الملف جنب الاسم (18dp).
   static const double typeIcon = 18;
 
+  /// مركز أيقونة النوع رأسياً جوه مساحة المعاينة (نص ارتفاعها).
+  /// حلقة الرفع بتتحط عليه بالظبط، فما بتغطّيش اسم الملف ولا بياناته.
+  static const double iconCenterY = (width / previewAspect) / 2;
+
   /// حشوة سطر الوقت جوه البطاقة لما الوقت يبقى تحتها.
   static const EdgeInsetsDirectional metaPad =
       EdgeInsetsDirectional.fromSTEB(8, 12, 8, 10);

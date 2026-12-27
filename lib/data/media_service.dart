@@ -983,7 +983,9 @@ class MediaService {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
+    cancel?.throwIfCancelled();
     // الباب الأخير قبل الشبكة: أي صورة بتعدّي من هنا بتتجرّد من
     // ميتاداتاها، حتى لو جاية من مسار بيعدّي الضغط — مفتاح «الجودة
     // الأصلية»، أو صورة مبعوتة كمستند، أو مسار الويب. الفحص في
@@ -1024,6 +1026,7 @@ class MediaService {
         uid: uid,
         media: payload,
         onProgress: onProgress,
+        cancel: cancel,
       );
       // الملف موجود على الجهاز أصلًا: بنحفظه في الكاش تحت المسار على طول،
       // فالفقاعة بتعرض صورتك من جهازك بدل ما تنزّلها من السيرفر تاني —

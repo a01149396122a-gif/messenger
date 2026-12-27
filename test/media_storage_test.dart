@@ -20,6 +20,7 @@ class _FakeStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
     calls.add('upload');
     onProgress?.call(1);
