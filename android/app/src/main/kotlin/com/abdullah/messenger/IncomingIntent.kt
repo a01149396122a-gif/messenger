@@ -8,7 +8,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
 
-/// الحاجات اللي بتيجي من بره التطبيق: «شارك مع رسايل» من تطبيق تاني،
+/// الحاجات اللي بتيجي من بره التطبيق: «شارك مع Kokly» من تطبيق تاني،
 /// أو لينك بيفتح محادثة.
 ///
 /// الملفات بتتنسخ هنا مش في Dart: اللي بييجي من تطبيق تاني بيبقى

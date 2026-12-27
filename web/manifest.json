@@ -1,7 +1,7 @@
 {
   "id": "/messenger-web/",
-  "name": "رسايل — تطبيق مراسلة",
-  "short_name": "رسايل",
+  "name": "Kokly — تطبيق مراسلة",
+  "short_name": "Kokly",
   "description": "تطبيق مراسلة بسيط: محادثات، حالات، ومكالمات صوتية",
   "start_url": "./",
   "scope": "./",

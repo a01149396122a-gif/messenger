@@ -187,7 +187,7 @@ class ChatScreen extends StatefulWidget {
   /// الكتابة والمستخدم بيراجعه ويبعته بنفسه.
   final String? initialText;
 
-  /// ملف جاي من «شارك مع رسايل»: بيفتح شاشة المعاينة والتعليق زي ما لو
+  /// ملف جاي من «شارك مع Kokly»: بيفتح شاشة المعاينة والتعليق زي ما لو
   /// المستخدم اختاره من الجهاز.
   final PickedMedia? initialShare;
 
@@ -1021,7 +1021,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (kIsWeb) {
       // لصق صورة (Ctrl+V) أو سحب ملف على المحادثة: نفس مسار الملف الجاي
-      // من «شارك مع رسايل» — معاينة، تعليق، وبعدها إرسال.
+      // من «شارك مع Kokly» — معاينة، تعليق، وبعدها إرسال.
       final intake = web_intake.WebFileIntake.instance;
       _webFiles = intake.files.listen(
         (PickedMedia media) => unawaited(_stageIncomingShare(media)),
@@ -7570,7 +7570,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  /// ملف جاي من «شارك مع رسايل»: نفس مسار الاختيار من الجهاز — معاينة،
+  /// ملف جاي من «شارك مع Kokly»: نفس مسار الاختيار من الجهاز — معاينة،
   /// تعليق، وبعدها إرسال. المستخدم هو اللي بيأكد، مفيش إرسال تلقائي.
   Future<void> _stageIncomingShare(PickedMedia media) async {
     if (!widget.chat.canWrite) {

@@ -101,7 +101,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     private const val LEGACY_SUMMARY_ID = 1
 
     /// اسم التطبيق في الملخّص — المانيفست بيعرّفه كنص مباشر (android:label).
-    private const val APP_LABEL = "رسايل"
+    private const val APP_LABEL = "Kokly"
 
     /// لون الإشعار لو ريسورس `rasayel_notif_accent` مش موجود (نفس قيمته).
     private const val FALLBACK_ACCENT = 0xFFB0263A.toInt()

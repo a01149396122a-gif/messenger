@@ -215,16 +215,16 @@ values (
   jsonb_build_object(
     'maintenance', jsonb_build_object(
       'enabled', false,
-      'message_ar', 'نجري تحديثاً سريعاً لتحسين سرعة رسايل، سنعود خلال دقائق.'
+      'message_ar', 'نجري تحديثاً سريعاً لتحسين سرعة Kokly، سنعود خلال دقائق.'
     ),
     'version_gate', jsonb_build_object(
       'min_build', 180,
       'latest_build', 185,
       'update_url', '',
-      'message_ar', 'إصدار جديد من رسايل متاح بتحسينات أسرع.'
+      'message_ar', 'إصدار جديد من Kokly متاح بتحسينات أسرع.'
     ),
     'branding', jsonb_build_object(
-      'app_title', 'رسايل',
+      'app_title', 'Kokly',
       'developer_name', '❄✪✦الإمبراطور✦✪❄',
       'support_whatsapp', '+201120269070',
       'accent_hex', '#00E5FF',

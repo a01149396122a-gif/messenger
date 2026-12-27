@@ -18,7 +18,7 @@ class CallKitService {
 
   static final CallKitService instance = CallKitService._();
 
-  static const String _appName = 'رسايل';
+  static const String _appName = 'Kokly';
   static const String _incomingChannel = 'المكالمات';
   static const String _missedChannel = 'مكالمات فائتة';
 

@@ -894,7 +894,7 @@ class NotificationService with WidgetsBindingObserver {
   }) {
     final sender = senderName.trim();
     final chat = chatTitle.trim();
-    if (sender.isEmpty) return chat.isEmpty ? 'رسايل' : chat;
+    if (sender.isEmpty) return chat.isEmpty ? 'Kokly' : chat;
     if (isGroup && chat.isNotEmpty) return '$chat · $sender';
     return sender;
   }
@@ -1310,7 +1310,7 @@ class NotificationService with WidgetsBindingObserver {
     // قناتين مختلفتين).
     await _presenter.presentDigest(
       DigestSummaryPayload(
-        title: 'رسايل',
+        title: 'Kokly',
         body: summaryText(chats: chats, messages: total),
         chats: chats,
         messages: total,

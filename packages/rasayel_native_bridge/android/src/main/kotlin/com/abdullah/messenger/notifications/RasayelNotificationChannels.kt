@@ -63,7 +63,7 @@ class RasayelNotificationChannels(
             },
             NotificationChannel(
                 RasayelNotificationBridge.CHANNEL_ANNOUNCEMENTS,
-                "تحديثات وإعلانات رسايل",
+                "تحديثات وإعلانات Kokly",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "إشعارات الإدارة والصيانة والتحديثات"

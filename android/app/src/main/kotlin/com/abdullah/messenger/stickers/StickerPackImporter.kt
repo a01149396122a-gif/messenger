@@ -361,7 +361,7 @@ class StickerPackImporter(private val appContext: Context) {
                 sourceAuthority = LOCAL_SHARE_AUTHORITY,
                 externalPackId = "shared_inbox",
                 name = existing?.name ?: packName,
-                publisher = "رسايل",
+                publisher = "Kokly",
                 trayIconPath = trayPath,
                 imageDataVersion = System.currentTimeMillis().toString(),
                 isAnimated = hasAnimated,

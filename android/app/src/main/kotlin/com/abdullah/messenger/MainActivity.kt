@@ -43,7 +43,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // التطبيق اتفتح من «شارك مع رسايل» أو من لينك: بنحتفظ بالطلب لحد
+        // التطبيق اتفتح من «شارك مع Kokly» أو من لينك: بنحتفظ بالطلب لحد
         // ما الواجهة تجهز وتطلبه. على إعادة البناء (دوران الشاشة) مبنقراهوش
         // تاني، وإلا نفس المشاركة تتفتح مرتين.
         if (savedInstanceState == null) {

@@ -200,7 +200,7 @@ class _HelpScreenState extends State<HelpScreen> {
                     ),
                     const SettingsTile(
                       icon: Icons.chat_bubble_outline,
-                      title: 'رسايل',
+                      title: 'Kokly',
                       subtitle: 'محادثة بينك وبين أصحابك',
                       showChevron: false,
                     ),

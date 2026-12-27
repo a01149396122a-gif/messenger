@@ -295,7 +295,7 @@ class StickerImportActivity : Activity() {
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val doneBtn = buildButton("تمام", COLOR_ACCENT_SOLID, COLOR_ON_ACCENT, null) { finish() }
-        val openBtn = buildButton("افتح رسايل", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
+        val openBtn = buildButton("افتح Kokly", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
             packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 startActivity(launch)
@@ -395,7 +395,7 @@ class StickerImportActivity : Activity() {
 
         private const val SUCCESS_LINGER_MS = 3000L
 
-        // هوية «رسايل»: نفس ألوان التطبيق (التباين 4.81:1 على الزر الأخضر).
+        // هوية «Kokly»: نفس ألوان التطبيق (التباين 4.81:1 على الزر الأخضر).
         private val COLOR_CARD_BG = Color.parseColor("#141A1E")
         private val COLOR_TRACK_BG = Color.parseColor("#1D262B")
         private val COLOR_BORDER = Color.parseColor("#263138")
