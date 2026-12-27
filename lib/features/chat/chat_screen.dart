@@ -7012,6 +7012,11 @@ class _ChatScreenState extends State<ChatScreen>
                   width: boxWidth,
                   height: boxHeight,
                   fit: BoxFit.contain,
+                  // أصل مش موجود أو مش بيتفك: بديل ظاهر بدل مربع فاضي.
+                  // المربع الفاضي كان بيبان «طابع وقت بس» — المستخدم مش
+                  // شايف ملصق ولا فاهم ليه.
+                  errorBuilder: (_, __, ___) => _expiredMedia(
+                      'ملصق مش متاح', Icons.emoji_emotions_outlined),
                 )
               : CachedMediaImage(
                   path: path,
@@ -9344,8 +9349,7 @@ class _ChatScreenState extends State<ChatScreen>
         (message.isImage ||
             message.isVideo ||
             message.isFile ||
-            message.isSticker ||
-            message.stickerPackId != null);
+            message.looksLikeSticker);
     if (!hasReactions) return core;
 
     final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
@@ -9487,8 +9491,7 @@ class _ChatScreenState extends State<ChatScreen>
     // نفس شرط الرسم اللي تحت: أي صف معاه pack_id ملصق، حتى لو نوعه في
     // الداتابيز مش 'sticker' (صفوف قديمة/خربانة). من غير الشرط ده الصف
     // كان بيعدّي على مسار الفقاعة ويطلع فقاعة صادرة فاضية.
-    if ((message.isSticker || message.stickerPackId != null) &&
-        !message.isDeleted) {
+    if (message.looksLikeSticker && !message.isDeleted) {
       return _stickerWithGestures(message);
     }
     final mine = message.senderId == widget.me.id;
@@ -9772,7 +9775,7 @@ class _ChatScreenState extends State<ChatScreen>
                     children: <Widget>[
                 // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
                 // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
-                if (message.isSticker || message.stickerPackId != null)
+                if (message.looksLikeSticker)
                   _stickerBubble(message),
                 if (message.isImage)
                   _imageBubble(
