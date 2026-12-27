@@ -28,7 +28,9 @@ jobs:
       #   all_screens_shots_test→ s_chats_*/s_chat_* (شريط الحالات والقايمة)
       #   chat_redesign_shots_test → light/dark/emerald* (شاشة المحادثة)
       #   chat_states_shots_test   → حالات شاشة المحادثة
-      - run: flutter test --update-goldens test/audit_shots_test.dart test/settings_shots_test.dart test/call_ui_shots_test.dart test/media_shots_test.dart test/design_pass_shots_test.dart test/all_screens_shots_test.dart test/chat_redesign_shots_test.dart test/chat_states_shots_test.dart
+      #   contacts_shots_test / qa_contacts_on_app_test → لقطات جهات
+      #     الاتصال (wa_contacts_412, qa/contacts_six, qa/contacts_on_app)
+      - run: flutter test --update-goldens test/audit_shots_test.dart test/settings_shots_test.dart test/call_ui_shots_test.dart test/media_shots_test.dart test/design_pass_shots_test.dart test/all_screens_shots_test.dart test/chat_redesign_shots_test.dart test/chat_states_shots_test.dart test/contacts_shots_test.dart test/qa_contacts_on_app_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: goldens
