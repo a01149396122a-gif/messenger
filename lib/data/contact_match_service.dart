@@ -88,6 +88,110 @@ class ContactMatchService {
     return '+$country$digits';
   }
 
+  /// كود الدولة الافتراضي من إعدادات الجهاز بدل `+20` الثابت.
+  ///
+  /// قبل كده أي رقم مكتوب بصيغة محلية كان بيتحوّل على مصر — فرقم أجنبي
+  /// محفوظ بصيغة محلية كان بيطلع غلط، وبصمته مش بتطابق صاحبه أبدًا.
+  ///
+  /// لغة النظام أقرب حاجة متاحة من غير بلجن جديد: كود الشريحة نفسه مش
+  /// مكشوف في Flutter من غير قناة أصلية. لو مش معروف، بنرجع `+20` زي قبل.
+  static String deviceDefaultCountry() {
+    final String? code =
+        PlatformDispatcher.instance.locale.countryCode?.toUpperCase();
+    return _dialCodes[code] ?? '+20';
+  }
+
+  /// ISO-3166 alpha-2 → كود الاتصال الدولي.
+  ///
+  /// مش القايمة الكاملة: البلدان اللي مستخدمين التطبيق بيتعاملوا معاها
+  /// أكتر. أي بلد مش موجود بيرجع للافتراضي، فالسلوك القديم محفوظ.
+  static const Map<String, String> _dialCodes = <String, String>{
+    'EG': '+20',
+    'SA': '+966',
+    'AE': '+971',
+    'KW': '+965',
+    'QA': '+974',
+    'BH': '+973',
+    'OM': '+968',
+    'JO': '+962',
+    'LB': '+961',
+    'SY': '+963',
+    'IQ': '+964',
+    'PS': '+970',
+    'YE': '+967',
+    'SD': '+249',
+    'LY': '+218',
+    'TN': '+216',
+    'DZ': '+213',
+    'MA': '+212',
+    'MR': '+222',
+    'SO': '+252',
+    'DJ': '+253',
+    'KM': '+269',
+    'TR': '+90',
+    'IR': '+98',
+    'PK': '+92',
+    'IN': '+91',
+    'BD': '+880',
+    'ID': '+62',
+    'MY': '+60',
+    'PH': '+63',
+    'SG': '+65',
+    'TH': '+66',
+    'VN': '+84',
+    'CN': '+86',
+    'JP': '+81',
+    'KR': '+82',
+    'HK': '+852',
+    'TW': '+886',
+    'US': '+1',
+    'CA': '+1',
+    'MX': '+52',
+    'BR': '+55',
+    'AR': '+54',
+    'CL': '+56',
+    'CO': '+57',
+    'PE': '+51',
+    'VE': '+58',
+    'GB': '+44',
+    'IE': '+353',
+    'FR': '+33',
+    'DE': '+49',
+    'IT': '+39',
+    'ES': '+34',
+    'PT': '+351',
+    'NL': '+31',
+    'BE': '+32',
+    'CH': '+41',
+    'AT': '+43',
+    'SE': '+46',
+    'NO': '+47',
+    'DK': '+45',
+    'FI': '+358',
+    'PL': '+48',
+    'CZ': '+420',
+    'GR': '+30',
+    'RU': '+7',
+    'UA': '+380',
+    'RO': '+40',
+    'HU': '+36',
+    'BG': '+359',
+    'HR': '+385',
+    'RS': '+381',
+    'AU': '+61',
+    'NZ': '+64',
+    'ZA': '+27',
+    'NG': '+234',
+    'KE': '+254',
+    'GH': '+233',
+    'ET': '+251',
+    'TZ': '+255',
+    'UG': '+256',
+    'SN': '+221',
+    'CI': '+225',
+    'CM': '+237',
+  };
+
   /// بصمة الرقم: sha256 على صيغة E.164.
   static String? hashPhone(String raw, {String defaultCountry = '+20'}) {
     final e164 = normalizeE164(raw, defaultCountry: defaultCountry);
@@ -129,16 +233,36 @@ class ContactMatchService {
       withProperties: true,
       withPhoto: false,
     );
+    // كود دولة الجهاز، مش +20 الثابت: رقم أجنبي مكتوب بصيغة محلية كان
+    // بيتحوّل على مصر ويتحفظ غلط.
+    final String country = deviceDefaultCountry();
     final out = <DeviceContact>[];
     for (final c in contacts) {
       final name = c.displayName.trim();
       for (final phone in c.phones) {
-        final e164 = normalizeE164(phone.number);
+        final e164 = normalizeE164(phone.number, defaultCountry: country);
         if (e164 == null) continue;
         out.add(DeviceContact(name: name, phone: e164));
       }
     }
     return DeviceContactsResult(contacts: out, denied: false);
+  }
+
+  /// بيحوّل نتيجة [readDeviceContacts] لشكل [readContacts] (بصمة → اسم).
+  ///
+  /// بيتنادى من الشاشة لما يكون فيه قارئ دفتر محقون (تست)، عشان المسار
+  /// يفضل واحد: الأسماء بتيجي بصيغة واحدة مهما كان مصدرها.
+  static ContactsReadResult hashDeviceResult(DeviceContactsResult result) {
+    final Map<String, String> names = <String, String>{};
+    for (final DeviceContact contact in result.contacts) {
+      for (final String e164 in candidateE164(contact.phone)) {
+        names.putIfAbsent(
+          sha256.convert(utf8.encode(e164)).toString(),
+          () => contact.name,
+        );
+      }
+    }
+    return ContactsReadResult(names: names, denied: result.denied);
   }
 
   /// بيقرا دفتر التليفونات ويرجّع (بصمة → اسم صاحبها في الدفتر).
@@ -165,12 +289,15 @@ class ContactMatchService {
       withPhoto: false,
     );
 
+    // كود دولة الجهاز بيتحسب هنا (على الخيط الرئيسي) وبيتمرر للـisolate
+    // كعنصر تالت، لأن `PlatformDispatcher` مش مضمون جوه isolate تاني.
+    final String country = deviceDefaultCountry();
     final pairs = <List<String>>[];
     for (final c in contacts) {
       final name = c.displayName.isEmpty ? 'بدون اسم' : c.displayName;
       for (final phone in c.phones) {
         if (phone.number.trim().isEmpty) continue;
-        pairs.add(<String>[name, phone.number]);
+        pairs.add(<String>[name, phone.number, country]);
       }
     }
     if (pairs.isEmpty) {
@@ -189,7 +316,11 @@ Map<String, String> hashContactPairs(List<List<String>> pairs) {
   for (final pair in pairs) {
     if (pair.length < 2) continue;
     final name = pair[0];
-    for (final e164 in ContactMatchService.candidateE164(pair[1])) {
+    // العنصر التالت (لو موجود) هو كود دولة الجهاز. غيابه = الافتراضي
+    // القديم، عشان أي نداء قديم بالعنصرين يفضل شغال.
+    final country = pair.length > 2 && pair[2].isNotEmpty ? pair[2] : '+20';
+    for (final e164
+        in ContactMatchService.candidateE164(pair[1], defaultCountry: country)) {
       final hash = sha256.convert(utf8.encode(e164)).toString();
       out.putIfAbsent(hash, () => name);
     }

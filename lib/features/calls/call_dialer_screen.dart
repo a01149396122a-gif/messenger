@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/haptics/app_haptics.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../design/app_design.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/supabase_chat_repository.dart';
 import '../../design/app_motion.dart';
@@ -216,8 +217,8 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
       final target = await _resolve(_number);
       if (!mounted) return;
       if (target == null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-          content: Text('مفيش حد على رسايل بالرقم ده'),
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text('مفيش حد على ${appBranding.appName} بالرقم ده'),
         ));
         return;
       }
@@ -268,8 +269,8 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
       final target = await _resolve(_number);
       if (!mounted) return;
       if (target == null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-          content: Text('مفيش حد على رسايل بالرقم ده'),
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text('مفيش حد على ${appBranding.appName} بالرقم ده'),
         ));
         return;
       }

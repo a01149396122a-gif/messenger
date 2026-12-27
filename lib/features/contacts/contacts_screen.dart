@@ -11,6 +11,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../data/contacts_refresh.dart';
 import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
@@ -22,6 +23,7 @@ import '../../design/widgets/app_empty_state.dart';
 import '../chat/chat_screen.dart';
 import '../calls/call_button.dart' show VoiceCall;
 import '../settings/settings_widgets.dart';
+import 'contacts_discovery.dart';
 import 'contacts_store.dart';
 
 /// الهدف اللي الرقم بيتحوّل له: حساب في التطبيق + المحادثة الفردية.
@@ -72,6 +74,18 @@ class ContactsScreen extends StatefulWidget {
 
 class _ContactsScreenState extends State<ContactsScreen> {
   late final ContactsStore _store = widget.store ?? ContactsStore.instance;
+  late final ContactsRefresh _refresh = ContactsRefresh.instance;
+
+  /// مسار واحد لاكتشاف الأصحاب — بيحترم بوابة الـ٢٤ ساعة والكاش المحفوظ.
+  /// [widget.device] لو محقون في تست بيغذي نفس المسار بدل البلجن.
+  late final ContactsDiscovery _discovery = ContactsDiscovery(
+    store: _store,
+    refresh: _refresh,
+    device: widget.device == null
+        ? null
+        : () async =>
+            ContactMatchService.hashDeviceResult(await widget.device!()),
+  );
   List<AppContact>? _all;
   String _query = '';
   bool _importing = false;
@@ -86,7 +100,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
   /// فاضي فيبان «الدفتر فاضي» وهو فيه ناس.
   AppFailure? _failure;
 
-  Future<void> _load() async {
+  /// المطابقة فشلت في آخر محاولة (شبكة أو حد معدل). قبل كده كانت بتتبلع
+  /// في صمت، فعلامة «عنده حساب» كانت بتختفي من غير أي رسالة.
+  bool _matchFailed = false;
+
+  Future<void> _load({bool forceMatch = false}) async {
     final result = await guard(_store.load, stage: 'contacts.load');
     if (!mounted) return;
     if (!result.ok) {
@@ -96,7 +114,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final list = result.value!;
     if (_failure != null) setState(() => _failure = null);
     setState(() => _all = list);
-    unawaited(_loadMatches(list));
+    unawaited(_loadMatches(force: forceMatch));
     unawaited(_syncIfEnabled());
   }
 
@@ -113,11 +131,17 @@ class _ContactsScreenState extends State<ContactsScreen> {
   bool get _selecting => _selected.isNotEmpty;
   bool _matchesLoading = false;
 
+  /// تحديث اتطلب وإحنا لسه بنحمّل: بيتنفّذ بعد ما اللي شغال يخلص، عشان زرار
+  /// «حدّث» ما يضيعش ضغطة في السكوت.
+  bool _matchQueued = false;
+
   /// مزامنة تلقائية مع دفتر الجهاز — بتحصل بس لو المفتاح مفتوح **و**
-  /// الموافقة قائمة. سحب الموافقة بيوقفها في أول نداء.
+  /// الموافقة قائمة **و** عدّى ٢٤ ساعة من آخر مزامنة. قبل كده كانت بتقرا
+  /// الدفتر كله وتعيد كتابة الملف في كل فتح للشاشة.
   Future<void> _syncIfEnabled() async {
     if (!await _store.syncEnabled()) return;
     if (!await ContactsConsent.isEnabled()) return;
+    if (!await _refresh.shouldSync()) return;
     if (!mounted) return;
     await _syncNow(silent: true);
   }
@@ -145,7 +169,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
           for (final c in result.contacts) (name: c.name, phone: c.phone),
         ],
       );
-      await _load();
+      // وقت المزامنة بيتسجل حتى لو مفيش تغيير: ده اللي بيمنع قراءة الدفتر
+      // كله في كل فتح.
+      await _refresh.markSynced();
+      await _load(forceMatch: report.changed);
       if (!mounted || silent) return;
       // «زامن دلوقتي» لازم تنتهي بنتيجة. قبل كده لما مفيش تغيير كانت
       // بترجع ساكتة تمامًا، فالمستخدم مش عارف إذا كان حصل حاجة ولا لأ.
@@ -188,6 +215,30 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 ),
                 const Divider(height: 1),
                 ListTile(
+                  leading: const Icon(Icons.person_search_outlined),
+                  // زرار المستخدم اللي بيتخطّى بوابة الـ٢٤ ساعة. من غيره كان
+                  // أي رقم جديد هيستنى يوم كامل عشان تظهر علامة «عنده حساب».
+                  title: const Text('حدّث «عنده حساب»'),
+                  subtitle: const Text(
+                      'بيسأل السيرفر مين من جهاتك عنده حساب. '
+                      'بيحصل لوحده مرة كل يوم، ومن هنا في أي وقت.'),
+                  onTap: () async {
+                    // الـmessenger بيتاخد قبل القفل: الشيت بيتقفل في النص،
+                    // واستخدام context بعده مش مضمون.
+                    final ScaffoldMessengerState? messenger =
+                        ScaffoldMessenger.maybeOf(sheetContext);
+                    Navigator.of(sheetContext).pop();
+                    await _loadMatches(force: true);
+                    if (!mounted) return;
+                    messenger?.showSnackBar(SnackBar(
+                      content: Text(_matchFailed
+                          ? 'معرفناش نحدّث المطابقة — جرّب تاني'
+                          : 'المطابقة اتحدّثت'),
+                    ));
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.sync),
                   title: const Text('زامن دلوقتي'),
                   // مش بيتقفل لما المزامنة تكون مقفولة: كان بيبان ميّت
@@ -218,8 +269,14 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
   /// بيحترم [ContactsConsent]: من غير موافقة صريحة مفيش بصمات بتتحسب ولا
   /// بتتبعت. الموافقة بتتقرا في كل نداء، فسحبها بيسري فورًا.
-  Future<void> _loadMatches(List<AppContact> contacts) async {
-    if (contacts.isEmpty) return;
+  ///
+  /// [force] معناها «المستخدم داس حدّث» — بيتخطّى بوابة الـ٢٤ ساعة.
+  Future<void> _loadMatches({bool force = false}) async {
+    if ((_all ?? const <AppContact>[]).isEmpty) return;
+    if (_matchesLoading) {
+      if (force) _matchQueued = true;
+      return;
+    }
     if (!await ContactsConsent.isEnabled()) {
       if (mounted && _matches.isNotEmpty) {
         setState(() => _matches = <String, ContactMatch>{});
@@ -227,29 +284,37 @@ class _ContactsScreenState extends State<ContactsScreen> {
       return;
     }
     if (!mounted) return;
-    setState(() => _matchesLoading = true);
+    setState(() {
+      _matchesLoading = true;
+      _matchFailed = false;
+    });
     try {
-      final Map<String, AppContact> byHash = <String, AppContact>{};
-      for (final AppContact c in contacts) {
-        final String? hash = ContactMatchService.hashPhone(c.phone);
-        if (hash != null) byHash[hash] = c;
-      }
-      if (byHash.isEmpty) return;
-      // مرة واحدة لكل الأرقام: نداء واحد مش نداء لكل جهة.
       final ChatRepository repo = widget.repository ?? SupabaseChatRepository();
-      final List<ContactMatch> found =
-          await repo.matchContacts(byHash.keys.toList());
+      final ContactsDiscoveryResult result = await _discovery.run(
+        repo: repo,
+        uid: widget.me?.id,
+        force: force,
+      );
       if (!mounted) return;
+      if (result.denied) {
+        // الإذن اتسحب من إعدادات النظام: الشاشة بتفضل تعرض الدفتر المحفوظ،
+        // والزرار اللي فوق بيفتح حوار الإذن تاني.
+        setState(() => _matches = <String, ContactMatch>{});
+        return;
+      }
       setState(() {
         _matches = <String, ContactMatch>{
-          for (final ContactMatch m in found)
-            if (m.hash != null && byHash.containsKey(m.hash)) m.hash!: m,
+          for (final ContactMatch match in result.matches)
+            if (match.hash != null) match.hash!: match,
         };
+        _matchFailed = result.failed;
       });
-    } on Object catch (_) {
-      // المطابقة رفاهية: فشلها ما يمنعش الدفتر من الشغل.
     } finally {
       if (mounted) setState(() => _matchesLoading = false);
+      if (_matchQueued) {
+        _matchQueued = false;
+        if (mounted) unawaited(_loadMatches(force: true));
+      }
     }
   }
 
@@ -284,7 +349,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       final imported = await _store.importFromDevice(<({String name, String phone})>[
         for (final c in result.contacts) (name: c.name, phone: c.phone),
       ]);
-      await _load();
+      await _load(forceMatch: imported.added > 0);
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         content: Text(imported.added == 0
@@ -458,8 +523,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
     }
     if (!mounted) return null;
     if (target == null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-        content: Text('مفيش حد على رسايل بالرقم ده'),
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('مفيش حد على ${appBranding.appName} بالرقم ده'),
       ));
     }
     return target;
@@ -532,7 +597,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   Future<void> _invite(AppContact contact) async {
     final String me = widget.me?.username ?? '';
     final String text = me.isEmpty
-        ? 'تعالى على ${appBranding.appName} — تطبيق رسايل.'
+        ? 'تعالى على ${appBranding.appName}.'
         : 'تعالى على ${appBranding.appName} ودوّر عليّ بـ@$me.';
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
@@ -623,7 +688,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               ListTile(
                 key: const Key('contact_invite'),
                 leading: const Icon(Icons.person_add_alt_1_outlined),
-                title: const Text('دعوة لرسايل'),
+                title: Text('دعوة لـ${appBranding.appName}'),
                 subtitle: const Text('مش على التطبيق — ابعتله دعوة'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -727,6 +792,30 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 ),
               ),
             ),
+            // المطابقة فشلت (شبكة أو حد معدل): قبل كده كانت بتتبلع، فعلامة
+            // «عنده حساب» كانت بتختفي من غير أي تفسير.
+            if (_matchFailed)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16, 0, Space.u16, Space.u8),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'معرفناش نحدّث «عنده حساب» — جرّب تاني',
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: context.colors.textSecondary),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _matchesLoading
+                          ? null
+                          : () => unawaited(_loadMatches(force: true)),
+                      child: const Text('جرّب'),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               child: _failure != null
                   ? AppEmptyState(
@@ -771,12 +860,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               }
                               return ListView(
                                 children: <Widget>[
-                                  if (onApp.isEmpty && others.isNotEmpty)
-                                    const _SectionHeader(
-                                        'أصحابك على رسايل'),
+                                  // مفيش عنوان لما مفيش أي مطابقة: قبل كده
+                                  // كانت القايمة كلها بتتعرض تحت «أصحابك على
+                                  // رسايل» كأنهم كلهم على التطبيق — وأسوأ
+                                  // لما المطابقة تكون فشلت.
                                   if (onApp.isNotEmpty) ...<Widget>[
                                     _SectionHeader(
-                                      'على رسايل',
+                                      'على ${appBranding.appName}',
                                       loading: _matchesLoading,
                                     ),
                                     for (int i = 0; i < onApp.length; i++) ...<Widget>[
@@ -794,8 +884,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                                     // واتساب: قايمة مسطّحة تحت عنوان واحد،
                                     // مفيش فواصل حروف.
                                     if (others.isNotEmpty)
-                                      const _SectionHeader(
-                                          'أصحابك على رسايل'),
+                                      const _SectionHeader('جهات تانية'),
                                   ],
                                   for (int i = 0; i < others.length; i++) ...<Widget>[
                                     _ContactRow(

@@ -114,7 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('أضف للمفضلة'));
     await tester.pumpAndSettle();
-    expect(find.text('مفيش حد على رسايل بالرقم ده'), findsOneWidget);
+    expect(find.text('مفيش حد على Kokly بالرقم ده'), findsOneWidget);
     expect((await CallFavouritesStore().load()), isEmpty);
   });
 

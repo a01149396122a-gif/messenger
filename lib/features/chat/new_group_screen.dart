@@ -6,6 +6,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../contacts/contacts_discovery.dart';
 import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
@@ -185,22 +186,15 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     await _loadContacts();
   }
 
-  /// نفس مصدر «من الأصحاب» في قايمة المحادثات: بصمات، مطابقة على
-  /// السيرفر، وبعدها الأسماء من الدفتر.
+  /// نفس مصدر «من الأصحاب» في قايمة المحادثات: الدفتر المحفوظ الأول،
+  /// والمطابقة المتخزنة بتتحدّث مرة كل ٢٤ ساعة بدل كل فتح للشاشة.
   Future<List<ContactMatch>> _loadFromPhone() async {
-    final read = await ContactMatchService.instance.readContacts();
-    if (read.denied || read.names.isEmpty) return const <ContactMatch>[];
-    final found =
-        await widget.repository.matchContacts(read.names.keys.toList());
-    return found
-        .map((m) => ContactMatch(
-              userId: m.userId,
-              username: m.username,
-              displayName: m.displayName,
-              contactName: read.names[m.hash] ?? '',
-              hash: m.hash,
-            ))
-        .toList();
+    final ContactsDiscoveryResult result = await ContactsDiscovery.instance.run(
+      repo: widget.repository,
+      uid: widget.me.id,
+    );
+    if (result.denied) return const <ContactMatch>[];
+    return result.matches;
   }
 
   List<ContactMatch> get _visible {

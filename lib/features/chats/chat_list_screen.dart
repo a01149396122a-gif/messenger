@@ -44,6 +44,7 @@ import '../../design/widgets/app_menu.dart';
 import '../../design/widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../contacts/contacts_discovery.dart';
 import '../../data/draft_store.dart';
 import '../../data/incoming_intent.dart';
 import '../chat/group_invite_sheet.dart';
@@ -1862,30 +1863,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     setState(() => _busy = true);
-    List<ContactMatch> matches = const <ContactMatch>[];
-    Map<String, String> names = <String, String>{};
-    var denied = false;
+    ContactsDiscoveryResult result = const ContactsDiscoveryResult();
     try {
-      final read = await ContactMatchService.instance.readContacts();
-      names = read.names;
-      denied = read.denied;
-      if (!denied) {
-        // التقسيم لدفعات (400 بصمة) حاصل في الريبو، فمفيش سقف هنا:
-        // قصّ القايمة على 500 كان بيخلي أي صاحب بعد أول 250 جهة اتصال
-        // يغيب في السكوت.
-        final found = await widget.repository.matchContacts(
-          names.keys.toList(),
-        );
-        matches = found
-            .map((m) => ContactMatch(
-                  userId: m.userId,
-                  username: m.username,
-                  displayName: m.displayName,
-                  contactName: names[m.hash] ?? '',
-                  hash: m.hash,
-                ))
-            .toList();
-      }
+      // مسار واحد: الدفتر المحفوظ الأول، والمطابقة المتخزنة بتتحدّث مرة كل
+      // ٢٤ ساعة. قبل كده كل ضغطة كانت بتقرا دفتر الجهاز كله وتبعت آلاف
+      // البصمات، والحد اليومي (٢٥٠٠٠ بصمة) كان بيقفل المطابقة في السكوت.
+      result = await ContactsDiscovery.instance.run(
+        repo: widget.repository,
+        uid: widget.me.id,
+      );
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     } finally {
@@ -1893,7 +1879,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     if (!mounted) return;
 
-    if (denied) {
+    if (result.denied) {
       // «مرفوض نهائيًا» مش بيظهر فيه حوار تاني، فمن غير زرار الإعدادات
       // كان المستخدم بيفضل ياخد نفس الرسالة كل مرة من غير أي مخرج.
       showChatSnack(
@@ -1904,6 +1890,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       );
       return;
     }
+
+    // الفشل بيتقال بدل ما يبان كأن مفيش حد على التطبيق.
+    if (result.failed) {
+      _toast('معرفناش نحدّث المطابقة — جرّب تاني');
+    }
+    final List<ContactMatch> matches = result.matches;
 
     await showAppDialog<void>(
       context: context,
