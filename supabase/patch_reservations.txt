@@ -1,0 +1,6 @@
+# سجل حجز أرقام الباتشات — إضافة فقط، سطر واحد لكل باتش.
+# الشكل: patch_NNN_slug agent=<name> branch=<branch> date=<YYYY-MM-DD>
+# السكربت scripts/new_sql_patch.sh هو الوحيد اللي بيكتب هنا.
+# السبب: دلتا لسه ماوصلتش أي فرع مش بتتشاف بالـgit، وبالتالي رقمها بيتكرر.
+# ١٧٢ اتحجز مرتين في نفس اليوم (polls + business_accounts) وده اللي السجل ده بيمنعه.
+patch_172_polls agent=integrator branch=ui/polish-294 date=2026-12-27

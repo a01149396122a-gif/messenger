@@ -1,0 +1,43 @@
+# بوابة الدمج — مين لازم يراجع الملفات الساخنة.
+#
+# مهم: الريبو على حساب شخصي واحد (@a01149396122a-gif) ومفيش teams. الأدوار
+# اللي في التعليقات (db-integrator / design-owner / chat-owner ...) هي تقسيم
+# شغل بين الوكلاء، مش حسابات GitHub حقيقية. لو كتبنا @db-integrator هنا،
+# GitHub بيقول Invalid owner، النمط يبقى بلا مالك، والباب يبان مقفول وهو مفتوح.
+# فكل نمط بيشاور على المالك الحقيقي، والدور مكتوب جنبه.
+#
+# آخر نمط مطابق هو اللي بيفوز (قاعدة CODEOWNERS)، فالملفات الأخص تحت.
+
+# ---- المالك / القرار ----
+/pubspec.yaml                              @a01149396122a-gif   # deps-approved مطلوب
+/pubspec.lock                              @a01149396122a-gif
+/analysis_options.yaml                     @a01149396122a-gif
+/.github/                                  @a01149396122a-gif
+/scripts/                                  @a01149396122a-gif   # ci-owner
+
+# ---- السكيما (وكيل واحد بس: الـIntegrator) ----
+/supabase/                                 @a01149396122a-gif   # db-integrator
+/supabase/templates/                       @a01149396122a-gif
+
+# ---- المنصّة الأصلية ----
+/android/                                  @a01149396122a-gif   # android-owner
+/ios/                                      @a01149396122a-gif
+
+# ---- التوكنز والديزاين كيت (أي تعديل هنا بيأثر على ١٠ شاشات) ----
+/lib/theme/                                @a01149396122a-gif   # design-owner
+/lib/design/                               @a01149396122a-gif   # design-owner
+/lib/core/                                 @a01149396122a-gif   # core-owner
+
+# ---- طبقة البيانات ----
+/lib/data/chat_repository.dart             @a01149396122a-gif   # data-owner
+/lib/data/supabase_chat_repository.dart    @a01149396122a-gif   # data-owner
+
+# ---- الشاشات الساخنة ----
+/lib/features/chat/chat_screen.dart        @a01149396122a-gif   # chat-owner
+/lib/features/chats/chat_list_screen.dart  @a01149396122a-gif   # chats-owner
+/lib/features/calls/                       @a01149396122a-gif   # calls-owner
+/lib/features/status/                      @a01149396122a-gif   # status-owner
+/lib/features/admin/                       @a01149396122a-gif   # admin
+
+# ---- اللقطات المرجعية: تتحدّث في CI بس (KNOWN_BUGS #10) ----
+/test/shots/                               @a01149396122a-gif   # ci-owner
