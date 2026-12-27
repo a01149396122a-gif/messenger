@@ -23,6 +23,7 @@ import '../../design/widgets/avatar_edit_badge.dart';
 import '../../data/app_update.dart';
 import '../../data/update_service.dart';
 import '../update/update_gate.dart';
+import '../update/update_settings_screen.dart';
 import '../update/update_sheet.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
@@ -840,15 +841,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           AdminReportsTile(chat: widget.repository),
           // لوحة تحكم المالك (v1) — نفس منطق صف البلاغات: بتظهر للإدارة بس.
           AdminConsoleTile(chat: widget.repository, me: widget.me),
+          // الصف بيفتح «إعدادات تحديث التطبيق» زي واتساب، والفحص نفسه
+          // بقى جوّاها — مش دوسة على الصف بتفحص من غير ما تقول.
           SettingsTile(
               icon: Icons.system_update_alt_rounded,
-              title: 'تحديث التطبيق',
+              title: 'تحديثات التطبيق',
               // LRI/PDI حوالين الرقم: من غيرهم الـbidi بيقلب
               // «0.3.139+166» لـ«166+0.3.139» في سياق عربي.
               subtitle:
                   'النسخة الحالية \u2066${_version ?? 'غير معروفة'}\u2069',
-              value: _checkingUpdate ? 'بيفحص…' : null,
-              onTap: _checkingUpdate ? null : _checkUpdate),
+              onTap: () => _open(UpdateSettingsScreen(
+                    version: _version,
+                    onCheck: _checkUpdate,
+                    checking: _checkingUpdate,
+                  ))),
         ]),
       ];
 

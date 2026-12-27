@@ -11,6 +11,7 @@ import 'package:messenger/features/settings/data_storage_screen.dart';
 import 'package:messenger/features/settings/notifications_settings_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
+import 'package:messenger/features/update/update_settings_screen.dart';
 import 'package:messenger/features/settings/settings_widgets.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -250,17 +251,26 @@ void main() {
     expect(find.byType(AppLockSettingsScreen), findsOneWidget);
   });
 
-  testWidgets('«تحديث التطبيق» بيدوس ومابيعلّقش', (tester) async {
+  testWidgets('«تحديثات التطبيق» بيفتح شاشة الإعدادات ومابيعلّقش', (tester) async {
     final repo = repoForQa();
     await pumpSettings(tester, repo, height: 2400);
-    final Finder update = find.text('تحديث التطبيق');
+    final Finder update = find.text('تحديثات التطبيق');
     await tester.ensureVisible(update);
     await tester.pumpAndSettle();
     await tester.tap(update);
-    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SettingsScreen), findsOneWidget,
-        reason: 'الشاشة لازم تفضل شغالة بعد الفحص');
+    // الصف بيفتح «إعدادات تحديث التطبيق» — الفحص بقى جوّاها.
+    expect(find.byType(UpdateSettingsScreen), findsOneWidget);
+    expect(find.text('تحديث Kokly تلقائيًا'), findsOneWidget);
+    expect(find.text('تحديث Kokly متوفر'), findsOneWidget);
+
+    // والفحص من جوه الشاشة ما بيعلّقش.
+    final Finder check = find.text('التحقق من التحديثات');
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateSettingsScreen), findsOneWidget);
   });
 }
