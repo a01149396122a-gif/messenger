@@ -1,0 +1,123 @@
+name: test-quality
+
+# بوابة الجودة: (١) مفيش ملف تست «ميت» جديد، (٢) كل ملف «بيانات» له سبب مكتوب،
+# (٣) مسار السيرفر (RLS + RPC) مغطّى.
+#
+# ليه: عندنا ٦٧٠ ملف تست، ١٥ فيهم مفيش expect خالص، و١٥ بس بيشغّلوا أحداث
+# realtime. التستات بتنجح والتطبيق بيكدب — البوابة دي بتمنع الزيادة.
+#
+# ليه مفيش job لـflutter هنا: .github/workflows/test.yml بيشغّل flutter analyze
+# وكل التستات على كل PR بالفعل. والمسار اللي كان مكتوب (flutter test test/quality)
+# مايشتغلش أصلًا لأن المجلد test/quality مش موجود في الريبو.
+
+on:
+  pull_request:
+  push:
+    branches: [integration/next, main]
+  workflow_dispatch:
+
+concurrency:
+  group: test-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: تصنيف ملفات التست
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+
+      - name: تصنيف
+        run: python3 tool/test_quality_scan.py --json > "$RUNNER_TEMP/scan.json"
+
+      - name: مفيش ملف ميت جديد
+        run: |
+          python3 - "$RUNNER_TEMP/scan.json" <<'PY'
+          import json, pathlib, sys
+          scan = json.load(open(sys.argv[1], encoding='utf-8'))
+          base = set(p.strip() for p in pathlib.Path('.github/test_quality_baseline.txt')
+                     .read_text(encoding='utf-8').splitlines() if p.strip())
+          now = set(scan.get('dead', []))
+          new = sorted(now - base)
+          fixed = sorted(base - now)
+          if fixed:
+              print(f"تحسّن: {len(fixed)} ملف ميت اتشال — احذفهم من البيسلاين:")
+              for f in fixed: print("  -", f)
+          if new:
+              print(f"فشل: {len(new)} ملف تست ميت جديد (فيه test() ومفيش expect):")
+              for f in new: print("  +", f)
+              sys.exit(1)
+          print(f"تمام: {len(now)} ملف ميت، كله في البيسلاين.")
+          PY
+
+      - name: كل ملف «بيانات» له سبب
+        run: |
+          python3 - "$RUNNER_TEMP/scan.json" <<'PY'
+          import json, pathlib, sys
+          scan = json.load(open(sys.argv[1], encoding='utf-8'))
+          exc = {}
+          p = pathlib.Path('test_quality_exceptions.txt')
+          if p.exists():
+              for line in p.read_text(encoding='utf-8').splitlines():
+                  line = line.strip()
+                  if not line or line.startswith('#'): continue
+                  path, _, reason = line.partition('|')
+                  exc[path.strip()] = reason.strip()
+          data = scan.get('data', [])
+          missing = [f for f in data if not exc.get(f)]
+          empty = [f for f in data if f in exc and not exc[f]]
+          if missing or empty:
+              print("فشل: ملفات «بيانات» من غير سبب مكتوب:")
+              for f in missing + empty: print("  -", f)
+              print("\nضيف سطر في test_quality_exceptions.txt بالشكل:")
+              print("  test/xxx_test.dart | سبب مقبول (مثال: يتحوّل في دلتا التستات)")
+              sys.exit(1)
+          print(f"تمام: {len(data)} ملف بيانات، كلهم بسبب.")
+          PY
+
+  server:
+    name: مسار السيرفر (RLS + RPC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # ⚠️ warn مش fail لحد ما يبقى أخضر فعلًا.
+    #
+    # السبب: الملف بيتشغّل على قاعدة Supabase كاملة (auth/storage/realtime/cron/
+    # pg_net/pgcrypto)، وإحنا مش قادرين نأكّده محليًا. الـschema نفسه مش بيتبني
+    # من 000a + الباتشات على Postgres فاضي: جربت على Postgres حقيقي و٣٨ ملف باتش
+    # بيفشل (storage/cron/pg_net/pgcrypto/realtime)، والفشل بيتسلسل لأن الباتشات
+    # بتعتمد على بعض. على صورة supabase هينجح أكتر، بس مش مضمون.
+    # لما يبقى أخضر على الفرع، شيل السطرين دول وابقى خليه بوابة حقيقية.
+    continue-on-error: true
+    services:
+      postgres:
+        image: supabase/postgres:15.6.1.139
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['54322:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تطبيق المخطط
+        env:
+          DB_URL: postgresql://postgres:postgres@localhost:54322/postgres
+        run: |
+          set -uo pipefail
+          files=$(ls supabase/000a_schema.sql supabase/000b_private_schema_push_config.sql \
+                       supabase/patch_*.sql 2>/dev/null | grep -v '_ROLLBACK\.sql$' | sort)
+          for f in $files; do
+            echo "== $f"
+            # الباتشات مش كلها متسلسلة بالترتيب الرقمي، والفشل هنا متوقع:
+            # بنكمل عشان اللي بعده ياخد فرصته.
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$f" || echo "تخطّي: $f"
+          done
+
+      - name: RLS + RPC
+        env:
+          DB_URL: postgresql://postgres:postgres@localhost:54322/postgres
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/001_rls_and_rpc.sql
