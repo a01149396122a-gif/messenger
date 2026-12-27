@@ -592,6 +592,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   void _toggleSearch() {
+    // المؤقّت بيتشال هنا مرة واحدة: الخروج من البحث بيحصل من مكانين
+    // (زرار الرجوع و«امسح البحث»)، ولو المستخدم كتب وخرج قبل الـ٤٠٠ms
+    // المؤقّت بيضرب بعد الخروج وبيعيد استعلام على شاشة اتقفلت.
+    _searchDebounce?.cancel();
     setState(() {
       _searching = !_searching;
       if (!_searching) {
@@ -3857,11 +3861,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
               SizedBox(height: context.spacing.md),
               TextButton(
-                onPressed: () => setState(() {
-                  _searchQuery.clear();
-                  _hits = <MessageSearchHit>[];
-                  _hitsQuery = '';
-                }),
+                // الزرار بيقول «امسح البحث وارجع للقايمة»: فبيخرج من وضع
+                // البحث كمان. قبل كده كان بيمسح النص بس، والمستخدم بيفضل
+                // على شاشة بحث فاضية («مفيش رسالة فيها الكلمة دي»).
+                // `_toggleSearch` هي مصدر واحد للخروج (مسح النص + الهيتس +
+                // إلغاء مؤقّت البحث).
+                onPressed: _toggleSearch,
                 child: const Text('امسح البحث'),
               ),
             ],

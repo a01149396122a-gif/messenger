@@ -20,23 +20,6 @@ import 'fake_status_repository.dart';
 
 Widget app(Widget home) => MaterialApp(theme: AppTheme.dark(), home: home);
 
-/// ضغطة مطولة على محادثة بقت بتدخل وضع التحديد (زي واتساب)، وشيت الخيارات
-/// بقى ورا زرار ⋮ «خيارات المحادثة» في هيدر التحديد (chat_list_screen.dart:2821).
-/// الدالة دي بتوصّل الاختبار للشيت من غير ما تكرر الخطوتين في كل تست.
-Future<void> openChatActions(WidgetTester tester, String title) async {
-  if (find.byTooltip('خيارات المحادثة').evaluate().isEmpty) {
-    await tester.longPress(find.text(title));
-    await tester.pumpAndSettle();
-  }
-  final more = find.byTooltip('خيارات المحادثة').evaluate().isNotEmpty
-      ? find.byTooltip('خيارات المحادثة')
-      : find.byIcon(Icons.more_vert);
-  if (more.evaluate().isNotEmpty) {
-    await tester.tap(more.first);
-    await tester.pumpAndSettle();
-  }
-}
-
 /// أول فتحة للتطبيق بتطلع سؤال إعفاء البطارية؛ بنقفله عشان نوصل للشاشة.
 Future<void> settleHome(WidgetTester tester) async {
   await tester.pumpAndSettle();
@@ -145,7 +128,7 @@ void main() {
     await settleHome(tester);
     expect(find.text('٢'), findsOneWidget);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('تحديد كمقروء'), findsOneWidget);
     expect(find.text('اكتم ٨ ساعات'), findsOneWidget);
@@ -168,7 +151,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('اكتم ٨ ساعات'));
     await tester.pumpAndSettle();
@@ -177,7 +160,7 @@ void main() {
     // لسماعة مشطوبة).
     expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
     await tester.tap(find.text('ثبّت المحادثة'));
@@ -195,7 +178,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('اكتم دائماً'), findsOneWidget);
     await tester.tap(find.text('اكتم دائماً'));
@@ -203,7 +186,7 @@ void main() {
     expect(repo.calls, contains('setChatMute:chat-1'));
     // العلامة بانت في الصف على طول، والكتم بيفضل مفتوح مش بيقفل بعد ٨ ساعات.
     expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
     expect(find.text('اكتم دائماً'), findsNothing);
@@ -225,7 +208,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     // الشيت بيتسكرول، فمفيش بند بيتقص ولا الشاشة بتطفح.
     expect(find.text('امسح المحادثة عندي'), findsOneWidget);
@@ -243,7 +226,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('امسح المحادثة عندي'));
     await tester.pumpAndSettle();
@@ -269,7 +252,7 @@ void main() {
     // مفيش زرار أرشيف قبل ما يكون فيه حاجة مؤرشفة.
     expect(find.byTooltip('المؤرشفة'), findsNothing);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('أرشفة'));
     await tester.pumpAndSettle();
@@ -288,7 +271,7 @@ void main() {
     expect(find.text('الشلة'), findsNothing);
 
     // الرجوع من الأرشيف.
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('رجّعها للقايمة'));
     await tester.pumpAndSettle();
@@ -347,7 +330,7 @@ void main() {
     await settleHome(tester);
     expect(find.text('١'), findsNothing);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('تحديد كغير مقروء'), findsOneWidget);
     await tester.tap(find.text('تحديد كغير مقروء'));
@@ -392,7 +375,7 @@ void main() {
     )));
     await settleHome(tester);
 
-    await openChatActions(tester, 'سارة');
+    await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('أرشفة'));
     await tester.pumpAndSettle();

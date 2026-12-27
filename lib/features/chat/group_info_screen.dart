@@ -367,6 +367,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   bool _searching = false;
   String _memberQuery = '';
   final TextEditingController _memberSearch = TextEditingController();
+  /// كنترولر حوار تعديل الوصف. الشاشة بتملكه مش الحوار: لو الحوار
+  /// شاله بعد `pop`، لسه بيتبني فريمات أنيميشن الخروج وبيرمي
+  /// «TextEditingController was used after being disposed».
+  final TextEditingController _descriptionEdit = TextEditingController();
+  /// نفس السبب لحوار «ضيف عضو».
+  final TextEditingController _memberAdd = TextEditingController();
 
   /// أعلام المحادثة الشخصية (الكتم/التثبيت) — الكتم مش على `ChatSummary`
   /// نفسه، جاي من `loadChatFlags`.
@@ -407,6 +413,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   @override
   void dispose() {
     _memberSearch.dispose();
+    _descriptionEdit.dispose();
+    _memberAdd.dispose();
     super.dispose();
   }
 
@@ -524,15 +532,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   /// تعديل الوصف — الأدمن/المالك بس، والسيرفر بيرفض غيرهم.
   Future<void> _editDescription() async {
-    final controller = TextEditingController(text: _description ?? '');
-    // الكنترولر ملك الحوار: بيتشال بعد ما يقفل، وإلا بيفضل ماسك مستمع
-    // على لوحة المفاتيح (تحذير `dispose` في وضع التصحيح).
+    _descriptionEdit.text = _description ?? '';
     final result = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('وصف المجموعة'),
         content: TextField(
-          controller: controller,
+          controller: _descriptionEdit,
           autofocus: true,
           maxLines: 4,
           maxLength: 512,
@@ -549,14 +555,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () => Navigator.of(dialogContext)
+                .pop(_descriptionEdit.text.trim()),
             child: const Text('حفظ'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (result == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -588,14 +593,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       m.displayName.isEmpty ? m.username : m.displayName;
 
   Future<void> _addMember() async {
-    final controller = TextEditingController();
-    // نفس السبب: بيتشال مع قفل الحوار.
+    _memberAdd.clear();
     final username = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('ضيف عضو'),
         content: TextField(
-          controller: controller,
+          controller: _memberAdd,
           autofocus: true,
           textDirection: TextDirection.ltr,
           decoration:
@@ -610,13 +614,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext)
-                .pop(controller.text.trim().toLowerCase()),
+                .pop(_memberAdd.text.trim().toLowerCase()),
             child: const Text('ضيف'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (username == null || username.isEmpty) return;
     if (!mounted) return;
     // السقف بيتحقق هنا كمان مش على السيرفر بس: الطلب الفاشل بيدور على
