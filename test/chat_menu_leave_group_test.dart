@@ -105,4 +105,17 @@ void main() {
     expect(find.text('بحث'), findsWidgets);
     expect(find.text('تصدير الدردشة'), findsOneWidget);
   });
+
+  testWidgets('بعد المغادرة: البند مش موجود في القايمة', (tester) async {
+    await open(tester, groupChat());
+    await openMenu(tester);
+    await tester.tap(find.text('مغادرة المجموعة'));
+    await _settle(tester);
+    await tester.tap(find.text('خروج'));
+    await _settle(tester);
+
+    await openMenu(tester);
+    expect(find.text('مغادرة المجموعة'), findsNothing,
+        reason: 'مجموعة خرجت منها خلاص — البند بيفتح حوار مغادرة تاني بلا معنى');
+  });
 }

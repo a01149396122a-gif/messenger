@@ -12288,7 +12288,9 @@ class _ChatScreenState extends State<ChatScreen>
         //
         // «حذف المجموعة» مش مضاف: مفيش API ليه في `ChatRepository`
         // (`deleteChat` بتحذف المحادثة من عندي أنا، مش من عند الكل).
-        if (widget.chat.isGroup)
+        // بعد المغادرة البند بيفضل ظاهر ويوّدي لحوار «تخرج من المجموعة؟»
+        // لمجموعة خرجت منها خلاص — النداء التاني بيفشل من السيرفر.
+        if (widget.chat.isGroup && !_leftGroup)
           _menuItem('leave', 'مغادرة المجموعة'),
         _menuItem('clear', 'مسح الدردشة'),
         _menuItem('deleteChat', 'حذف الدردشة'),
