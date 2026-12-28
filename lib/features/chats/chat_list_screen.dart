@@ -16,6 +16,8 @@ import '../../data/chat_lists_prefs.dart';
 import '../settings/app_lock_settings_screen.dart';
 import '../../data/chat_lock_store.dart';
 import 'chat_favourites_store.dart';
+import '../../data/batch_receipts.dart';
+import '../../data/bulk_mark_read.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../design/widgets/design.dart';
@@ -788,19 +790,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Future<void> _markAllRead() async {
     final list = _chats;
     if (list == null) return;
-    int done = 0;
-    int attempted = 0;
-    for (final chat in list) {
-      if (_unreadOf(chat) <= 0) continue;
-      attempted++;
-      try {
-        final applied = await _applyRead(chat);
-        // ٠ = السيرفر ما سجّلش حاجة: ما نعدّهاش نجاح، وإلا الزرار بيكدب.
-        if (applied > 0) done++;
-      } catch (_) {
-        // محادثة فشلت ما توقفش الباقي.
-      }
-    }
+    // نداء دفعة واحد بدل رحلة لكل محادثة (٣٠ محادثة = ٣٠ رحلة بالتسلسل).
+    // لو الدالة مش منشورة أو رمت، `bulkMarkRead` بيكمّل واحد واحد زي الأول.
+    final List<ChatSummary> unread =
+        list.where((ChatSummary c) => _unreadOf(c) > 0).toList();
+    final int attempted = unread.length;
+    final ChatRepository repo = widget.repository;
+    final BatchReceiptsRepository? bulk =
+        repo is BatchReceiptsRepository ? repo as BatchReceiptsRepository : null;
+    final int done = await bulkMarkRead(
+      chatIds: unread.map((ChatSummary c) => c.id).toList(),
+      seqs: unread.map((ChatSummary c) => c.seq).toList(),
+      bulk: bulk == null
+          ? null
+          : (List<String> ids, List<int> seqs) =>
+              bulk.markReadBatch(chatIds: ids, seqs: seqs),
+      single: (String id) =>
+          _applyRead(unread.firstWhere((ChatSummary c) => c.id == id)),
+    );
     // «قراءة الكل» بتمسح العلامات اليدوية كمان: العلامة إضافة فوق غير
     // المقروء الحقيقي، ولو فضلت الشارة تفضل بعد ما المستخدم قال «علّم
     // الكل مقروء».
