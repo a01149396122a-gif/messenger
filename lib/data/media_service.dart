@@ -1240,8 +1240,14 @@ class MediaService {
     if (error is! MediaTooLarge && !isTooLargeError(error)) {
       return 'مش قادر أبعت الملف ده — جرّب ملف تاني';
     }
-    final int? limit = error is MediaTooLarge ? error.limit : null;
-    if (limit == null || limit <= 0) {
+    // خطأ حجم من غير حد صريح بياخد أوسع سقف معروف (`maxUploadBytes`)، مش
+    // رقم مخترع: ده الحد اللي اطبق فعلًا على أي نوع مش متخصص. الرقم بيتشال
+    // بس لو السقف نفسه مش معروف (<= 0) — الحالة اللي الرسالة القديمة كانت
+    // بتخترع فيها رقم.
+    final int limit = error is MediaTooLarge
+        ? (error.limit ?? maxUploadBytes)
+        : maxUploadBytes;
+    if (limit <= 0) {
       return 'الملف أكبر من الحد المسموح — مش هينفع يتبعت';
     }
     return 'الملف أكبر من ${_sizeLabelOf(limit)} — مش هينفع يتبعت';

@@ -33,6 +33,11 @@ class AppSettings {
   /// ثواني) قبل ما يكمّل — يعني تعليق كتابة الكاش.
   static const Duration networkFlushDelay = Duration(seconds: 15);
   Timer? _networkFlushTimer;
+
+  /// `false` في التستات (`test/flutter_test_config.dart`): الكتابة فورية
+  /// ومن غير مؤقت، فمفيش `Timer` معلّق بعد قفل الشجرة.
+  @visibleForTesting
+  static bool batchNetworkFlush = true;
   bool _networkDirty = false;
   Future<void>? _flushInFlight;
 
@@ -171,10 +176,29 @@ class AppSettings {
     if (bytes <= 0) return;
     networkBytes.value = networkBytes.value + bytes;
     _networkDirty = true;
+    if (!batchNetworkFlush) {
+      // في التستات: كتابة فورية بدل مؤقت. مؤقت شغّال بعد ما الشجرة تتقفل
+      // بيكسر `!timersPending` في أي تست بينزّل صورة، والمؤقت مش جزء من
+      // السلوك اللي بنقيسه — التجميع تحسين أداء على القرص بس.
+      unawaited(flushNetworkBytes());
+      return;
+    }
     _networkFlushTimer ??= Timer(networkFlushDelay, () {
       _networkFlushTimer = null;
       unawaited(flushNetworkBytes());
     });
+  }
+
+  /// بيلغي مؤقت تجميع العدّاد من غير ما يكتب.
+  ///
+  /// مؤقت شغّال بعد ما الشجرة تتقفل بيكسر `!timersPending` في كل تست بيفتح
+  /// شات وينزّل صورة. الإنتاج مش متأثر (الـ`paused` بينادي
+  /// [flushNetworkBytes] اللي بيلغي المؤقت)، لكن التستات محتاجة إلغاء صريح
+  /// في `tearDown`.
+  @visibleForTesting
+  void cancelPendingFlush() {
+    _networkFlushTimer?.cancel();
+    _networkFlushTimer = null;
   }
 
   /// بيكتب العدّاد على القرص دلوقتي (بيتنادى عند `paused` وقبل أي قراءة

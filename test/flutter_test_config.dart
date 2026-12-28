@@ -6,10 +6,14 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:messenger/data/app_settings.dart';
+
 import 'permission_channel_mock.dart';
 import 'record_channel_mock.dart';
 
 /// بيشتغل قبل كل اختبار في المشروع.
+///
+/// وبيقفل تجميع كتابة عدّاد الشبكة (شوف تحت في `testExecutable`).
 ///
 /// اللقطات كانت بتترسم بمربعات فاضية: الثيم بيطلب عيلة الخط المشحونة
 /// (`Cairo`) واختبارات اللقطات كانت بتحمّل عيلة تانية، فالنص كله كان
@@ -17,6 +21,10 @@ import 'record_channel_mock.dart';
 /// ما تختبر شكل. هنا بنحمّل نفس الخطوط اللي التطبيق بيشحنها، بنفس الأسماء،
 /// فالصور بتبقى شكل التطبيق الحقيقي.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  // تجميع كتابة عدّاد الشبكة بيتقفل في التستات: المؤقت المعلّق بيكسر
+  // `!timersPending` في أي تست بينزّل صورة، والتجميع تحسين أداء على القرص
+  // مش سلوك بنقيسه.
+  AppSettings.batchNetworkFlush = false;
   TestWidgetsFlutterBinding.ensureInitialized();
   // تحميل الخطوط بيقرا من القرص بـ`dart:io`، والويب ماعندوش ملفات ولا
   // `Platform` — من غير الحماية دي كل تست ويب بيفشل في التحميل بـ

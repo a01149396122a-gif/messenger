@@ -1389,6 +1389,10 @@ class _ChatScreenState extends State<ChatScreen>
     _coalesceRebuild = null;
     _ceilingsDebounce?.cancel();
     _ceilingsDebounce = null;
+    // مؤقت تجميع عدّاد الشبكة بيتقفل مع الشاشة: من غير كده بيفضل شغّال بعد
+    // ما الشجرة تتقفل (بيكسر `!timersPending` في أي تست بيفتح شات وينزّل
+    // صورة)، والكتابة المعلّقة بتتكتب دلوقتي بدل ما تضيع.
+    unawaited(AppSettings.instance.flushNetworkBytes());
     _signedUrlsSweep?.cancel();
     _signedUrlsSweep = null;
     _voiceHintTimer?.cancel();
