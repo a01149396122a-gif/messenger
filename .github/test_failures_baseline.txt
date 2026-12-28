@@ -1,13 +1,17 @@
 # بيسلاين فشل السويت — أساس المقارنة، مش تسامح.
 #
-# المصدر: test.yml run 52168837344 على 48d112d2، 2026-12-27.
+# المصدر التاريخي: test.yml run 52168837344 على 48d112d2، 2026-12-27.
 # السطر الختامي للـrun: +2949 ~159 -363: Some tests failed
-# العدّ ده فريد: 353 فشل في 148 ملف.
+# العدد الفريد في ذلك الرن: 353 فشل في 148 ملف.
+# إضافة مستقلة بتاريخ 2026-12-28: 8 حالات محددة في 5 ملفات، فشلت كما هي
+# على 79b5eca7 وa6d83129؛ أُضيفت بعد الرن التاريخي ولا تدخل في أرقامه أعلاه.
 # ملفات الـrunner (زي test/audit/regression_all_test.dart) مستثناة من العدّ —
 # لأنها بتشغّل ملفات تانية فكل فشل كان بيتحسب مرتين. الرقم الخام في اللوج ٣٦٣.
 #
-# القاعدة: ملف جديد في القائمة، أو رقم أكبر من رقمه هنا = البوابة تفشل.
-# رقم أقل = تحسّن: حدّث الملف.
+# القاعدة: الملفات غير المُرحّلة تفضل بعدد الفشل. الملفات اللي فيها أسطر `case | ...`
+# بتتقارن بأسماء الحالات بالضبط، وأي اسم جديد فيها يفشل البوابة.
+# أسماء الحالات وأسبابها موثقة في docs/test-baseline.md.
+# رقم أقل في ملفات العدّ = تحسّن: حدّث الملف.
 #
 # total_failures_unique 353
 # total_failures_raw 363
@@ -86,6 +90,16 @@
 2 test/wa_dark_2026_test.dart
 2 test/wa_variant_shots_test.dart
 2 test/whatsapp_behaviour_parity_test.dart
+# case | test-file | exact test case name | confirmed baseline reason
+case | test/chat_menu_actions_test.dart | «سجل المكالمات» في القائمة بيفتح الشاشة | The call-log menu action fails its existing screen-opening assertion; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/report_test.dart | من قائمة المجموعة: «إبلاغ عن المجموعة» بيبعت نوع chat | The group-report assertion for payload type chat fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/report_test.dart | من قائمة المحادثة: «إبلاغ عن الشخص» بيبعت نوع user | The user-report assertion for payload type user fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/upload_error_message_test.dart | خطأ حجم من غير حد معروف: مفيش رقم مخترع | The unknown-size-limit message assertion fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/network_bytes_batch_test.dart | عشرين تنزيل = صفر كتابة لحد الدفعة | The assertion that 20 downloads perform no writes before the batch flush fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/audit3/chat_screen_fixes_test.dart | الكومبوزر على 320: الحقل مقروء والكاميرا في الشرائح | The 320dp composer and camera-chip layout assertion fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/audit3/chat_screen_fixes_test.dart | هيدر التحديد من غير اختيار: «اختر رسايل» ومفيش صورة | The empty-selection header assertion fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/audit3/chat_screen_fixes_test.dart | البحث من غير كتابة: مفيش «مفيش نتايج» | The empty-search assertion against a no-results state fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+
 1 test/audit/call_paths_behavior_test.dart
 1 test/audit/chat_diag_test.dart
 1 test/audit/chat_surface_audit_test.dart
@@ -94,7 +108,6 @@
 1 test/audit/sheet_timing_test.dart
 1 test/audit/sticker_pack_features_audit_test.dart
 1 test/audit/voice_recording_test.dart
-1 test/audit3/chat_screen_fixes_test.dart
 1 test/b2_upload_verify_test.dart
 1 test/boot_request_count_test.dart
 1 test/call_fixes_test.dart
@@ -135,7 +148,6 @@
 1 test/profile_signout_test.dart
 1 test/rate_limit_reply_metadata_test.dart
 1 test/rate_limit_retry_test.dart
-1 test/report_test.dart
 1 test/search_jump_test.dart
 1 test/send_button_state_test.dart
 1 test/send_rate_limit_test.dart

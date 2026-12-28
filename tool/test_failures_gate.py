@@ -31,16 +31,28 @@ RUNNER_FILES = {
 }
 
 
-def load_baseline() -> dict[str, int]:
-    out: dict[str, int] = {}
+def load_baselines() -> tuple[dict[str, int], dict[tuple[str, str], str]]:
+    """Read legacy per-file counts plus exact named cases.
+
+    `case | path | test name | reason` rows override file-level counts for
+    that path. This lets us keep the older, incomplete count baseline for
+    untouched files without hiding a new failing case in a migrated file.
+    """
+    file_counts: dict[str, int] = {}
+    named_cases: dict[tuple[str, str], str] = {}
     for raw in BASE.read_text(encoding="utf-8").splitlines():
         raw = raw.strip()
         if not raw or raw.startswith("#"):
             continue
+        if raw.casefold().startswith("case |"):
+            parts = [part.strip() for part in raw.split("|", 3)]
+            if len(parts) == 4 and parts[1].startswith("test/") and parts[2] and parts[3]:
+                named_cases[(parts[1], parts[2])] = parts[3]
+            continue
         parts = raw.split(None, 1)
         if len(parts) == 2 and parts[0].isdigit():
-            out[parts[1].strip()] = int(parts[0])
-    return out
+            file_counts[parts[1].strip()] = int(parts[0])
+    return file_counts, named_cases
 
 
 def parse_failed_tests(text: str) -> list[dict[str, str]]:
@@ -116,16 +128,28 @@ def markdown_inline(value: str) -> str:
     return html.escape(value, quote=False).replace("|", "\\|").replace("`", "\\`")
 
 
-def failure_rows(failures: list[dict[str, str]], baseline: dict[str, int]) -> list[str]:
+def failure_rows(
+    failures: list[dict[str, str]],
+    file_baseline: dict[str, int],
+    case_baseline: dict[tuple[str, str], str],
+) -> list[str]:
+    named_paths = {path for path, _name in case_baseline}
     rows: list[str] = []
     for item in failures:
         path = item["file"]
-        label = "RUNNER (excluded from count)" if path in RUNNER_FILES else (
-            "in baseline file" if path in baseline else "NEW FILE"
-        )
+        case_key = (path, item["name"])
+        if case_key in case_baseline:
+            label = "NAMED BASELINE"
+            reason = f" Baseline reason: {markdown_inline(case_baseline[case_key])}."
+        elif path in named_paths:
+            label = "NEW CASE"
+            reason = ""
+        else:
+            label = "in legacy file baseline" if path in file_baseline else "NEW FILE"
+            reason = ""
         rows.append(
             f"- **{label}** `{markdown_inline(item['name'])}` in "
-            f"`{markdown_inline(path)}`: {markdown_inline(item['message'])}"
+            f"`{markdown_inline(path)}`: {markdown_inline(item['message'])}{reason}"
         )
     return rows
 
@@ -197,13 +221,39 @@ def main() -> int:
         write_step_summary("\n".join(summary))
         return 1
 
-    baseline = load_baseline()
+    file_baseline, case_baseline = load_baselines()
     now = count_failures(text)
-    new = sorted(path for path in now if path not in baseline)
-    worse = sorted((path, baseline[path], now[path]) for path in now if path in baseline and now[path] > baseline[path])
-    better = sorted((path, baseline[path], now[path]) for path in now if path in baseline and now[path] < baseline[path])
+    named_paths = {path for path, _name in case_baseline}
 
-    rows = failure_rows(failures, baseline)
+    # Keep file-count comparisons for unmigrated files. On named-case paths,
+    # exact case names are authoritative so a new failure cannot hide behind
+    # an unchanged count.
+    legacy_baseline = {
+        path: count for path, count in file_baseline.items() if path not in named_paths
+    }
+    legacy_now = {path: count for path, count in now.items() if path not in named_paths}
+    new = sorted(path for path in legacy_now if path not in legacy_baseline)
+    worse = sorted(
+        (path, legacy_baseline[path], legacy_now[path])
+        for path in legacy_now
+        if path in legacy_baseline and legacy_now[path] > legacy_baseline[path]
+    )
+    better = sorted(
+        (path, legacy_baseline[path], legacy_now[path])
+        for path in legacy_now
+        if path in legacy_baseline and legacy_now[path] < legacy_baseline[path]
+    )
+    current_cases = {
+        (item["file"], item["name"])
+        for item in failures
+        if item["file"] not in RUNNER_FILES
+    }
+    new_cases = sorted(
+        case for case in current_cases if case[0] in named_paths and case not in case_baseline
+    )
+    fixed_cases = sorted(case for case in case_baseline if case not in current_cases)
+
+    rows = failure_rows(failures, file_baseline, case_baseline)
     print("Named failing tests:")
     if rows:
         for row in rows:
@@ -212,19 +262,25 @@ def main() -> int:
         print("  (none reported)")
 
     for path, was, is_now in worse:
-        print(f"WORSE {path}: baseline {was}, current {is_now}")
+        print(f"WORSE {path}: legacy baseline {was}, current {is_now}")
     for path in new:
-        print(f"NEW {path}: {now[path]} failures, not in baseline")
+        print(f"NEW FILE {path}: {legacy_now[path]} failures, not in legacy baseline")
+    for path, name in new_cases:
+        item = next(item for item in failures if item["file"] == path and item["name"] == name)
+        print(f"NEW CASE {path} :: {name}: {item['message']}")
+    for path, name in fixed_cases:
+        print(f"FIXED CASE {path} :: {name} (consider updating the named baseline)")
     for path, was, is_now in better:
-        print(f"BETTER {path}: baseline {was}, current {is_now} (consider updating baseline)")
+        print(f"BETTER {path}: legacy baseline {was}, current {is_now} (consider updating baseline)")
 
-    print(f"Baseline files={len(baseline)} named_failures={sum(baseline.values())}")
-    print(f"Current files={len(now)} named_failures={sum(now.values())}")
-    failed = bool(new or worse)
+    print(f"Legacy baseline files={len(legacy_baseline)} failures={sum(legacy_baseline.values())}")
+    print(f"Named baseline cases={len(case_baseline)} across {len(named_paths)} files")
+    print(f"Current legacy files={len(legacy_now)} failures={sum(legacy_now.values())}")
+    failed = bool(new or worse or new_cases)
     result = "FAIL: new failures or a higher count than baseline" if failed else "OK: no new failures"
     print(result)
     if failed:
-        failing_paths = set(new) | {path for path, _, _ in worse}
+        failing_paths = set(new) | {path for path, _, _ in worse} | {path for path, _name in new_cases}
         named = [item for item in failures if item["file"] in failing_paths]
         detail = "; ".join(
             f"{item['name']} ({item['file']}): {item['message']}" for item in named
@@ -237,19 +293,30 @@ def main() -> int:
         "## Flutter test failure gate",
         "",
         f"**Result:** {result}",
-        f"**Baseline:** {len(baseline)} files, {sum(baseline.values())} named failures.",
-        f"**Current:** {len(now)} files, {sum(now.values())} named failures.",
+        f"**Legacy baseline:** {len(legacy_baseline)} files, {sum(legacy_baseline.values())} failures.",
+        f"**Named case baseline:** {len(case_baseline)} cases across {len(named_paths)} files.",
+        f"**Current legacy count:** {len(legacy_now)} files, {sum(legacy_now.values())} failures.",
         "",
         "### Failing tests (name, file, nearby failure output)",
         *(rows or ["- None reported by the compact reporter."]),
     ]
     if new or worse:
-        summary.extend(["", "### Baseline comparison"])
-        summary.extend(f"- NEW `{path}`: {now[path]} failures, not in baseline." for path in new)
-        summary.extend(f"- WORSE `{path}`: baseline {was}, current {is_now}." for path, was, is_now in worse)
+        summary.extend(["", "### Legacy baseline comparison"])
+        summary.extend(f"- NEW FILE `{path}`: {legacy_now[path]} failures, not in baseline." for path in new)
+        summary.extend(f"- WORSE `{path}`: legacy baseline {was}, current {is_now}." for path, was, is_now in worse)
+    if new_cases:
+        summary.extend(["", "### New failing cases"])
+        summary.extend(
+            f"- `{name}` in `{path}`: "
+            + next(item["message"] for item in failures if item["file"] == path and item["name"] == name)
+            for path, name in new_cases
+        )
+    if fixed_cases:
+        summary.extend(["", "### Fixed named-baseline cases"])
+        summary.extend(f"- `{name}` in `{path}` no longer fails." for path, name in fixed_cases)
     if better:
-        summary.extend(["", "### Improved counts"])
-        summary.extend(f"- `{path}`: baseline {was}, current {is_now}." for path, was, is_now in better)
+        summary.extend(["", "### Improved legacy counts"])
+        summary.extend(f"- `{path}`: legacy baseline {was}, current {is_now}." for path, was, is_now in better)
     write_step_summary("\n".join(summary))
     return 1 if failed else 0
 

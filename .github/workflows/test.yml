@@ -105,8 +105,8 @@ jobs:
     # بتعدّي بصفر فحص، وده أسوأ من بوابة بطيئة. لو رن عدّى ٣٠، نعيد النظر في
     # الميزانية (٣٠٠) مش في السقف.
     timeout-minutes: 30
-    # مجموعة مشتركة مع full: رن واحد لكل ref والأحدث بيلغي الأقدم، فالطابور
-    # ما بيتراكمش.
+    # مجموعة مستقلة مع fast: تحديثات fast تلغي الرن الأقدم، والـfull يكمل
+    # للمقارنة الكاملة ولا يلغيه push لاحق.
     concurrency:
       group: test-${{ github.ref }}
       cancel-in-progress: true
@@ -166,7 +166,7 @@ jobs:
 
   # ============================================================
   # السويت الكاملة: لما الوضع all (تغيير عام) أو PR/ليلي/تشغيل يدوي.
-  # cancel-in-progress: الأحدث بيلغي الأقدم — الطابور ما بيتراكمش.
+  # مجموعة مستقلة بلا إلغاء تلقائي: لازم الرن الكامل يكتمل للمقارنة.
   # ============================================================
   full:
     needs: select
@@ -174,8 +174,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
-      group: test-${{ github.ref }}
-      cancel-in-progress: true
+      group: test-full-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

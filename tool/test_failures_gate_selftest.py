@@ -85,6 +85,43 @@ with tempfile.TemporaryDirectory() as temp:
     report = summary_path.read_text(encoding="utf-8")
     assert "search returns matching chats" in report and "Expected: &lt;1&gt;" in report, report
 
+with tempfile.TemporaryDirectory() as temp:
+    temp_dir = Path(temp)
+    baseline = temp_dir / "baseline.txt"
+    baseline.write_text(
+        "0 test/sample_test.dart\n"
+        "case | test/sample_test.dart | search returns matching chats | A known baseline assertion.\n",
+        encoding="utf-8",
+    )
+    log_path = temp_dir / "compact.log"
+    log_path.write_text(log, encoding="utf-8")
+    summary_path = temp_dir / "summary.md"
+    old_base = gate.BASE
+    old_argv = sys.argv[:]
+    old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    gate.BASE = baseline
+    sys.argv = [str(ROOT / "tool/test_failures_gate.py"), str(log_path)]
+    os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+    output = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(output):
+            assert gate.main() == 0
+        assert "NAMED BASELINE" in output.getvalue()
+        assert "A known baseline assertion." in output.getvalue()
+
+        log_path.write_text(log.replace("search returns matching chats", "a different failing case"), encoding="utf-8")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            assert gate.main() == 1
+        assert "NEW CASE" in output.getvalue()
+    finally:
+        gate.BASE = old_base
+        sys.argv = old_argv
+        if old_summary is None:
+            os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        else:
+            os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
 conflict = load_module("agent_conflict_check", ROOT / "scripts/agent_conflict_check.py")
 sql = load_module("verify_sql_patches", ROOT / "scripts/verify_sql_patches.py")
 quality = load_module("test_quality_scan", ROOT / "tool/test_quality_scan.py")
