@@ -66,26 +66,32 @@ jobs:
           ONLY_TEST: ${{ inputs.only }}
         run: |
           set -euo pipefail
-          if [ -n "$ONLY_TEST" ]; then
-            case "$ONLY_TEST" in
-              test/*_shots_test.dart|test/*_shot_test.dart) ;;
-              *) echo "::error::only لازم يكون ملف shot test داخل test/"; exit 1 ;;
-            esac
-            if [ ! -f "$ONLY_TEST" ]; then
-              echo "::error::ملف اللقطات المطلوب مش موجود"; exit 1
-            fi
-            printf '%s\n' "$ONLY_TEST" > /tmp/shot_files.txt
-          else
-            find test -name '*_shots_test.dart' -o -name '*_shot_test.dart' \
-              | sort > /tmp/shot_files.txt
-          fi
-          count=$(wc -l < /tmp/shot_files.txt)
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-          cat /tmp/shot_files.txt
-          if [ "$count" -eq 0 ]; then
-            echo "::error::مفيش أي ملف لقطات اتلقى — الوركفلو مش هيفتري"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          test_root = Path("test").resolve()
+          only = os.environ.get("ONLY_TEST", "").strip()
+          if only:
+              candidate = Path(only)
+              if candidate.suffix != ".dart" or not candidate.is_file() or not candidate.resolve().is_relative_to(test_root):
+                  raise SystemExit("only لازم يكون ملف Dart موجودًا داخل test/")
+              if "matchesGoldenFile" not in candidate.read_text(encoding="utf-8"):
+                  raise SystemExit("الملف المحدد لا يحتوي على اختبار golden")
+              files = [candidate.as_posix()]
+          else:
+              files = sorted(
+                  path.as_posix()
+                  for path in Path("test").rglob("*_test.dart")
+                  if "matchesGoldenFile" in path.read_text(encoding="utf-8")
+              )
+          if not files:
+              raise SystemExit("مفيش أي ملف golden test اتلقى — الوركفلو مش هيفتري")
+          Path("/tmp/shot_files.txt").write_text("\n".join(files) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"count={len(files)}\n")
+          print("\n".join(files))
+          PY
 
       - name: ولّد — ملف ملف، وأي فشل يوقف الوركفلو
         run: |
