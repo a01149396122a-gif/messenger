@@ -95,6 +95,15 @@ class LocalMessageStore {
   final Map<String, int> _startedGeneration = <String, int>{};
   final Map<String, int> _writtenGeneration = <String, int>{};
 
+  /// الجيل اللي بيتنفّذ دلوقتي فعلاً لكل مفتاح (`null` = مفيش كتابة شغّالة).
+  ///
+  /// [_writeStartedAt] لوحدها ما تقولش إن الكتابة لسه شغّالة: بتفضل متسجّلة
+  /// بعد ما تخلص كمان. من غير العلم ده، أي حفظ بييجي بعد [writeTimeout] من
+  /// اللي قبله — وده الحالة الطبيعية مع debounce ثانيتين — كان بيتحسب
+  /// «تعليق» في [stalledWrites] وفي `PerfLog`، والرقم المسجّل كان **وقت
+  /// انتظار الطابور** مش زمن الكتابة.
+  final Map<String, int> _writeInFlight = <String, int>{};
+
   /// جيل المسح: `clear` بيزوّده، فأي حفظ بدأ قبله وما كتبش لسه بيتلغي بدل
   /// ما يرجّع رسايل محادثة اتقفلت (خروج من جروب أو تسجيل خروج).
   ///
@@ -125,7 +134,29 @@ class LocalMessageStore {
       const Duration(seconds: 3); // design-lint: ok (مهلة كتابة، مش حركة)
 
   /// عدد المرات اللي الطابور اتخطّى فيها [writeTimeout] — تشخيص.
+  ///
+  /// بيعَدّ بس لما تكون فيه كتابة **شغّالة فعلًا** عدّت السقف. الفجوة بين
+  /// حفظين متباعدين مش تعليق.
   static int stalledWrites = 0;
+
+  /// عدد نداءات الحفظ. صفر معناها إن المشكلة في اللي بينادي مش في الكتابة.
+  static int saveCalls = 0;
+
+  /// أسباب ما اتكتبتش اللقطة، بعدّاد لكل سبب.
+  ///
+  /// السؤال اللي بيفضل مفتوح لما الرسايل ما تظهرش على القرص: هل `save`
+  /// مااتنداش أصلًا، ولا اتندى ورفض نفسه؟ من غير سبب مكتوب الاتنين
+  /// بيبانوا زي بعض. أول ظهور لكل سبب بيتسجل في `PerfLog` مرة واحدة بس —
+  /// عشان اللوج ما يتضخّمش.
+  static final Map<String, int> writeFailures = <String, int>{};
+
+  static void _noteFailure(String reason) {
+    final int n = (writeFailures[reason] ?? 0) + 1;
+    writeFailures[reason] = n;
+    if (n == 1) {
+      unawaited(PerfLog.record('cache_write_failed_$reason', n));
+    }
+  }
 
   /// بداية الكتابة المعلّقة لكل مفتاح (بتتقاس بيها مدة الوقفة).
   final Map<String, DateTime> _writeStartedAt = <String, DateTime>{};
@@ -136,6 +167,8 @@ class LocalMessageStore {
     _purgeGeneration.clear();
     _globalPurge = 0;
     stalledWrites = 0;
+    saveCalls = 0;
+    writeFailures.clear();
     writeTimeout = const Duration(seconds: 3); // design-lint: ok (مهلة كتابة)
   }
 
@@ -477,6 +510,7 @@ class LocalMessageStore {
     List<ChatMessage> messages, {
     int revision = 0,
   }) {
+    saveCalls++;
     final key = _key(chatId);
     final scope = _scope;
     final purge = _purgeGeneration[chatId] ?? 0;
@@ -488,22 +522,28 @@ class LocalMessageStore {
     // ساعتها منصة ساكتة، والاستنى للأبد بيقفل الطابور.
     final pending = _writeQueue[key];
     final pendingSince = _writeStartedAt[key];
-    final stuck = pending != null &&
-        pendingSince != null &&
-        WallClock.now().difference(pendingSince) > writeTimeout;
+    // التعليق = كتابة شغّالة فعلًا عدّت السقف. مجرد وجود كتابة سابقة مش
+    // تعليق: الطابور بيفضل فيه آخر future بعد ما يخلص، و`_writeStartedAt`
+    // بتفضل مسجّلة. الفجوة بين حفظين متباعدين كانت بتتسجل «تعليق» برقم
+    // كبير (ثواني) وهو وقت سكون المستخدم، مش زمن كتابة.
+    final bool inFlight = _writeInFlight[key] != null;
+    final int waited = pendingSince == null
+        ? 0
+        : WallClock.now().difference(pendingSince).inMilliseconds;
+    final stuck = inFlight && waited > writeTimeout.inMilliseconds;
     if (stuck) {
       stalledWrites++;
-      // القياس الحقيقي مش السقف: الرقم كان دايمًا ٣٠٠٠ (السقف نفسه)، فما
-      // كانش بيقول الكتابة وقفت قد إيه ولا على أنهي محادثة. بقى بيسجل
-      // الانتظار الفعلي + حجم اللقطة اللي مستنية.
-      final int waited =
-          WallClock.now().difference(pendingSince!).inMilliseconds;
       unawaited(PerfLog.record('cache_write_stalled', waited));
       unawaited(PerfLog.record('cache_write_stalled_msgs', messages.length));
     }
     final previous =
         (pending == null || stuck) ? Future<bool>.value(false) : pending;
-    Future<bool> write() => _writeSnapshot(
+    Future<bool> write() async {
+      // البداية الحقيقية للتنفيذ — مش وقت الطابور. عليها بيتقاس التعليق.
+      _writeStartedAt[key] = WallClock.now();
+      _writeInFlight[key] = generation;
+      try {
+        return await _writeSnapshot(
           key: key,
           scope: scope,
           chatId: chatId,
@@ -513,9 +553,16 @@ class LocalMessageStore {
           messages: messages,
           revision: revision,
         );
+      } finally {
+        // كتابة أحدث بدأت في النص: العلم بتاعها، ما نمسحهوش.
+        if (_writeInFlight[key] == generation) {
+          _writeInFlight.remove(key);
+          _writeStartedAt.remove(key);
+        }
+      }
+    }
     final queued = previous.then((_) => write(), onError: (Object _) => write());
     _writeQueue[key] = queued;
-    _writeStartedAt[key] = WallClock.now();
     return queued;
   }
 
@@ -531,20 +578,42 @@ class LocalMessageStore {
   }) async {
     try {
       // لقطة أحدث اتكتبت خلاص: دورها فات.
-      if ((_writtenGeneration[key] ?? 0) > generation) return false;
+      if ((_writtenGeneration[key] ?? 0) > generation) {
+        _noteFailure('superseded');
+        return false;
+      }
       // المحادثة اتمسحت بعد ما الحفظ ده بدأ: ما نرجّعهاش.
-      if ((_purgeGeneration[chatId] ?? 0) != purge) return false;
+      if ((_purgeGeneration[chatId] ?? 0) != purge) {
+        _noteFailure('purged');
+        return false;
+      }
       // تسجيل خروج حصل بعد ما الحفظ ده بدأ: ما نكتبش لحساب مش موجود.
-      if (_globalPurge != epoch) return false;
+      if (_globalPurge != epoch) {
+        _noteFailure('signed_out');
+        return false;
+      }
       final prefs = await debugPrefs();
       // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
-      if (scope != _scope) return false;
+      if (scope != _scope) {
+        _noteFailure('scope_changed');
+        return false;
+      }
       final trimmed = messages.length > maxPerChat
           ? messages.sublist(messages.length - maxPerChat)
           : messages;
       final raw = await _encode(trimmed);
       // فحص تاني بعد الـawait: المسح ممكن يكون حصل وهو بيفك الترميز.
-      if (_globalPurge != epoch) return false;
+      if (_globalPurge != epoch) {
+        _noteFailure('signed_out');
+        return false;
+      }
+      // ولقطة أحدث ممكن تكون اتكتبت وهو بيفك الترميز (كتابة معلّقة اتفوّضت
+      // بالسقف فمشت متوازية). الفحص اللي فوق حصل قبل الـawait؛ من غيره
+      // اللقطة الأقدم دي بترجع متأخرة وتمسح الأحدث من القرص.
+      if ((_writtenGeneration[key] ?? 0) > generation) {
+        _noteFailure('superseded');
+        return false;
+      }
       // نفس المحتوى موجود على القرص خلاص؟ مفيش داعي نكتبه تاني.
       //
       // `SharedPreferences` بيحتفظ بكل المفاتيح في ملف واحد وبيعيد كتابته
@@ -557,7 +626,11 @@ class LocalMessageStore {
       }
       final ok = await prefs.setString(key, raw);
       if (ok) _writtenGeneration[key] = generation;
-      if (!ok) return false;
+      if (!ok) {
+        // التخزين ردّ `false`: مفيش استثناء، مفيش كتابة.
+        _noteFailure('storage_rejected');
+        return false;
+      }
       // البصمة بتتكتب مع اللقطة، بنفس الـrevision اللي الحفظ ده بيحمله:
       // القراءة بعدين بتتأكد إن الاتنين لسه متطابقين قبل ما تعتمد عليها.
       // البصمة تحسين مش بيانات: فشلها ما يفشّلش الحفظ (لو فشّل، الـrevision
@@ -590,7 +663,16 @@ class LocalMessageStore {
         // الكاش شغال من غير بصمة.
       }
       return true;
-    } catch (_) {
+    } catch (e) {
+      // النوع بيفرق: `TypeError`/`FormatException` معناها إن البيانات نفسها
+      // مش قابلة للترميز، وغيرها معناها إن التخزين نفسه رفض.
+      _noteFailure(
+        e is TypeError
+            ? 'type_error'
+            : e is FormatException
+                ? 'format_error'
+                : 'storage_error',
+      );
       return false;
     }
   }

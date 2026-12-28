@@ -139,6 +139,45 @@ void main() {
     expect(LocalMessageStore.stalledWrites, greaterThan(0));
   });
 
+  test('فجوة سكون مش تعليق: حفظ قبله خلص ما بيتحسبش وقفة', () async {
+    LocalMessageStore.writeTimeout = const Duration(milliseconds: 150);
+    final store = LocalMessageStore();
+
+    expect(await store.save('chat-1', _messages(1)), isTrue);
+    // فجوة أطول من السقف — الوضع الطبيعي بين حفظين متباعدين.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(await store.save('chat-1', _messages(2)), isTrue);
+
+    // ignore: avoid_print
+    print('RACE idleGap stalledWrites=${LocalMessageStore.stalledWrites}');
+    // اللي قبله خلص خلاص: مفيش حد مستني حد، فمفيش تعليق.
+    expect(LocalMessageStore.stalledWrites, 0);
+    expect((await store.load('chat-1')).map((m) => m.seq), <int>[1, 2]);
+  });
+
+  test('لقطة قديمة رجعت بعد ما الأحدث اتكتبت: ما بتمسحش الأحدث', () async {
+    LocalMessageStore.writeTimeout = const Duration(milliseconds: 150);
+    final store = LocalMessageStore();
+    final gate = gateFirstPrefsCall();
+
+    // الأولى بتعلّق جوّه التخزين، والتانية بتفوّتها بالسقف فبتكتب الأول.
+    final oldSave = store.save('chat-1', _messages(2));
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(await store.save('chat-1', _messages(3)), isTrue);
+    expect((await store.load('chat-1')).map((m) => m.seq), <int>[1, 2, 3]);
+
+    // دلوقتي الأولى بتكمّل — بعد ما الأحدث بقى على القرص.
+    gate.complete();
+    final oldWrote = await oldSave;
+
+    // ignore: avoid_print
+    print('RACE staleReturned oldWrote=$oldWrote '
+        'seqs=${(await store.load('chat-1')).map((m) => m.seq).toList()}');
+    expect(oldWrote, isFalse);
+    // اللقطة الأقدم ما بتمسحش الرسالة اللي الأحدث كتبها.
+    expect((await store.load('chat-1')).map((m) => m.seq), <int>[1, 2, 3]);
+  });
+
   test('مسح المحادثة أثناء حفظ شغّال: الرسايل ما بترجعش للقرص', () async {
     final store = LocalMessageStore();
     final gate = gateFirstPrefsCall();
