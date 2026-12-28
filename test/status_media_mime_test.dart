@@ -27,21 +27,26 @@ void main() {
   });
 
   group('رفض الأنواع اللي #64 مش عارفها', () {
-    test('الخمسة بترجع رسالة رفض', () {
+    test('الأنواع اللي #64 مش عارفها بترجع رسالة رفض', () {
       for (final String mime in <String>[
         'video/x-matroska',
         'video/3gpp',
         'video/x-msvideo',
-        'image/gif',
         'image/heic',
       ]) {
         expect(statusTypeRejection(mime), isNotNull, reason: mime);
       }
     });
 
-    test('GIF له رسالة مختلفة', () {
-      expect(statusTypeRejection('image/gif'), contains('GIF'));
-      expect(statusTypeRejection('image/heic'), isNot(contains('GIF')));
+    test('GIF مسموح في الحالة زي الشات', () {
+      // كان مرفوض «بقرار المستخدم»؛ السيرفر بقى بيقبل image/gif في
+      // STATUS_MIME، والقرار اتغيّر: الحالة تقبل GIF.
+      expect(statusTypeRejection('image/gif'), isNull);
+      expect(statusTypeRejection('IMAGE/GIF; q=1'), isNull);
+      expect(mediaMimeFor(name: 'a.gif', declared: 'image/gif', video: false),
+          'image/gif');
+      // والرسالة العامة بقت بتقول إن GIF مسموح.
+      expect(statusTypeRejection('image/heic'), contains('GIF'));
     });
 
     test('الأنواع المسموحة بتعدي', () {
@@ -57,12 +62,30 @@ void main() {
           uid: 'u1',
           media: StatusMediaBytes(
             bytes: Uint8List.fromList(<int>[1, 2, 3]),
-            name: 'x.gif',
-            mime: 'image/gif',
+            name: 'x.heic',
+            mime: 'image/heic',
           ),
         ),
         throwsA(isA<StatusMediaUnsupported>()),
       );
+    });
+
+    test('صورة أكبر من ١٥ ميجا بترفض قبل أي نداء، والحد معاها', () async {
+      final StatusMedia media = StatusMedia();
+      final StatusMediaBytes big = StatusMediaBytes(
+        bytes: Uint8List(statusImageMaxBytes + 1),
+        name: 'big.png',
+        mime: 'image/png',
+      );
+      await expectLater(
+        media.upload(uid: 'u1', media: big),
+        throwsA(isA<StatusMediaTooLarge>()
+            .having((e) => e.limit, 'limit', statusImageMaxBytes)),
+      );
+    });
+
+    test('نفس الحد مذكور في الرسالة (١٥)', () {
+      expect(statusImageMaxBytes, 15 * 1024 * 1024);
     });
   });
 

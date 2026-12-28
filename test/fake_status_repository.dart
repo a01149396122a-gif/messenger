@@ -146,6 +146,10 @@ class FakeStatusRepository implements StatusRepository {
         throw StatusMediaUploadException('aborted', 0);
       }
     }
+    // نفس بوابة النوع اللي في `StatusMedia.upload` على المسار الحقيقي:
+    // من غيرها التست بيعدّي نوع مرفوض من غير ما يشوف الرفض.
+    final String? rejection = statusTypeRejection(media.mime);
+    if (rejection != null) throw StatusMediaUnsupported(rejection);
     final error = publishError;
     if (error != null) throw error;
     publishedImages.add(<String, Object?>{

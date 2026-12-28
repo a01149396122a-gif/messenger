@@ -55,7 +55,10 @@ class StatusMediaBytes {
 
 /// الملف المختار أكبر من حد الميديا: بيترفض قبل ما يتقرا في الذاكرة.
 class StatusMediaTooLarge implements Exception {
-  const StatusMediaTooLarge();
+  const StatusMediaTooLarge({this.limit});
+
+  /// الحد اللي اتطبّق فعلًا (بايت)، عشان الرسالة تقول الرقم الصح بدل نص ثابت.
+  final int? limit;
 }
 
 /// نوع MIME منظّف: الجزء اللي قبل أول `;`، trim، lowercase، و`image/jpg`
@@ -71,25 +74,32 @@ String normalizeMime(String raw) {
 }
 
 /// أنواع #64 مش عارفها: بتترد 415، فبنرفضها قبل ما ننادي `media-upload-url`.
+///
+/// GIF اتشال من القايمة دي: السيرفر بقى بيقبله في الحالة (`image/gif` في
+/// `STATUS_MIME`)، والشات كان بيقبله من زمان — فالحالة والشات بقوا نفس
+/// القاعدة.
 const Set<String> unsupportedStatusTypes = <String>{
   'video/x-matroska',
   'video/3gpp',
   'video/x-msvideo',
-  'image/gif',
   'image/heic',
 };
+
+/// حد الصورة والـGIF في الحالة: ١٥ ميجا — نفس رقم السيرفر (١٥,٧٢٨,٦٤٠).
+///
+/// كان في العميل ١٥٠ ميجا (حد الميديا العام)، فصورة ٤٠ ميجا كانت بتترفع
+/// كلها وتترفض بعدين من `media-verify`. والرقم ده هو اللي بيتقال للمستخدم
+/// في الرسالة، مش نص ثابت.
+const int statusImageMaxBytes = 15 * 1024 * 1024;
 
 /// رسالة الرفض للنوع ده، أو null لو النوع مسموح.
 ///
 /// GIF ممنوع نهائيًا بقرار المستخدم، فليلته رسالة مختلفة عن باقي الأنواع.
 String? statusTypeRejection(String rawMime) {
   final String mime = normalizeMime(rawMime);
-  if (mime == 'image/gif') {
-    return 'الصور المتحركة (GIF) مش مدعومة في الحالة — جرّب صورة ثابتة.';
-  }
   if (unsupportedStatusTypes.contains(mime)) {
-    return 'النوع ده مش مدعوم في الحالة. المسموح: صور JPEG أو PNG أو WebP، '
-        'وفيديو MP4 أو MOV أو WebM.'; // numerals-lint: ok (MP4/MOV أسماء صيغ)
+    return 'النوع ده مش مدعوم في الحالة. المسموح: صور JPEG أو PNG أو WebP '
+        'أو GIF، وفيديو MP4 أو MOV أو WebM.'; // numerals-lint: ok (أسماء صيغ)
   }
   return null;
 }
@@ -273,6 +283,12 @@ class StatusMedia {
     final String mime = normalizeMime(media.mime);
     final String? rejection = statusTypeRejection(mime);
     if (rejection != null) throw StatusMediaUnsupported(rejection);
+    // الحد قبل أي نداء: الفحص المتأخر بيخلي المستخدم يستنى رفع كامل عشان
+    // يشوف «النشر فشل» من غير رقم.
+    final bool isVideo = media.isVideo || isVideoFile(media.name, declared: mime);
+    if (!isVideo && media.size > statusImageMaxBytes) {
+      throw const StatusMediaTooLarge(limit: statusImageMaxBytes);
+    }
     final path = pathFor(uid: uid, name: media.name);
 
     // مهلة على النداء الإداري: من غيرها لو الدالة علّقت (شبكة بطيئة أو

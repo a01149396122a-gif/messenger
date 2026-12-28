@@ -143,8 +143,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     if (file == null) return null;
     // الحجم **قبل** القراءة: قبل كده كان الملف بيتقرا كله في الذاكرة وبعدها
     // الفحص يرفضه، ففيديو ٣٠٠ ميجا كان بيكسر التطبيق على جهاز بذاكرة صغيرة.
-    if (await file.length() > maxMediaBytes) {
-      throw const StatusMediaTooLarge();
+    // حد الصورة في الحالة ١٥ ميجا (نفس رقم السيرفر)، والفيديو زي ما هو.
+    // الحد القديم (١٥٠) كان بيسمح بملف يترفع كله وينتهي بـ413/رفض تحقق.
+    final bool looksVideo = video || isVideoFile(file.name, declared: file.mimeType);
+    final int limit = looksVideo ? maxMediaBytes : statusImageMaxBytes;
+    if (await file.length() > limit) {
+      throw StatusMediaTooLarge(limit: limit);
     }
     final bytes = await file.readAsBytes();
     // النوع من الملف نفسه: ممكن يختار mp4 من مسار الصور.
@@ -207,6 +211,15 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     }
   }
 
+  /// رسالة الحجم: الرقم بيتحسب من الحد اللي اطبق فعلًا، مش نص ثابت — قبل
+  /// كده كانت الرسالة بتقول «١٠ ميجا» والحد حاجة تانية خالص.
+  static String _tooLargeMessage(int? limit) {
+    final int bytes = limit ?? maxMediaBytes;
+    final int mb = bytes ~/ (1024 * 1024);
+    final String kind = bytes == statusImageMaxBytes ? 'الصورة' : 'الملف';
+    return '$kind أكبر من ${Ar.number(mb)} ميجا';
+  }
+
   /// الحد الموحّد للميديا في التطبيق: ١٥٠ ميجا (قرار صاحب المشروع 2026-12-21).
   static const int maxMediaBytes = 150 * 1024 * 1024;
 
@@ -225,11 +238,9 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       StatusMediaBytes? media;
       try {
         media = await picker(video: video);
-      } on StatusMediaTooLarge {
+      } on StatusMediaTooLarge catch (e) {
         if (!mounted) return;
-        setState(() {
-          _error = video ? 'الفيديو أكبر من ١٥٠ ميجا' : 'الصورة أكبر من ١٥٠ ميجا';
-        });
+        setState(() => _error = _tooLargeMessage(e.limit));
         return;
       }
       if (media == null || !mounted) return;
@@ -244,12 +255,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           previewPath: media.previewPath,
         );
       }
-      if (media.size > maxMediaBytes) {
-        setState(() {
-          _error = media!.isVideo
-              ? 'الفيديو أكبر من ١٥٠ ميجا'
-              : 'الصورة أكبر من ١٥٠ ميجا';
-        });
+      final int limit =
+          media.isVideo ? maxMediaBytes : statusImageMaxBytes;
+      if (media.size > limit) {
+        setState(() => _error = _tooLargeMessage(limit));
         return;
       }
       // الميتاداتا من الملف نفسه قبل أي رفع: لو المشغل فشل أو النشر حصل
@@ -388,7 +397,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       // فشل الرفع مش زي فشل الحفظ: لازم رسالة تقول للمستخدم إن الملف نفسه
       // ما اترفعش، وإن مفيش حالة اتنشرت.
       final String message;
-      if (error is StatusMediaUploadException) {
+      if (error is StatusMediaUnsupported) {
+        // رسالة النوع المرفوض موجودة بالفعل — كانت بتتبلع وتتحول لـ«النشر
+        // فشل، جرّب تاني»، فالمستخدم ما كانش يعرف إن المشكلة في نوع الملف.
+        message = error.message;
+      } else if (error is StatusMediaTooLarge) {
+        message = _tooLargeMessage(error.limit);
+      } else if (error is StatusMediaUploadException) {
         message = error.step == 'put-timeout'
             ? 'الرفع خد وقت أطول من المتوقع، جرّب على شبكة أسرع'
             : 'مقدرتش أرفع الملف، جرّب تاني';
@@ -635,13 +650,20 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                       ],
                     )
                   : InteractiveViewer(
-                      child: Image.memory(
-                        media.bytes,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stack) => const Center(
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            color: statusMatWhite54,
+                      // الحجم الأصلي مش المساحة: `Center` بيدي مساحة مرنة
+                      // فالصورة كانت بترسم بحجم بكسلها (٢٠٠×١٥٠) في نص
+                      // شاشة فاضية. `SizedBox.expand` بياخد الشاشة كلها
+                      // و`contain` بيكبّرها لأكبر حجم بنفس النسبة.
+                      child: SizedBox.expand(
+                        child: Image.memory(
+                          media.bytes,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                          errorBuilder: (context, error, stack) => const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: statusMatWhite54,
+                            ),
                           ),
                         ),
                       ),
