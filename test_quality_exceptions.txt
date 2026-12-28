@@ -122,3 +122,4 @@ test/cache_decode_isolate_test.dart | بيأكد فك ترميز الكاش في
 test/perf_log_batch_test.dart | بيأكد تجميع سجلات الأداء — قيم راجعة، مفيش فعل واجهة
 test/media_limits_parity_test.dart | بيقارن media_limits.ts بثوابت MediaService — قراءة ملف وقيم
 test/upload_error_message_test.dart | بيأكد نص رسالة الخطأ من دالة نقية — مفيش فعل أو حدث
+test/app_settings_network_flush_test.dart | بيقيس تجميع كتابة عدّاد الشبكة (قيم من SharedPreferences، مفيش فعل واجهة)
