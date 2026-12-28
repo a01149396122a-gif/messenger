@@ -12267,6 +12267,14 @@ class _ChatScreenState extends State<ChatScreen>
         if (!_isSavedChat) _menuItem('report', 'الإبلاغ'),
         if (!widget.chat.isGroup)
           _menuItem('block', _otherBlocked ? 'إلغاء الحظر' : 'حظر'),
+        // «مغادرة المجموعة» من قايمة المحادثة نفسها: كانت موجودة في
+        // `case 'leave'` بس مفيش بند بيوصلها، فالطريق الوحيد للخروج كان
+        // معلومات المجموعة ← الإعدادات ← مغادرة.
+        //
+        // «حذف المجموعة» مش مضاف: مفيش API ليه في `ChatRepository`
+        // (`deleteChat` بتحذف المحادثة من عندي أنا، مش من عند الكل).
+        if (widget.chat.isGroup)
+          _menuItem('leave', 'مغادرة المجموعة'),
         _menuItem('clear', 'مسح الدردشة'),
         _menuItem('deleteChat', 'حذف الدردشة'),
       ];
