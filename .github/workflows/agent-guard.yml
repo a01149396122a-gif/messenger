@@ -100,6 +100,11 @@ jobs:
           python3 scripts/agent_conflict_check.py \
             --base "${{ steps.base.outputs.sha }}" --head HEAD ${{ steps.base.outputs.cross }}
 
+      - name: اختبار استثناء تحديث اللقطات
+        run: |
+          set -euo pipefail
+          python3 test/agent_conflict_check_test.py
+
       - name: فحص باتشات SQL
         run: |
           set -euo pipefail

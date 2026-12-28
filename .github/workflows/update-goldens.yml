@@ -21,6 +21,9 @@ on:
         required: true
         default: ''
 
+permissions:
+  contents: write
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -38,16 +41,40 @@ jobs:
       - run: flutter pub get
 
       - name: سبب التوليد
+        env:
+          GOLDENS_REASON: ${{ inputs.reason }}
         run: |
-          echo "السبب: ${{ inputs.reason }}"
-          echo "### سبب توليد اللقطات: ${{ inputs.reason }}" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          reason = os.environ.get("GOLDENS_REASON", "").strip()
+          generic = {
+              "update", "updated", "golden", "goldens", "golden update",
+              "goldens update", "update goldens", "update golden images",
+              "تحديث", "تحديث اللقطات", "تعديل اللقطات",
+          }
+          if "\n" in reason or "\r" in reason or len(reason) < 12 or reason.casefold() in generic:
+              raise SystemExit("سبب اللقطات لازم يكون سطرًا واحدًا ومحددًا، ١٢ حرفًا على الأقل.")
+          print(f"السبب: {reason}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"### سبب توليد اللقطات: {reason}\n")
+          PY
 
       - name: قايمة ملفات اللقطات
         id: list
+        env:
+          ONLY_TEST: ${{ inputs.only }}
         run: |
           set -euo pipefail
-          if [ -n "${{ inputs.only }}" ]; then
-            printf '%s\n' "${{ inputs.only }}" > /tmp/shot_files.txt
+          if [ -n "$ONLY_TEST" ]; then
+            case "$ONLY_TEST" in
+              test/*_shots_test.dart|test/*_shot_test.dart) ;;
+              *) echo "::error::only لازم يكون ملف shot test داخل test/"; exit 1 ;;
+            esac
+            if [ ! -f "$ONLY_TEST" ]; then
+              echo "::error::ملف اللقطات المطلوب مش موجود"; exit 1
+            fi
+            printf '%s\n' "$ONLY_TEST" > /tmp/shot_files.txt
           else
             find test -name '*_shots_test.dart' -o -name '*_shot_test.dart' \
               | sort > /tmp/shot_files.txt
@@ -108,3 +135,19 @@ jobs:
           path: |
             test/**/*.png
             /tmp/golden_summary.txt
+
+      - name: Commit and push generated goldens
+        env:
+          GOLDENS_REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- test/shots/
+          if git diff --cached --quiet; then
+            echo "::error::مفيش تغييرات goldens جاهزة للكوميت"
+            exit 1
+          fi
+          git commit -m "test: update screenshot goldens" \
+            -m "goldens-reason: ${GOLDENS_REASON}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

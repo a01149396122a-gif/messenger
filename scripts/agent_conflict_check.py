@@ -4,7 +4,7 @@
 - تداخل ملفات وتداخل سطور بين فرعك وكل فروع الوكلاء التانية على نفس الأساس.
 - حراس الملفات الساخنة (chat_screen.dart, supabase_chat_repository.dart, pubspec.yaml ...).
 - تكرار import في أي ملف Dart اتعدّل (ده أثر merge غلط شفناه فعليًا في الريبو).
-- تحذير تعديل test/shots/ خارج CI (KNOWN_BUGS #10).
+- حماية تعديل `test/shots/`: تحديث الوركفلو أو سطر سبب محدد في رسالة الكوميت.
 
 تصحيحان على النسخة الأصلية (الاتنين كانوا بيطلّعوا نتايج غلط):
 1) الملف الجديد بالكامل: الـdiff بيطلع @@ -0,0 +1,N @@ فالنطاق القديم بيطلع
@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -79,10 +80,49 @@ def is_ancestor(a: str, b: str) -> bool:
 
 def changed_files(base: str, ref: str) -> list[str]:
     # `--diff-filter=d` بيستثني المحذوف: حذف لقطة = تنظيف، مش إعادة رسم.
-    # إعادة الرسم (M/A) لسه ممنوعة خارج الـCI — والحذف ما بيديش مخرج للغش
-    # لأن `matchesGoldenFile` على ملف مش موجود بيفشل.
+    # إعادة الرسم (M/A) محتاجة تفويض الـworkflow أو سطر سبب محدد في الكوميت.
     out = git("diff", "--name-only", "--diff-filter=d", f"{base}...{ref}")
     return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def specific_golden_reason(message: str) -> bool:
+    """Only a named, useful reason can authorize a human golden commit."""
+    matches = re.findall(r"(?im)^goldens-reason:\s*(.*?)\s*$", message)
+    if not matches:
+        return False
+    generic = {
+        "update", "updated", "golden", "goldens", "golden update",
+        "goldens update", "update goldens", "update golden images",
+        "تحديث", "تحديث اللقطات", "تعديل اللقطات",
+    }
+    for value in matches:
+        reason = " ".join(value.split())
+        if len(reason) >= 12 and reason.casefold() not in generic:
+            return True
+    return False
+
+
+def is_goldens_workflow_bot() -> bool:
+    """Recognize only the trusted bot running the dedicated update workflow."""
+    if os.environ.get("GITHUB_ACTOR") != "github-actions[bot]":
+        return False
+    workflow_ref = os.environ.get("GITHUB_WORKFLOW_REF", "").casefold()
+    return ".github/workflows/update-goldens.yml@" in workflow_ref
+
+
+def golden_change_is_authorized(base: str, ref: str, path: str) -> bool:
+    if is_goldens_workflow_bot():
+        return True
+    commits = git("rev-list", f"{base}..{ref}", "--", path).splitlines()
+    if not commits:
+        return False
+    # Every commit touching this golden needs its own reason. An unrelated
+    # reason elsewhere in a multi-commit branch must not authorize it.
+    for commit in commits:
+        message = git("show", "-s", "--format=%B", commit)
+        if not specific_golden_reason(message):
+            return False
+    return True
 
 
 def changed_ranges(base: str, ref: str, path: str) -> list[LineRange]:
@@ -171,7 +211,11 @@ def main() -> int:
     hotspots_touched: list[str] = []
     for path in head_files:
         if path.startswith("test/shots/") and path.endswith(".png"):
-            errors.append(f"FORBIDDEN golden update outside CI: {path} (KNOWN_BUGS #10)")
+            if not golden_change_is_authorized(args.base, args.head, path):
+                errors.append(
+                    f"FORBIDDEN golden update without update-goldens workflow or a specific "
+                    f"goldens-reason commit line: {path} (KNOWN_BUGS #10)"
+                )
         if path in HOTSPOTS:
             hotspots_touched.append(path)
         if path.endswith(".dart"):
