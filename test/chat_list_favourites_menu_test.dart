@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,8 +12,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'fake_repository.dart';
 import 'fake_status_repository.dart';
 
-/// «مميزة بنجمة» في قايمة ⋮ = المحادثات المفضّلة (شريحة في القايمة)،
-/// مش «المحفوظات» (الرسايل اللي حفظتها لنفسك).
+/// «الرسائل المميزة بنجمة» في قايمة ⋮ (ب-٧) = شاشة الرسايل اللي عليها
+/// نجمة، **مش** «الرسائل المحفوظة» (محادثة رسايل حفظتها لنفسك) — دي
+/// بقت صف في القايمة نفسها ومش بند في ⋮ زي واتساب.
 ///
 /// flutter test test/chat_list_favourites_menu_test.dart
 
@@ -47,7 +50,8 @@ void main() {
         'voice_hint_seen_v1': true,
       }));
 
-  testWidgets('«مميزة بنجمة» مايفتحش المحفوظات', (WidgetTester tester) async {
+  testWidgets('«الرسائل المميزة بنجمة» بتفتح شاشة الرسايل المميزة',
+      (WidgetTester tester) async {
     final FakeRepository repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
     );
@@ -73,21 +77,18 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('مميزة بنجمة').last);
+    // النص من مرجع واتساب (ب-٧): «الرسائل المميزة بنجمة».
+    await tester.tap(find.text('الرسائل المميزة بنجمة').last);
     await _settle(tester);
     await tester.pumpAndSettle();
 
-    // المحفوظات شاشة تانية خالص — مش المفروض تتفتح من البند ده.
-    expect(find.text('المحفوظات'), findsNothing,
-        reason: '«مميزة بنجمة» = المفضلة، مش المحفوظات');
-    // والقايمة لسه هي القايمة، وفيه شريحة «المفضلة» بتتحدد.
-    expect(find.text('المفضلة'), findsOneWidget);
-
-    // المحفوظات لسه ليها مدخل (بند لوحده) — مش اتشالت من الواجهة.
-    await tester.tap(find.byIcon(Icons.more_vert).first);
-    await tester.pumpAndSettle();
-    expect(find.text('المحفوظات'), findsOneWidget,
-        reason: 'مدخل المحفوظات لازم يفضل موجود');
+    // البند بيفتح شاشة الرسايل المميزة بنجمة — مش محادثة «الرسائل
+    // المحفوظة» (رسايل حفظتها لنفسك، ودي حاجة تانية خالص).
+    expect(find.byType(StarredScreen), findsOneWidget,
+        reason: '«الرسائل المميزة بنجمة» = شاشة النجمة زي واتساب');
+    // ومش محادثة «الرسائل المحفوظة»: دي صف في القايمة، مش بند في ⋮.
+    expect(find.byType(ChatScreen), findsNothing,
+        reason: 'البند بيفتح شاشة النجمة، مش محادثة');
 
     await _close(tester);
   });

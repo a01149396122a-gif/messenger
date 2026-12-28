@@ -95,7 +95,9 @@ void main() {
     // نكتم من قائمة المحادثة نفسها.
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اكتم ٨ ساعات'));
+    await tester.tap(find.text('كتم الإشعارات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('٨ ساعات'));
     await tester.pumpAndSettle();
     expect(repo.calls.where((c) => c.startsWith('setChatMute')), isNotEmpty);
 
@@ -107,6 +109,8 @@ void main() {
 
     // والقائمة لسه بتفتح منه.
     await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كتم الإشعارات'));
     await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
   });

@@ -10,7 +10,9 @@ import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../design/widgets/app_filled_button.dart';
 import 'starred_screen.dart';
+import '../../data/chat_custom_lists.dart';
 import '../../data/chat_lists_prefs.dart';
+import '../settings/app_lock_settings_screen.dart';
 import '../../data/chat_lock_store.dart';
 import 'chat_favourites_store.dart';
 import '../../data/chat_repository.dart';
@@ -30,7 +32,6 @@ import '../chat/chat_snack.dart';
 import '../chat/sticker_import_sheet.dart';
 import '../chat/new_group_screen.dart';
 import '../settings/settings_screen.dart';
-import '../../design/app_design.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../data/app_update.dart';
@@ -156,7 +157,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// وضع التحديد المتعدد: معرّفات المحادثات المختارة. فاضي = مفيش تحديد.
   final Set<String> _selectedIds = <String>{};
 
-  bool get _selecting => _selectedIds.isNotEmpty;
+  /// وضع التحديد مفتوح من غير ما يكون فيه صف مختار («تحديد الدردشات» من
+  /// قائمة ⋮). من غيره الوضع كان بيرجع يتقفل أول ما آخر صف يتشال.
+  bool _selectMode = false;
+
+  bool get _selecting => _selectMode || _selectedIds.isNotEmpty;
+
+  /// قائمة مخصصة مفعّلة كفلتر (null = مفيش). بتتفعّل من شريحتها.
+  String? _customListId;
 
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
@@ -246,6 +254,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   @override
   void initState() {
     super.initState();
+    // القوائم المخصصة محلية: بنحمّلها مرة وبنسمع عليها عشان الشريحة تظهر
+    // وتختفي مع التغيير من غير إعادة بناء الشاشة.
+    unawaited(ChatCustomListsStore.instance.load());
+    ChatCustomListsStore.instance.lists.addListener(_onCustomListsChanged);
     WidgetsBinding.instance.addObserver(this);
     _messageChanges = (widget.messageChanges ?? UserRealtime.instance.messages).listen((event) {
       final chatId = event['chat_id'];
@@ -377,8 +389,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  void _onCustomListsChanged() {
+    if (!mounted) return;
+    final String? active = _customListId;
+    setState(() {
+      // القائمة اللي الفلتر عليها اتشالت: بنرجع «الكل» بدل قايمة فاضية
+      // المستخدم مش عارف يرجع منها.
+      if (active != null && ChatCustomListsStore.instance.byId(active) == null) {
+        _customListId = null;
+      }
+    });
+  }
+
   @override
   void dispose() {
+    ChatCustomListsStore.instance.lists.removeListener(_onCustomListsChanged);
     NotificationService.instance.detachNativeChatOpener(_openNativeChat);
     _searchDebounce?.cancel();
     _flashTimer?.cancel();
@@ -791,149 +816,411 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
-  Future<void> _showChatActions(ChatSummary chat) async {
-    final accent = context.colors.primary;
-    // المفضلة محلية وبتتحمّل مرة واحدة: لو الشيت فتح قبل ما التحميل يخلص،
-    // `contains` بترجّع false والنجمة بتطلع فاضية على محادثة متفضّلة فعلًا
-    // والبند بيقول «أضف للمفضلة» بدل «شيل من المفضلة».
+  /// قائمة صف المحادثة (ك-١): ٨ بنود، من غير خطوط فاصلة ومن غير تلوين
+  /// أحمر — كلهم بنفس لون النص زي واتساب، والسهم بس على اللي له قائمة
+  /// فرعية (كتم الإشعارات، إضافة إلى القائمة).
+  ///
+  /// بتفتح عند مكان المؤشر (كليك يمين على الصف) أو تحت زر ⋮ في شريط
+  /// التحديد. آخر بند بيتغيّر حسب نوع الصف: جروب ← الخروج من المجموعة،
+  /// فردية ← حظر جهة الاتصال.
+  Future<void> _showChatActions(ChatSummary chat, {Rect? anchor}) async {
+    // المفضلة والقوائم محلية وبتتحمّل مرة واحدة: لو القائمة فتحت قبل ما
+    // التحميل يخلص، البند بيقول «إضافة» على حاجة متضافة فعلًا.
     await ChatFavouritesStore.instance.load();
+    await ChatCustomListsStore.instance.load();
     if (!mounted) return;
-    final flags = _flags[chat.id] ?? const ChatFlags();
-    final unread = _unreadOf(chat);
-    final canLeave = chat.isGroup && chat.myRole != ChatRole.owner;
+    final ChatFlags flags = _flags[chat.id] ?? const ChatFlags();
+    final int unread = _unreadOf(chat);
+    final Rect rect = anchor ?? _overflowRect();
 
-    final action = await showAppSheet<String>(
+    final String? chosen = await showAppMenu<String>(
       context: context,
-      // الشيت بيتسكرول: على شاشة قصيرة أو بخط كبير البنود أكتر من الشاشة.
-      scrollBody: false,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-          mainAxisSize: MainAxisSize.min,
+      anchor: rect,
+      color: context.p.surface,
+      elevation: Elevations.menu,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r8),
+      ),
+      semanticLabel: 'خيارات المحادثة',
+      items: <PopupMenuEntry<String>>[
+        _rowMenuItem(
+          'archive',
+          flags.archived ? 'إلغاء الأرشفة' : 'أرشفة الدردشة',
+        ),
+        _rowMenuItem('mute', 'كتم الإشعارات', submenu: true),
+        _rowMenuItem(
+          'pin',
+          flags.pinned ? 'إلغاء تثبيت الدردشة' : 'تثبيت الدردشة',
+        ),
+        _rowMenuItem(
+          'read',
+          unread > 0 ? 'تمييز كمقروءة' : 'تمييز كغير مقروءة',
+        ),
+        _rowMenuItem(
+          'favourite',
+          ChatFavouritesStore.instance.contains(chat.id)
+              ? 'إزالة من المفضلة'
+              : 'إضافة إلى المفضلة',
+        ),
+        _rowMenuItem('list', 'إضافة إلى القائمة', submenu: true),
+        _rowMenuItem('clear', 'مسح الدردشة'),
+        _rowMenuItem(
+          chat.isGroup ? 'leave' : 'block',
+          chat.isGroup ? 'الخروج من المجموعة' : 'حظر جهة الاتصال',
+        ),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    switch (chosen) {
+      case 'archive':
+        await _setArchived(chat, !flags.archived);
+      case 'mute':
+        await _openRowMuteMenu(chat, rect, flags);
+      case 'pin':
+        await _pinChat(chat, !flags.pinned);
+      case 'read':
+        if (unread > 0) {
+          await _markChatRead(chat);
+        } else {
+          await _markChatUnread(chat);
+        }
+      case 'favourite':
+        await ChatFavouritesStore.instance.toggle(chat.id);
+        if (!mounted) return;
+        setState(() {});
+        _toast(ChatFavouritesStore.instance.contains(chat.id)
+            ? 'اتضافت للمفضلة'
+            : 'اتشالت من المفضلة');
+      case 'list':
+        await _openRowAddToListMenu(chat, rect);
+      case 'clear':
+        await _clearChat(chat);
+      case 'leave':
+        await _leaveChat(chat);
+      case 'block':
+        await _blockContactFromRow(chat);
+    }
+  }
+
+  /// بند في قائمة الصف: نص بس، بارتفاع ٤٠، وبسهم على اللي له قائمة فرعية.
+  PopupMenuItem<String> _rowMenuItem(
+    String value,
+    String label, {
+    bool submenu = false,
+  }) =>
+      PopupMenuItem<String>(
+        value: value,
+        height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+        padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+        child: Row(
           children: <Widget>[
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                sheetContext.spacing.lg,
-                sheetContext.spacing.md,
-                sheetContext.spacing.lg,
-                sheetContext.spacing.sm,
-              ),
+            Expanded(
               child: Text(
-                chat.titleFor(widget.me.id),
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sheetContext.texts.titleMedium,
               ),
             ),
-            if (unread > 0)
-              ListTile(
-                leading: Icon(Icons.mark_chat_read_outlined, color: accent),
-                title: const Text('تحديد كمقروء'),
-                onTap: () => Navigator.of(sheetContext).pop('read'),
-              )
-            else
-              ListTile(
-                leading: Icon(Icons.mark_chat_unread_outlined, color: accent),
-                title: const Text('تحديد كغير مقروء'),
-                onTap: () => Navigator.of(sheetContext).pop('unread'),
+            if (submenu)
+              Icon(
+                Icons.chevron_left_rounded,
+                size: Sizes.iconSm,
+                color: context.colors.textSecondary,
               ),
-            if (!flags.muted) ...<Widget>[
-              ListTile(
-                leading: Icon(Icons.notifications_off_outlined, color: accent),
-                title: const Text('اكتم ٨ ساعات'),
-                onTap: () => Navigator.of(sheetContext).pop('mute8'),
-              ),
-              ListTile(
-                leading: Icon(Icons.notifications_off_outlined, color: accent),
-                title: const Text('اكتم أسبوع'),
-                onTap: () => Navigator.of(sheetContext).pop('mute7'),
-              ),
-              ListTile(
-                leading: Icon(Icons.notifications_off_outlined, color: accent),
-                title: const Text('اكتم دائماً'),
-                onTap: () => Navigator.of(sheetContext).pop('muteForever'),
-              ),
-            ] else
-              ListTile(
-                leading: Icon(Icons.notifications_active_outlined, color: accent),
-                title: const Text('إلغاء الكتم'),
-                onTap: () => Navigator.of(sheetContext).pop('unmute'),
-              ),
-            ListTile(
-              leading: Icon(
-                flags.pinned ? Icons.push_pin_outlined : Icons.push_pin,
-                color: accent,
-              ),
-              title: Text(flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
-              onTap: () => Navigator.of(sheetContext).pop('pin'),
-            ),
-            if (canLeave)
-              ListTile(
-                leading: Icon(Icons.logout_rounded, color: accent),
-                title: const Text('اخرج من المجموعة'),
-                onTap: () => Navigator.of(sheetContext).pop('leave'),
-              ),
-            ListTile(
-              leading: Icon(
-                ChatFavouritesStore.instance.contains(chat.id)
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                color: accent,
-              ),
-              title: Text(ChatFavouritesStore.instance.contains(chat.id)
-                  ? 'شيل من المفضلة'
-                  : 'أضف للمفضلة'),
-              onTap: () => Navigator.of(sheetContext).pop('favourite'),
-            ),
-            ListTile(
-              leading: Icon(
-                flags.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
-                color: accent,
-              ),
-              title: Text(flags.archived ? 'رجّعها للقايمة' : 'أرشفة'),
-              onTap: () => Navigator.of(sheetContext).pop('archive'),
-            ),
-            ListTile(
-              leading: Icon(Icons.cleaning_services_outlined, color: accent),
-              title: const Text('امسح المحادثة عندي'),
-              onTap: () => Navigator.of(sheetContext).pop('clear'),
-            ),
-            // آخر بند ما يبقاش ملزوق في حرف الشيت على الشاشات القصيرة.
-            SizedBox(height: sheetContext.spacing.lg),
           ],
-          ),
         ),
+      );
+
+  /// قائمة فرعية بتفتح عند نفس مكان القائمة الأصلية.
+  Future<String?> _openRowSubmenu(
+    String semanticLabel,
+    Rect anchor,
+    List<PopupMenuEntry<String>> items,
+  ) {
+    return showAppMenu<String>(
+      context: context,
+      anchor: anchor,
+      color: context.p.surface,
+      elevation: Elevations.menu,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r8),
       ),
+      semanticLabel: semanticLabel,
+      items: items,
     );
-    if (action == null || !mounted) return;
-    switch (action) {
-      case 'read':
-        await _markChatRead(chat);
-      case 'unread':
-        await _markChatUnread(chat);
+  }
+
+  /// «كتم الإشعارات ▸» من قائمة الصف.
+  Future<void> _openRowMuteMenu(
+    ChatSummary chat,
+    Rect anchor,
+    ChatFlags flags,
+  ) async {
+    final String? chosen = await _openRowSubmenu(
+      'كتم الإشعارات',
+      anchor,
+      <PopupMenuEntry<String>>[
+        if (!flags.muted) ...<PopupMenuEntry<String>>[
+          _rowMenuItem('mute8', '٨ ساعات'),
+          _rowMenuItem('mute7', 'أسبوع'),
+          _rowMenuItem('muteForever', 'دائمًا'),
+        ] else
+          _rowMenuItem('unmute', 'إلغاء الكتم'),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    switch (chosen) {
       case 'mute8':
-        await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم، مش حركة)
+        await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم)
       case 'mute7':
-        await _muteChat(chat, const Duration(days: 7)); // design-lint: ok (مدة كتم، مش حركة)
+        await _muteChat(chat, const Duration(days: 7)); // design-lint: ok (مدة كتم)
       case 'muteForever':
         await _muteChat(chat, null, forever: true);
       case 'unmute':
         await _muteChat(chat, null);
-      case 'pin':
-        await _pinChat(chat, !flags.pinned);
-      case 'leave':
-        await _leaveChat(chat);
-      case 'favourite':
-        await ChatFavouritesStore.instance.toggle(chat.id);
-        if (!mounted) return;
-        _toast(ChatFavouritesStore.instance.contains(chat.id)
-            ? 'اتضافت للمفضلة'
-            : 'اتشالت من المفضلة');
-      case 'archive':
-        await _setArchived(chat, !flags.archived);
-      case 'clear':
-        await _clearChat(chat);
     }
+  }
+
+  /// «إضافة إلى القائمة ▸» من قائمة الصف.
+  Future<void> _openRowAddToListMenu(ChatSummary chat, Rect anchor) async {
+    final ChatCustomListsStore store = ChatCustomListsStore.instance;
+    final List<ChatCustomList> lists = store.lists.value;
+    final String? chosen = await _openRowSubmenu(
+      'إضافة إلى القائمة',
+      anchor,
+      <PopupMenuEntry<String>>[
+        for (final ChatCustomList list in lists)
+          PopupMenuItem<String>(
+            value: 'list:' + list.id,
+            height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+            padding:
+                const EdgeInsets.symmetric(horizontal: Space.u16),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  list.contains(chat.id)
+                      ? Icons.check_rounded
+                      : Icons.playlist_add_rounded,
+                  size: Sizes.iconSm,
+                  color: context.colors.textSecondary,
+                ),
+                const SizedBox(width: Space.u12),
+                Expanded(
+                  child: Text(
+                    list.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (lists.isNotEmpty) const PopupMenuDivider(height: 1),
+        _rowMenuItem('new', 'قائمة جديدة'),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    if (chosen == 'new') {
+      await _createCustomList(withChatId: chat.id);
+      return;
+    }
+    if (!chosen.startsWith('list:')) return;
+    final String listId = chosen.substring('list:'.length);
+    final ChatCustomList? list = store.byId(listId);
+    if (list == null) return;
+    final bool member = list.contains(chat.id);
+    await store.setMember(listId, chat.id, !member);
+    if (!mounted) return;
+    _toast(member ? 'اتشالت من «' + list.name + '»' : 'اتضافت لـ«' + list.name + '»');
+  }
+
+  /// «حظر جهة الاتصال» من قائمة الصف — نفس نداء شاشة المحادثة بعد تأكيد.
+  Future<void> _blockContactFromRow(ChatSummary chat) async {
+    final String? other = chat.otherUid(widget.me.id);
+    if (other == null) return;
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('حظر ' + chat.titleFor(widget.me.id) + '؟'),
+        content: const Text('مش هتقدر تبعت له رسايل، ومحادثته هتختفي من القايمة.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+            child: const Text('حظر'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    try {
+      await widget.repository.blockUser(other);
+      if (!mounted) return;
+      setState(() => _blocked = <String>{..._blocked, other});
+      _toast('اتحظر — المحادثة اتشالت من القايمة');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// «قائمة جديدة»: الاسم، بعدين اختيار المحادثات اللي جواها.
+  Future<void> _createCustomList({String? withChatId}) async {
+    final String? name = await _askListName();
+    if (name == null || !mounted) return;
+    if (withChatId != null) {
+      final ChatCustomList? created =
+          await ChatCustomListsStore.instance.createWithChat(name, withChatId);
+      if (!mounted) return;
+      if (created != null) {
+        setState(() {
+          _customListId = created.id;
+          _listFilter = ChatListFilter.all;
+          _showArchived = false;
+        });
+        _toast('اتعملت «' + created.name + '» وضفت لها المحادثة');
+      }
+      return;
+    }
+    final Set<String>? picked = await _pickChatsForList(name);
+    if (picked == null || !mounted) return;
+    final ChatCustomList? created =
+        await ChatCustomListsStore.instance.create(name, chatIds: picked);
+    if (created == null || !mounted) return;
+    setState(() {
+      _customListId = created.id;
+      _listFilter = ChatListFilter.all;
+      _showArchived = false;
+    });
+    _toast('اتعملت «' + created.name + '»');
+  }
+
+  /// حوار اسم القائمة.
+  ///
+  /// من غير `TextEditingController`: الحوار بيقفل بحركة، والـcontroller كان
+  /// بيتشال والحوار لسه بيرسم، فالـTextField بيتعاد بناؤه على controller
+  /// متشال (انهيار «used after being disposed»). النص بيتجمع في متغير.
+  Future<String?> _askListName() async {
+    String typed = '';
+    final String? name = await showAppDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('قائمة جديدة'),
+        content: TextField(
+          autofocus: true,
+          maxLength: ChatCustomListsStore.maxNameLength,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(hintText: 'اسم القائمة'),
+          onChanged: (String text) => typed = text,
+          onSubmitted: (String text) => Navigator.of(dialogContext).pop(text),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(typed),
+            child: const Text('التالي'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return null;
+    return name;
+  }
+
+  /// اختيار محادثات القائمة: شيت بمربعات اختيار و«تم».
+  Future<Set<String>?> _pickChatsForList(String listName) {
+    final List<ChatSummary> chats = (_chats ?? const <ChatSummary>[])
+        .where((ChatSummary c) => !SavedChat.isSaved(c, widget.me.id))
+        .toList();
+    final Set<String> picked = <String>{};
+    return showAppSheet<Set<String>>(
+      context: context,
+      scrollBody: false,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (
+            BuildContext context,
+            void Function(void Function()) setSheet,
+          ) {
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      Space.u16,
+                      Space.u16,
+                      Space.u16,
+                      Space.u8,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '«' + listName + '» — اختار المحادثات',
+                        style: context.texts.titleMedium,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: <Widget>[
+                        for (final ChatSummary chat in chats)
+                          CheckboxListTile(
+                            value: picked.contains(chat.id),
+                            title: Text(
+                              chat.titleFor(widget.me.id),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onChanged: (bool? on) {
+                              setSheet(() {
+                                if (on == true) {
+                                  picked.add(chat.id);
+                                } else {
+                                  picked.remove(chat.id);
+                                }
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(Space.u16),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () =>
+                                Navigator.of(sheetContext).pop(),
+                            child: const Text('إلغاء'),
+                          ),
+                        ),
+                        const SizedBox(width: Space.u12),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () =>
+                                Navigator.of(sheetContext).pop(picked),
+                            child: Text('تم (' + Ar.number(picked.length) + ')'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   /// «تحديد كمقروء» من القايمة: بنعلّم آخر رقم كمقروء وبنشيل الشارة
@@ -1226,6 +1513,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             return !c.isGroup || SavedChat.isSaved(c, widget.me.id);
         }
       });
+
+    // القائمة المخصصة: القايمة بتعرض المحادثات اللي جواها بس.
+    final String? customListId = _customListId;
+    if (customListId != null) {
+      final ChatCustomList? list =
+          ChatCustomListsStore.instance.byId(customListId);
+      final Set<String> members =
+          list == null ? const <String>{} : list.chatIds.toSet();
+      visible.removeWhere((ChatSummary c) => !members.contains(c.id));
+    }
 
     // المطابقة على النص المطبَّع (نفس تطبيع البحث في الرسايل): «احمد» بيلاقي
     // «أحمد»، و«2024» بيلاقي «٢٠٢٤». قبل كده كانت `toLowerCase().contains`
@@ -1592,72 +1889,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// مش هنكرر الطلب مع كل تحديث للقايمة.
   bool _savedChatEnsured = false;
 
-  /// «المحفوظات» من قائمة ⋮: بنفتح محادثة «الرسائل المحفوظة» نفسها.
-  ///
-  /// المحادثة ممكن تكون موجودة وبرضه مش في القايمة المحمّلة (قديمة، خرجت
-  /// من الصفحة الأولى). قبل كده المسار ده كان بيسأل عن الـid، يلاقيه حي،
-  /// ومايضيفهوش للقايمة — وبعدين يدوّر عليه في القايمة ومايلاقيهوش ويطلع
-  /// توست «مش قادر أفتح المحفوظات». دلوقتي بيفتحها على طول من الـid.
-  Future<void> _openSavedChat() async {
-    final chats = _chats;
-    final existing =
-        chats == null ? null : SavedChat.find(chats, widget.me.id);
-    if (existing != null) {
-      await _open(existing);
-      return;
-    }
-    // مش في الصفحة المحمّلة: بنسأل عن الـid المحفوظ بالظبط.
-    final storedId = await SavedChat.loadId(widget.me.id);
-    if (!mounted) return;
-    if (storedId != null) {
-      ChatSummary? alive;
-      try {
-        alive = await widget.repository.loadChat(storedId);
-      } catch (_) {
-        // فشل قراءة (نت/صلاحيات) مش دليل على إنها اتمسحت: بنقول للمستخدم
-        // يجرّب تاني بدل ما نعمل نسخة جديدة على شك.
-        alive = null;
-        if (!mounted) return;
-        _toast('مش قادر أفتح المحفوظات دلوقتي — جرّب تاني.');
-        return;
-      }
-      if (!mounted) return;
-      if (alive != null) {
-        // موجودة: بنحطها في القايمة (عشان صفها يفضل ظاهر) وبنفتحها.
-        _savedChatEnsured = true;
-        await SavedChat.remember(widget.me.id, alive.id);
-        _addChatToList(alive);
-        if (!mounted) return;
-        await _open(alive);
-        return;
-      }
-      // مش موجودة فعلًا (الـid بقى معلّق): بنكمّل ونعمل واحدة جديدة.
-    }
-    await _ensureSavedChat(chats ?? const <ChatSummary>[]);
-    if (!mounted) return;
-    final after = _chats;
-    final created = after == null ? null : SavedChat.find(after, widget.me.id);
-    if (created != null) {
-      await _open(created);
-      return;
-    }
-    // ما اتعملتش (سيرفر قديم من غير `ensure_saved_chat`، أو النت قطع):
-    // قبل كده كانت الدوسة بتعدّي في السكوت وكأن الزرار ميّت.
-    _toast('مش قادر أفتح المحفوظات دلوقتي — جرّب تاني.');
-  }
 
   /// بتضيف محادثة للقايمة المعروضة (أو بتحدّثها) من غير تحميل كامل.
-  void _addChatToList(ChatSummary chat) {
-    final current = _chats;
-    if (current == null) return;
-    setState(() {
-      current.removeWhere((c) => c.id == chat.id);
-      current.add(chat);
-      _sortChats(current);
-      _chats = current;
-    });
-    unawaited(ChatListCache.instance.save(widget.me.id, current));
-  }
 
   Future<void> _ensureSavedChat(List<ChatSummary> chats) async {
     if (_savedChatEnsured) return;
@@ -2309,28 +2542,23 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return Rect.fromLTWH(pos.dx, pos.dy + box.size.height, box.size.width, 1);
   }
 
-  /// بنود قائمة ⋮ بترتيب فريم ٠٠٢.
+  /// بنود قائمة ⋮ في قايمة المحادثات — ٦ بنود بترتيب واتساب بالحرف (ب-٧).
+  ///
+  /// «الإعدادات» و«جهات الاتصال» و«المحفوظات» و«المكالمات» اتشالوا من هنا
+  /// لأنهم مش في واتساب: الإعدادات بقت أيقونة في الهيدر، جهات الاتصال من
+  /// شيت «محادثة جديدة»، المحفوظات صف في القايمة، والمكالمات تاب في الشريط
+  /// السفلي — مفيش مدخل اتقفل.
   static const List<String> _listMenuLabels = <String>[
-    'جهات الاتصال',
     'مجموعة جديدة',
-    // «مميزة بنجمة» = المحادثات المفضّلة (شريحة في القايمة)، و«المحفوظات»
-    // = الرسايل اللي حفظتها لنفسك. كانوا بند واحد بيودّي للمحفوظات،
-    // ودلوقتي بقوا بندين — عشان ما يتلغيش مدخل المحفوظات.
-    'مميزة بنجمة',
-    'المحفوظات',
-    'قراءة الكل',
-    'المكالمات',
-    'الإعدادات',
+    'الرسائل المميزة بنجمة',
+    'تحديد الدردشات',
+    'تمييز كل الدردشات كمقروءة',
+    'قفل التطبيق',
+    'تسجيل الخروج',
   ];
 
   /// قائمة ⋮ في قائمة المحادثات.
-  ///
-  /// صفوف نصّية بس (زي فريم ٠٠٢)، فاصل بين كل بند واللي بعده، والارتفاع
-  /// ٤٠ وده من الفريم نفسه (٨ صفوف في ٣٢٢px) مش من الـAPK.
   Future<void> _openListMenu() async {
-    // `showAppMenu` بدل `showMenu`: نفس القائمة بنفس الشكل، بس بخلفية معتمة
-    // وراها. `showMenu` بتفتح على خلفية شفافة، فبنود القائمة وعنوان
-    // الشاشة وشريط البحث كانوا بيتقروا فوق بعض.
     final String? chosen = await showAppMenu<String>(
       context: context,
       anchor: _overflowRect(),
@@ -2358,47 +2586,80 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
     if (!mounted || chosen == null) return;
     switch (chosen) {
-      case 'جهات الاتصال':
-        await Navigator.of(context).push(
-          AppPageRoute<void>(
-            builder: (_) => ContactsScreen(
-              repository: widget.repository,
-              me: widget.me,
-            ),
-          ),
-        );
       case 'مجموعة جديدة':
         await _startGroup();
-      case 'مميزة بنجمة':
-        // «مميزة بنجمة» = الرسايل اللي عليها نجمة. كان بيحوّل القايمة
-        // لفلتر «المفضلة» (محادثات مفضّلة، حاجة تانية خالص) ويقفل المنيو،
-        // فالمستخدم يدوس ومشوفش أي رسالة مميزة.
+      case 'الرسائل المميزة بنجمة':
         await Navigator.of(context).push(
           AppPageRoute<void>(
             builder: (_) =>
                 StarredScreen(repository: widget.repository, me: widget.me),
           ),
         );
-      case 'المحفوظات':
-        // «المحفوظات» = محادثة «الرسائل المحفوظة» نفسها (رسايل حفظتها
-        // لنفسك)، مش شاشة النجمة.
-        await _openSavedChat();
-      case 'قراءة الكل':
+      case 'تحديد الدردشات':
+        setState(() {
+          _selectedIds.clear();
+          _selectMode = true;
+        });
+      case 'تمييز كل الدردشات كمقروءة':
         await _markAllRead();
-      case 'المكالمات':
-        setState(() => _tab = 2);
-      case 'الإعدادات':
-        await Navigator.of(context).push(
-          AppPageRoute<void>(
-            builder: (_) => SettingsScreen(
-              repository: widget.repository,
-              auth: widget.auth,
-              me: widget.me,
-              onSignOut: widget.onSignOut,
-            ),
-          ),
-        );
+      case 'قفل التطبيق':
+        await _lockAppNow();
+      case 'تسجيل الخروج':
+        await _confirmSignOut();
     }
+  }
+
+  /// «قفل التطبيق»: بيقفل على طول لو الرقم السري متسجّل. لو القفل مش
+  /// متفعّل بنفتح إعداداته — بند بيقول «قفل» ومايقفلش أسوأ من مفيش بند.
+  Future<void> _lockAppNow() async {
+    if (AppLockService.instance.lockNow()) return;
+    _toast('فعّل قفل التطبيق الأول');
+    await Navigator.of(context).push(
+      AppPageRoute<void>(builder: (_) => const AppLockSettingsScreen()),
+    );
+  }
+
+  /// «تسجيل الخروج»: تأكيد، بعدين نفس مسار الإعدادات.
+  Future<void> _confirmSignOut() async {
+    final Future<void> Function()? signOut = widget.onSignOut;
+    if (signOut == null) {
+      _toast('تسجيل الخروج مش متاح من هنا');
+      return;
+    }
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('تسجيل الخروج؟'),
+        content: const Text('هترجع لشاشة الدخول، والرسايل هتتقفل عندك.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+            child: const Text('تسجيل الخروج'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await signOut();
+  }
+
+  /// الإعدادات من أيقونة الهيدر (كانت بند في قائمة ⋮).
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      AppPageRoute<void>(
+        builder: (_) => SettingsScreen(
+          repository: widget.repository,
+          auth: widget.auth,
+          me: widget.me,
+          onSignOut: widget.onSignOut,
+        ),
+      ),
+    );
   }
 
   /// [Sizes.sheetHandleWidth]/[Sizes.sheetHandleHeight]، استدارة ٢٤، خلفية
@@ -2531,11 +2792,123 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return '${chip.label} ${_countLabel(count)}';
   }
 
-  /// «+» جنب الشرائح: نفس شاشة القوائم.
+  /// شاشة «القوائم»: الشرائح الظاهرة وترتيبها + إدارة القوائم المخصصة.
+  /// بتفتح بضغطة مطولة على شريحة السهم (كانت على زرار «+» قبل كده).
   Future<void> _openListsSettings() async {
     await Navigator.of(context).push(
       AppPageRoute<void>(builder: (_) => const ListsSettingsScreen()),
     );
+  }
+
+  /// شريحة الأيقونة (سهم لتحت) جنب الشرائح: قائمة «قوائم إضافية» (ك-٢).
+  Widget _chipOverflowButton(BuildContext context) {
+    return Builder(
+      builder: (BuildContext buttonContext) => Semantics(
+        button: true,
+        label: 'قوائم إضافية',
+        child: Material(
+          color: Colors.transparent, // design-lint: ok
+          shape: const StadiumBorder(),
+          child: InkWell(
+            key: const Key('chat_lists_add_chip'),
+            customBorder: const StadiumBorder(),
+            onTap: () => unawaited(_openChipOverflowMenu(buttonContext)),
+            onLongPress: () => unawaited(_openListsSettings()),
+            // ك-٢: شريحة الأيقونة ٣٦×٣٢ بإطار ١px زي باقي الشرائح.
+            child: Container(
+              width: 36,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(context.radii.pill),
+                border: Border.all(
+                  color: context.colors.border,
+                  width: Sizes.borderWidth,
+                ),
+              ),
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: Sizes.iconSm,
+                color: context.colors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// قائمة «قوائم إضافية»: المجموعات بعدّادها + قائمة جديدة.
+  Future<void> _openChipOverflowMenu(BuildContext buttonContext) async {
+    final RenderBox? box = buttonContext.findRenderObject() as RenderBox?;
+    final bool hasBox = box != null && box.hasSize;
+    final Offset origin = hasBox ? box.localToGlobal(Offset.zero) : Offset.zero;
+    final Size size = hasBox
+        ? box.size
+        : const Size(Sizes.touchTargetMin, Sizes.touchTargetMin);
+    final int groups = _chipCount(ChatListChip.groups);
+    final String? chosen = await showAppMenu<String>(
+      context: context,
+      anchor: Rect.fromLTWH(origin.dx, origin.dy + size.height, size.width, 1),
+      color: context.p.surface,
+      elevation: Elevations.menu,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r8),
+      ),
+      semanticLabel: 'قوائم إضافية',
+      items: <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'groups',
+          height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+          padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+          child: Row(
+            children: <Widget>[
+              const Expanded(child: Text('المجموعات')),
+              if (groups > 0) _UnreadPill(unread: groups, muted: false),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'new',
+          height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+          padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+          child: const Row(
+            children: <Widget>[
+              Expanded(child: Text('قائمة جديدة')),
+              Icon(Icons.add_rounded, size: Sizes.iconSm),
+            ],
+          ),
+        ),
+        // زيادة على ك-٢ (اللي فيه عنصرين): إدارة القوائم — تغيير الاسم
+        // والحذف. من غير البند ده الإدارة كانت على ضغطة مطولة على شريحة
+        // السهم، وده مدخل مخفي محدش بيكتشفه.
+        PopupMenuItem<String>(
+          value: 'manage',
+          height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+          padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+          child: const Row(
+            children: <Widget>[
+              Expanded(child: Text('إدارة القوائم')),
+              Icon(Icons.tune_rounded, size: Sizes.iconSm),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    if (chosen == 'groups') {
+      setState(() {
+        _customListId = null;
+        _listFilter = ChatListFilter.groups;
+        _showArchived = false;
+      });
+      return;
+    }
+    if (chosen == 'manage') {
+      await _openListsSettings();
+      return;
+    }
+    await _createCustomList();
   }
 
   /// مدة الرسائل المختفية بالعربي — نفس قيم السيرفر (`disappearingSeconds`).
@@ -2810,24 +3183,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         onPressed: _clearSelection,
       ),
       actions: <AppHeaderAction>[
+        // الوضع مفتوح من «تحديد الدردشات» بقايمة فاضية: الأزرار بتتعطّل
+        // لحد ما المستخدم يختار صف، بدل ما تدوس حاجة مابتعملش حاجة.
         AppHeaderAction(
           icon: Icons.done_all_rounded,
           tooltip: 'تحديد كمقروء',
+          enabled: chats.isNotEmpty,
           onPressed: () => unawaited(_bulkMarkRead(chats)),
         ),
         AppHeaderAction(
           icon: _showArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
           tooltip: _showArchived ? 'رجّعها للقايمة' : 'أرشفة',
+          enabled: chats.isNotEmpty,
           onPressed: () => unawaited(_bulkArchive(chats)),
         ),
         AppHeaderAction(
           icon: Icons.notifications_off_outlined,
           tooltip: 'كتم',
+          enabled: chats.isNotEmpty,
           onPressed: () => unawaited(_bulkMute(chats)),
         ),
         AppHeaderAction(
           icon: Icons.delete_outline_rounded,
           tooltip: 'حذف',
+          enabled: chats.isNotEmpty,
           onPressed: () => unawaited(_bulkDelete(chats)),
         ),
         if (chats.length == 1)
@@ -2847,13 +3226,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _toggleSelect(ChatSummary chat) {
     setState(() {
-      if (!_selectedIds.remove(chat.id)) _selectedIds.add(chat.id);
+      if (!_selectedIds.remove(chat.id)) {
+        _selectedIds.add(chat.id);
+        _selectMode = true;
+      }
+      // آخر صف اتشال: الوضع بيقفل زي واتساب، وإلا شريط التحديد يفضل فاضي
+      // وأزراره مالهاش معنى.
+      if (_selectedIds.isEmpty) _selectMode = false;
     });
   }
 
   void _clearSelection() {
-    if (_selectedIds.isEmpty) return;
-    setState(_selectedIds.clear);
+    if (_selectedIds.isEmpty && !_selectMode) return;
+    setState(() {
+      _selectedIds.clear();
+      _selectMode = false;
+    });
   }
 
   /// قراءة: نفس نداء الصف الواحد لكل محادثة عليها غير مقروء.
@@ -3088,6 +3476,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // الضغطة المطولة بتبدأ التحديد المتعدد (زي واتساب أندرويد).
       // خيارات المحادثة المفردة بقت في ⋮ اللي في شريط التحديد.
       onLongPress: () => _toggleSelect(chat),
+      // كليك يمين على الصف (ماوس/ويب): قائمة الصف (ك-١) عند مكان المؤشر،
+      // زي واتساب ويب — نفس القائمة اللي ⋮ بيفتحها لما يكون فيه صف
+      // واحد محدَّد، فمفيش نسختين منها.
+      onSecondaryTap: (Offset position) => unawaited(_showChatActions(
+            chat,
+            anchor: Rect.fromLTWH(position.dx, position.dy, 1, 1),
+          )),
       // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
       // المختار في وضع التحديد ليه لون التحديد، وهو الأهم.
       backgroundColor: _selectedIds.contains(chat.id)
@@ -3345,6 +3740,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ),
               ),
             ),
+          // الإعدادات: أيقونة في الهيدر بدل بند في قائمة ⋮ (زي واتساب
+          // ويب اللي بيحط الترس بره القائمة). بعد ما القائمة بقت ٦ بنود زي
+          // واتساب، الأيقونة دي هي الطريق الوحيد للإعدادات.
+          AppHeaderAction(
+            icon: Icons.settings_outlined,
+            tooltip: 'الإعدادات',
+            onPressed: () => unawaited(_openSettings()),
+          ),
           AppHeaderAction(
             key: _overflowKey,
             icon: Icons.more_vert,
@@ -3473,9 +3876,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                           // في وضع الأرشيف «الكل» مش محدّد: القايمة المعروضة
                           // هي المؤرشفة، مش كل المحادثات.
                           selected: !_showArchived &&
+                              _customListId == null &&
                               _listFilter == ChatListFilter.all,
                           onTap: () => setState(() {
                             _listFilter = ChatListFilter.all;
+                            _customListId = null;
                             _showArchived = false;
                           })),
                       for (final ChatListChip chip in visibleChips) ...<Widget>[
@@ -3486,6 +3891,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                                 _listFilter == _filterFor(chip),
                             onTap: () => setState(() {
                               _listFilter = _filterFor(chip);
+                              _customListId = null;
+                              _showArchived = false;
+                            })),
+                      ],
+                      // القوائم المخصصة: كل قائمة شريحة، ومحتواها الفلتر.
+                      for (final ChatCustomList list
+                          in ChatCustomListsStore.instance.lists.value) ...<Widget>[
+                        const SizedBox(width: Space.u8),
+                        _hitChip(context,
+                            label: list.name,
+                            selected: !_showArchived && _customListId == list.id,
+                            onTap: () => setState(() {
+                              _customListId = list.id;
+                              _listFilter = ChatListFilter.all;
                               _showArchived = false;
                             })),
                       ],
@@ -3531,30 +3950,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                         ),
                       ),
                       const SizedBox(width: Space.u8),
-                      // شريحة «+»: بتفتح نفس شاشة القوائم اللي في الإعدادات.
-                      // مربوطة بـChatListsPrefs، فالشرائح اللي تضيفها هناك
-                      // بتظهر هنا على طول.
-                      Semantics(
-                        button: true,
-                        label: 'قوائم المحادثات',
-                        child: Material(
-                          color: Colors.transparent, // design-lint: ok
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            key: const Key('chat_lists_add_chip'),
-                            customBorder: const CircleBorder(),
-                            onTap: () => unawaited(_openListsSettings()),
-                            child: Padding(
-                              padding: const EdgeInsets.all(Space.u8),
-                              child: Icon(
-                                Icons.add_rounded,
-                                size: Sizes.iconSm,
-                                color: context.colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      // شريحة الأيقونة (سهم لتحت): «قوائم إضافية» (ك-٢) —
+                      // المجموعات بعدّادها، وقائمة جديدة.
+                      _chipOverflowButton(context),
                     ],
                   );
                 },

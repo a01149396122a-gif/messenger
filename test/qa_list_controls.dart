@@ -96,25 +96,30 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('H2 ⋮ فيها ست بنود كلها بشاشات',
+  testWidgets('H2 ⋮ فيها ست بنود بترتيب واتساب (ب-٧)',
       (WidgetTester tester) async {
     await _pump(tester);
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
     for (final String item in <String>[
-      'جهات الاتصال',
       'مجموعة جديدة',
-      'مميزة بنجمة',
-      'قراءة الكل',
-      'المكالمات',
-      'الإعدادات',
+      'الرسائل المميزة بنجمة',
+      'تحديد الدردشات',
+      'تمييز كل الدردشات كمقروءة',
+      'قفل التطبيق',
+      'تسجيل الخروج',
     ]) {
-      // «المكالمات» موجودة كمان كتسمية تبويب تحت، فمش بنقفلها على واحد.
-      expect(find.text(item), findsWidgets, reason: 'عنصر ⋮: $item');
+      expect(find.widgetWithText(PopupMenuItem<String>, item), findsOneWidget,
+          reason: 'عنصر ⋮: $item');
     }
     expect(find.text('مجتمع جديد'), findsNothing,
         reason: 'مفيش شاشة مجتمعات');
-    await tester.tap(find.text('الإعدادات'));
+  });
+
+  testWidgets('H2ب الإعدادات بقت أيقونة في الهيدر مش بند في ⋮',
+      (WidgetTester tester) async {
+    await _pump(tester);
+    await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
@@ -143,20 +148,21 @@ void main() {
     // «سارة» عليها رسايل غير مقروءة فبيظهر «تحديد كمقروء».
     await _openChatSheet(tester, 'سارة');
     for (final String label in <String>[
-      'تحديد كمقروء',
-      'اكتم ٨ ساعات',
-      'ثبّت المحادثة',
-      'أرشفة',
-      'امسح المحادثة عندي',
+      'تمييز كمقروءة',
+      'كتم الإشعارات',
+      'تثبيت الدردشة',
+      'أرشفة الدردشة',
+      'مسح الدردشة',
     ]) {
-      expect(find.text(label), findsOneWidget, reason: 'الإجراء: $label');
+      expect(find.widgetWithText(PopupMenuItem<String>, label), findsOneWidget,
+          reason: 'الإجراء: $label');
     }
   });
 
   testWidgets('R3 الصف: التثبيت بينفّذ فعل حقيقي', (WidgetTester tester) async {
     final repo = await _pump(tester);
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('ثبّت المحادثة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تثبيت الدردشة'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('setChatPin')), isTrue,
         reason: 'النداء وصل للمخزن');
@@ -167,7 +173,10 @@ void main() {
   testWidgets('R4 الصف: الكتم بينفّذ فعل حقيقي', (WidgetTester tester) async {
     final repo = await _pump(tester);
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('اكتم ٨ ساعات'));
+    // «كتم الإشعارات» قائمة فرعية (ب-١٠): بنفتحها وبنختار المدة.
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'كتم الإشعارات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, '٨ ساعات'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.contains('Mute') || c.contains('mute')),
         isTrue);
@@ -176,7 +185,7 @@ void main() {
   testWidgets('R5 الصف: الأرشفة بتشيله من القايمة', (WidgetTester tester) async {
     await _pump(tester);
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('أرشفة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'أرشفة الدردشة'));
     await tester.pumpAndSettle();
     expect(find.text('منى'), findsNothing, reason: 'اتأرشف وخرج من القايمة');
   });
@@ -219,7 +228,7 @@ void main() {
   testWidgets('R7 مسح المحادثة بينفّذ clearChat', (WidgetTester tester) async {
     final repo = await _pump(tester);
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('امسح المحادثة عندي'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'مسح الدردشة'));
     await tester.pumpAndSettle();
     // فيه تأكيد قبل المسح.
     final Finder confirm = find.textContaining('امسح');
@@ -230,12 +239,12 @@ void main() {
     expect(repo.calls.any((String c) => c.startsWith('clearChat')), isTrue);
   });
 
-  testWidgets('H4 «قراءة الكل» بتعلّم المحادثات مقروءة',
+  testWidgets('H4 «تمييز كل الدردشات كمقروءة» بتعلّم المحادثات مقروءة',
       (WidgetTester tester) async {
     final repo = await _pump(tester);
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('قراءة الكل'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تمييز كل الدردشات كمقروءة'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('markRead')), isTrue,
         reason: 'النداء وصل للمخزن');

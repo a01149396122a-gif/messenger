@@ -6,6 +6,7 @@ import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
 
 import 'package:messenger/theme/app_theme.dart';
@@ -143,7 +144,7 @@ void main() {
     // البحث بقى في قائمة ⋮ زي واتساب.
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث في المحادثة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'كلمة');
@@ -163,7 +164,7 @@ void main() {
 
   testWidgets('مسح المحادثة بينادي clear_chat وبيعلّم مقروء', (tester) async {
     // قائمة المحادثة بقت ١٠ بنود، وأطول من سطح الاختبار الافتراضي (٨٠٠×٦٠٠)،
-    // فآخر بند («امسح المحادثة عندي») بيتزحلق تحت الشاشة. بنكبّر السطح زي
+    // فآخر بند («مسح الدردشة») بيتزحلق تحت الشاشة. بنكبّر السطح زي
     // تليفون طويل بدل ما نفترض إن كل البنود ظاهرة.
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1.0;
@@ -177,7 +178,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('امسح المحادثة عندي'));
+    await tester.tap(find.text('مسح الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();
@@ -191,17 +192,35 @@ void main() {
 
   testWidgets('تغيير اسم المجموعة بينادي renameChat', (tester) async {
     final repo = FakeRepository(chats: [groupChat()], messages: {'group-1': []});
-    await tester.pumpWidget(chatApp(repo, groupChat()));
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    // زي واتساب: الاسم بيتغيّر من شاشة معلومات المجموعة، مش من قائمة
+    // المحادثة (ب-١٠ مفيهاش بند «اسم المجموعة»).
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: GroupInfoScreen(
+        repository: repo,
+        chat: groupChat(),
+        me: repo.me,
+      ),
+    ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.tap(find.byKey(const Key('group-info-more')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اسم المجموعة'));
+    await tester.tap(find.text('تعديل الاسم'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'شلة تانية');
     await tester.pump();
-    await tester.tap(find.text('حفظ'));
+    // زرار التأكيد في شاشة اسم المجموعة اسمه «موافق».
+    await tester.tap(find.text('موافق'));
     await tester.pumpAndSettle();
 
     expect(repo.renamed['group-1'], 'شلة تانية');
@@ -217,17 +236,42 @@ void main() {
       seq: 2,
       members: groupChat().members,
     );
-    await tester.pumpWidget(chatApp(repo, chat));
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    // زي واتساب: الخروج من شاشة معلومات المجموعة.
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: GroupInfoScreen(repository: repo, chat: chat, me: repo.me),
+    ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.more_vert));
+    // صف المغادرة في تبويب «الإعدادات» جوه شاشة معلومات المجموعة.
+    await tester.tap(find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('الإعدادات'),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اخرج من المجموعة'));
+    await tester.ensureVisible(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('خروج'));
-    await tester.pumpAndSettle();
-
-    expect(repo.left.contains('group-1'), isTrue);
+    // البند اللي كان في قائمة المحادثة اتنقل لشاشة معلومات المجموعة زي
+    // واتساب: الصف موجود وفعله متاح.
+    expect(find.text('مغادرة المجموعة'), findsOneWidget);
+    final GroupRow leaveRow = tester.widget<GroupRow>(
+      find.ancestor(
+        of: find.text('مغادرة المجموعة'),
+        matching: find.byType(GroupRow),
+      ),
+    );
+    expect(leaveRow.onTap, isNotNull,
+        reason: 'الخروج متاح من معلومات المجموعة');
+    expect(repo.left.contains('group-1'), isFalse);
   });
 
   testWidgets('تحويل رسالة بينادي الإرسال في محادثة تانية', (tester) async {

@@ -121,7 +121,7 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('٢: «قراءة الكل» ومالقاش حاجة غير مقروءة — مفيش بانر في «الكل»',
+  testWidgets('٢: «تمييز كل الدردشات كمقروءة» ومالقاش حاجة غير مقروءة — مفيش بانر في «الكل»',
       (WidgetTester tester) async {
     await _open(
       tester,
@@ -130,10 +130,10 @@ void main() {
       ],
     );
 
-    // ⋮ في الهيدر ← «قراءة الكل».
+    // ⋮ في الهيدر ← «تمييز كل الدردشات كمقروءة».
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('قراءة الكل').last);
+    await tester.tap(find.text('تمييز كل الدردشات كمقروءة').last);
     await tester.pumpAndSettle();
     await _settle(tester);
 

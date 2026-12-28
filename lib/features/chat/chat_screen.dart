@@ -129,6 +129,10 @@ import 'forward_picker.dart';
 import 'media_viewer.dart';
 import 'message_info_sheet.dart';
 import 'chat_wallpaper_layer.dart';
+import '../../data/chat_custom_lists.dart';
+import '../../data/quick_replies.dart';
+import '../chats/chat_favourites_store.dart';
+import 'widgets/quick_replies_sheet.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
@@ -3940,8 +3944,26 @@ class _ChatScreenState extends State<ChatScreen>
         case 'photo':
           await _changeGroupPhoto();
           return;
-        case 'wallpaper':
+        case 'theme':
           await _openWallpaperSheet();
+          return;
+        case 'mute':
+          await _openMuteSubmenu();
+          return;
+        case 'list':
+          await _openAddToListSubmenu();
+          return;
+        case 'favourite':
+          await _toggleFavouriteChat();
+          return;
+        case 'export':
+          await _exportChat();
+          return;
+        case 'archive':
+          await _toggleArchiveChat();
+          return;
+        case 'deleteChat':
+          await _deleteChatEverywhere();
           return;
         case 'block':
           await _toggleBlock();
@@ -6401,6 +6423,10 @@ class _ChatScreenState extends State<ChatScreen>
       case MessageContextAction.idStar:
       case MessageContextAction.idUnstar:
         _toggleStar(message);
+      case MessageContextAction.idReact:
+        unawaited(_reactFromMenu(message));
+      case MessageContextAction.idQuickReply:
+        unawaited(_insertQuickReply());
       case MessageContextAction.idForward:
         _forwardMessage(message);
       case MessageContextAction.idEdit:
@@ -6413,6 +6439,27 @@ class _ChatScreenState extends State<ChatScreen>
       case MessageContextAction.idReport:
         unawaited(_reportMessage(message));
     }
+  }
+
+  /// «تفاعل» من قائمة الرسالة: نفس منتقي الإيموجي اللي في الكبسولة.
+  Future<void> _reactFromMenu(ChatMessage message) async {
+    final String? emoji = await showReactionEmojiPicker(context);
+    if (emoji == null || !mounted) return;
+    await _react(message, emoji);
+  }
+
+  /// «ردود سريعة»: بيحط النص المختار في حقل الكتابة (مش بيبعته)،
+  /// والمستخدم يعدّله ويبعت — زي واتساب.
+  Future<void> _insertQuickReply() async {
+    await QuickRepliesStore.instance.load();
+    if (!mounted) return;
+    final String? text = await showQuickRepliesSheet(context);
+    if (text == null || !mounted) return;
+    setState(() {
+      _input.text = text;
+      _input.selection = TextSelection.collapsed(offset: text.length);
+    });
+    _composerFocus.requestFocus();
   }
 
   Future<void> _copyMessageText(ChatMessage message) async {
@@ -11989,14 +12036,6 @@ class _ChatScreenState extends State<ChatScreen>
   ///
   /// الهيدر والكومبوزر كانوا بيقروا قياسات ثابتة (22px أيقونة، 46px زر،
   /// 40px أفاتار)، فالتكبير 2.0 كان بيكبّر الرسايل وبس.
-  /// الهيدر مضغوط؟ بنحسب العرض الفعلي بعد التكبير: 412 مع تكبير 2.0
-  /// محتاجة نفس مساحة 206، فبتتعامل زي شاشة ضيقة. لازم الهيدر والقايمة
-  /// يستخدموا نفس الشرط، وإلا أزرار بتختفي من غير ما تظهر في القايمة.
-  bool _compactHeader(BuildContext context) =>
-      MediaQuery.sizeOf(context).width /
-          MediaQuery.textScalerOf(context).scale(1) <
-      380;
-
   double _scaled(BuildContext context, double value, {double maxFactor = 2}) =>
       MediaQuery.textScalerOf(context)
           .scale(value)
@@ -12036,107 +12075,306 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  /// عناصر قائمة خيارات المحادثة (نفس البنود اللي كانت في زرار النقط).
+  /// بنود قائمة ⋮ في المحادثة — ترتيب واتساب بالحرف (ب-١٠): مجموعات
+  /// بخطوط فاصلة، وبندين عليهم قائمة فرعية (كتم الإشعارات، إضافة إلى القائمة).
+  ///
+  /// البنود اللي واتساب بيحطها ومش قابلة للتنفيذ عندنا متشالة مش مزيّنة:
+  /// «إضافة إلى جهات الاتصال» (البروفايل مالوش رقم نضيفه لدفتر الجهات)،
+  /// و«إرسال رابط المكالمة» و«مكالمة جماعية جديدة» (مفيش مكالمات جماعية
+  /// ولا روابط مكالمات في التطبيق).
   List<PopupMenuEntry<String>> _chatMenuItems() => <PopupMenuEntry<String>>[
-        // البحث لازم يبقى متاح على كل المقاسات: أيقونة الهيدر بتختفي على
-        // العرض الضيق، فمن غيره مفيش طريقة تدوّر جوه الشات على الموبايل.
-        const PopupMenuItem<String>(
-          value: 'search',
-          child: Text('بحث في المحادثة'),
+        _menuItem('info', 'معلومات جهة الاتصال'),
+        _menuItem('search', 'بحث'),
+        _menuItem('select', 'تحديد الرسائل'),
+        const PopupMenuDivider(height: 1),
+        _menuItem('mute', 'كتم الإشعارات', submenu: true),
+        _menuItem('disappearing', 'الرسائل ذاتية الاختفاء'),
+        _menuItem('theme', 'سمة الدردشة'),
+        _menuItem(
+          'favourite',
+          ChatFavouritesStore.instance.contains(widget.chat.id)
+              ? 'إزالة من المفضلة'
+              : 'إضافة إلى المفضلة',
         ),
-        // «تحديد رسايل»: واتساب بيحطّه في ⋮، وبيفتح وضع التحديد فاضي من
-        // غير ما تحدد رسالة الأول.
-        const PopupMenuItem<String>(
-          value: 'select',
-          child: Text('تحديد رسايل'),
+        _menuItem('list', 'إضافة إلى القائمة', submenu: true),
+        const PopupMenuDivider(height: 1),
+        _menuItem('export', 'تصدير الدردشة'),
+        _menuItem(
+          'archive',
+          _flags.archived ? 'إعادة فتح الدردشة' : 'إغلاق الدردشة',
         ),
-        // «معلومات المحادثة»: الشاشة كانت موجودة ومحدش بيفتحها — لا من هنا
-        // ولا من الهيدر. البند ده هو المدخل الوحيد، ومكانه بعد «تحديد
-        // رسايل» عشان يبقى قريب من أعلى القائمة زي واتساب.
-        const PopupMenuItem<String>(
-          value: 'info',
-          child: Text('معلومات المحادثة'),
-        ),
-        if (!_flags.muted) ...[
-          const PopupMenuItem<String>(
-            value: 'mute8',
-            child: Text('اكتم ٨ ساعات'),
-          ),
-          const PopupMenuItem<String>(
-              value: 'mute7', child: Text('اكتم أسبوع')),
-          const PopupMenuItem<String>(
-              value: 'muteForever', child: Text('اكتم دائماً')),
-        ] else
-          const PopupMenuItem<String>(
-              value: 'unmute', child: Text('إلغاء الكتم')),
-        PopupMenuItem<String>(
-          value: 'pin',
-          child: Text(_flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
-        ),
-        const PopupMenuItem<String>(
-          value: 'wallpaper',
-          child: Text('خلفية المحادثة'),
-        ),
-        PopupMenuItem<String>(
-          value: 'disappearing',
-          child: Text(
-            _disappearingSeconds > 0
-                ? 'الرسايل المختفية: ${_disappearingLabel(_disappearingSeconds)}'
-                : 'الرسايل المختفية',
-          ),
-        ),
-        // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
-        // عشان الوظايف تفضل موجودة مش مخفية. البحث مش منهم: له بند فوق
-        // أصلًا، وبند تاني بنفس الوظيفة = عنصر زيادة في القائمة.
-        // نفس شرط الهيدر: مفيش مكالمة في محادثة محظورة، حتى في القائمة
-        // اللي بتعوّض الأيقونة على العرض الضيق.
-        if (_compactHeader(context) && !widget.chat.isGroup && !_otherBlocked)
-          const PopupMenuItem<String>(
-            value: 'call',
-            child: Text('مكالمة صوتية'),
-          ),
-        if (_compactHeader(context) && !widget.chat.isGroup)
-          const PopupMenuItem<String>(
-            value: 'callHistory',
-            child: Text('سجل المكالمات'),
-          ),
+        const PopupMenuDivider(height: 1),
+        // زيادة عندنا (مش في واتساب): لينك المحادثة. كان البند الوحيد اللي
+        // بيوصله، وشيله كان هيخسّر المستخدم حاجة شغالة.
+        _menuItem('copyLink', 'انسخ رابط المحادثة'),
+        const PopupMenuDivider(height: 1),
+        if (!_isSavedChat) _menuItem('report', 'الإبلاغ'),
         if (!widget.chat.isGroup)
+          _menuItem('block', _otherBlocked ? 'إلغاء الحظر' : 'حظر'),
+        _menuItem('clear', 'مسح الدردشة'),
+        _menuItem('deleteChat', 'حذف الدردشة'),
+      ];
+
+  /// بند قائمة نصّي بارتفاع ٤٠ (نفس بند قايمة المحادثات)، وبسهم على اللي
+  /// له قائمة فرعية.
+  PopupMenuItem<String> _menuItem(
+    String value,
+    String label, {
+    bool submenu = false,
+  }) =>
+      PopupMenuItem<String>(
+        value: value,
+        height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+        padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (submenu)
+              Icon(
+                Icons.chevron_left_rounded,
+                size: Sizes.iconSm,
+                color: context.colors.textSecondary,
+              ),
+          ],
+        ),
+      );
+
+  /// قائمة فرعية تحت زر ⋮ (زي «كتم الإشعارات ▸»). بترجّع اللي اتختار.
+  Future<String?> _openChatSubmenu(
+    String semanticLabel,
+    List<PopupMenuEntry<String>> items,
+  ) {
+    final Size screen = MediaQuery.sizeOf(context);
+    final double top = MediaQuery.paddingOf(context).top + Space.u48;
+    return showAppMenu<String>(
+      context: context,
+      anchor: Rect.fromLTWH(screen.width - Space.u8 - 1, top - 1, 1, 1),
+      semanticLabel: semanticLabel,
+      items: items,
+    );
+  }
+
+  /// «كتم الإشعارات ▸»: نفس مدد واتساب (٨ ساعات، أسبوع، دائمًا).
+  Future<void> _openMuteSubmenu() async {
+    final String? chosen = await _openChatSubmenu(
+      'كتم الإشعارات',
+      <PopupMenuEntry<String>>[
+        if (!_flags.muted) ...<PopupMenuEntry<String>>[
+          _menuItem('mute8', '٨ ساعات'),
+          _menuItem('mute7', 'أسبوع'),
+          _menuItem('muteForever', 'دائمًا'),
+        ] else
+          _menuItem('unmute', 'إلغاء الكتم'),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    await _chatMenu(chosen);
+  }
+
+  /// «إضافة إلى القائمة ▸»: القوائم المخصصة وعلامة على اللي المحادثة
+  /// جواها، وبند «قائمة جديدة» في الآخر.
+  Future<void> _openAddToListSubmenu() async {
+    final ChatCustomListsStore store = ChatCustomListsStore.instance;
+    await store.load();
+    if (!mounted) return;
+    final List<ChatCustomList> lists = store.lists.value;
+    final String? chosen = await _openChatSubmenu(
+      'إضافة إلى القائمة',
+      <PopupMenuEntry<String>>[
+        for (final ChatCustomList list in lists)
           PopupMenuItem<String>(
-            value: 'block',
-            child: Text(_otherBlocked ? 'إلغاء الحظر' : 'حظر'),
+            value: 'list:' + list.id,
+            height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
+            padding:
+                const EdgeInsets.symmetric(horizontal: Space.u16),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  list.contains(widget.chat.id)
+                      ? Icons.check_rounded
+                      : Icons.playlist_add_rounded,
+                  size: Sizes.iconSm,
+                  color: context.colors.textSecondary,
+                ),
+                const SizedBox(width: Space.u12),
+                Expanded(
+                  child: Text(
+                    list.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
-          const PopupMenuItem<String>(
-            value: 'rename',
-            child: Text('اسم المجموعة'),
-          ),
-        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
-          const PopupMenuItem<String>(
-            value: 'photo',
-            child: Text('صورة المجموعة'),
-          ),
-        if (widget.chat.isGroup && widget.chat.myRole != ChatRole.owner)
-          const PopupMenuItem<String>(
-            value: 'leave',
-            child: Text('اخرج من المجموعة'),
-          ),
-        // لينك المحادثة: messenger://chat/<id> — بيفتحها على أي جهاز فيه
-        // التطبيق من غير ما يدوّر عليها في القايمة.
-        const PopupMenuItem<String>(
-          value: 'copyLink',
-          child: Text('انسخ رابط المحادثة'),
+        if (lists.isNotEmpty) const PopupMenuDivider(height: 1),
+        _menuItem('new', 'قائمة جديدة'),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    if (chosen == 'new') {
+      await _createListWithChat();
+      return;
+    }
+    if (!chosen.startsWith('list:')) return;
+    final String listId = chosen.substring('list:'.length);
+    final ChatCustomList? list = store.byId(listId);
+    if (list == null) return;
+    final bool member = list.contains(widget.chat.id);
+    await store.setMember(listId, widget.chat.id, !member);
+    if (!mounted) return;
+    _toast(member ? 'اتشالت من «' + list.name + '»' : 'اتضافت لـ«' + list.name + '»');
+  }
+
+  /// قائمة جديدة من جوّه المحادثة: الاسم بس، والمحادثة دي بتتحط جواها.
+  Future<void> _createListWithChat() async {
+    final String? name = await _askListName();
+    if (name == null || !mounted) return;
+    final ChatCustomList? created =
+        await ChatCustomListsStore.instance.createWithChat(name, widget.chat.id);
+    if (!mounted) return;
+    _toast(created == null
+        ? 'اكتب اسم للقائمة'
+        : 'اتعملت «' + created.name + '» وضفت لها المحادثة');
+  }
+
+  /// حوار اسم القائمة (من غير controller: الحوار بيقفل بحركة، والـcontroller
+  /// كان بيتشال قبل ما الـTextField يخلص رسم فينهار).
+  Future<String?> _askListName() async {
+    String typed = '';
+    final String? name = await showAppDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('قائمة جديدة'),
+        content: TextField(
+          autofocus: true,
+          maxLength: ChatCustomListsStore.maxNameLength,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(hintText: 'اسم القائمة'),
+          onChanged: (String text) => typed = text,
+          onSubmitted: (String text) => Navigator.of(dialogContext).pop(text),
         ),
-        PopupMenuItem<String>(
-          value: 'report',
-          child: Text(
-            widget.chat.isGroup ? 'إبلاغ عن المجموعة' : 'إبلاغ عن الشخص',
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
           ),
-        ),
-        const PopupMenuItem<String>(
-          value: 'clear',
-          child: Text('امسح المحادثة عندي'),
-        ),
-  ];
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(typed),
+            child: const Text('إنشاء'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return null;
+    return name;
+  }
+
+  /// «تصدير الدردشة»: بيكتب المحادثة نص (تاريخ + مرسل + رسالة) وينسخه.
+  ///
+  /// مفيش مشاركة ملف .txt: التطبيق مش فيه حزمة مشاركة ملفات، وزر بيفتح
+  /// حاجة مش موجودة أسوأ من بند بيقول الحقيقة.
+  Future<void> _exportChat() async {
+    final List<ChatMessage> messages = _visible();
+    if (messages.isEmpty) {
+      _toast('مفيش رسايل تتصدّر');
+      return;
+    }
+    final StringBuffer out = StringBuffer();
+    out.writeln(widget.chat.titleFor(widget.me.id));
+    DateTime? day;
+    for (final ChatMessage message in messages) {
+      final DateTime at = message.createdAt.toLocal();
+      if (day == null ||
+          day.year != at.year ||
+          day.month != at.month ||
+          day.day != at.day) {
+        day = at;
+        out.writeln();
+        out.writeln('— ' + _exportDate(at) + ' —');
+      }
+      final String sender = message.senderId == widget.me.id
+          ? 'أنا'
+          : widget.chat.nameOf(message.senderId);
+      final String body = message.isDeleted
+          ? 'تم حذف هذه الرسالة'
+          : (message.content.trim().isEmpty
+              ? '[' + message.type + ']'
+              : message.content.trim());
+      out.writeln(_exportTime(at) + ' ' + sender + ': ' + body);
+    }
+    await Clipboard.setData(ClipboardData(text: out.toString()));
+    if (mounted) _toast('اتنسخت المحادثة كنص');
+  }
+
+  static String _two(int value) => value.toString().padLeft(2, '0');
+
+  static String _exportDate(DateTime at) =>
+      at.year.toString() + '-' + _two(at.month) + '-' + _two(at.day);
+
+  static String _exportTime(DateTime at) =>
+      _two(at.hour) + ':' + _two(at.minute);
+
+  /// «إغلاق الدردشة» = أرشفة شخصية: بتختفي من القايمة وبترجع من المؤرشفة.
+  Future<void> _toggleArchiveChat() async {
+    final bool archived = _flags.archived;
+    try {
+      await widget.repository.setChatArchived(widget.chat.id, !archived);
+      await _loadFlags();
+      if (!mounted) return;
+      _toast(archived ? 'رجعت للقايمة' : 'اتقفلت — هتلاقيها في المؤرشفة');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// «إضافة إلى المفضلة» من قائمة المحادثة (نفس مخزن شريحة «المفضلة»).
+  Future<void> _toggleFavouriteChat() async {
+    await ChatFavouritesStore.instance.load();
+    final bool was = ChatFavouritesStore.instance.contains(widget.chat.id);
+    await ChatFavouritesStore.instance.toggle(widget.chat.id);
+    if (!mounted) return;
+    setState(() {});
+    _toast(was ? 'اتشالت من المفضلة' : 'اتضافت للمفضلة');
+  }
+
+  /// «حذف الدردشة»: بتتشال للطرفين (RPC `delete_chat`)، وبعدها بنخرج من
+  /// الشاشة لأن المحادثة مش موجودة.
+  Future<void> _deleteChatEverywhere() async {
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('حذف الدردشة؟'),
+        content: const Text('المحادثة هتتشال من عندك وعند الطرف التاني.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    try {
+      await widget.repository.deleteChat(widget.chat.id);
+      if (!mounted) return;
+      _toast('اتحذفت المحادثة');
+      Navigator.of(context).maybePop();
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
 
   /// قائمة خيارات المحادثة من هيدر AppHeader: الأزرار هناك أيقونة + دالة،
   /// فبنفتح نفس القائمة برمجيًا تحت الزرار.
@@ -12155,6 +12393,11 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _openChatMenu() async {
+    // المفضلة والقوائم محلية وبتتحمّل مرة واحدة: من غير التحميل، بند
+    // «إضافة إلى المفضلة» بيظهر على محادثة متضافة فعلًا.
+    await ChatFavouritesStore.instance.load();
+    await ChatCustomListsStore.instance.load();
+    if (!mounted) return;
     // `showAppMenu` بدل `showMenu`: نفس البنود ونفس مكانها تحت الزرار، بس
     // بخلفية معتمة وراها. `showMenu` بتفتح على خلفية شفافة، فاسم المحادثة
     // والرسايل ورا القائمة كانوا بيتقروا مع بنودها.

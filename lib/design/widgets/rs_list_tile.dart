@@ -26,6 +26,7 @@ class RsListTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.onLongPress,
+    this.onSecondaryTap,
     this.enabled = true,
     this.showChevron = false,
     this.isDestructive = false,
@@ -65,6 +66,12 @@ class RsListTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// كليك يمين على الصف (ماوس/ويب) — بيفتح قائمة الصف عند مكان المؤشر،
+  /// والضغطة المطولة على اللمس بتفضل زي ما هي (تحديد).
+  /// البارامتر بياخد مكان المؤشر على الشاشة عشان القائمة تفتح عنده.
+  final ValueChanged<Offset>? onSecondaryTap;
+
   final bool enabled;
 
   /// سهم في آخر الصف (بيتقلب مع اتجاه الكتابة).
@@ -124,6 +131,10 @@ class RsListTile extends StatelessWidget {
         child: InkWell(
           onTap: active ? onTap : null,
           onLongPress: enabled ? onLongPress : null,
+          onSecondaryTapUp: enabled && onSecondaryTap != null
+              ? (TapUpDetails details) =>
+                  onSecondaryTap!(details.globalPosition)
+              : null,
           borderRadius: BorderRadius.circular(context.radii.md),
           splashFactory: InkSparkle.splashFactory,
           overlayColor: WidgetStateProperty.resolveWith((Set<WidgetState> states) {

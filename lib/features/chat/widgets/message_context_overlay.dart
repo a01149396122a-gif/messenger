@@ -19,6 +19,13 @@ class MessageContextAction {
   static const String idSelect = 'select';
   static const String idReply = 'reply';
 
+  /// «تفاعل»: بيفتح منتقي الإيموجي ويحط التفاعل — نفس بند واتساب في قائمة
+  /// الرسالة (فوقه شريط التفاعلات السريع في نفس النافذة).
+  static const String idReact = 'react';
+
+  /// «ردود سريعة»: نصوص جاهزة المستخدم كتبها، بتتحط في حقل الكتابة.
+  static const String idQuickReply = 'quickReply';
+
   /// «رد خاص»: رد باقتباس على شخص بعينه في جروب.
   static const String idReplyPrivately = 'replyPrivately';
   static const String idPin = 'pin';
@@ -104,34 +111,33 @@ class MessageContextAction {
         label: 'رد على الرسالة',
         icon: Icons.reply_outlined,
       ),
-      // «رد خاص» متشال من القائمة مؤقتًا: الكود كان بيكتب `private_to` في
-      // الميتاداتا ومفيش أي حاجة بتقراه، فالرسالة كانت بتظهر لكل أعضاء
-      // الجروب والمستخدم فاكرها خاصة. الرد اللي الكل بيقراه أسوأ من عدم
-      // وجوده. الحقل والثابت باقيين في الموديل، والتفعيل محتاج فلترة على
-      // مستوى الاستعلام/RLS الأول — مش تعديل واجهة.
-      if (!isDeleted && canPin)
-        MessageContextAction(
-          id: isPinned ? idUnpin : idPin,
-          label: isPinned ? 'شيل التثبيت' : 'ثبّت الرسالة',
-          icon: isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-        ),
+      // ترتيب واتساب من هنا: نسخ ← تفاعل ← إعادة توجيه ← تثبيت ← تمييز
+      // بنجمة ← حذف. «ردود سريعة» مكانها بعد النجمة، و«معلومات الرسالة»
+      // و«مشاركة» زيادة عندنا (بيشتغلوا فعلًا) بعدهم.
       if (!isDeleted && hasText)
         const MessageContextAction(
           id: idCopy,
           label: 'انسخ النص',
           icon: Icons.copy_all_outlined,
         ),
-      if (!isDeleted && hasText)
+      if (!isDeleted)
         const MessageContextAction(
-          id: idShare,
-          label: 'مشاركة',
-          icon: Icons.ios_share_rounded,
+          id: idReact,
+          label: 'تفاعل',
+          icon: Icons.emoji_emotions_outlined,
         ),
-      MessageContextAction(
-        id: idInfo,
-        label: 'معلومات الرسالة',
-        icon: Icons.info_outline_rounded,
-      ),
+      if (!isDeleted)
+        const MessageContextAction(
+          id: idForward,
+          label: 'تحويل',
+          icon: Icons.forward_outlined,
+        ),
+      if (!isDeleted && canPin)
+        MessageContextAction(
+          id: isPinned ? idUnpin : idPin,
+          label: isPinned ? 'شيل التثبيت' : 'ثبّت الرسالة',
+          icon: isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+        ),
       if (!isDeleted)
         MessageContextAction(
           id: isStarred ? idUnstar : idStar,
@@ -140,9 +146,20 @@ class MessageContextAction {
         ),
       if (!isDeleted)
         const MessageContextAction(
-          id: idForward,
-          label: 'تحويل',
-          icon: Icons.forward_outlined,
+          id: idQuickReply,
+          label: 'ردود سريعة',
+          icon: Icons.quickreply_outlined,
+        ),
+      MessageContextAction(
+        id: idInfo,
+        label: 'معلومات الرسالة',
+        icon: Icons.info_outline_rounded,
+      ),
+      if (!isDeleted && hasText)
+        const MessageContextAction(
+          id: idShare,
+          label: 'مشاركة',
+          icon: Icons.ios_share_rounded,
         ),
       if (canEdit)
         const MessageContextAction(

@@ -1,5 +1,5 @@
 // عطل ٢٥٣:
-// ١) «مميزة بنجمة» في قائمة ⋮ كان بيحوّل القايمة لفلتر «المفضلة» (محادثات
+// ١) «الرسائل المميزة بنجمة» في قائمة ⋮ كان بيحوّل القايمة لفلتر «المفضلة» (محادثات
 //    مفضّلة) بدل ما يفتح شاشة الرسايل المميزة.
 // ٢) الرجوع لتبويب «الدردشات» كان بيسيب آخر فلتر، فلو كان «المفضلة» وهي
 //    فاضية المستخدم يلاقي قايمة فاضية بدل محادثاته.
@@ -60,12 +60,12 @@ void main() {
   Future<void> drainTimers(WidgetTester tester) =>
       tester.pump(const Duration(minutes: 2));
 
-  testWidgets('«مميزة بنجمة» بتفتح شاشة الرسايل المميزة', (WidgetTester t) async {
+  testWidgets('«الرسائل المميزة بنجمة» بتفتح شاشة الرسايل المميزة', (WidgetTester t) async {
     await pumpList(t);
 
     await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(PopupMenuItem<String>, 'مميزة بنجمة'));
+    await t.tap(find.widgetWithText(PopupMenuItem<String>, 'الرسائل المميزة بنجمة'));
     await t.pumpAndSettle();
 
     expect(find.byType(StarredScreen), findsOneWidget,

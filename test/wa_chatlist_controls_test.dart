@@ -126,11 +126,11 @@ void main() {
     expect(find.byTooltip('خيارات'), findsOneWidget);
   });
 
-  testWidgets('«مميزة بنجمة» في ⋮ بتفتح شاشة المحفوظات', (t) async {
+  testWidgets('«الرسائل المميزة بنجمة» في ⋮ بتفتح شاشة المحفوظات', (t) async {
     await _pump(t);
     await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(PopupMenuItem<String>, 'مميزة بنجمة'));
+    await t.tap(find.widgetWithText(PopupMenuItem<String>, 'الرسائل المميزة بنجمة'));
     await t.pumpAndSettle();
     expect(find.byType(StarredScreen), findsOneWidget);
     expect(t.takeException(), isNull);
@@ -220,8 +220,8 @@ void main() {
   testWidgets('الضغط المطول بيفتح منيو المحادثة', (t) async {
     await _pump(t);
     await _openChatSheet(t, 'منى');
-    // البند الحقيقي في منيو المحادثة (مش «كتم» المجردة).
-    expect(find.text('اكتم ٨ ساعات'), findsOneWidget);
+    // البند الحقيقي في منيو المحادثة (مش «كتم» المجردة) — وله قائمة فرعية.
+    expect(find.text('كتم الإشعارات'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

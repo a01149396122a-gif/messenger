@@ -1,4 +1,4 @@
-// «امسح المحادثة عندي»: النداء للسيرفر فوري، والتوست مايكدبش.
+// «مسح الدردشة»: النداء للسيرفر فوري، والتوست مايكدبش.
 //
 // العيب اللي كان: المسح بيتأجل ٦ ثواني (مهلة تراجع) والتوست «اتمسحت»
 // بيظهر فورًا قبله. لو الشاشة اتدمرت في المهلة، النداء ممكن ما يوصلش —
@@ -43,7 +43,7 @@ void main() {
   });
 
   Future<void> openChat(WidgetTester tester, FakeRepository repo) async {
-    // القائمة ١٠ بنود، وآخرها «امسح المحادثة عندي» — بنكبّر السطح عشان
+    // القائمة بقت بنود واتساب (ب-١٠)، و«مسح الدردشة» جوّاها — بنكبّر السطح عشان
     // البند يبان من غير سكرول.
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1;
@@ -63,7 +63,7 @@ void main() {
   Future<void> tapClear(WidgetTester tester) async {
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('امسح المحادثة عندي'));
+    await tester.tap(find.text('مسح الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();

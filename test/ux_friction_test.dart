@@ -158,12 +158,14 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    expect(find.text('تحديد كمقروء'), findsOneWidget);
-    expect(find.text('اكتم ٨ ساعات'), findsOneWidget);
-    expect(find.text('ثبّت المحادثة'), findsOneWidget);
-    expect(find.text('امسح المحادثة عندي'), findsOneWidget);
+    // نصوص ك-١: «تمييز كمقروءة» · «كتم الإشعارات» · «تثبيت الدردشة» ·
+    // «مسح الدردشة».
+    expect(find.text('تمييز كمقروءة'), findsOneWidget);
+    expect(find.text('كتم الإشعارات'), findsOneWidget);
+    expect(find.text('تثبيت الدردشة'), findsOneWidget);
+    expect(find.text('مسح الدردشة'), findsOneWidget);
 
-    await tester.tap(find.text('تحديد كمقروء'));
+    await tester.tap(find.text('تمييز كمقروءة'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('markRead:3'));
     expect(find.text('٢'), findsNothing);
@@ -181,7 +183,10 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اكتم ٨ ساعات'));
+    // «كتم الإشعارات» قائمة فرعية (ب-١٠): بنفتحها وبنختار المدة.
+    await tester.tap(find.text('كتم الإشعارات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('٨ ساعات'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatMute:chat-1'));
     // علامة الكتم بانت في الصف على طول (الموجة الذهبية غيّرت الأيقونة
@@ -190,8 +195,14 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('كتم الإشعارات'));
+    await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
-    await tester.tap(find.text('ثبّت المحادثة'));
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    await openChatActions(tester, 'سارة');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تثبيت الدردشة'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatPin:chat-1:true'));
   });
@@ -208,13 +219,18 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    expect(find.text('اكتم دائماً'), findsOneWidget);
-    await tester.tap(find.text('اكتم دائماً'));
+    // «كتم الإشعارات» قائمة فرعية (ب-١٠) وفيها «دائمًا».
+    await tester.tap(find.text('كتم الإشعارات'));
+    await tester.pumpAndSettle();
+    expect(find.text('دائمًا'), findsOneWidget);
+    await tester.tap(find.text('دائمًا'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatMute:chat-1'));
     // العلامة بانت في الصف على طول، والكتم بيفضل مفتوح مش بيقفل بعد ٨ ساعات.
     expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
     await openChatActions(tester, 'سارة');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كتم الإشعارات'));
     await tester.pumpAndSettle();
     expect(find.text('إلغاء الكتم'), findsOneWidget);
     expect(find.text('اكتم دائماً'), findsNothing);
@@ -239,7 +255,7 @@ void main() {
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
     // الشيت بيتسكرول، فمفيش بند بيتقص ولا الشاشة بتطفح.
-    expect(find.text('امسح المحادثة عندي'), findsOneWidget);
+    expect(find.text('مسح الدردشة'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -256,9 +272,9 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('امسح المحادثة عندي'));
+    await tester.ensureVisible(find.text('مسح الدردشة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('امسح المحادثة عندي'));
+    await tester.tap(find.text('مسح الدردشة'));
     await tester.pumpAndSettle();
     expect(find.text('تمسح المحادثة؟'), findsOneWidget);
 
@@ -282,9 +298,9 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('أرشفة'));
+    await tester.ensureVisible(find.text('أرشفة الدردشة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('أرشفة'));
+    await tester.tap(find.text('أرشفة الدردشة'));
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('setChatArchived:chat-1:true'));
@@ -302,9 +318,9 @@ void main() {
     // الرجوع من الأرشيف.
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('رجّعها للقايمة'));
+    await tester.ensureVisible(find.text('إلغاء الأرشفة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('رجّعها للقايمة'));
+    await tester.tap(find.text('إلغاء الأرشفة'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatArchived:chat-1:false'));
     expect(find.text('مفيش محادثات مؤرشفة'), findsOneWidget);
@@ -352,7 +368,7 @@ void main() {
     expect(find.text('كلام'), findsNothing);
   });
 
-  testWidgets('تحديد كغير مقروء بيرجّع الشارة', (tester) async {
+  testWidgets('تمييز كغير مقروءة بيرجّع الشارة', (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
@@ -365,8 +381,8 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    expect(find.text('تحديد كغير مقروء'), findsOneWidget);
-    await tester.tap(find.text('تحديد كغير مقروء'));
+    expect(find.text('تمييز كغير مقروءة'), findsOneWidget);
+    await tester.tap(find.text('تمييز كغير مقروءة'));
     await tester.pumpAndSettle();
 
     // الشارة بترجع، ومفيش نداء سيرفر: علامة القراءة عند الطرف التاني
@@ -414,9 +430,9 @@ void main() {
 
     await openChatActions(tester, 'سارة');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('أرشفة'));
+    await tester.ensureVisible(find.text('أرشفة الدردشة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('أرشفة'));
+    await tester.tap(find.text('أرشفة الدردشة'));
     await tester.pumpAndSettle();
 
     expect(find.text('كل محادثاتك في الأرشيف'), findsOneWidget);

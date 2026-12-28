@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
-import 'package:messenger/features/calls/call_history_screen.dart';
 import 'package:messenger/features/chat/new_group_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
@@ -99,13 +98,14 @@ Future<FakeRepository> _pump(WidgetTester tester) async {
   return r;
 }
 
-/// البنود بترتيب فريم ٠٠٢ من فوق لتحت.
+/// البنود الستة بترتيب واتساب (ب-٧) من فوق لتحت.
 const List<String> _expected = <String>[
   'مجموعة جديدة',
-  'مميزة بنجمة',
-  'قراءة الكل',
-  'المكالمات',
-  'الإعدادات',
+  'الرسائل المميزة بنجمة',
+  'تحديد الدردشات',
+  'تمييز كل الدردشات كمقروءة',
+  'قفل التطبيق',
+  'تسجيل الخروج',
 ];
 
 /// صف القائمة بس — «المكالمات» مثلًا موجودة كمان في البار السفلي، فالبحث
@@ -132,44 +132,45 @@ void main() {
     }
   });
 
-  testWidgets('«مميزة بنجمة» بتفتح شاشة المحفوظات', (WidgetTester t) async {
+  testWidgets('«الرسائل المميزة بنجمة» بتفتح شاشة المحفوظات',
+      (WidgetTester t) async {
     await _pump(t);
     await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(_menuRow('مميزة بنجمة'));
+    await t.tap(_menuRow('الرسائل المميزة بنجمة'));
     await t.pumpAndSettle();
     expect(find.byType(StarredScreen), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('«الإعدادات» بتفتح شاشة الإعدادات', (WidgetTester t) async {
+  testWidgets('الإعدادات بقت أيقونة في الهيدر (مش بند في القائمة)',
+      (WidgetTester t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('خيارات'));
-    await t.pumpAndSettle();
-    await t.tap(_menuRow('الإعدادات'));
+    await t.tap(find.byTooltip('الإعدادات'));
     await t.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('«المكالمات» بتفتح تاب المكالمات', (WidgetTester t) async {
+  testWidgets('«تحديد الدردشات» بتفتح وضع التحديد', (WidgetTester t) async {
     await _pump(t);
     await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(_menuRow('المكالمات'));
+    await t.tap(_menuRow('تحديد الدردشات'));
     await t.pumpAndSettle();
-    expect(find.byType(CallHistoryScreen), findsOneWidget);
+    // شريط التحديد بيظهر بعدد صفر لحد ما المستخدم يختار صف.
+    expect(find.text('٠ محددة'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('«قراءة الكل» بتنادي markRead لكل محادثة فيها غير مقروء',
-      (WidgetTester t) async {
+  testWidgets('«تمييز كل الدردشات كمقروءة» بتنادي markRead لكل محادثة فيها '
+      'غير مقروء', (WidgetTester t) async {
     final FakeRepository repo = await _pump(t);
     expect(repo.calls.where((String c) => c.startsWith('markRead')), isEmpty,
         reason: 'مفيش markRead قبل ما ندوس');
     await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(_menuRow('قراءة الكل'));
+    await t.tap(_menuRow('تمييز كل الدردشات كمقروءة'));
     await t.pumpAndSettle();
     final List<String> reads =
         repo.calls.where((String c) => c.startsWith('markRead')).toList();

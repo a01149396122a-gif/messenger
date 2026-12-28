@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../data/chat_lists_prefs.dart';
+import '../../data/chat_custom_lists.dart';
+import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
@@ -52,6 +54,64 @@ class ListsSettingsScreen extends StatelessWidget {
                                 prefs.setVisible(chip, next),
                           ),
                       ],
+                    ),
+                    // القوائم المخصصة: كل قائمة بعدد محادثاتها، مع تعديل
+                    // الاسم والحذف. القائمة نفسها بتظهر كشريحة فوق القايمة،
+                    // والمحادثات بتتضاف لها من «إضافة إلى القائمة» في
+                    // قائمة المحادثة أو من شريحة السهم فوق القايمة.
+                    const SettingsKitLabel('قوائم مخصصة'),
+                    ValueListenableBuilder<List<ChatCustomList>>(
+                      valueListenable: ChatCustomListsStore.instance.lists,
+                      builder: (BuildContext context,
+                          List<ChatCustomList> lists, Widget? _) {
+                        if (lists.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              Space.u24,
+                              0,
+                              Space.u24,
+                              Space.u8,
+                            ),
+                            child: Text(
+                              'مفيش قوائم مخصصة. اعمل واحدة من شريحة السهم '
+                              'جنب الشرائح فوق قايمة المحادثات.',
+                              style: context.texts.bodySmall?.copyWith(
+                                color: context.colors.textSecondary,
+                                height: 1.5,
+                              ),
+                            ),
+                          );
+                        }
+                        return SettingsKitCard(
+                          children: <Widget>[
+                            for (final ChatCustomList list in lists)
+                              ListTile(
+                                leading: const Icon(Icons.playlist_play_rounded),
+                                title: Text(list.name),
+                                subtitle: Text(
+                                  '${Ar.number(list.chatIds.length)} محادثة',
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    IconButton(
+                                      tooltip: 'غيّر الاسم',
+                                      icon: const Icon(Icons.edit_outlined),
+                                      onPressed: () =>
+                                          _renameList(context, list),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'احذف القائمة',
+                                      icon: const Icon(Icons.delete_outline),
+                                      onPressed: () =>
+                                          _deleteList(context, list),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                     if (visible.length > 1) ...<Widget>[
                       const SettingsKitLabel('الترتيب'),
@@ -138,4 +198,60 @@ class _OrderRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// تغيير اسم قائمة مخصصة.
+Future<void> _renameList(BuildContext context, ChatCustomList list) async {
+  // من غير controller: الحوار بيقفل بحركة والـTextField لسه بيرسم.
+  String typed = list.name;
+  final String? name = await showDialog<String>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: const Text('اسم القائمة'),
+      content: TextFormField(
+        initialValue: list.name,
+        autofocus: true,
+        maxLength: ChatCustomListsStore.maxNameLength,
+        textInputAction: TextInputAction.done,
+        onChanged: (String value) => typed = value,
+        onFieldSubmitted: (String value) =>
+            Navigator.of(dialogContext).pop(value),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(typed),
+          child: const Text('حفظ'),
+        ),
+      ],
+    ),
+  );
+  if (name == null || name.trim().isEmpty) return;
+  await ChatCustomListsStore.instance.rename(list.id, name);
+}
+
+/// حذف قائمة مخصصة (المحادثات نفسها مش بتتأثر).
+Future<void> _deleteList(BuildContext context, ChatCustomList list) async {
+  final bool? sure = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: Text('تحذف «' + list.name + '»؟'),
+      content: const Text('المحادثات اللي جواها مش هتتأثر — بس القايمة هتتشال.'),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('حذف'),
+        ),
+      ],
+    ),
+  );
+  if (sure != true) return;
+  await ChatCustomListsStore.instance.remove(list.id);
 }
