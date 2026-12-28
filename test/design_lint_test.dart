@@ -25,6 +25,7 @@ void main() {
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (_allowedDirs.any(entity.path.startsWith)) continue;
+      if (_isGenerated(entity.path)) continue;
       offenders.addAll(
         lintViolations(entity.path, entity.readAsStringSync()),
       );
@@ -45,6 +46,7 @@ void main() {
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (_allowedDirs.any(entity.path.startsWith)) continue;
+      if (_isGenerated(entity.path)) continue;
 
       final counts = ratchetCounts(entity.path, entity.readAsStringSync());
       final allowed = _ratchetBaseline[entity.path] ?? const <String, int>{};
@@ -176,11 +178,6 @@ final Map<String, List<RegExp>> _rules = <String, List<RegExp>>{
   'اسم خط مثبت': <RegExp>[RegExp(r'fontFamily\s*:')],
   'حجم خط مثبت': <RegExp>[RegExp(r'fontSize:\s*(?:\d|\?)')],
   'منحنى حركة مثبت': <RegExp>[RegExp(r'(?<![A-Za-z])Curves\.')],
-  'مدة حركة مثبتة': <RegExp>[
-    RegExp(
-      r'Duration\((?:milliseconds|seconds|microseconds|minutes|hours):\s*\d',
-    ),
-  ],
   'شفافية خام': <RegExp>[
     RegExp(r'withOpacity\(\s*' + _num),
     RegExp(r'withValues\(\s*alpha:\s*' + _num),
@@ -216,6 +213,25 @@ final Map<String, List<RegExp>> _rules = <String, List<RegExp>>{
   'شفافية withAlpha مثبتة': <RegExp>[RegExp(r'withAlpha\(\s*' + _num)],
   'شفافية Opacity مثبتة': <RegExp>[RegExp(r'Opacity\(opacity:\s*' + _num)],
 };
+
+/// قواعد بتتطبق على مجلدات الواجهة بس.
+///
+/// `Duration(seconds: 5)` في طبقة البيانات مهلة شبكة أو كاش، مش حركة — والقاعدة
+/// العامة كانت بتحمّر الفحص على حاجات مش عيوب تصميم. الحركة مكانها الواجهة.
+const List<String> _uiDirs = <String>['lib/features/', 'lib/widgets/'];
+
+final Map<String, List<RegExp>> _uiRules = <String, List<RegExp>>{
+  'مدة حركة مثبتة': <RegExp>[
+    RegExp(
+      r'Duration\((?:milliseconds|seconds|microseconds|minutes|hours):\s*\d',
+    ),
+  ],
+};
+
+/// ملفات مولّدة (`*.g.dart` / `*.freezed.dart`) مش كود مكتوب بإيد، ومفيش مكان
+/// فيها لتوكنز — استثناؤها مش تنازل، ده تعريف لنطاق الفحص.
+bool _isGenerated(String path) =>
+    path.endsWith('.g.dart') || path.endsWith('.freezed.dart');
 
 /// قواعد بترصد أرقام لسه موجودة في شاشات قديمة. مش مسموح تزيد؛ مسموح
 /// تنقص لما حد ينضّف (ratchet). أي ملف جديد لازم يبدأ من صفر.
@@ -269,7 +285,12 @@ List<String> lintViolations(String path, String raw) {
   final code = _withoutComments(raw);
   final offenders = <String>[];
 
-  for (final rule in _rules.entries) {
+  final rules = <String, List<RegExp>>{
+    ..._rules,
+    if (_uiDirs.any(path.startsWith)) ..._uiRules,
+  };
+
+  for (final rule in rules.entries) {
     for (final pattern in rule.value) {
       for (final match in pattern.allMatches(code)) {
         final tail = code.substring(match.end);

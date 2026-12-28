@@ -4477,6 +4477,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
+                // design-lint: ok (دايرة حالة ٨٠×٨٠ — محتاجة توكن حالة، دين مسجّل)
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
