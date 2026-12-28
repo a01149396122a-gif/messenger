@@ -996,6 +996,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// ده الشريط بيعدّي آخر الرسالة ويفضل ماشي لو `completed` ما وصلش.
   Duration _voiceTotal = Duration.zero;
 
+  /// التشغيل واقف مؤقتًا (مش خلص): الشريط والموضع بيفضلوا زي ما هم.
+  bool _voicePaused = false;
+
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
   ///
   /// النسبة Notifier لنفس سبب [_uploadProgress]: الضغط بيبلّغ تقدّم
@@ -10868,7 +10871,10 @@ class _ChatScreenState extends State<ChatScreen>
         type: 'voice',
         metadata: {
           ...media.toMetadata(path),
-          'duration': clip.duration.inSeconds,
+          // المدة بكسر عشري + بالملي: الثواني الصحيحة كانت بتقص 0.78 ث من
+          // مقطع 5.78، والعداد كان بيوقف عندها.
+          'duration': clip.duration.inMilliseconds / 1000,
+          'duration_ms': clip.duration.inMilliseconds,
           if (clip.waveform != null) 'waveform': clip.waveform,
         },
         replyTo: _replyingTo?.id,
@@ -10987,13 +10993,31 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (!mounted) return;
     final direct = kIsWeb && file == null;
-    if (_playingVoicePath == path && VoiceService.instance.isPlaying) {
-      await VoiceService.instance.stopPlayback();
+    final VoiceTapAction action = voiceTapAction(
+      sameMessage: _playingVoicePath == path && _playingVoiceUrl != null,
+      playing: VoiceService.instance.isPlaying,
+      paused: _voicePaused,
+    );
+    if (action == VoiceTapAction.pause) {
+      // نفس الرسالة:
+      // - شغالة: وقف مؤقت. الموضع بيفضل، ومفيش reset — الضغطة اللي بعدها
+      //   بتكمّل من نفس النقطة (كان بينادي stopPlayback فبيرجع للأول).
+      // - واقفة: كمّل من المكان اللي وقف عنده.
+      await VoiceService.instance.pausePlayback();
       _stopVoiceTick();
-      _voiceClock.reset();
-      _voicePosition.value = Duration.zero;
-      if (mounted) {
+      if (mounted) setState(() => _voicePaused = true);
+      return;
+    }
+    if (action == VoiceTapAction.resume) {
+      _voicePaused = false;
+      _startVoiceTick();
+      if (mounted) setState(() {});
+      final resumed = direct
+          ? await VoiceService.instance.play(_playingVoiceUrl!)
+          : await VoiceService.instance.playFile(url);
+      if (!resumed && mounted) {
         setState(() {
+          _voicePaused = false;
           _playingVoiceUrl = null;
           _playingVoicePath = null;
         });
@@ -11004,7 +11028,10 @@ class _ChatScreenState extends State<ChatScreen>
     // بتظهر على نسبة الرسالة اللي قبلها لحد ما أول نبضة توصل (كانت بتقف
     // عند ٤٥٪ وهي لسه ما بدأتش).
     _voiceClock.start();
-    _voiceTotal = Duration(seconds: message.voiceSeconds);
+    _voicePaused = false;
+    // المدة المخزّنة أساس بس: العداد بياخد طول الملف الحقيقي من المشغل
+    // أول ما يبقى معروف (شوف [_tickVoice]).
+    _voiceTotal = message.voiceDuration;
     _voicePosition.value = Duration.zero;
     _startVoiceTick();
     setState(() {
@@ -11124,7 +11151,7 @@ class _ChatScreenState extends State<ChatScreen>
       wavePlayed: wavePlayed,
       wavePending: wavePending,
       waveform: message.voiceWaveform,
-      playing: playing,
+      playing: playing && !_voicePaused,
       playingPath: playing ? _playingVoiceUrl : null,
       position: _voicePosition,
       seconds: message.voiceSeconds,
@@ -11172,6 +11199,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// نهاية الرسالة: المشغل يتوقف فعلًا والشريط يرجع لأولها زي واتساب.
   Future<void> _endVoicePlayback() async {
     _stopVoiceTick();
+    _voicePaused = false;
     // stop() مش pause(): بعد `completed` الـ`playing` لسه true، فالضغطة
     // الجاية على الزرار كانت هترجع من غير صوت.
     await VoiceService.instance.stopPlayback();
@@ -11183,6 +11211,15 @@ class _ChatScreenState extends State<ChatScreen>
         _playingVoicePath = null;
       });
     }
+  }
+
+  /// نهاية الرسالة للشريط: طول الملف الحقيقي من المشغل، وأطول من المدة
+  /// المخزّنة لو دي أقصر.
+  ///
+  /// الـmetadata بتخزّن المدة كعدد صحيح (5 لملف 5.78 ث)، والسقف ده كان
+  /// بيوقف التشغيل عند 5.0 والملف لسه فيه 0.78 — «بيقف قبل الآخر بـ12%».
+  Duration _voiceEnd(VoiceService voice) {
+    return voicePlaybackEnd(real: voice.duration, stored: _voiceTotal);
   }
 
   void _startVoiceTick() {
@@ -11208,7 +11245,7 @@ class _ChatScreenState extends State<ChatScreen>
       playing: voice.isPlaying,
       state: _voiceState,
       speed: voice.speed,
-      total: _voiceTotal,
+      total: _voiceEnd(voice),
     );
     if (next != before) _voicePosition.value = next;
     // وصلنا آخر الرسالة والمشغل ما بعتش `completed` (سيناريو الويب):

@@ -228,9 +228,30 @@ class AppLockService {
       biometricAvailable.value = false;
       return false;
     }
+    // الحقن بيتحترم هنا كمان: الاختبارات بتحط biometricOverride عشان تشغّل
+    // منطق القفل من غير بصمة حقيقية، والنداء المباشر للبلجن بيفضل معلّق
+    // (القناة مش موجودة في التست) وبيمنع الاختبار من إنه يخلص.
+    final Future<bool> Function()? override = biometricOverride;
+    if (override != null) {
+      try {
+        final available = await override();
+        biometricAvailable.value = available;
+        return available;
+      } catch (_) {
+        biometricAvailable.value = false;
+        return false;
+      }
+    }
     try {
-      final supported = await _localAuth.isDeviceSupported();
-      final canCheck = await _localAuth.canCheckBiometrics;
+      // مهلة: بلجن بيعلّق (منصة مش مدعومة أو قناة مقطوعة) مش المفروض يحبس
+      // فحص الإتاحة للأبد — القفل بيفضل شغّال بالرقم السري في كل الأحوال،
+      // والمستخدم كان بيشوف شاشة قفل معلّقة من غير سبب واضح.
+      final supported = await _localAuth
+          .isDeviceSupported()
+          .timeout(_biometricProbeTimeout, onTimeout: () => false);
+      final canCheck = await _localAuth
+          .canCheckBiometrics
+          .timeout(_biometricProbeTimeout, onTimeout: () => false);
       final available = supported && canCheck;
       biometricAvailable.value = available;
       return available;
@@ -239,6 +260,10 @@ class AppLockService {
       return false;
     }
   }
+
+  /// أقصى وقت نستناه لبلجن البصمة قبل ما نعتبره مش متاح.
+  static const Duration _biometricProbeTimeout =
+      Duration(seconds: 2); // design-lint: ok (مهلة بلجن، مش حركة)
 
   /// بيسجّل رقم سري ويفعّل القفل. الرقم نفسه مش بيتخزن.
   Future<void> enableWithPin(String pin) async {

@@ -226,8 +226,24 @@ class ChatMessage {
   }
 
   /// طول الرسالة الصوتية بالثواني (من الـ metadata).
-  int get voiceSeconds =>
-      ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();
+  ///
+  /// `floor` مش `round`: المدة بقت تتخزن بكسر عشري (5.781)، والتدوير كان
+  /// بيخلي مقطع 5.78 يبان «0:06» في الفقاعة. القديم المخزّن كعدد صحيح
+  /// (5.0) ما بيتغيّرش.
+  int get voiceSeconds => voiceDuration.inSeconds;
+
+  /// الطول الحقيقي للرسالة الصوتية.
+  ///
+  /// `duration_ms` هو المصدر الأدق؛ ولو مش موجود (رسايل قديمة) بنستخدم
+  /// الثواني المخزّنة. العداد بياخد طول الملف الحقيقي من المشغل فوق ده،
+  /// بس ده الأساس لما المشغل لسه ما عملش `ready`.
+  Duration get voiceDuration {
+    final int? ms = (metadata?['duration_ms'] as num?)?.toInt();
+    if (ms != null && ms > 0) return Duration(milliseconds: ms);
+    final double seconds = (metadata?['duration'] as num?)?.toDouble() ?? 0;
+    if (seconds <= 0) return Duration.zero;
+    return Duration(milliseconds: (seconds * 1000).round());
+  }
 
   bool get isDeleted => deletedAt != null;
 

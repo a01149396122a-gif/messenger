@@ -566,6 +566,18 @@ class VoiceService {
     }
   }
 
+  /// إيقاف مؤقت: الموضع بيفضل زي ما هو، والاستكمال بيكمّل من نفس النقطة.
+  ///
+  /// `stop()` بترجّع للموضع صفر وتخلّي `_playingUrl` فاضي، فالشات ما كانش
+  /// بيفرّق بين «وقف مؤقت» و«خلص» — والضغطة اللي بعدها كانت بتبدأ من الأول.
+  Future<void> pausePlayback() async {
+    try {
+      await _player.pause();
+    } catch (error) {
+      debugPrint('[voice] $error');
+    }
+  }
+
   Future<void> stopPlayback() async {
     try {
       await _player.stop();

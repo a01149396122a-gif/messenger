@@ -138,3 +138,29 @@ class VoiceProgressClock {
     return capped(_shown);
   }
 }
+
+/// نهاية الشريط: طول الملف الحقيقي من المشغل لو أطول من المخزّن.
+///
+/// السبب: المدة في الـmetadata كانت ثواني صحيحة (5 لملف 5.78 ث)، والسقف ده
+/// كان بيوقف التشغيل عند 5.0 والملف لسه فيه 0.78 — «بيقف قبل الآخر بـ12%».
+Duration voicePlaybackEnd({Duration? real, required Duration stored}) {
+  if (real != null && real > Duration.zero && real > stored) return real;
+  return stored;
+}
+
+/// قرار الضغطة على زرار الرسالة الصوتية.
+enum VoiceTapAction { play, pause, resume }
+
+/// الضغطة على نفس الرسالة وهي شغالة = وقف مؤقت مش إنهاء.
+///
+/// قبل كده كان بينادي `stopPlayback()` فبيرجّع الموضع صفر، والضغطة اللي
+/// بعدها تبدأ من الأول — المستخدم شاف «إيقاف مؤقت» وهو مش موجود.
+VoiceTapAction voiceTapAction({
+  required bool sameMessage,
+  required bool playing,
+  required bool paused,
+}) {
+  if (!sameMessage) return VoiceTapAction.play;
+  if (playing) return VoiceTapAction.pause;
+  return paused ? VoiceTapAction.resume : VoiceTapAction.play;
+}
