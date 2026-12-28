@@ -6,6 +6,7 @@ import 'package:messenger/data/message_delivery.dart';
 import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/avatar_update.dart';
+import 'package:messenger/domain/models/business_profile.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:messenger/domain/models/linked_device.dart';
@@ -257,6 +258,37 @@ class FakeRepository implements ChatRepository {
     final err = refreshRecentError;
     if (err != null) throw err;
     return _messages[chatId] ?? <ChatMessage>[];
+  }
+
+  /// الحسابات التجارية في الاختبارات (patch_172).
+  final Map<String, BusinessProfile> businessProfiles =
+      <String, BusinessProfile>{};
+
+  @override
+  Future<BusinessProfile?> businessProfile(String uid) async {
+    calls.add('businessProfile:$uid');
+    return businessProfiles[uid];
+  }
+
+  @override
+  Future<void> saveBusinessProfile(BusinessProfile profile) async {
+    calls.add('saveBusinessProfile');
+    businessProfiles[profile.userId] = profile;
+  }
+
+  @override
+  Future<List<ChatMessage>> systemMessages({
+    required String chatId,
+    int limit = 200,
+  }) async {
+    calls.add('systemMessages');
+    final all = _serverFor(chatId)
+        .where((ChatMessage m) => m.type == 'system')
+        .toList(growable: false)
+        .reversed
+        .take(limit)
+        .toList(growable: false);
+    return all;
   }
 
   @override

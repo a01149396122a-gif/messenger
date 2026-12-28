@@ -947,6 +947,10 @@ abstract final class Sizes {
 
   /// الزر العائم (محادثة جديدة / لوحة الأرقام): ٥٦dp.
   static const double fab = 56;
+
+  /// زر pill بعرض الكارت في أول المحادثة (كارت الحساب التجاري، ك-٤):
+  /// ٤٠dp — نفس مقاس أزرار واتساب المقاسة 305×40.
+  static const double pillButton = 40;
   static const double avatarSm = 40;
   static const double avatarMd = 52;
   static const double avatarLg = 64;

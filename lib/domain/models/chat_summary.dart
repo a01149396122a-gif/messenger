@@ -63,6 +63,10 @@ class ChatMemberInfo {
     required this.displayName,
     this.avatarUrl,
     this.lastReadSeq = 0,
+    this.isBusiness = false,
+    this.businessName,
+    this.businessPhone,
+    this.isVerified = false,
   });
 
   final String userId;
@@ -76,6 +80,36 @@ class ChatMemberInfo {
   /// آخر رسالة العضو ده قرأها — منها بنعرف علامة "تمت القراءة".
   final int lastReadSeq;
 
+  /// حساب تجاري (patch_174: `profiles.is_business`).
+  ///
+  /// الحساب التجاري مالوش مكالمات ولا وسائط في واتساب، وبيتعرض له كارت
+  /// بيانات في أول المحادثة بدل درج جهة الاتصال (ك-٤ في مرجع التصميم).
+  final bool isBusiness;
+
+  /// الاسم التجاري المعلن (فاضي = اسم العرض العادي).
+  final String? businessName;
+
+  /// الرقم العام للحساب بصيغة E.164 — بيتعرض في الكارت، ومنه بيتضاف
+  /// لجهات الاتصال. null = الحساب مش ناشر رقم.
+  final String? businessPhone;
+
+  /// شارة التوثيق (إدارية — تريجر على السيرفر بيمنع العميل من تغييرها).
+  ///
+  /// المفتاح في قايمة الأعضاء اسمه `business_verified` مش `is_verified`:
+  /// الـview بيتجنّب الاسم ده عشان ما يتلخبطش مع دالة `is_verified()`
+  /// بتاعة تأكيد الإيميل. العمود في الجدول نفسه اسمه `is_verified` زي ما هو.
+  final bool isVerified;
+
+  /// الاسم اللي بيتعرض في الكارت: الاسم التجاري، وإلا اسم العرض، وإلا
+  /// اليوزرنيم.
+  String get businessDisplayName {
+    final String business = (businessName ?? '').trim();
+    if (business.isNotEmpty) return business;
+    final String display = displayName.trim();
+    if (display.isNotEmpty) return display;
+    return username;
+  }
+
   static String? _nonEmpty(Object? value) {
     if (value is! String || value.isEmpty) return null;
     return value;
@@ -88,6 +122,10 @@ class ChatMemberInfo {
         'display_name': displayName,
         if (avatarUrl != null) 'avatar_url': avatarUrl,
         'last_read_seq': lastReadSeq,
+        if (isBusiness) 'is_business': true,
+        if (businessName != null) 'business_name': businessName,
+        if (businessPhone != null) 'business_phone': businessPhone,
+        if (isVerified) 'business_verified': true,
       };
 
   factory ChatMemberInfo.fromMap(Map<String, dynamic> map) => ChatMemberInfo(
@@ -97,6 +135,10 @@ class ChatMemberInfo {
         displayName: (map['display_name'] as String?) ?? '',
         avatarUrl: _nonEmpty(map['avatar_url']),
         lastReadSeq: (map['last_read_seq'] as num?)?.toInt() ?? 0,
+        isBusiness: map['is_business'] == true,
+        businessName: _nonEmpty(map['business_name']),
+        businessPhone: _nonEmpty(map['business_phone']),
+        isVerified: map['business_verified'] == true,
       );
 }
 

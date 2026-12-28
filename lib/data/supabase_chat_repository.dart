@@ -22,6 +22,7 @@ import 'linked_devices_failure.dart';
 import 'privacy_presence_cache.dart';
 import 'wall_clock.dart';
 import '../domain/models/avatar_update.dart';
+import '../domain/models/business_profile.dart';
 import '../domain/models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_delivery.dart';
@@ -1117,6 +1118,40 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         .eq('chat_id', chatId)
         .order('seq', ascending: false)
         .limit(count);
+    return rows.map(ChatMessage.fromMap).toList();
+  }
+
+  @override
+  Future<BusinessProfile?> businessProfile(String uid) async {
+    if (uid.isEmpty) return null;
+    final row = await _db
+        .from('business_profiles')
+        .select()
+        .eq('user_id', uid)
+        .maybeSingle();
+    if (row == null) return null;
+    return BusinessProfile.fromMap(row);
+  }
+
+  @override
+  Future<void> saveBusinessProfile(BusinessProfile profile) async {
+    await _db
+        .from('business_profiles')
+        .upsert(profile.toWriteMap(), onConflict: 'user_id');
+  }
+
+  @override
+  Future<List<ChatMessage>> systemMessages({
+    required String chatId,
+    int limit = 200,
+  }) async {
+    final rows = await _db
+        .from('messages')
+        .select(kMessageColumns)
+        .eq('chat_id', chatId)
+        .eq('type', 'system')
+        .order('seq', ascending: false)
+        .limit(limit);
     return rows.map(ChatMessage.fromMap).toList();
   }
 

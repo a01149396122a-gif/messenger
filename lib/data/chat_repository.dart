@@ -3,6 +3,7 @@ import 'dart:math';
 import '../domain/models/app_user.dart';
 import '../domain/models/avatar_update.dart';
 import 'contact_match_service.dart';
+import '../domain/models/business_profile.dart';
 import '../domain/models/chat_summary.dart';
 import 'message_delivery.dart';
 import '../domain/models/message.dart';
@@ -330,6 +331,24 @@ abstract class ChatRepository {
 
   /// بيعيد قراءة آخر رسايل المحادثة عشان نلحق أي تعديل أو حذف حصل وإحنا بعيد.
   Future<List<ChatMessage>> refreshRecent({required String chatId, int count = 50});
+
+  /// بيانات الحساب التجاري لحساب معيّن (patch_172)، أو null لو مش حساب
+  /// تجاري. الكارت في أول المحادثة بيقرا منها.
+  Future<BusinessProfile?> businessProfile(String uid);
+
+  /// حفظ بيانات حسابي التجاري. `is_verified` مش بيتكتب من هنا — السيرفر
+  /// بيرفض تغييره من العميل.
+  Future<void> saveBusinessProfile(BusinessProfile profile);
+
+  /// رسايل النظام في المحادثة (أحدث [limit] رسالة).
+  ///
+  /// شاشة «عرض تغييرات الأعضاء» هي اللي بتقرا منها: رسايل النظام هي مصدر
+  /// الحقيقة الوحيد لتغييرات العضوية (patch_107)، فمفيش جدول أحداث تاني
+  /// ممكن يتفرّق عنها.
+  Future<List<ChatMessage>> systemMessages({
+    required String chatId,
+    int limit = 200,
+  });
 
   Future<List<ChatMessage>> loadNewer({
     required String chatId,
@@ -748,7 +767,13 @@ class ChatMeta {
 /// بيرجع صفر صفوف (اتقاس: ٥٨٥ مللي في آخر الموجة التانية).
 ///
 /// **لازم يفضل مطابق للـSQL.** لو السقف اتغيّر هناك، اتغيّر هنا معاه.
-const int kBootSnapshotRowCap = 10;
+///
+/// كان ١٠ والسيرفر بيرجّع ٤٠، فالشرط `length >= 10` كان بيبقى `true` مع أي
+/// لقطة فيها ١٠ صفوف أو أكتر — يعني الفوتر «فيه المزيد» بيظهر دايماً،
+/// وبناء الفوتر بيشغّل `_loadMoreChats` فورًا (postFrame) بطلب `chat_list`
+/// بيرجع صفر صفوف لحساب فيه أقل من ٤٠ محادثة. ده كان رحلة شبكة كاملة في
+/// كل فتحة، في الحالة اللي المفروض توفرها.
+const int kBootSnapshotRowCap = 40;
 
 /// رد `boot_snapshot()`: القايمة والرايات (والباقي بيتضاف مع النسخة
 /// الموسّعة: البروفايل وis_allowed).

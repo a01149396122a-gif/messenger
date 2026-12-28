@@ -24,7 +24,7 @@ void main() {
             chatId: 'group-1',
             seq: 1,
             senderId: 'friend',
-            content: 'أضاف سارة',
+            content: 'أضاف محمد',
             type: 'system',
           ),
         ],
@@ -36,9 +36,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('أضاف سارة'), findsOneWidget);
+    // الاسم بيتجمّع من المُرسل: «سارة أضاف محمد» (نفس شكل واتساب، ح-٣).
+    expect(find.text('سارة أضاف محمد'), findsOneWidget);
 
-    await tester.longPress(find.text('أضاف سارة'));
+    await tester.longPress(find.text('سارة أضاف محمد'));
     await tester.pumpAndSettle();
 
     expect(find.text('رد على الرسالة'), findsNothing);

@@ -465,6 +465,9 @@ abstract final class ChatTypography {
   /// اسم المرسل في الجروب.
   static const double senderSize = 13;
 
+  /// نص أزرار الكارت التجاري (ك-٤): ١٣٫٣٣px / وزن ٤٠٠.
+  static const double businessButtonSize = 13.33;
+
   /// اسم ونص الاقتباس.
   static const double quoteSenderSize = 13;
   static const double quoteBodySize = 13;

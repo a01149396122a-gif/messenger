@@ -100,6 +100,8 @@ import '../../theme/tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'business_account_card.dart';
+import 'group_system_text.dart';
 import 'attach_sheet.dart';
 import 'contact_pick_sheet.dart';
 import 'sticker_editor_screen.dart';
@@ -4649,6 +4651,19 @@ class _ChatScreenState extends State<ChatScreen>
       if (id != widget.me.id) return id;
     }
     return null;
+  }
+
+  /// الطرف التاني لو حسابه تجاري — الكارت بيتعرض في أول المحادثة (ك-٤).
+  ///
+  /// المجموعات مالهاش كارت: الحساب التجاري في واتساب بيتعامل معاه في
+  /// محادثة فردية بس، وكارت جوه مجموعة هيبقى بيانات حد فوق رسايل ناس
+  /// تانية.
+  ChatMemberInfo? get _businessPeer {
+    final String? uid = _otherMemberId;
+    if (uid == null) return null;
+    final ChatMemberInfo? member = widget.chat.memberById(uid);
+    if (member == null || !member.isBusiness) return null;
+    return member;
   }
 
   Future<void> _toggleBlock() async {
@@ -9878,31 +9893,49 @@ class _ChatScreenState extends State<ChatScreen>
   /// الفقاعة: مفيش حدود خالص — الفصل بيحصل باللون والظل الخفيف، والزاوية
   /// اللي عليها «الذيل» (4) هي العليا من ناحية المرسل، والباقي 16.
   /// كبسولة رسالة نظامية في نص المحادثة.
+  /// صف النظام («أحمد أضاف سارة»، «خرج من المجموعة»، «غيّرت مدة الرسائل»).
+  ///
+  /// الشكل من واتساب أندرويد (ح-٣ وح-٥ في مرجع التصميم): كبسولة في نص
+  /// المحادثة على سطح الرسالة النظامية (`--WDS-systems-bubble-surface-system`
+  /// = `#1D1F1F`، ونفس سطح شريحة التاريخ عندنا)، نص ١٢٫٥ رمادي، استدارة
+  /// صغيرة، حشو ١٢×٤. مش فقاعة: مفيش جهة، مفيش وقت، مفيش تكات.
+  ///
+  /// الاسم في أول الجملة بيتجمّع في [systemRowText] لأن السيرفر بيخزّن
+  /// الفعل بس.
   Widget _systemBubble(ChatMessage message) {
     final c = AppChatColors.of(context);
+    final String text = systemRowText(
+      body: message.content,
+      isGroup: widget.chat.isGroup,
+      isMe: message.senderId == widget.me.id,
+      // nameOf بترجّع «حساب محذوف» لللي مش في القايمة، وده مش اسم حد —
+      // [systemRowText] بتشيله وتفضل على الفعل لوحده.
+      actorName: widget.chat.memberById(message.senderId) == null
+          ? null
+          : widget.chat.nameOf(message.senderId),
+    );
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: Space.u4),
+      padding: const EdgeInsets.symmetric(vertical: Space.u4),
       child: Center(
         child: Container(
           constraints: BoxConstraints(
             maxWidth: MediaQuery.sizeOf(context).width * 0.8,
           ),
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.md,
-            vertical: Space.u6,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.u12,
+            vertical: Space.u4,
           ),
           decoration: BoxDecoration(
-            color: c.inputBarBg,
-            // استدارة كبسولة الرسالة النظامية — مش من التوكن لأنها شكل
-            // خاص بنوع الرسالة ده وحده.
+            color: c.dateChipBg,
             borderRadius: BorderRadius.circular(Corners.small),
           ),
           child: Text(
-            message.content,
+            text,
             textAlign: TextAlign.center,
             style: context.typography.meta.copyWith(
               color: c.secondaryText,
-              fontSize: ChatTypography.timeSize + 1.5,
+              fontSize: ChatTypography.dateSize,
+              height: 1.35,
             ),
           ),
         ),
@@ -13104,12 +13137,26 @@ class _ChatScreenState extends State<ChatScreen>
                           left: Space.u3 + _sideInset(context),
                           right: Space.u3 + _sideInset(context),
                         ),
-                        itemCount: reversed.length,
+                        // +1 لصف الكارت التجاري في آخر القايمة (فوق خالص
+                        // لأن القايمة معكوسة) — جوه المحادثة وبيتحرك مع
+                        // السكرول زي واتساب، مش درج.
+                        itemCount: reversed.length +
+                            (_businessPeer == null ? 0 : 1),
                         findChildIndexCallback: (key) {
                           if (key is! ValueKey<String>) return null;
                           return display.indexByKey[key.value];
                         },
                         itemBuilder: (_, index) {
+                          final ChatMemberInfo? business = _businessPeer;
+                          if (business != null && index == reversed.length) {
+                            return BusinessAccountCard(
+                              member: business,
+                              repository: widget.repository,
+                              blocked: _otherBlocked,
+                              onOpenProfile: _openContactProfile,
+                              onBlock: _toggleBlock,
+                            );
+                          }
                           final message = reversed[index];
                           final older = index + 1 < reversed.length
                               ? reversed[index + 1]

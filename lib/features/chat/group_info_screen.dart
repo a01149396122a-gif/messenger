@@ -24,6 +24,8 @@ import '../../design/widgets/handle_meta_row.dart';
 import '../../design/widgets/avatar_edit_badge.dart';
 import 'group_name_screen.dart';
 import 'group_invite_sheet.dart';
+import 'manage_members_screen.dart';
+import 'member_changes_screen.dart';
 import 'group_photo.dart';
 import 'new_group_screen.dart';
 import '../report/report_screen.dart';
@@ -1205,8 +1207,58 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               ),
           ],
         ),
+        // درج جوه درج (ح-٤): «إدارة الأعضاء» و«عرض تغييرات الأعضاء».
+        // الاتنين شاشتين فعلية: الأولى بتشيل أعضاء بنداء سيرفر، والتانية
+        // بتقرا رسايل النظام من المحادثة نفسها.
+        GroupCard(children: <Widget>[
+          GroupRow(
+            key: const ValueKey<String>('group_member_changes_row'),
+            icon: Icons.history,
+            title: 'عرض تغييرات الأعضاء',
+            subtitle: 'مين انضم، مين خرج، ومين بقى مشرف',
+            onTap: () => _openMemberChanges(),
+          ),
+          if (_isAdmin)
+            GroupRow(
+              key: const ValueKey<String>('group_manage_members_row'),
+              icon: Icons.manage_accounts_outlined,
+              title: 'إدارة الأعضاء',
+              subtitle: 'شيل أعضاء من المجموعة',
+              onTap: () => _openManageMembers(),
+            ),
+        ]),
+
       ],
     );
+  }
+
+  /// «عرض تغييرات الأعضاء» — شاشة بتقرا رسايل النظام من السيرفر.
+  Future<void> _openMemberChanges() async {
+    await Navigator.of(context).push<Object?>(
+      AppPageRoute<Object?>(
+        builder: (_) => MemberChangesScreen(
+          repository: widget.repository,
+          chat: _chat,
+          me: widget.me,
+        ),
+      ),
+    );
+  }
+
+  /// «إدارة الأعضاء» — الإزالة بتتم من هنا، فبعد الرجوع بنعيد قراءة
+  /// الأعضاء من السيرفر عشان القايمة والعدادات يبقوا مطابقين.
+  Future<void> _openManageMembers() async {
+    await Navigator.of(context).push<Object?>(
+      AppPageRoute<Object?>(
+        builder: (_) => ManageMembersScreen(
+          repository: widget.repository,
+          chat: _chat,
+          me: widget.me,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _refreshChat();
   }
 
   /// صف فوق الأعضاء: عدّاد على اليمين وعدسة بحث على الشمال (زي الفريم).
