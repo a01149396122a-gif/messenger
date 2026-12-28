@@ -87,7 +87,20 @@ void main() {
 
   test('main بيتمرر الغلاف لـSupabase (مكان واحد)', () {
     final source = File('lib/main.dart').readAsStringSync();
-    expect(source.contains('httpClient: createSupabaseHttpClient()'), isTrue,
+    // الغلاف بيتبني **مرة واحدة** وبيتشارك بين تحضير الاتصال و`Supabase.initialize`:
+    // عميل تاني معناه بركة اتصالات تانية، والتحضير يدفع تكلفة الاتصال مرتين.
+    expect(
+      RegExp(r'createSupabaseHttpClient\(\)').allMatches(source).length,
+      1,
+      reason: 'الغلاف لازم يتعمل مرة واحدة بس — لا عميل خام ولا عميل تاني للتحضير',
+    );
+    expect(
+      RegExp(r'final http\.Client supabaseClient = createSupabaseHttpClient\(\);')
+          .hasMatch(source),
+      isTrue,
+      reason: 'العميل لازم يتخزن في متغير واحد يتشارك بين التحضير والتهيئة',
+    );
+    expect(source.contains('httpClient: supabaseClient,'), isTrue,
         reason: 'المهلة العامة اتشالت من Supabase.initialize');
   });
 }

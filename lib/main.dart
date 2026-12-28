@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -149,6 +150,20 @@ Future<bool> _bootBeforeRunApp() async {
   // للرجوع. بقى بيقع على شاشة بتقول السبب.
   if (!_supabaseReady) {
     try {
+      // نفس العميل بيتستخدم للتحضير — عشان الاتصال اللي بيفتحه التحضير
+      // هو اللي النداءات الحقيقية بتلاقيه في البركة. عميل تاني معناه بركة
+      // اتصالات تانية، والتحضير يبقى دفع تكلفة الاتصال مرتين.
+      final http.Client supabaseClient = createSupabaseHttpClient();
+      // التحضير بيبدأ **قبل** `initialize` مش بعده: `initialize` نفسه
+      // بيعمل `recoverSession`، ولو التوكن منتهي بيروح `/auth/v1/token`
+      // قبل أول إطار — يعني أول نداء على السوكت البارد ممكن يكون هو مش
+      // اللقطة. بندي التحضير أولوية هنا، والاتنين على نفس البركة.
+      unawaited(
+        warmUpSupabaseConnection(
+          supabaseClient,
+          baseUrl: SupabaseConfig.supabaseUrl,
+        ),
+      );
       await Supabase.initialize(
         url: SupabaseConfig.supabaseUrl,
         // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey
@@ -157,7 +172,7 @@ Future<bool> _bootBeforeRunApp() async {
         // سقف زمني على كل طلب: من غير كده أي اتصال «بيعلّق» بيسيب الشاشة
         // على سبينر للأبد (١٦٧ نداء شبكة، ٨ بس عليهم مهلة). التفاصيل في
         // `timed_http_client.dart`.
-        httpClient: createSupabaseHttpClient(),
+        httpClient: supabaseClient,
       );
       _supabaseReady = true;
     } catch (error, stack) {

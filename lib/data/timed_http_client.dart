@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:http/http.dart' as http;
 
+import 'perf_log.dart';
 import 'request_timeout.dart';
 
 /// مهل نداءات الشبكة — **قيمة لكل نوع**، مش رقم واحد للكل.
@@ -51,15 +54,40 @@ class TimedHttpClient extends http.BaseClient {
   /// دالة المهل — قابلة للحقن عشان التست يشتغل في ملي-ثانية بدل ٢٠ ثانية.
   final Duration Function(String path) _timeouts;
 
+  /// أول طلب في حياة العملية: مساره وزمنه.
+  ///
+  /// أول نداء بيحمل تكلفة DNS + TLS + فتح الاتصال، واللي بعده بيلاقي
+  /// الاتصال جاهز. من غير الرقمين دول أي نداء بطيء في الإقلاع (زي
+  /// `boot_snapshot_rpc` = ٦٥٢ms) مش معروف: شبكة ولا سيرفر. القاعدة
+  /// بتقول ٣١ms، فالفرق كله هنا.
+  @visibleForTesting
+  static String? debugFirstCallPath;
+
+  @visibleForTesting
+  static int? debugFirstCallMs;
+
+  bool _firstCallSeen = false;
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     final String path = request.url.path;
     final Duration limit = _timeouts(path);
+    final Stopwatch? watch =
+        _firstCallSeen ? null : (Stopwatch()..start());
     // مفيش تغيير في مسار النجاح: الطلب بيروح زي ما هو، والمهلة بتلفّه بس.
-    return _inner.send(request).timeout(
+    final Future<http.StreamedResponse> sent = _inner.send(request).timeout(
           limit,
           onTimeout: () => throw RequestTimeout(request.method, path, limit),
         );
+    final Stopwatch? w = watch;
+    if (w == null) return sent;
+    _firstCallSeen = true;
+    return sent.whenComplete(() {
+      // لحد هنا الوقت اللي عدّى على أول طلب = تحضير الاتصال + رد السيرفر.
+      debugFirstCallPath = path;
+      debugFirstCallMs = w.elapsedMilliseconds;
+      unawaited(PerfLog.record('net_first_call', w.elapsedMilliseconds));
+    });
   }
 
   @override
@@ -68,3 +96,35 @@ class TimedHttpClient extends http.BaseClient {
 
 /// الغلاف اللي بيتمرر لـ`Supabase.initialize` — مكان واحد في التطبيق.
 http.Client createSupabaseHttpClient() => TimedHttpClient(http.Client());
+
+/// بيفتح اتصال DNS/TLS لـSupabase **بدري**، من غير ما يستنى أي نتيجة.
+///
+/// ليه: أول نداء في حياة العملية بيدفع تحضير الاتصال (DNS + TLS + HTTP).
+/// القياس على الجهاز: `boot_snapshot()` بتاخد ٣١ms على السيرفر و~٦٢٠ms
+/// عند العميل — يعني الوقت كله في الاتصال مش في الاستعلام. النداء ده
+/// بيتبعت بعد `Supabase.initialize` مباشرة، فالتحضير بيتوازى مع قراءة
+/// الإعدادات المحلية (اللي بتاخد وقت قبل أول إطار) بدل ما يتحمّل في وش
+/// أول نداء حقيقي.
+///
+/// `/auth/v1/health` أرخض مسار: بيرد `{"version": ...}` من غير توكن ومن
+/// غير أي جدول. الرد نفسه مش مهم — المهم إن السوكت بيفتح ويتحفظ في
+/// بركة الاتصالات اللي `http.Client` بيستخدمها.
+///
+/// فشله مش مشكلة: النداءات الحقيقية بتفتح اتصالها بنفسها لو ده فشل.
+Future<void> warmUpSupabaseConnection(
+  http.Client client, {
+  required String baseUrl,
+  Duration limit = const Duration(seconds: 5), // design-lint: ok (مهلة شبكة)
+}) async {
+  final Stopwatch watch = Stopwatch()..start();
+  try {
+    final http.StreamedResponse response = await client
+        .send(http.Request('GET', Uri.parse('$baseUrl/auth/v1/health')))
+        .timeout(limit);
+    // لازم نقرا الجسم كله، وإلا الاتصال مايتحفظش في البركة للتاني.
+    await response.stream.drain<void>();
+    unawaited(PerfLog.record('net_warm', watch.elapsedMilliseconds));
+  } catch (_) {
+    unawaited(PerfLog.record('net_warm_failed', watch.elapsedMilliseconds));
+  }
+}
