@@ -216,7 +216,14 @@ class MediaService {
   /// `supabase/functions/_shared/media_limits.ts`) — لو اتغيّر في واحد منهم
   /// لازم يتغيّر في الباقي، وإلا السيرفر بيرفض بعد ما البايتات تكون اتحوّلت
   /// كلها.
-  static const int maxUploadBytes = 200 * 1024 * 1024;
+  static const int maxUploadBytes = 150 * 1024 * 1024;
+
+  /// حد الصورة (وGIF) في الشات: ١٥ ميجا — نفس رقم السيرفر بالحرف.
+  ///
+  /// كان ٢٠٠ في العميل و١٥ في `_shared/media_limits.ts`: صورة ١٦ ميجا
+  /// كانت بتعدّي الفحص المحلي، تترفع كلها، وبعدين السيرفر يرد ٤١٣ —
+  /// المستخدم يستنى تحميل عشان ياخد رفض، والرسالة تطبع رقم مش في التطبيق.
+  static const int imageMaxBytes = 15 * 1024 * 1024;
 
   /// حد الفيديو: ١٥٠ ميجا. أقل من الصورة عن قصد — السقفين مش رقم واحد.
   static const int maxVideoBytes = VideoMedia.maxBytes;
@@ -234,14 +241,37 @@ class MediaService {
   static const int maxUploadMb = maxUploadBytes ~/ (1024 * 1024);
 
   /// الحد المناسب لنوع الملف — نفس جدول السيرفر بالحرف.
+  /// الجدول نفسه اللي في `supabase/functions/_shared/media_limits.ts` —
+  /// نوع بنوع، مش بادئة. أي نوع مش في الجدول بياخد أوسع سقف (UNKNOWN_MAX).
+  ///
+  /// ليه مش `startsWith('application/')`: السيرفر بيعرف PDF/Word/Excel بس،
+  /// و`application/zip` عنده نوع مش معروف (١٥٠) مش مستند (٥٠).
+  static const Map<String, int> limitsByMime = <String, int>{
+    'image/jpeg': imageMaxBytes,
+    'image/png': imageMaxBytes,
+    'image/webp': imageMaxBytes,
+    'image/gif': imageMaxBytes,
+    'audio/mp4': audioMaxBytes,
+    'audio/aac': audioMaxBytes,
+    'audio/ogg': audioMaxBytes,
+    'audio/mpeg': audioMaxBytes,
+    'application/pdf': docMaxBytes,
+    'application/msword': docMaxBytes,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+        docMaxBytes,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+        docMaxBytes,
+    'text/plain': textMaxBytes,
+    'video/mp4': maxVideoBytes,
+    'video/quicktime': maxVideoBytes,
+    'video/x-m4v': maxVideoBytes,
+    'video/webm': maxVideoBytes,
+  };
+
   static int limitFor({String? mime, bool isVideo = false}) {
     if (isVideo || VideoMedia.isVideoMime(mime)) return maxVideoBytes;
-    final String type = (mime ?? '').toLowerCase();
-    if (type.startsWith('audio/')) return audioMaxBytes;
-    if (type == 'text/plain') return textMaxBytes;
-    if (type.startsWith('application/')) return docMaxBytes;
-    // الصور وأي نوع مش معروف: أوسع سقف.
-    return maxUploadBytes;
+    final String type = (mime ?? '').split(';').first.trim().toLowerCase();
+    return limitsByMime[type] ?? maxUploadBytes;
   }
 
   /// هل الخطأ معناه «الملف أكبر من الحد»؟
@@ -301,8 +331,9 @@ class MediaService {
         throw UnsupportedMediaType(picked.name);
       }
       final size = await picked.length();
-      if (size > maxUploadBytes) {
-        throw MediaTooLarge(size, limit: maxUploadBytes);
+      final int imageLimit = limitFor(mime: mime, isVideo: false);
+      if (size > imageLimit) {
+        throw MediaTooLarge(size, limit: imageLimit);
       }
       return PickedMedia.fromBytes(
         bytes: await picked.readAsBytes(),
@@ -322,6 +353,10 @@ class MediaService {
       // الحجم الأول قبل التحويل: HEIC كبير كان بيتحوّل JPEG على الفاضي
       // وبعدين upload() يرفضه.
       final originalSize = await file.length();
+      // **الترتيب مقصود: فحص أمان على الخام → تحويل → فحص الحد على الناتج.**
+      // الخام بيتقاس بالسقف العام مش بحد الصورة: HEIC ٢٠ ميجا من موبايل
+      // حديث بيتحوّل JPEG ٣ ميجا، ورفضه بحد الـ١٥ كان بيرفض صورة سليمة.
+      // واللي بيترفع فعلًا هو الناتج، فالناتج هو اللي بيتقاس بـ`imageMaxBytes`.
       if (originalSize > maxUploadBytes) {
         throw MediaTooLarge(originalSize, limit: maxUploadBytes);
       }
@@ -333,7 +368,7 @@ class MediaService {
       if (converted == null || converted.file == null) {
         throw ImageFormatUnsupported(picked.name);
       }
-      if (converted.size > maxUploadBytes) {
+      if (converted.size > imageMaxBytes) {
         // الملف المحوّل في مجلد مؤقت: من غير الحذف بيفضل ميناورة على القرص.
         try {
           final out = converted.file;
@@ -341,7 +376,7 @@ class MediaService {
         } catch (_) {
           // اتمسح خلاص
         }
-        throw MediaTooLarge(converted.size, limit: maxUploadBytes);
+        throw MediaTooLarge(converted.size, limit: imageMaxBytes);
       }
       final stamp = DateTime.now().millisecondsSinceEpoch;
       return PickedMedia(

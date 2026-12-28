@@ -2626,9 +2626,13 @@ class _ChatScreenState extends State<ChatScreen>
       for (final item in lost) {
         final id = 'lost-${item.clientMsgId}';
         if (_outgoing.any((m) => m.id == id)) continue;
-        final videoTooLarge =
-            MediaService.limitFor(mime: item.metadata?['mime'] as String?) ==
-                MediaService.maxVideoBytes;
+        // الرقم في الرسالة بيتحسب من نوع الملف، مش ثابت: صورة ١٥، صوت ٢٥،
+        // مستند ٥٠، فيديو ١٥٠ — نفس جدول السيرفر.
+        final int itemLimit = MediaService.limitFor(
+          mime: item.metadata?['mime'] as String?,
+        );
+        final String limitMb =
+            Ar.number(itemLimit ~/ (1024 * 1024)); // design-lint: ok (ميجا)
         _outgoing.add(ChatMessage(
           id: id,
           chatId: widget.chat.id,
@@ -2636,9 +2640,7 @@ class _ChatScreenState extends State<ChatScreen>
           senderId: widget.me.id,
           content: item.permanentError ??
               (item.tooLarge
-                  ? (videoTooLarge
-                      ? 'الفيديو أكبر من الحد (١٥٠ ميجا) — مش هينفع يتبعت.'
-                      : 'الملف أكبر من الحد (١٥٠ ميجا) — مش هينفع يتبعت.')
+                  ? 'الملف أكبر من الحد ($limitMb ميجا) — مش هينفع يتبعت.'
                   : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.'),
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,

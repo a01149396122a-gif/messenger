@@ -10,7 +10,7 @@
 
 export const MB = 1024 * 1024;
 
-export const IMAGE_MAX = 200 * MB;
+export const IMAGE_MAX = 15 * MB;
 export const AUDIO_MAX = 25 * MB;
 export const DOC_MAX = 50 * MB;
 export const TEXT_MAX = 5 * MB;

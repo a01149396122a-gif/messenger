@@ -27,7 +27,10 @@ void main() {
   test('حد الصور في العميل = السيرفر (ومنه GIF)', () {
     final int? imageMax = serverConst('IMAGE_MAX');
     expect(imageMax, isNotNull);
-    expect(MediaService.maxUploadBytes, imageMax);
+    // الصورة ليها حدها الخاص (١٥)؛ `maxUploadBytes` بقى سقف الأنواع
+    // غير المعروفة (UNKNOWN_MAX = VIDEO_MAX) مش حد الصور.
+    expect(MediaService.imageMaxBytes, imageMax);
+    expect(MediaService.maxUploadBytes, serverConst('VIDEO_MAX'));
     expect(MediaService.limitFor(mime: 'image/jpeg'), imageMax);
     expect(MediaService.limitFor(mime: 'image/gif'), imageMax);
   });
@@ -42,7 +45,7 @@ void main() {
   test('كل نوع في جدول السيرفر: العميل بيرجّع نفس الحد', () {
     final RegExp row = RegExp(r'\["([^"]+)", (\w+)\],');
     final Map<String, int> byBucket = <String, int>{
-      'IMAGE_MAX': MediaService.maxUploadBytes,
+      'IMAGE_MAX': MediaService.imageMaxBytes,
       'AUDIO_MAX': MediaService.audioMaxBytes,
       'DOC_MAX': MediaService.docMaxBytes,
       'TEXT_MAX': MediaService.textMaxBytes,
@@ -68,6 +71,6 @@ void main() {
     // `planForImageName` بيرجّع asIs للـgif (مش transcode)، والنوع
     // بيتقرا من الامتداد — التحويل لـJPEG بيضيّع الحركة.
     expect(MediaService.planForImageName('x.gif'), ImagePickPlan.asIs);
-    expect(MediaService.limitFor(mime: 'image/gif'), MediaService.maxUploadBytes);
+    expect(MediaService.limitFor(mime: 'image/gif'), MediaService.imageMaxBytes);
   });
 }
