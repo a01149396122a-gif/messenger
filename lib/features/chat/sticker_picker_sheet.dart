@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
@@ -1359,9 +1360,25 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     // بيتفك كامل (٤ ميجا في الذاكرة) عشان يترسم في مربع ٦٤.
     // `CachedMediaImage` بيحسب ده جوّاه (وعلى الويب ممنوع تمريره)، فبنلمس
     // فرعي `Image.file` و`Image.asset` بس.
-    final int cacheSide =
-        ((Sizes.stickerTileMin - Space.u16) * MediaQuery.devicePixelRatioOf(context))
-            .round();
+    //
+    // `policy: fit` مش الافتراضي `exact`: تمرير عرض وطول مع بعض في `exact`
+    // بيفك **أي** ملصق مش مربع (٥١٢×٢٥٦) كمربع، فيتفعص قبل `BoxFit.contain`.
+    // و`math.max(1, …)` عشان كثافة شاشة صغيرة ما تطلعش صفر (صفر = مفيش فك).
+    final int cacheSide = math.max(
+      1,
+      ((Sizes.stickerTileMin - Space.u16) *
+              MediaQuery.devicePixelRatioOf(context))
+          .round(),
+    );
+    // على الويب المتصفح هو اللي بيتحكم في الفك، و`ResizeImage` ممنوع هناك.
+    ImageProvider tileImage(ImageProvider raw) => kIsWeb
+        ? raw
+        : ResizeImage(
+            raw,
+            width: cacheSide,
+            height: cacheSide,
+            policy: ResizeImagePolicy.fit,
+          );
     final String label = index != null && total != null
         ? 'ملصق ${Ar.number(index + 1)} من ${Ar.number(total)}'
         : 'ملصق';
@@ -1378,13 +1395,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             ),
             child: RepaintBoundary(
               child: sticker.isLocalFile
-                  ? Image.file(
-                      File(sticker.path),
+                  ? Image(
+                      image: tileImage(FileImage(File(sticker.path))),
                       semanticLabel: 'ملصق',
                       width: Sizes.stickerTileMin - Space.u16,
                       height: Sizes.stickerTileMin - Space.u16,
-                      cacheWidth: cacheSide,
-                      cacheHeight: cacheSide,
                       fit: BoxFit.contain,
                       gaplessPlayback: true,
                       errorBuilder: (_, __, ___) => Icon(
@@ -1393,13 +1408,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       ),
                     )
                   : sticker.path.startsWith('assets/')
-                      ? Image.asset(
-                          sticker.path,
+                      ? Image(
+                          image: tileImage(AssetImage(sticker.path)),
                           semanticLabel: label,
                           width: Sizes.stickerTileMin - Space.u16,
                           height: Sizes.stickerTileMin - Space.u16,
-                          cacheWidth: cacheSide,
-                          cacheHeight: cacheSide,
                           fit: BoxFit.contain,
                         )
                       : CachedMediaImage(

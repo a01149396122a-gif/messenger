@@ -24,11 +24,11 @@ class _Store extends StickerStore {
   Future<List<String>> favoriteStickerIds() async => <String>[];
 }
 
-/// PNG رمادي ١٠٢٤×١٠٢٤ مبني يدوي (مفيش مكتبة صور في التست).
-Uint8List _png(int side) {
-  final Uint8List raw = Uint8List((side + 1) * side);
-  for (var y = 0; y < side; y++) {
-    raw[y * (side + 1)] = 0; // filter: none
+/// PNG رمادي مبني يدوي (مفيش مكتبة صور في التست). `width`×`height` بأي نسبة.
+Uint8List _png(int width, int height) {
+  final Uint8List raw = Uint8List((width + 1) * height);
+  for (var y = 0; y < height; y++) {
+    raw[y * (width + 1)] = 0; // filter: none
   }
   final List<int> idat = ZLibEncoder().convert(raw);
 
@@ -43,7 +43,7 @@ Uint8List _png(int side) {
   }
 
   final List<int> ihdr = <int>[
-    ..._u32(side), ..._u32(side),
+    ..._u32(width), ..._u32(height),
     8, // bit depth
     0, // grayscale
     0, 0, 0,
@@ -68,6 +68,7 @@ int _crc32(List<int> data) {
   }
   return crc ^ 0xFFFFFFFF;
 }
+
 
 void main() {
   late Directory tmp;
@@ -94,7 +95,7 @@ void main() {
   }
 
   testWidgets('كل بلاطة ملف/أصل بتتفك بحجم البلاطة × DPR مش بحجم الملف', (tester) async {
-    final File file = File('${tmp.path}/big.png')..writeAsBytesSync(_png(1024));
+    final File file = File('${tmp.path}/big.png')..writeAsBytesSync(_png(1024, 1024));
     final StickerPack pack = StickerPack(
       id: 'pack-local',
       name: 'حزمة',
@@ -129,7 +130,7 @@ void main() {
   });
 
   testWidgets('المقاس ثابت مهما كانت كثافة الشاشة النسبية', (tester) async {
-    final File file = File('${tmp.path}/big2.png')..writeAsBytesSync(_png(1024));
+    final File file = File('${tmp.path}/big2.png')..writeAsBytesSync(_png(1024, 1024));
     final StickerPack pack = StickerPack(
       id: 'pack-local2',
       name: 'حزمة',
@@ -157,5 +158,49 @@ void main() {
         reason: 'البعيد بيمر على CachedMediaImage (اللي بيحسب cacheWidth جوّاه)');
     // التمرير لـ`cacheWidth` من هنا مش حاصل: البلاطة البعيدة بتتفك جوه
     // `CachedMediaImage` (وعلى الويب ممنوع تمريره)، فالحساب مسؤوليتها.
+  });
+
+  testWidgets('ملصق مش مربع (٥١٢×٢٥٦) بيتفك بنسبته — مش بيتفعص مربع', (tester) async {
+    final File file = File('${tmp.path}/wide.png')
+      ..writeAsBytesSync(_png(512, 256));
+    final StickerPack pack = StickerPack(
+      id: 'pack-wide',
+      name: 'حزمة',
+      stickers: <StickerItem>[
+        StickerItem(id: 'wide-0', path: file.path, localFilePath: file.path),
+      ],
+    );
+    await pump(tester, pack);
+    // الحزمة المدمجة بتاخد التاب الأول، فبنفتح تاب حزمتنا الأول.
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-wide')));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // بلاطة الملصق بعينها (الشيت بيرسم حزم مدمجة كمان، فأول `Image` مش هو).
+    final Finder tile = find.descendant(
+      of: find.byKey(const ValueKey<String>('sticker_tile_wide-0')),
+      matching: find.byType(Image),
+    );
+    final Image image = tester.widget<Image>(tile.first);
+    final ResizeImage resized = image.image as ResizeImage;
+    // `cacheWidth`+`cacheHeight` بيدخلوا `ResizeImage` بالوضع الافتراضي
+    // `exact` (زي `BoxFit.fill`): ٥١٢×٢٥٦ بيتفك ٢١٦×٢١٦، وبعدين
+    // `BoxFit.contain` بيرسم المربع ده في مربع البلاطة — الملصق يطلع مضغوط.
+    // `fit` بيقصّر الضلع الكبير بس، فالنسبة ٢:١ بتفضل.
+    expect(resized.policy, ResizeImagePolicy.fit,
+        reason: 'exact بيفك الملصق مش المربع كمربع — ده اللي بيفعصه');
+    expect(resized.width, resized.height,
+        reason: 'المربع اللي بنفك جواه هو مقاس البلاطة');
+    // ومفيش أي بلاطة راجعة لوضع `exact` (ده اللي `cacheWidth`/`cacheHeight`
+    // بيعملوه من غير ما تقدر تختار السياسة).
+    for (final Image img in tester.widgetList<Image>(find.byType(Image))) {
+      final ImageProvider provider = img.image;
+      if (provider is! ResizeImage) continue;
+      expect(provider.policy, isNot(ResizeImagePolicy.exact));
+    }
+    // والشكل في الشاشة ما اتغيّرش.
+    expect(image.fit, BoxFit.contain);
+    expect(image.width, Sizes.stickerTileMin - Space.u16);
   });
 }
