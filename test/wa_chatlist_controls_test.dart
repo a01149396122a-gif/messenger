@@ -188,10 +188,10 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
-    expect(find.text('مفيش محادثة بالاسم ده'), findsNothing);
+    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsNothing);
     await t.enterText(find.byType(TextField), 'زززز');
     await t.pumpAndSettle();
-    expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsOneWidget);
   });
 
   testWidgets('زر مسح النص بيرجّع القايمة كاملة', (t) async {

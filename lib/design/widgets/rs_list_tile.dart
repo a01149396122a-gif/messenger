@@ -18,6 +18,7 @@ class RsListTile extends StatelessWidget {
     this.titleSuffix = const <Widget>[],
     this.subtitle,
     this.subtitleWidget,
+    this.titleWidget,
     this.titleStyle,
     this.subtitleStyle,
     this.subtitleColor,
@@ -45,6 +46,10 @@ class RsListTile extends StatelessWidget {
   final List<Widget> titleSuffix;
 
   final String? subtitle;
+
+  /// بديل [title] لما العنوان محتاج تنسيق جوه بعضه (تظليل الكلمة المطابقة
+  /// في البحث). لو موجود بياخد مكان النص العادي.
+  final Widget? titleWidget;
 
   /// بديل [subtitle] لما السطر محتاج تنسيق جوه بعضه (زي «مسودة:» بلون
   /// مختلف). لو موجود بياخد مكان النص العادي.
@@ -128,7 +133,14 @@ class RsListTile extends StatelessWidget {
       enabled: enabled,
       child: Material(
         color: backgroundColor ?? Colors.transparent,
-        child: InkWell(
+        // حلقة التركيز (ك-٧): إطار 1px بلون الأكسنت حوالين الصف لما ياخد
+        // تركيز من الكيبورد. بترسم فوق المحتوى (foregroundDecoration)
+        // عشان ما تحرّكش الصف ولا تغيّر ارتفاعه.
+        child: _FocusRing(
+          enabled: active,
+          radius: context.radii.md,
+          builder: (BuildContext context, FocusNode node) => InkWell(
+          focusNode: node,
           onTap: active ? onTap : null,
           onLongPress: enabled ? onLongPress : null,
           onSecondaryTapUp: enabled && onSecondaryTap != null
@@ -166,13 +178,14 @@ class RsListTile extends StatelessWidget {
                         Row(
                           children: <Widget>[
                             Expanded(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: (titleStyle ?? typography.listTitle)
-                                    .copyWith(color: titleColor),
-                              ),
+                              child: titleWidget ??
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: (titleStyle ?? typography.listTitle)
+                                        .copyWith(color: titleColor),
+                                  ),
                             ),
                             ...titleSuffix,
                           ],
@@ -208,7 +221,66 @@ class RsListTile extends StatelessWidget {
             ),
           ),
         ),
+        ),
       ),
+    );
+  }
+}
+
+/// حلقة التركيز على صف (ك-٧): إطار 1px بلون الأكسنت حوالين الصف بالكامل
+/// لما ياخد تركيز من الكيبورد (Tab)، وبيروح أول ما التركيز يتنقل.
+class _FocusRing extends StatefulWidget {
+  const _FocusRing({
+    required this.enabled,
+    required this.radius,
+    required this.builder,
+  });
+
+  final bool enabled;
+  final double radius;
+  final Widget Function(BuildContext context, FocusNode node) builder;
+
+  @override
+  State<_FocusRing> createState() => _FocusRingState();
+}
+
+class _FocusRingState extends State<_FocusRing> {
+  final FocusNode _node = FocusNode(debugLabel: 'rs-list-tile');
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _node.addListener(_onFocus);
+  }
+
+  void _onFocus() {
+    if (_focused == _node.hasFocus) return;
+    if (!mounted) return;
+    setState(() => _focused = _node.hasFocus);
+  }
+
+  @override
+  void dispose() {
+    _node.removeListener(_onFocus);
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool ring = widget.enabled && _focused;
+    return Container(
+      foregroundDecoration: ring
+          ? BoxDecoration(
+              border: Border.all(
+                color: context.p.accent,
+                width: Sizes.borderWidth,
+              ),
+              borderRadius: BorderRadius.circular(widget.radius),
+            )
+          : null,
+      child: widget.builder(context, _node),
     );
   }
 }

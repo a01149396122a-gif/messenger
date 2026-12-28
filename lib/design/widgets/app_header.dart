@@ -556,8 +556,11 @@ class _SearchBar extends StatelessWidget {
                 controller: search.controller,
                 hintText: search.hintText,
                 leadingIcon: Icons.search,
-                // حقل البحث في واتساب مالهوش حلقة تركيز سميكة.
-                focusRing: false,
+                // (ك-٣): حقل البحث في قايمة الدردشات كبسولة 40، نص 15،
+                // والتركيز عليه بيرسم إطار أخضر 2px.
+                focusRing: true,
+                minHeight: WaSearchField.height,
+                textStyle: TextStyle(fontSize: WaSearchField.listFontSize),
                 autofocus: search.autofocus,
                 onChanged: search.onChanged,
                 onSubmitted: search.onSubmitted,

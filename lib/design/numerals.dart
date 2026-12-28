@@ -131,6 +131,24 @@ abstract final class Ar {
     return digits('${local.day}/${local.month}');
   }
 
+  /// اسم الشهر والسنة — «ديسمبر ٢٠٢٦» (سطر عنوان منتقي التاريخ، م-٣).
+  static String monthYear(DateTime at) {
+    final local = at.toLocal();
+    return '${_months[local.month - 1]} ${digits('${local.year}')}';
+  }
+
+  /// أيام الأسبوع القصيرة بترتيب واتساب العربي: الأسبوع بيبدأ سبت،
+  /// والقايمة من اليمين للشمال (أول عنصر بيترسم على اليمين في RTL).
+  static const List<String> shortWeekdays = <String>[
+    'سبت',
+    'جمعة',
+    'خميس',
+    'أربعاء',
+    'ثلاثاء',
+    'إثنين',
+    'أحد',
+  ];
+
   /// يوم/شهر/سنة — «٢/١/٢٠٢٦».
   static String date(DateTime at) {
     final local = at.toLocal();

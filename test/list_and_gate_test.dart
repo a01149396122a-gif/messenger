@@ -114,7 +114,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'حاجة مش موجودة');
     await tester.pumpAndSettle();
 
-    expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsOneWidget);
     // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
     // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
     // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».

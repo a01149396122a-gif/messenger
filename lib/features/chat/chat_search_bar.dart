@@ -7,6 +7,7 @@ import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
+import '../../design/widgets/app_field.dart';
 
 /// شريط البحث جوه المحادثة — زي `layout/0x7f0e0734.xml` في الـAPK:
 /// حقل `search_src_text` بارتفاع 36dp وحشو نص 8dp، وسهمين
@@ -23,6 +24,8 @@ class ChatSearchBar extends StatelessWidget {
     required this.busy,
     required this.counter,
     required this.hasResults,
+    this.onCalendar,
+    this.calendarKey,
   });
 
   final TextEditingController controller;
@@ -35,6 +38,12 @@ class ChatSearchBar extends StatelessWidget {
   /// «٣ من ١٧» — أو «مفيش نتايج».
   final String counter;
   final bool hasResults;
+
+  /// زرار التقويم: «الانتقال إلى تاريخ محدد» (م-١/م-٣). null = مفيش زرار.
+  final VoidCallback? onCalendar;
+
+  /// مفتاح زرار التقويم — الحوار بيتفتح تحته بالظبط.
+  final GlobalKey? calendarKey;
 
   @override
   Widget build(BuildContext context) {
@@ -58,41 +67,52 @@ class ChatSearchBar extends StatelessWidget {
             tooltip: 'إغلاق البحث',
           ),
           Expanded(
-            child: SizedBox(
-              height: Sizes.searchFieldHeight,
-              child: TextField(
-                controller: controller,
-                autofocus: true,
-                onChanged: onChanged,
-                style: text,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'دوّر في الرسايل',
-                  hintStyle: text?.copyWith(color: c.secondaryText),
-                  filled: true,
-                  fillColor: context.colors.card,
-                  // الـAPK: حشو النص 8dp من اليمين والشمال.
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: Sizes.searchTextPadding,
-                    vertical: Space.u8,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(context.radii.pill),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(context.radii.pill),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(context.radii.pill),
-                    borderSide: BorderSide(color: context.colors.primary),
-                  ),
-                ),
+            // (م-١): حقل pill ارتفاعه 40، نص 14، أيقونة بحث على البداية،
+            // وX جوه الحقل لمسح النص. التركيز بيرسم إطار أخضر 2px.
+            child: AppField(
+              controller: controller,
+              autofocus: true,
+              onChanged: onChanged,
+              hintText: 'دوّر في الرسايل',
+              leadingIcon: Icons.search,
+              focusRing: true,
+              minHeight: WaSearchField.height,
+              textStyle: (text ?? const TextStyle()).copyWith(
+                fontSize: WaSearchField.chatFontSize,
+              ),
+              semanticLabel: 'دوّر في الرسايل',
+              trailing: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (BuildContext context, TextEditingValue value, Widget? _) {
+                  if (value.text.isEmpty) return const SizedBox.shrink();
+                  return IconButton(
+                    icon: const Icon(Icons.cancel),
+                    iconSize: Sizes.iconSm,
+                    tooltip: 'مسح البحث',
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: Space.u32,
+                      minHeight: Space.u32,
+                    ),
+                    color: c.secondaryText,
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                  );
+                },
               ),
             ),
           ),
+          if (onCalendar != null)
+            IconButton(
+              key: calendarKey,
+              onPressed: onCalendar,
+              icon: const Icon(Icons.event_outlined),
+              color: c.secondaryText,
+              tooltip: 'الانتقال إلى تاريخ محدد',
+            ),
           if (counter.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.u8),

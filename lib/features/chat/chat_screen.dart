@@ -13,6 +13,7 @@ import 'package:just_audio/just_audio.dart' show PlayerState, ProcessingState;
 import '../../design/app_motion.dart';
 import '../../design/widgets/keyboard_shortcut_scope.dart';
 import '../../design/widgets/app_menu.dart';
+import '../../design/widgets/wa_date_picker.dart';
 import '../../design/numerals.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -519,6 +520,9 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// يوم بعينه (فلتر «تاريخ»): الرسايل بتتقصّ على اليوم ده بس.
   DateTime? _searchDay;
+
+  /// زرار التقويم في شريط البحث — منتقي التاريخ بيتفتح تحته بالظبط (م-٣).
+  final GlobalKey _searchCalendarKey = GlobalKey();
 
   /// أول رسالة ما اتقرتش وأنا بفتح الشات — الفاصل بين المقروء والجديد.
   /// بيتحدد مرة واحدة عند الفتح ويثبت، عشان ما يتحركش تحت إيد المستخدم
@@ -2950,6 +2954,48 @@ class _ChatScreenState extends State<ChatScreen>
   /// شيبس «تاريخ»: يوم بعينه. الفلاتر التانية بتقيس فترة نسبية، وده بيسأل
   /// على يوم بالتقويم. الشيبس بيفضل ظاهر حتى وهو مش مختار، وبيتعلم عليه
   /// وبيمسح من نفسه لما يتختار.
+  /// سطر الحالة اللي تحت الفلاتر (م-٢): قبل ما يكتب حاجة بيقول هو
+  /// بيدوّر فين، ولما البحث يخلص من غير نتايج بيقولها بالنص.
+  Widget _searchHintLine() {
+    final bool started = _searchStarted;
+    final bool empty = started && !_searchBusy && _searchResults.isEmpty;
+    if (!started) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16,
+          0,
+          Space.u16,
+          Space.u8,
+        ),
+        child: Text(
+          'البحث عن رسائل في الدردشة مع ${widget.chat.titleFor(widget.me.id)}',
+          key: const Key('chat-search-hint'),
+          textAlign: TextAlign.center,
+          style: context.texts.bodySmall?.copyWith(
+            color: context.colors.textSecondary,
+          ),
+        ),
+      );
+    }
+    if (!empty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        0,
+        Space.u16,
+        Space.u8,
+      ),
+      child: Text(
+        'لم يتم العثور على رسائل',
+        key: const Key('chat-search-empty'),
+        textAlign: TextAlign.center,
+        style: context.texts.bodyMedium?.copyWith(
+          color: context.colors.textPrimary,
+        ),
+      ),
+    );
+  }
+
   Widget _searchDayChip() {
     final DateTime? day = _searchDay;
     return Padding(
@@ -2986,12 +3032,14 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _pickSearchDay() async {
     final DateTime now = DateTime.now();
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: _searchDay ?? now,
+    // (م-٣): منتقي التاريخ بتاع واتساب — قايمة 330 تحت زرار التقويم،
+    // سطر شهر وشبكة 7 أعمدة، مش حوار Material بتقويم مختلف.
+    final DateTime? picked = await showWaDatePicker(
+      context,
+      anchorKey: _searchCalendarKey,
+      initial: _searchDay ?? now,
       firstDate: DateTime(now.year - 5),
       lastDate: now,
-      helpText: 'دوّر في يوم معيّن',
     );
     // إلغاء الحوار مش مسح لليوم المختار قبل كده.
     if (picked == null || !mounted) return;
@@ -9311,19 +9359,23 @@ class _ChatScreenState extends State<ChatScreen>
       key: _dayKeys.putIfAbsent(rowId, () => GlobalKey()),
       child: Container(
       margin: const EdgeInsets.symmetric(vertical: Space.u8),
+      // (ي): شريحة اليوم ارتفاعها 24، استدارة 6، وحشو 4×12.
+      constraints: const BoxConstraints(minHeight: WaDateChip.height),
+      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(
-        horizontal: Space.u10,
-        vertical: Space.u4,
+        horizontal: WaDateChip.paddingH,
+        vertical: WaDateChip.paddingV,
       ),
       // واتساب: شارة مستطيلة مستديرة 8px، من غير أي حد، وخلفية أغمق من
       // الفقاعة الواردة (#182229 من الباليت).
       decoration: BoxDecoration(
         color: AppChatColors.of(context).dateChipBg,
-        borderRadius: BorderRadius.circular(Corners.small),
+        borderRadius: BorderRadius.circular(WaDateChip.radius),
       ),
       child: Text(
         label,
         style: context.typography.badge.copyWith(
+          fontSize: WaDateChip.fontSize,
           color: AppChatColors.of(context).dateChipText,
         ),
       ),
@@ -12592,6 +12644,8 @@ class _ChatScreenState extends State<ChatScreen>
                   controller: _searchCtrl,
                   onChanged: _onSearchChanged,
                   onClose: _exitSearch,
+                  onCalendar: () => unawaited(_pickSearchDay()),
+                  calendarKey: _searchCalendarKey,
                   onUp: () => _stepSearch(-1),
                   onDown: () => _stepSearch(1),
                   busy: _searchBusy,
@@ -12899,6 +12953,7 @@ class _ChatScreenState extends State<ChatScreen>
               onShowAll: _openSearch,
             ),
           if (_searchMode) _searchDayChip(),
+          if (_searchMode) _searchHintLine(),
           if (_error != null)
             Container(
               width: double.infinity,

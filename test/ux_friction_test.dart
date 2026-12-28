@@ -455,12 +455,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'كلمة مش موجودة');
     await tester.pumpAndSettle();
-    expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsOneWidget);
 
     await tester.tap(find.text('امسح البحث'));
     await tester.pumpAndSettle();
     // البحث رجع فاضي والقايمة رجعت.
-    expect(find.text('مفيش محادثة بالاسم ده'), findsNothing);
+    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsNothing);
     expect(find.text('سارة'), findsOneWidget);
     // «امسح البحث» بيخرج من وضع البحث كمان (مش بيمسح النص بس): شريط
     // البحث بيتقفل، فمفيش حقل نص على الشاشة أصلاً.

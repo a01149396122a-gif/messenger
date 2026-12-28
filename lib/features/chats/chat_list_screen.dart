@@ -42,6 +42,7 @@ import '../update/update_banner.dart';
 import '../update/update_gate.dart';
 import '../update/update_sheet.dart';
 import '../common/highlighted_text.dart';
+import '../../design/widgets/chat_search_empty.dart';
 import '../../design/widgets/app_menu.dart';
 import '../../design/widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
@@ -634,6 +635,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _hits = <MessageSearchHit>[];
         _hitsQuery = '';
       }
+    });
+  }
+
+  /// مسح نص البحث من غير ما تقفل وضعه — زر «امسح البحث» في الحالة
+  /// الفاضية (ك-٣).
+  void _clearSearchText() {
+    _searchQuery.clear();
+    setState(() {
+      _searchText.value = '';
+      _hits = <MessageSearchHit>[];
+      _hitsQuery = '';
+      _hitsLoading = false;
     });
   }
 
@@ -3133,35 +3146,40 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       label: label,
       onTap: onTap,
       excludeSemantics: true,
-      child: ChoiceChip(
-      showCheckmark: false,
-      side: BorderSide(
-        color: selected ? accent : context.colors.border,
-        width: Sizes.borderWidth,
-      ),
-      // شفاف بأكسنت ألفاه صفر بدل اللون الخام، عشان بوابة الألوان
-      // الخام تفضل على حدها.
-      backgroundColor: accent.withValues(alpha: 0),
-      selectedColor: accent.withValues(alpha: Opacities.a16),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
-      ),
-      label: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        style: context.texts.labelMedium?.copyWith(
-          color: selected ? accent : context.colors.textSecondary,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-        ),
-      ),
-      labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
-      selected: selected,
+      // (ك-٦): الشريحة ارتفاعها 32، كبسولة كاملة، حد 1px، ونصها 13.33.
+      child: SizedBox(
+        height: WaChip.height,
+        child: ChoiceChip(
+          showCheckmark: false,
+          side: BorderSide(
+            color: selected ? accent : context.colors.border,
+            width: Sizes.borderWidth,
+          ),
+          backgroundColor: accent.withValues(alpha: 0),
+          selectedColor: accent.withValues(alpha: Opacities.a16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
+          ),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          label: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: context.texts.labelMedium?.copyWith(
+              fontSize: WaChip.fontSize,
+              color: selected ? accent : context.colors.textSecondary,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+          selected: selected,
       // التبديل بين الفلاتر: نقرة خفيفة (selectionClick)، مش نبضة.
-      onSelected: (_) {
-        AppHaptics.trigger(AppHaptic.selection);
-        onTap();
-      },
+          onSelected: (_) {
+            AppHaptics.trigger(AppHaptic.selection);
+            onTap();
+          },
+        ),
       ),
     );
   }
@@ -3511,6 +3529,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       maxHeight: double.infinity,
       title: title,
       titleStyle: WaListRowText.title.copyWith(color: texts.titleMedium?.color),
+      // الكلمة المطابقة في اسم الدردشة بتتلوّن أخضر (ك-٣) — نفس تظليل نص
+      // الرسالة بس باللون، مش بخلفية.
+      titleWidget: (_searching && _searchText.value.trim().isNotEmpty)
+          ? _highlightedTitle(title, _searchText.value.trim())
+          : null,
       // المسودة: «مسودة:» بلون العلامة ووزن أعلى (زي واتساب) بدل ما تكون
       // نص عادي ملزوق في آخر الرسالة.
       subtitle: draft.isEmpty ? subtitle : null,
@@ -4213,6 +4236,121 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// اسم الدردشة والكلمة المطابقة متلوّنة أخضر (ك-٣).
+  ///
+  /// بنستخدم `Text.rich` مش RichText عشان التستات وقارئ الشاشة يفضلوا
+  /// شايفين النص كامل زي الأول.
+  Widget _highlightedTitle(String title, String query) {
+    final TextStyle base = WaListRowText.title.copyWith(
+      color: context.texts.titleMedium?.color,
+    );
+    final List<ArMatch> ranges = ArText.matchesIn(title, query);
+    if (ranges.isEmpty) {
+      return Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: base,
+      );
+    }
+    final TextStyle hit = base.copyWith(
+      color: context.p.accent,
+      fontWeight: FontWeight.w600,
+    );
+    final List<TextSpan> spans = <TextSpan>[];
+    int cursor = 0;
+    for (final ArMatch range in ranges) {
+      if (range.start > cursor) {
+        spans.add(TextSpan(text: title.substring(cursor, range.start)));
+      }
+      spans.add(TextSpan(text: title.substring(range.start, range.end), style: hit));
+      cursor = range.end;
+    }
+    if (cursor < title.length) {
+      spans.add(TextSpan(text: title.substring(cursor)));
+    }
+    return Text.rich(
+      TextSpan(style: base, children: spans),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  /// شاشة نتايج البحث (ك-٣): أقسام بعناوين صغيرة رمادية — «الدردشات»
+  /// الأول، وبعدها «المجموعات المشتركة»، وبعدهم الرسايل اللي فيها الكلمة.
+  Widget _buildSearchResults(List<ChatSummary> chats, String query) {
+    final List<ChatSummary> matches = _filtered(chats);
+    final List<ChatSummary> direct = <ChatSummary>[
+      for (final ChatSummary c in matches)
+        if (!c.isGroup) c,
+    ];
+    final List<ChatSummary> groups = <ChatSummary>[
+      for (final ChatSummary c in matches)
+        if (c.isGroup) c,
+    ];
+    final bool loading = _hitsLoading;
+    final bool empty = direct.isEmpty && groups.isEmpty && _hits.isEmpty;
+
+    // الحالة اللي مفيش فيها ولا دردشة ولا رسالة: جاري / مش متاح / مفيش.
+    if (empty) {
+      if (loading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_hitsUnavailable) {
+        return Center(
+          child: Padding(
+            padding: EdgeInsets.all(context.spacing.xxl),
+            child: Text(
+              'البحث في الرسايل مش متاح دلوقتي — جرّب تاني بعد شوية.',
+              textAlign: TextAlign.center,
+              style: context.texts.bodyMedium?.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
+          ),
+        );
+      }
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: <Widget>[
+          SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
+          ChatSearchEmpty(onClear: _clearSearchText),
+        ],
+      );
+    }
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: Space.u88),
+      children: <Widget>[
+        if (direct.isNotEmpty) _searchSectionHeader('الدردشات'),
+        for (final ChatSummary c in direct) _buildTile(c),
+        if (groups.isNotEmpty) _searchSectionHeader('المجموعات المشتركة'),
+        for (final ChatSummary c in groups) _buildTile(c),
+        // الرسايل بس لما يبقى فيه نتايج فعلًا.
+        if (_hits.isNotEmpty) ..._buildHitSection(),
+      ],
+    );
+  }
+
+  /// عنوان قسم صغير رمادي فوق نتايج البحث.
+  Widget _searchSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u16,
+        Space.u16,
+        Space.u6,
+      ),
+      child: Text(
+        title,
+        style: context.texts.labelMedium?.copyWith(
+          color: context.colors.textSecondary,
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(List<ChatSummary>? chats) {
     final texts = context.texts;
     final scheme = context.colors;
@@ -4299,6 +4437,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ),
       );
+    }
+
+    // بحث مكتوب: الشاشة بقت شاشة نتايج بأقسام (ك-٣) — الدردشات،
+    // المجموعات المشتركة، وبعدهم الرسايل. من غير قسم فاضي بياخد مساحة.
+    final String searchQuery = _searchText.value.trim();
+    if (_searching && searchQuery.isNotEmpty) {
+      return _buildSearchResults(chats, searchQuery);
     }
 
     final visible = _filtered(chats);
@@ -4649,6 +4794,8 @@ class _UnreadPill extends StatelessWidget {
         unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
         textAlign: TextAlign.center,
         style: texts.labelSmall?.copyWith(
+          // (ي): نص الشارة 12 جوه دايرة 20، بلون غامق على الأخضر.
+          fontSize: 12,
           color: muted
               ? context.colors.unreadBadgeMutedText
               : context.colors.unreadBadgeText,

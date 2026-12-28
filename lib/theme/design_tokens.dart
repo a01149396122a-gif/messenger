@@ -982,7 +982,8 @@ abstract final class Sizes {
 
   /// ارتفاع شريط التقدم في عارض الحالة (شاشة ١١ في المواصفة).
   static const double progressBarHeight = 3;
-  static const double unreadBadgeMin = 22;
+  /// شارة غير المقروء في القايمة — (ي): 20×20.
+  static const double unreadBadgeMin = 20;
   static const double storyRingWidth = 2.5;
   static const double storyRingGap = 2;
 
@@ -1355,8 +1356,46 @@ abstract final class WaListRowText {
   static const TextStyle subtitle =
       TextStyle(fontSize: 15, fontWeight: FontWeight.w400);
 
+  // وزن الوقت من قسم (ي) في مرجع واتساب: 600 مش 500. المقاسات نفسها
+  // بتاعة الـAPK (17/15/12) ومسيبة زي ما هي.
   static const TextStyle time =
-      TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
+      TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+}
+
+/// قياسات شرائح الفلاتر — من قسم (ك-٦) في المرجع: ارتفاع 32، كبسولة كاملة،
+/// حد 1px، خط 13.33، وشريحة الأيقونة 36×32، وشريحة «غير مقروء» 95.
+abstract final class WaChip {
+  static const double height = 32;
+  static const double iconWidth = 36;
+  static const double unreadWidth = 95;
+  static const double fontSize = 13.33;
+  static const double borderAlpha = 0.1;
+}
+
+/// شريحة التاريخ جوه المحادثة — قسم (ي): ارتفاع 24، استدارة 6، حشو 4×12،
+/// وخط 14.2.
+abstract final class WaDateChip {
+  static const double height = 24;
+  static const double radius = Radii.r6;
+  static const double paddingH = Space.u12;
+  static const double paddingV = Space.u4;
+  static const double fontSize = 14.2;
+}
+
+/// حقل البحث — (ك-٣) لقايمة الدردشات بنص 15، و(م-١) لجوه المحادثة بنص 14،
+/// والارتفاع 40 في الحالتين.
+abstract final class WaSearchField {
+  static const double height = 40;
+  static const double listFontSize = 15;
+  static const double chatFontSize = 14;
+}
+
+/// منتقي التاريخ — (م-٣): عرض 330، خلية 44×40، دايرة اليوم المختار 28.
+abstract final class WaDatePicker {
+  static const double width = 330;
+  static const double cellWidth = 44;
+  static const double cellHeight = 40;
+  static const double selectedDiameter = 28;
 }
 
 class AppSpacing extends ThemeExtension<AppSpacing> {

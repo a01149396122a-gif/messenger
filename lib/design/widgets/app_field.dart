@@ -25,6 +25,8 @@ class AppField extends StatefulWidget {
     this.focusNode,
     this.inputFormatters,
     this.semanticLabel,
+    this.minHeight,
+    this.textStyle,
   });
 
   final TextEditingController? controller;
@@ -53,6 +55,14 @@ class AppField extends StatefulWidget {
   final FocusNode? focusNode;
   final List<TextInputFormatter>? inputFormatters;
   final String? semanticLabel;
+
+  /// أقل ارتفاع للحقل. null = [fieldHeight] (52). حقول البحث في واتساب
+  /// ارتفاعها 40 (ك-٣ / م-١)، فبتمرّر الرقم ده.
+  final double? minHeight;
+
+  /// ستايل نص الحقل. null = [typography.body]. حقل البحث نصّه 15 في قايمة
+  /// الدردشات و14 جوه المحادثة.
+  final TextStyle? textStyle;
 
   /// 52 = 48 + 4: مفيش خطوة 52 في سلّم المسافات، فبتتكوّن من توكنز.
   static const double fieldHeight = Space.u48 + Space.u4;
@@ -115,7 +125,7 @@ class _AppFieldState extends State<AppField> {
     const textAlign = TextAlign.start;
 
     final field = Container(
-      constraints: const BoxConstraints(minHeight: AppField.fieldHeight),
+      constraints: BoxConstraints(minHeight: widget.minHeight ?? AppField.fieldHeight),
       decoration: BoxDecoration(
         // تعبئة الكبسولة: خلفية الكارت أفتح من خلفية الشاشة، فالكبسولة
         // بتبان معبّاة زي شريط بحث واتساب بدل ما تكون حبر على ورق.
@@ -152,7 +162,7 @@ class _AppFieldState extends State<AppField> {
               cursorColor: tokens.primary,
               textDirection: textDirection,
               textAlign: textAlign,
-              style: typography.body.copyWith(
+              style: (widget.textStyle ?? typography.body).copyWith(
                 color: widget.enabled ? tokens.textPrimary : tokens.textDisabled,
               ),
               decoration: InputDecoration(
@@ -167,7 +177,8 @@ class _AppFieldState extends State<AppField> {
                 errorBorder: InputBorder.none,
                 focusedErrorBorder: InputBorder.none,
                 hintText: widget.hintText,
-                hintStyle: typography.body.copyWith(color: tokens.textSecondary),
+                hintStyle: (widget.textStyle ?? typography.body)
+                    .copyWith(color: tokens.textSecondary),
                 contentPadding: const EdgeInsets.symmetric(vertical: Space.u10),
                 counterText: '',
               ),
