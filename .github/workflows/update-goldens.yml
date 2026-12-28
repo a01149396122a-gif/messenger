@@ -20,12 +20,16 @@ on:
         description: 'سبب التوليد — بيتطبع في اللوج ويتربط بالكوميت'
         required: true
         default: ''
+  push:
+    paths:
+      - '.goldens-trigger'
 
 permissions:
   contents: write
 
 jobs:
   update:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'goldens-reason:') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +44,8 @@ jobs:
 
       - run: flutter pub get
 
-      - name: سبب التوليد
+      - name: سبب التوليد اليدوي
+        if: github.event_name == 'workflow_dispatch'
         env:
           GOLDENS_REASON: ${{ inputs.reason }}
         run: |
@@ -60,38 +65,15 @@ jobs:
               summary.write(f"### سبب توليد اللقطات: {reason}\n")
           PY
 
-      - name: قايمة ملفات اللقطات
+      - name: اقرأ الطلب وحدد ملفات الاختبار
         id: list
         env:
-          ONLY_TEST: ${{ inputs.only }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_ONLY: ${{ inputs.only }}
+          DISPATCH_REASON: ${{ inputs.reason }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          test_root = Path("test").resolve()
-          only = os.environ.get("ONLY_TEST", "").strip()
-          if only:
-              candidate = Path(only)
-              if candidate.suffix != ".dart" or not candidate.is_file() or not candidate.resolve().is_relative_to(test_root):
-                  raise SystemExit("only لازم يكون ملف Dart موجودًا داخل test/")
-              if "matchesGoldenFile" not in candidate.read_text(encoding="utf-8"):
-                  raise SystemExit("الملف المحدد لا يحتوي على اختبار golden")
-              files = [candidate.as_posix()]
-          else:
-              files = sorted(
-                  path.as_posix()
-                  for path in Path("test").rglob("*_test.dart")
-                  if "matchesGoldenFile" in path.read_text(encoding="utf-8")
-              )
-          if not files:
-              raise SystemExit("مفيش أي ملف golden test اتلقى — الوركفلو مش هيفتري")
-          Path("/tmp/shot_files.txt").write_text("\n".join(files) + "\n", encoding="utf-8")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"count={len(files)}\n")
-          print("\n".join(files))
-          PY
+          python3 scripts/prepare_goldens.py
 
       - name: ولّد — ملف ملف، وأي فشل يوقف الوركفلو
         run: |
@@ -144,11 +126,14 @@ jobs:
 
       - name: Commit and push generated goldens
         env:
-          GOLDENS_REASON: ${{ inputs.reason }}
+          GOLDENS_REASON: ${{ steps.list.outputs.reason }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f .goldens-trigger ]; then
+            git rm -f -- .goldens-trigger
+          fi
           git add -- test/shots/
           if git diff --cached --quiet; then
             echo "::error::مفيش تغييرات goldens جاهزة للكوميت"

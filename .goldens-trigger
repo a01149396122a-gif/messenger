@@ -1,0 +1,2 @@
+only: test/qa_chatlist_menu_test.dart
+reason: Refresh chat-list menu goldens for the updated 360dp layout

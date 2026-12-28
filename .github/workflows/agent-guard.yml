@@ -104,6 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 test/agent_conflict_check_test.py
+          python3 test/prepare_goldens_test.py
 
       - name: فحص باتشات SQL
         run: |
