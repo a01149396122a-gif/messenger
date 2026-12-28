@@ -121,6 +121,7 @@ test/widget_test.dart | قيد المراجعة — في خطة تحويل ال�
 test/cache_decode_isolate_test.dart | بيأكد فك ترميز الكاش في isolate — قيم راجعة، مفيش فعل واجهة
 test/perf_log_batch_test.dart | بيأكد تجميع سجلات الأداء — قيم راجعة، مفيش فعل واجهة
 test/media_limits_parity_test.dart | بيقارن media_limits.ts بثوابت MediaService — قراءة ملف وقيم
+test/media_limits_table_parity_test.dart | يقارن حدود MIME بين MediaService وملف السيرفر ويقرأ ترتيب الضغط من المصدر، قيم ونصوص بلا فعل واجهة
 test/upload_error_message_test.dart | بيأكد نص رسالة الخطأ من دالة نقية — مفيش فعل أو حدث
 test/app_settings_network_flush_test.dart | بيقيس تجميع كتابة عدّاد الشبكة (قيم من SharedPreferences، مفيش فعل واجهة)
 test/perf_boot_samples_test.dart | يتحقق أن cold_start وboot_* بيتكتبوا فورًا مش مع الدفعة، وإن العيّنة المفقودة بتتفلّج بـboot_samples_missing، عشان أرقام الأداء ما تبقى مبنية على عيّنة ناقصة.

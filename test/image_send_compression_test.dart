@@ -146,7 +146,7 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.text('الصور ومقاطع الفيديو'));
     await _settle(tester);
     // قراءة مقاس الصورة من الملف ليها مهلة قصيرة: بنقدّم الساعة عشان
     // شاشة المعاينة تفتح.
