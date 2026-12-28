@@ -624,7 +624,19 @@ class LocalMessageStore {
         _writtenGeneration[key] = generation;
         return true;
       }
+      // **زمن الكتابة نفسها** وحجمها، مش عمر الطابور: `cache_write_stalled`
+      // بيقيس من بداية تنفيذ الحفظ اللي قبله، لكنه بيقول «عدّى السقف» بس.
+      // الرقمين دول بيقولوا الكتابة نفسها خدت قد إيه وعلى أنهي حجم — عشان
+      // نفرّق «القرص بطيء» من «في حاجة واقفة».
+      final Stopwatch writeWatch = Stopwatch()..start();
       final ok = await prefs.setString(key, raw);
+      writeWatch.stop();
+      if (writeWatch.elapsedMilliseconds >= 50) {
+        unawaited(
+          PerfLog.record('cache_write_ms', writeWatch.elapsedMilliseconds),
+        );
+        unawaited(PerfLog.record('cache_write_bytes', raw.length));
+      }
       if (ok) _writtenGeneration[key] = generation;
       if (!ok) {
         // التخزين ردّ `false`: مفيش استثناء، مفيش كتابة.

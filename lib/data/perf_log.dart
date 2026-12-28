@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'perf_flush_stub.dart'
+    if (dart.library.js_interop) 'perf_flush_web.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,13 +26,49 @@ class PerfLog {
 
   static const int _max = 100;
   static const String _key = 'perf_v1';
+  static const String _bootsKey = 'perf_boots_v1';
+  static const String _recordedKey = 'perf_boots_recorded_v1';
 
   /// لحظة بداية التشغيل — بتتسجل أول سطر في main عشان كل القياسات
   /// تبدأ من نفس النقطة، مش من أول مرة الكلاس ده بيتحمّل.
   static DateTime? _bootStart;
 
   /// بتبدأ عدّاد الإقلاع (بتتنادى مرة واحدة في أول main).
-  static void beginBoot(DateTime at) => _bootStart = at;
+  ///
+  /// وبتعدّ **العيّنة المتوقعة**: كل تشغيل لازم يسيب `cold_start` واحد.
+  /// العدّ بينكتب على القرص **فورًا** (مش مع الدفعة) عشان يعيش لو الصفحة
+  /// اتعملها reload قبل أي flush — وإلا العيّمة المفقودة كانت هتختفي هي
+  /// وكمان الدليل عليها.
+  static void beginBoot(DateTime at) {
+    _bootStart = at;
+    installPerfFlushHook(() => unawaited(flush()));
+    unawaited(_noteBootExpected());
+  }
+
+  static Future<void> _noteBootExpected() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final int boots = (prefs.getInt(_bootsKey) ?? 0) + 1;
+      final int recorded = prefs.getInt(_recordedKey) ?? 0;
+      // التقرير عن **التشغيل اللي فات**: لو المتوقع أكبر من المسجل، العيّنة
+      // دي ضاعت في السكوت — وده نفسه عيب يتفلّج، مش حاجة تتفسّر.
+      if (boots - 1 > recorded) {
+        await _writeNow(<String, dynamic>{
+          'name': 'boot_samples_missing',
+          'ms': (boots - 1) - recorded,
+          'at': DateTime.now().toIso8601String(),
+        });
+      }
+      await prefs.setInt(_bootsKey, boots);
+    } catch (_) {
+      // القياس مش حرج
+    }
+  }
+
+  /// قياسات الإقلاع بتتكتب **فورًا**: عيّنة واحدة لكل تشغيل، ولو ضاعت
+  /// (reload قبل الدفعة) الرقم كله بيبقى مبني على جزء من العيّنات.
+  static bool _isBootMetric(String name) =>
+      name == 'cold_start' || name.startsWith('boot_');
 
   /// بتسجل مرحلة من مراحل الإقلاع: المللي ثانية من بداية التشغيل.
   static Future<void> mark(String name) {
@@ -75,10 +114,47 @@ class PerfLog {
     // في وضع التطوير والتستات بنكتب فورًا: التستات بتقرا `perf_v1` على طول.
     // [debugDeferWrites] بيخلّي التست يمشي على مسار التجميع نفسه.
     if (kDebugMode && !debugDeferWrites) return flush();
+    // قياسات الإقلاع استثناء: عيّنة واحدة، ولو استنت في الدفعة ضاعت مع
+    // أي reload قبل الـflush.
+    if (_isBootMetric(name)) {
+      if (name == 'cold_start') unawaited(_noteBootRecorded());
+      return flush();
+    }
     _flushTimer ??= Timer(debugFlushDelay, () {
       _flushTimer = null;
       unawaited(flush());
     });
+  }
+
+  static Future<void> _noteBootRecorded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_recordedKey, (prefs.getInt(_recordedKey) ?? 0) + 1);
+    } catch (_) {
+      // القياس مش حرج
+    }
+  }
+
+  /// بيكتب قياس واحد على القرص فورًا (بيتخطى الدفعة).
+  static Future<void> _writeNow(Map<String, dynamic> entry) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      final list = <Map<String, dynamic>>[];
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map) list.add(Map<String, dynamic>.from(item));
+          }
+        }
+      }
+      list.add(entry);
+      final trimmed = list.length > _max ? list.sublist(list.length - _max) : list;
+      await prefs.setString(_key, jsonEncode(trimmed));
+    } catch (_) {
+      // القياس مش حرج
+    }
   }
 
   /// بيكتب المعلّق على القرص دلوقتي (بيتنادى عند `paused` كمان).
