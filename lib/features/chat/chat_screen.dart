@@ -1336,6 +1336,7 @@ class _ChatScreenState extends State<ChatScreen>
     // بيتفضّى مع الخروج — فاللقطة المتأخرة كانت بتشيل رسالة مستنية تراجع
     // من الكاش قبل ما نعرف السيرفر قبلها ولا لأ.
     final snapshot = _cacheMessages();
+    LocalMessageStore.lastSaveSource = 'chat';
     final wrote = await _cacheSaveGuard.save(
       // البصمة بتتكتب مع اللقطة بنفس الـrevision: الفتحة الجاية بتعتمد
       // عليها في تحديد استعلام المزامنة قبل الفك.

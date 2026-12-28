@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../design/app_design.dart';
@@ -12,6 +13,7 @@ import '../../data/avatar_store.dart';
 import '../../data/chat_repository.dart';
 import '../../data/push_service.dart';
 import '../../data/ar_text.dart';
+import 'cache_diagnostics_tile.dart';
 import '../../domain/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
@@ -884,6 +886,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     fallbackName: widget.me.displayName,
                   ))),
         ]),
+        // قسم التشخيص **مش بيتضاف في release**: `kReleaseMode` ثابت وقت
+        // الترجمة، والويدجت نفسه بيرجّع فاضي كحارس تاني. ترتيب الصفوف
+        // القديمة ما اتغيّرش — القسم في الآخر.
+        if (!kReleaseMode)
+          _SettingsSection('تشخيص', <Widget>[const CacheDiagnosticsTile()]),
       ];
 
   /// الصفوف بعد فلترة البحث. القسم اللي مفيش فيه نتيجة بيتشال بعنوانه،

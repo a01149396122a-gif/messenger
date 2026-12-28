@@ -142,6 +142,45 @@ class LocalMessageStore {
   /// عدد نداءات الحفظ. صفر معناها إن المشكلة في اللي بينادي مش في الكتابة.
   static int saveCalls = 0;
 
+  /// آخر مسار نادى الحفظ ('chat' / 'none').
+  ///
+  /// لما الكاش ما يتكتبش، السؤال الأول: هل `save` اتندى أصلًا؟ والتاني:
+  /// مين نداه. من غير السطر ده الاتنين مش معروفين.
+  static String lastSaveSource = 'none';
+
+  /// وقت آخر كتابة نجحت فعلًا.
+  static DateTime? lastWriteOkAt;
+
+  /// تقرير تشخيصي لشاشة الإعدادات (وضع التطوير بس).
+  static Future<String> debugReport() async {
+    final StringBuffer out = StringBuffer()
+      ..writeln('saveCalls: $saveCalls')
+      ..writeln('lastSaveSource: $lastSaveSource')
+      ..writeln('lastWriteOkAt: ${lastWriteOkAt?.toIso8601String() ?? 'never'}')
+      ..writeln('stalledWrites: $stalledWrites');
+    if (writeFailures.isEmpty) {
+      out.writeln('writeFailures: none');
+    } else {
+      out.writeln('writeFailures:');
+      writeFailures.forEach((String k, int v) => out.writeln('  $k: $v'));
+    }
+    try {
+      final prefs = await debugPrefs();
+      final List<String> keys = prefs
+          .getKeys()
+          .where((String k) => k.startsWith('msgs_v2_'))
+          .toList();
+      out.writeln('cacheKeys: ${keys.length}');
+      for (final String k in keys.take(5)) {
+        final String tail = k.length > 16 ? k.substring(k.length - 16) : k;
+        out.writeln('  …$tail: ${prefs.getString(k)?.length ?? 0} chars');
+      }
+    } catch (e) {
+      out.writeln('cacheKeys: error $e');
+    }
+    return out.toString();
+  }
+
   /// أسباب ما اتكتبتش اللقطة، بعدّاد لكل سبب.
   ///
   /// السؤال اللي بيفضل مفتوح لما الرسايل ما تظهرش على القرص: هل `save`
@@ -637,7 +676,10 @@ class LocalMessageStore {
         );
         unawaited(PerfLog.record('cache_write_bytes', raw.length));
       }
-      if (ok) _writtenGeneration[key] = generation;
+      if (ok) {
+        _writtenGeneration[key] = generation;
+        lastWriteOkAt = WallClock.now();
+      }
       if (!ok) {
         // التخزين ردّ `false`: مفيش استثناء، مفيش كتابة.
         _noteFailure('storage_rejected');
