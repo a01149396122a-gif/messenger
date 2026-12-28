@@ -181,26 +181,12 @@ void main() {
         );
     await _settle(tester);
     final row = find.text('الأجهزة المرتبطة');
-    // الصف مش أول حاجة في الشاشة، والقايمة lazy: على ٨٠٠×٦٠٠ بيتحمل
-    // الظاهر بس. البروب لازم يمرّر قبل ما يحكم إن الصف مش موجود — من غير
-    // السكرول ده كان بيقول «مفيش» والصف موجود تحت.
-    var rowVisible = row.evaluate().isNotEmpty;
-    if (!rowVisible) {
-      try {
-        await tester.scrollUntilVisible(row, 200,
-            scrollable: find.byType(Scrollable).first, maxScrolls: 20);
-      } catch (_) {
-        // لسه مش موجود: ده اللي البروب هيعرضه تحت.
-      }
-      await _settle(tester);
-      rowVisible = row.evaluate().isNotEmpty;
-    }
     final before = obs.pushes;
     await tester.tap(row, warnIfMissed: false);
     await _settle(tester);
     // ignore: avoid_print
     print('PROBE|devices|pushes=$before->${obs.pushes}'
-        '|rowVisible=$rowVisible');
+        '|rowVisible=${row.evaluate().isNotEmpty}');
   });
 
   // ============ بندي شيت الملصق: الوجهة اللي بيفتحوها ============

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -193,7 +192,6 @@ class AppLockService {
     biometricAvailable.value = false;
     grace.value = defaultGrace;
     biometricOverride = null;
-    cancelBiometricProbe();
     // الحقن ميفضلش مسجّل بعد التصفير: حقن شغّال في الإنتاج = PIN ضعيف
     // ومحدش هيلاحظ.
     hashOverride = null;
@@ -224,45 +222,6 @@ class AppLockService {
     grace.value = defaultGrace;
   }
 
-  /// مهلة فحص البصمة اللي إحنا مالكينها (مش `.timeout` بتاع Future).
-  ///
-  /// ليه؟ `.timeout` بيعمل مؤقت جواه مفيش طريقة نلغيه: لو الشاشة اتقفلت
-  /// والفحص لسه مكمّلش، المؤقت بيفضل شغّال بعد ما الشاشة تختفي (وفي
-  /// الاختبارات بيفضل «مؤقت معلّق» ويفشّل التست). المؤقت هنا بنلغيه من
-  /// [cancelBiometricProbe] وقت `dispose`.
-  Timer? _probeTimer;
-
-  /// بيوقف مهلة فحص البصمة. بيتنادى لما شاشة الإعدادات تقفل.
-  void cancelBiometricProbe() {
-    _probeTimer?.cancel();
-    _probeTimer = null;
-  }
-
-  /// فحص بمهلة إحنا مالكينها بدل `.timeout`.
-  Future<bool> _probeWithTimeout(Future<bool> probe) {
-    cancelBiometricProbe();
-    final completer = Completer<bool>();
-    _probeTimer = Timer(_biometricProbeTimeout, () {
-      if (!completer.isCompleted) completer.complete(false);
-    });
-    probe.then((bool value) {
-      if (completer.isCompleted) return;
-      cancelBiometricProbe();
-      completer.complete(value);
-    }, onError: (Object _) {
-      if (completer.isCompleted) return;
-      cancelBiometricProbe();
-      completer.complete(false);
-    });
-    return completer.future;
-  }
-
-  /// المنصات اللي فيها تنفيذ حقيقي للبصمة. على غيرها (لينكس، والويب
-  /// اللي بيتغطى فوق) النداء بيعلّق أو بيرمي، فمفيش داعي نبدأ مهلة أصلًا
-  /// — ده اللي كان بيسيب مؤقت معلّق في أي بيئة من غير البلجن.
-  static bool get _biometricPlatformSupported =>
-      Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows;
-
   /// هل البصمة متاحة على الجهاز دلوقتي؟
   Future<bool> refreshBiometricAvailability() async {
     if (kIsWeb) {
@@ -283,18 +242,16 @@ class AppLockService {
         return false;
       }
     }
-    if (!_biometricPlatformSupported) {
-      // مفيش بلجن بصمة على المنصة دي: النتيجة «مش متاح» فورًا بدل ما
-      // نستنى مهلة على قناة مش موجودة.
-      biometricAvailable.value = false;
-      return false;
-    }
     try {
-      // مهلة: بلجن بيعلّق (قناة مقطوعة) مش المفروض يحبس فحص الإتاحة
-      // للأبد — القفل بيفضل شغّال بالرقم السري في كل الأحوال، والمستخدم
-      // كان بيشوف شاشة قفل معلّقة من غير سبب واضح.
-      final supported = await _probeWithTimeout(_localAuth.isDeviceSupported());
-      final canCheck = await _probeWithTimeout(_localAuth.canCheckBiometrics);
+      // مهلة: بلجن بيعلّق (منصة مش مدعومة أو قناة مقطوعة) مش المفروض يحبس
+      // فحص الإتاحة للأبد — القفل بيفضل شغّال بالرقم السري في كل الأحوال،
+      // والمستخدم كان بيشوف شاشة قفل معلّقة من غير سبب واضح.
+      final supported = await _localAuth
+          .isDeviceSupported()
+          .timeout(_biometricProbeTimeout, onTimeout: () => false);
+      final canCheck = await _localAuth
+          .canCheckBiometrics
+          .timeout(_biometricProbeTimeout, onTimeout: () => false);
       final available = supported && canCheck;
       biometricAvailable.value = available;
       return available;

@@ -29,14 +29,6 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     unawaited(_service.refreshBiometricAvailability());
   }
 
-  @override
-  void dispose() {
-    // فحص البصمة ممكن يكون لسه مستني: من غير الإلغاء ده مهلة الـ٢ ثانية
-    // بتفضل شغّالة بعد ما الشاشة تقفل (وتفضل «مؤقت معلّق» في الاختبارات).
-    _service.cancelBiometricProbe();
-    super.dispose();
-  }
-
   Future<void> _toggleLock(bool next) async {
     if (next) {
       final pin = await _askNewPin(context);
