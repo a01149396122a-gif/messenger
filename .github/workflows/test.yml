@@ -56,18 +56,44 @@ env:
 
 jobs:
   # ============================================================
-  # البوابة السريعة: اللي بيمنع الـpush من إنه يعدّي وهو مكسور.
-  # ملفات اللي فيها testWidgets() محتاجة رندر وسيبت بره البوابة دي عن قصد.
+  # بيحدد الوضع من الـdiff: targeted (قايمة تستات) ولا all (السويت الكاملة).
   # ============================================================
-  fast:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+  select:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: تحديد الوضع
+        id: pick
+        run: |
+          set -euo pipefail
+          BASE="${{ github.event.before }}"
+          if [ -z "$BASE" ] \
+            || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+            || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+            BASE="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          python3 tool/fast_tests.py --base "$BASE" --head HEAD \
+            --out /tmp/fast_tests.txt --mode-out /tmp/mode.txt
+          echo "mode=$(cat /tmp/mode.txt)" >> "$GITHUB_OUTPUT"
+
+  # ============================================================
+  # البوابة السريعة: تستات اللي استيرادتها بتوصل لملف متغيّر بس.
+  # سقف ١٥ دقيقة، والـpush الجديد بيلغي القديم.
+  # ============================================================
+  fast:
+    needs: select
+    if: needs.select.result == 'success' && needs.select.outputs.mode == 'targeted' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: test-fast-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      # fetch-depth: 0 ضروري — الاختيار بيعتمد على git diff ضد الأساس.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -80,9 +106,6 @@ jobs:
       - name: analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # التستات بتتحدد بالـdiff، مش بقايمة ثابتة: كل تست (نقي أو widget)
-      # استيراداته بتوصل لملف اتغيّر. القايمة الثابتة كانت بتسيب
-      # chat_list_screen.dart (٦٧ ملف widget، صفر نقي) يعدّي من غير فحص.
       - name: اختيار التستات من الـdiff
         id: pick
         run: |
@@ -93,13 +116,13 @@ jobs:
             || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
             BASE="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
           fi
-          python3 tool/fast_tests.py --base "$BASE" --head HEAD --out /tmp/fast_tests.txt
+          python3 tool/fast_tests.py --base "$BASE" --head HEAD \
+            --out /tmp/fast_tests.txt --mode-out /tmp/mode.txt
           echo "n=$(grep -c . /tmp/fast_tests.txt || true)" >> "$GITHUB_OUTPUT"
 
-      # continue-on-error هنا مقصود: السويت فيها فشل قديم معروف مسجّل في
+      # continue-on-error: السويت فيها فشل قديم معروف مسجّل في
       # .github/test_failures_baseline.txt. اللي بيفشّل الـjob هي البوابة اللي
-      # بعدها، وبتفشل بس لو ظهر فشل جديد أو رقم ملف زاد. بتتشال لما البيسلاين
-      # يفضل فاضي.
+      # بعدها. بتتشال لما البيسلاين يفضل فاضي.
       - name: التستات المختارة
         id: run
         if: steps.pick.outputs.n != '0'
@@ -107,9 +130,7 @@ jobs:
         run: |
           set -o pipefail
           mapfile -t FILES < /tmp/fast_tests.txt
-          # سقف داخلي أقل من سقف الـjob، عشان بوابة الفشل تلحق تشتغل وتقول
-          # إن اللوج مقطوع بدل ما الـjob يموت من غير رسالة.
-          timeout 720 flutter test --reporter compact "${FILES[@]}" 2>&1 | tee /tmp/fast.log
+          timeout 780 flutter test --reporter compact "${FILES[@]}" 2>&1 | tee /tmp/fast.log
       - name: بوابة الفشل (مفيش فشل جديد)
         if: steps.pick.outputs.n != '0'
         run: python3 tool/test_failures_gate.py /tmp/fast.log
@@ -118,13 +139,13 @@ jobs:
         run: echo "الـdiff ملمسش lib/ ولا test/ — مفيش تست لازم. (السبب مطبوع فوق.)"
 
   # ============================================================
-  # السويت الكاملة: PR لـmain، كل ليلة، أو تشغيل يدوي.
+  # السويت الكاملة: لما الوضع all (تغيير عام) أو PR/ليلي/تشغيل يدوي.
+  # من غير cancel-in-progress: كل رن يخلص.
   # ============================================================
   full:
-    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: select
+    if: needs.select.result == 'success' && (github.event_name != 'push' || needs.select.outputs.mode == 'all')
     runs-on: ubuntu-latest
-    # ١٢٠ مش ٩٠: الرن اللي خلص على 48d112d خد ٨٢ دقيقة، و٩٠ سقف ضيّق بيخلّي
-    # الرن يموت بدل ما يقول فشل إيه.
     timeout-minutes: 120
     concurrency:
       group: test-full-${{ github.ref }}
@@ -140,8 +161,8 @@ jobs:
       - name: analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # continue-on-error: نفس السبب اللي فوق — البيسلاين بيحمل الفشل القديم،
-      # والبوابة اللي بعده هي الحكم. بتتشال لما البيسلاين يفضل فاضي.
+      # continue-on-error: نفس السبب — البيسلاين بيحمل الفشل القديم، والبوابة
+      # اللي بعده هي الحكم. بتتشال لما البيسلاين يفضل فاضي.
       - name: test
         id: suite
         continue-on-error: true

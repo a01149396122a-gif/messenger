@@ -67,6 +67,26 @@ def changed_files(base: str, head: str) -> list[str]:
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
+def pubspec_version_only(base: str, head: str) -> bool:
+    """هل التغيير في pubspec.yaml محصور في سطر `version:`؟
+
+    سطر الإصدار مش بيأثر على أي تست، فاعتباره «ملف عام» كان بيقتل البوابة
+    السريعة عند كل إصدار (٦٦١ تست في job سقفه ١٥ دقيقة). أي تغيير تاني في
+    نفس الملف بيرجّع False ويمشي على قاعدة «شغّل الكل».
+    """
+    try:
+        diff = run("git", "diff", "-U0", f"{base}..{head}", "--", "pubspec.yaml")
+    except subprocess.CalledProcessError:
+        return False
+    lines = [
+        l for l in diff.splitlines()
+        if (l.startswith("+") or l.startswith("-")) and not l.startswith(("+++", "---"))
+    ]
+    if not lines:
+        return False
+    return all(l[1:].strip().startswith("version:") for l in lines)
+
+
 def resolve(path: str, importer: str) -> str | None:
     if importer.startswith("test/") and not os.path.exists(path):
         return None
@@ -121,6 +141,8 @@ def main() -> int:
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--out", default="/tmp/fast_tests.txt")
+    ap.add_argument("--mode-out", default="/tmp/mode.txt")
+    ap.add_argument("--mode", action="store_true", help="(متجاهَل) توافق خلفي")
     args = ap.parse_args()
 
     tests = all_tests()
@@ -130,6 +152,8 @@ def main() -> int:
 
     reason = ""
     selected: list[str] = []
+    # targeted = البوابة السريعة، all = السويت الكاملة.
+    mode = "targeted"
     try:
         changed = changed_files(args.base, args.head)
     except subprocess.CalledProcessError as e:
@@ -139,12 +163,17 @@ def main() -> int:
 
     if not changed:
         selected = tests
+        mode = "all"
         reason = reason or "الـdiff فاضي — شغّل الكل"
     else:
         general = [f for f in changed if f.startswith(GENERAL_PREFIXES) or f in GENERAL_EXACT]
         code = [f for f in changed if f.startswith(("lib/", "test/"))]
-        if general:
+        if general and general == ["pubspec.yaml"] and pubspec_version_only(args.base, args.head):
+            selected = []
+            reason = "سطر version: في pubspec بس — مفيش تست بيتأثر"
+        elif general:
             selected = tests
+            mode = "all"
             reason = f"ملف عام اتغيّر ({', '.join(general[:3])}) — شغّل الكل"
         elif not code:
             selected = []
@@ -156,11 +185,16 @@ def main() -> int:
             if not selected:
                 # مفيش تست بيوصل للي اتغيّر: ده مش سبب نعدّي، ده سبب نشتغل الكل.
                 selected = tests
+                mode = "all"
                 reason = "مفيش تست بيوصل للملفات المتغيّرة — شغّل الكل (تغطية ناقصة)"
 
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(selected) + ("\n" if selected else ""))
 
+    with open(args.mode_out, "w", encoding="utf-8") as fh:
+        fh.write(mode + "\n")
+
+    print(f"الوضع: {mode}")
     print(f"السبب: {reason}")
     print(f"متغيّر: {len(changed)} ملف | مختار: {len(selected)} تست من {len(tests)}")
     for f in changed[:10]:

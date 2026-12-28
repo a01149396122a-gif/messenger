@@ -84,16 +84,20 @@ jobs:
     name: مسار السيرفر (RLS + RPC)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # ⚠️ warn مش fail لحد ما يبان أخضر مرة على الفرع.
+    # ⚠️ الـjob ده **مش بيتحقق من حاجة**، ومكتوب كده صريح في كل رن
+    # (خطوة «إعلان: البوابة دي مش بتفحص» تحت + ملخص الـrun).
     #
-    # السبب: الـjob ده محتاج سكيما Supabase مبنية بالكامل. جرّبت بناءها على
-    # Postgres حقيقي محلي: ٣٨ ملف باتش بيفشل لأن الريبو بيعتمد على
-    # storage/cron/pg_net/pgcrypto/realtime، والفشل بيتسلسل (باتش بيعتمد على
-    # اللي قبله). وكمان 000a نفسها بتفشل على تطبيق من الصفر عند إعادة إنشاء
-    # chat_list. يعني الفشل هنا متوقع لحد ما يتصلّح الـschema، ومش عيب في التست.
+    # ليه مش بيتحقق: محتاج سكيما Supabase كاملة. `000a` بيلامس `auth.users`
+    # (ومعاه email_confirmed_at) وكمان `realtime.send` و`cron.schedule`/`cron.job`،
+    # وصورة الـCI `supabase/postgres:15.6.1.139` مش بتوفرهم كلهم. وإعادة البناء
+    # من ١٣٧ ملف باتش بتفشل (٥ ملفات على الأقل). الحل الصح: fixture سكيما من
+    # القاعدة الحقيقية (`scripts/dump_schema_fixture.sh`) — لسه مش موجود.
     #
-    # مهم: مفيش `|| echo` جوّه — أي فشل بيوقف الخطوة والـjob بيبان أحمر
-    # (بس مش بيفشّل الـworkflow). «warn» غير «الخطأ مبلوع».
+    # ليه `continue-on-error` لسه موجود: الأحمر الدايم على job مش بيقدر ينجح
+    # بيتحوّل لخلفية الناس بتتجاهلها — وده نفس ضرر الأخضر المزيف. الفرق إن
+    # التحذير بقى ظاهر بدل ما البوابة تتظاهر إنها بتفحص.
+    #
+    # بيتشال لما: الـfixture يتحط ويبان أخضر مرة على الفرع.
     continue-on-error: true
     services:
       postgres:
@@ -105,6 +109,19 @@ jobs:
           --health-cmd pg_isready --health-interval 10s
           --health-timeout 5s --health-retries 10
     steps:
+      - name: "إعلان: البوابة دي مش بتفحص"
+        run: |
+          MSG='مسار السيرفر (RLS + RPC) مش بيتحقق منه — `000a` محتاج `auth.users` + `realtime` + `cron`، ومفيش fixture في الريبو'
+          echo "::warning::${MSG}"
+          {
+            echo "## ⚠️ مسار السيرفر: مش بيتحقق منه"
+            echo ""
+            echo "${MSG}"
+            echo ""
+            echo 'الحل: scripts/dump_schema_fixture.sh مع SUPABASE_DB_URL، وبعدين نشيل' 
+            echo 'continue-on-error من الـjob ده.' 
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@v4
 
       - name: سكيما للاختبار
