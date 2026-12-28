@@ -1355,6 +1355,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   Widget _stickerTile(StickerItem sticker, {int? index, int? total}) {
     final showStar =
         !BuiltinStickers.isBuiltinPath(sticker.path) && !sticker.isLocalFile;
+    // فك الترميز بحجم البلاطة الفعلي مش بحجم الملف: ملصق ١٠٢٤×١٠٢٤ كان
+    // بيتفك كامل (٤ ميجا في الذاكرة) عشان يترسم في مربع ٦٤.
+    // `CachedMediaImage` بيحسب ده جوّاه (وعلى الويب ممنوع تمريره)، فبنلمس
+    // فرعي `Image.file` و`Image.asset` بس.
+    final int cacheSide =
+        ((Sizes.stickerTileMin - Space.u16) * MediaQuery.devicePixelRatioOf(context))
+            .round();
     final String label = index != null && total != null
         ? 'ملصق ${Ar.number(index + 1)} من ${Ar.number(total)}'
         : 'ملصق';
@@ -1376,6 +1383,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       semanticLabel: 'ملصق',
                       width: Sizes.stickerTileMin - Space.u16,
                       height: Sizes.stickerTileMin - Space.u16,
+                      cacheWidth: cacheSide,
+                      cacheHeight: cacheSide,
                       fit: BoxFit.contain,
                       gaplessPlayback: true,
                       errorBuilder: (_, __, ___) => Icon(
@@ -1389,6 +1398,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                           semanticLabel: label,
                           width: Sizes.stickerTileMin - Space.u16,
                           height: Sizes.stickerTileMin - Space.u16,
+                          cacheWidth: cacheSide,
+                          cacheHeight: cacheSide,
                           fit: BoxFit.contain,
                         )
                       : CachedMediaImage(
