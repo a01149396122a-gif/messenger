@@ -5,21 +5,20 @@ import 'package:messenger/features/settings/chats_settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'fake_repository.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('معاينة حجم الخط بتتغير مع الاختيار', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
-      home: ChatsSettingsScreen(repository: FakeRepository()),
+      home: const ChatFontSizeScreen(),
     ));
     await tester.pumpAndSettle();
     // المعاينة بقت محادثة مصغّرة جوّه زرار «معاينة»: سطر الرسالة الواردة
     // هو اللي بيورّي حجم الخط المختار.
     Text preview() => tester.widget<Text>(find.text('إزيك، أخبار الشغل إيه؟'));
     final before = preview().style?.fontSize;
-    // الشاشة بقت أطول (شبكة ٣×٣ للخلفيات)، فبنمرّر لحد الصف قبل الضغط.
+    // المعاينة وحجم الخط بقوا في صفحة «حجم الخط» (زي واتساب).
     final option = find
         .text(AppSettings.textScaleLabel(AppSettings.textScaleOptions.last));
     await tester.ensureVisible(option);

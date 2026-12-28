@@ -1,27 +1,169 @@
 import 'package:flutter/material.dart';
 
+import '../../core/settings/app_settings_store.dart';
 import '../../data/app_settings.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
-import '../../domain/models/chat_wallpaper.dart';
+import '../../data/theme_mode_service.dart';
 import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
+import '../../domain/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../chat/chat_wallpaper_layer.dart';
+import 'appearance_screen.dart';
+import 'media_settings_screens.dart';
 import 'settings_widgets.dart';
 
-/// Defaults for chats without a custom wallpaper, and chat text size.
-class ChatsSettingsScreen extends StatefulWidget {
+/// إعدادات المحادثات — نفس شجرة واتساب (قسم «عرض» + قسم «إعدادات الدردشة»).
+///
+/// الشاشة دي **قائمة** بس: كل صف بيفتح صفحته. قبل كده كانت بتعرض شبكة
+/// الخلفيات وحجم الخط جوّاها، فالصفوف اللي واتساب بيسميها «السمة
+/// الافتراضية للدردشة» و«حجم الخط» مكانت موجودة أصلًا.
+///
+/// كل صف هنا له إعداد حقيقي بيتحفظ وبيتطبّق:
+/// - السمة → `ThemeModeService` (نفس اللي شاشة «المظهر» بتكتب فيه).
+/// - السمة الافتراضية للدردشة → `ChatWallpaperStore` (الخلفية الافتراضية).
+/// - حجم الخط → `AppSettings.textScale` (نفس اللي المحادثة بتقراه).
+/// - جودة تحميل الوسائط → `AppSettings.imageOriginalQuality` و
+///   `videoOriginalQuality` (اللي شيت الإرسال بيقراهم).
+/// - التنزيل التلقائي للوسائط → `AutoDownloadSettings` (بوّابة التنزيل).
+/// - تدقيق إملائي → `AppSettingsStore.spellCheck` (حقل الكتابة).
+/// - استبدال نص برمز تعبيري → `AppSettingsStore.emojiReplacement`.
+/// - مفتاح الإدخال للإرسال → `AppSettingsStore.enterSends`.
+///
+/// **اللي مش موجود عن قصد:** صف «جودة التنزيل التلقائي». واتساب بيقدر
+/// ينزّل نسخة أقل جودة من نفس الميديا لأن السيرفر عنده نسخ بأحجام؛
+/// عندنا ملف واحد لكل ميديا، فالصف كان هيبقى مفتاح بيدوّر ومابيعملش حاجة.
+class ChatsSettingsScreen extends StatelessWidget {
   const ChatsSettingsScreen({super.key, required this.repository});
 
   final ChatRepository repository;
 
+  /// نص قيمة «السمة» بنفس لفظ واتساب («المظهر الداكن» مش «داكن»).
+  static String themeLabel(ThemeMode mode) => mode == ThemeMode.system
+      ? 'حسب النظام'
+      : 'المظهر الداكن'; // design-lint: ok (نص واجهة مطابق للأسطورة)
+
   @override
-  State<ChatsSettingsScreen> createState() => _ChatsSettingsScreenState();
+  Widget build(BuildContext context) {
+    final AppSettingsStore store = AppSettingsStore.instance;
+    return BlockSemantics(
+      child: Scaffold(
+        appBar: const SettingsAppBar('المحادثات', divider: true),
+        body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+            child: ListView(
+              padding: const EdgeInsetsDirectional.only(bottom: Space.u24),
+              children: <Widget>[
+                const SettingsSectionLabel('عرض'),
+                SettingsCard(
+                  children: <Widget>[
+                    ValueListenableBuilder<ThemeMode>(
+                      valueListenable: ThemeModeService.instance.mode,
+                      builder: (context, mode, _) => SettingsTile(
+                        icon: Icons.palette_outlined,
+                        title: 'السمة',
+                        value: themeLabel(mode),
+                        onTap: () => _push(context, const AppearanceScreen()),
+                      ),
+                    ),
+                    SettingsTile(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      title: 'السمة الافتراضية للدردشة',
+                      onTap: () => _push(
+                        context,
+                        ChatThemeDefaultsScreen(repository: repository),
+                      ),
+                    ),
+                    ValueListenableBuilder<double>(
+                      valueListenable: AppSettings.instance.textScale,
+                      builder: (context, scale, _) => SettingsTile(
+                        icon: Icons.format_size_rounded,
+                        title: 'حجم الخط',
+                        value: AppSettings.textScaleLabel(scale),
+                        onTap: () =>
+                            _push(context, const ChatFontSizeScreen()),
+                      ),
+                    ),
+                  ],
+                ),
+                const SettingsSectionLabel('إعدادات الدردشة'),
+                SettingsCard(
+                  children: <Widget>[
+                    SettingsTile(
+                      icon: Icons.high_quality_outlined,
+                      title: 'جودة تحميل الوسائط',
+                      onTap: () =>
+                          _push(context, const MediaUploadQualityScreen()),
+                    ),
+                    SettingsTile(
+                      icon: Icons.download_outlined,
+                      title: 'التنزيل التلقائي للوسائط',
+                      onTap: () => _push(
+                        context,
+                        MediaAutoDownloadScreen(repository: repository),
+                      ),
+                    ),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: store.spellCheck,
+                      builder: (context, value, _) => SettingsSwitchTile(
+                        icon: Icons.spellcheck_rounded,
+                        title: 'تدقيق إملائي',
+                        subtitle: 'تدقيق إملائي أثناء الكتابة',
+                        value: value,
+                        onChanged: store.setSpellCheck,
+                      ),
+                    ),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: store.emojiReplacement,
+                      builder: (context, value, _) => SettingsSwitchTile(
+                        icon: Icons.emoji_emotions_outlined,
+                        title: 'استبدال نص برمز تعبيري',
+                        subtitle:
+                            'سيحل الرمز التعبيري محل النص المحدد في أثناء الكتابة',
+                        value: value,
+                        onChanged: store.setEmojiReplacement,
+                      ),
+                    ),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: store.enterSends,
+                      builder: (context, value, _) => SettingsSwitchTile(
+                        icon: Icons.keyboard_return_rounded,
+                        title: 'مفتاح "الإدخال" للإرسال',
+                        subtitle: 'يؤدي الضغط على مفتاح Enter إلى إرسال رسالتك',
+                        value: value,
+                        onChanged: store.setEnterSends,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _push(BuildContext context, Widget screen) {
+    Navigator.of(context).push(AppPageRoute<void>(builder: (_) => screen));
+  }
 }
 
-class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
+/// «السمة الافتراضية للدردشة»: الخلفية الافتراضية للمحادثات اللي ملهاش
+/// خلفية خاصة، وحجم الخط مش هنا (ليه صفحته).
+class ChatThemeDefaultsScreen extends StatefulWidget {
+  const ChatThemeDefaultsScreen({super.key, required this.repository});
+
+  final ChatRepository repository;
+
+  @override
+  State<ChatThemeDefaultsScreen> createState() =>
+      _ChatThemeDefaultsScreenState();
+}
+
+class _ChatThemeDefaultsScreenState extends State<ChatThemeDefaultsScreen> {
   late final ChatWallpaperStore _store =
       ChatWallpaperStore(repository: widget.repository);
 
@@ -66,9 +208,10 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
     });
     try {
       await _store.setDefault(wallpaper);
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('الخلفية الافتراضية اتغيرت')));
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _selected = previous);
@@ -92,143 +235,187 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-        appBar: const SettingsAppBar('المحادثات', divider: true),
+        appBar: const SettingsAppBar('السمة الافتراضية للدردشة', divider: true),
         body: DesktopSettingsBody(
           child: SettingsScrollFade(
-              child: ListView(
-            padding: const EdgeInsetsDirectional.symmetric(
-              horizontal: Space.u16,
-              vertical: Space.u12,
-            ),
-            children: <Widget>[
-              const SettingsSectionLabel('خلفية المحادثات'),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-                // شبكة ٣×٣ ثابتة على أي عرض: العرض الأقصى = ٣ سواتش + فاصلين،
-                // فمستحيل صف رابع ياخد سواتش زيادة، ومستحيل سواتش يقع لوحده.
-                // الداتا فيها ٩ بريستات بالظبط.
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: 3 * // design-lint: ok (٣ أعمدة × عرض السواتش)
-                              _swatchWidth +
-                          2 * context.spacing.sm,
-                    ),
-                    child: Wrap(
-                      spacing: context.spacing.sm,
-                      runSpacing: context.spacing.sm,
-                      children: <Widget>[
-                        for (final preset in _presets)
-                          _WallpaperSwatch(
-                            wallpaper: preset,
-                            selected: _same(preset, _selected),
-                            onTap: _busy ? null : () => _setDefault(preset),
-                          ),
-                      ],
+            child: ListView(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u16,
+                vertical: Space.u12,
+              ),
+              children: <Widget>[
+                const SettingsSectionLabel('خلفية المحادثات'),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                  // شبكة ٣×٣ ثابتة على أي عرض: العرض الأقصى = ٣ سواتش +
+                  // فاصلين، فمستحيل صف رابع ياخد سواتش زيادة، ومستحيل
+                  // سواتش يقع لوحده. الداتا فيها ٩ بريستات بالظبط.
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 3 * // design-lint: ok (٣ أعمدة × عرض السواتش)
+                                _swatchWidth +
+                            2 * context.spacing.sm,
+                      ),
+                      child: Wrap(
+                        spacing: context.spacing.sm,
+                        runSpacing: context.spacing.sm,
+                        children: <Widget>[
+                          for (final preset in _presets)
+                            _WallpaperSwatch(
+                              wallpaper: preset,
+                              selected: _same(preset, _selected),
+                              onTap: _busy ? null : () => _setDefault(preset),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  context.spacing.xl,
-                  context.spacing.md,
-                  context.spacing.xl,
-                  0,
+                Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    context.spacing.xl,
+                    context.spacing.md,
+                    context.spacing.xl,
+                    0,
+                  ),
+                  child: Text(
+                    'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
+                    style: context.texts.bodySmall,
+                  ),
                 ),
-                child: Text(
-                  'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
-                  style: context.texts.bodySmall,
-                ),
-              ),
-              const SettingsSectionLabel('حجم الخط'),
-              ValueListenableBuilder<double>(
-                valueListenable: AppSettings.instance.textScale,
-                builder: (context, scale, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    SettingsCard(
-                      children: <Widget>[
-                        for (final option in AppSettings.textScaleOptions)
-                          SettingsRadioTile<double>(
-                            value: option,
-                            groupValue: scale,
-                            title: AppSettings.textScaleLabel(option),
-                            onSelected: (value) =>
-                                AppSettings.instance.setTextScale(value),
-                          ),
-                      ],
-                    ),
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        context.spacing.lg,
-                        context.spacing.md,
-                        context.spacing.lg,
-                        0,
-                      ),
-                      // المعاينة زرار: بتفتح معاينة محادثة بالخلفية وحجم الخط
-                      // المختارين. قبل كده كانت صندوق نص ميّت.
-                      child: Semantics(
-                        button: true,
-                        label: 'معاينة المحادثة بالخلفية وحجم الخط المختارين',
-                        child: InkWell(
-                          onTap: _openPreview,
-                          borderRadius: BorderRadius.circular(context.radii.lg),
-                          child: Container(
-                            padding: EdgeInsets.all(context.spacing.lg),
-                            decoration: BoxDecoration(
-                              color: context.colors.card,
-                              borderRadius:
-                                  BorderRadius.circular(context.radii.lg),
-                              border: Border.all(color: context.colors.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    context.spacing.lg,
+                    context.spacing.md,
+                    context.spacing.lg,
+                    0,
+                  ),
+                  // المعاينة زرار: بتفتح معاينة محادثة بالخلفية المختارة.
+                  child: Semantics(
+                    button: true,
+                    label: 'معاينة المحادثة بالخلفية المختارة',
+                    child: InkWell(
+                      onTap: _openPreview,
+                      borderRadius: BorderRadius.circular(context.radii.lg),
+                      child: Container(
+                        padding: EdgeInsets.all(context.spacing.lg),
+                        decoration: BoxDecoration(
+                          color: context.colors.card,
+                          borderRadius:
+                              BorderRadius.circular(context.radii.lg),
+                          border: Border.all(color: context.colors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Row(
                               children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.visibility_outlined,
-                                      size: Sizes.iconSm,
-                                      color: context.colors.primary,
-                                    ),
-                                    SizedBox(width: context.spacing.xs),
-                                    Text(
-                                      'معاينة',
-                                      style: context.texts.titleSmall,
-                                    ),
-                                    const Spacer(),
-                                    Icon(
-                                      Icons.chevron_left,
-                                      textDirection: TextDirection.ltr,
-                                      size: Sizes.iconMd,
-                                      color: context.colors.textDisabled,
-                                    ),
-                                  ],
+                                Icon(
+                                  Icons.visibility_outlined,
+                                  size: Sizes.iconSm,
+                                  color: context.colors.primary,
                                 ),
-                                SizedBox(height: context.spacing.sm),
-                                _WallpaperPreview(
-                                  wallpaper: _selected,
-                                  scale: scale,
-                                  height:
-                                      96, // design-lint: ok (ارتفاع معاينة مصغّرة)
-                                  bubbles: const <_PreviewLine>[
-                                    _PreviewLine(
-                                        'إزيك، أخبار الشغل إيه؟', true),
-                                    _PreviewLine('تمام — بنخلص ونتكلم', false),
-                                  ],
+                                SizedBox(width: context.spacing.xs),
+                                Text('معاينة', style: context.texts.titleSmall),
+                                const Spacer(),
+                                Icon(
+                                  Icons.chevron_left,
+                                  textDirection: TextDirection.ltr,
+                                  size: Sizes.iconLg,
+                                  color: context.colors.textSecondary,
                                 ),
                               ],
                             ),
-                          ),
+                            SizedBox(height: context.spacing.sm),
+                            _WallpaperPreview(
+                              wallpaper: _selected,
+                              scale: AppSettings.instance.textScale.value,
+                              height:
+                                  96, // design-lint: ok (ارتفاع معاينة مصغّرة)
+                              bubbles: const <_PreviewLine>[
+                                _PreviewLine('إزيك، أخبار الشغل إيه؟', true),
+                                _PreviewLine('تمام — بنخلص ونتكلم', false),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «حجم الخط»: حجم نص الرسايل في المحادثة، مع معاينة حقيقية.
+class ChatFontSizeScreen extends StatelessWidget {
+  const ChatFontSizeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlockSemantics(
+      child: Scaffold(
+        appBar: const SettingsAppBar('حجم الخط', divider: true),
+        body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+            child: ValueListenableBuilder<double>(
+              valueListenable: AppSettings.instance.textScale,
+              builder: (context, scale, _) => ListView(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u16,
+                  vertical: Space.u12,
+                ),
+                children: <Widget>[
+                  SettingsCard(
+                    children: <Widget>[
+                      for (final option in AppSettings.textScaleOptions)
+                        SettingsRadioTile<double>(
+                          value: option,
+                          groupValue: scale,
+                          title: AppSettings.textScaleLabel(option),
+                          onSelected: (value) =>
+                              AppSettings.instance.setTextScale(value),
+                        ),
+                    ],
+                  ),
+                  SizedBox(height: context.spacing.md),
+                  Padding(
+                    padding: EdgeInsetsDirectional.symmetric(
+                      horizontal: context.spacing.lg,
+                    ),
+                    child: _WallpaperPreview(
+                      wallpaper: const ChatWallpaper.inherit(),
+                      scale: scale,
+                      height: 200, // design-lint: ok (ارتفاع معاينة الحجم)
+                      bubbles: const <_PreviewLine>[
+                        _PreviewLine('إزيك، أخبار الشغل إيه؟', true),
+                        _PreviewLine('تمام — بنخلص ونتكلم', false),
+                        _PreviewLine('خد وقتك، أنا موجود', true),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      context.spacing.xl,
+                      context.spacing.md,
+                      context.spacing.xl,
+                      0,
+                    ),
+                    child: Text(
+                      'الحجم بيخص المحادثات على الجهاز ده.',
+                      style: context.texts.bodySmall,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          )),
+            ),
+          ),
         ),
       ),
     );
@@ -374,7 +561,6 @@ class _ChatPreviewSheet extends StatelessWidget {
   }
 }
 
-/// مربع لون خلفية.
 /// مقاس السواتش الواحد. ٣ × العرض + الفواصل لازم يفضلوا أقل من عرض
 /// الشاشة، فالـWrap بيلفّ بعد التالت على كل الأجهزة.
 const double _swatchWidth = 64; // design-lint: ok (مقاس سواتش الخلفية)

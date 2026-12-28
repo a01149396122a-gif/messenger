@@ -26,6 +26,7 @@ import '../update/update_gate.dart';
 import '../update/update_settings_screen.dart';
 import '../update/update_sheet.dart';
 import 'help_screen.dart';
+import 'keyboard_shortcuts_screen.dart';
 import 'account_settings_screen.dart';
 import 'app_lock_settings_screen.dart';
 import 'accessibility_settings_screen.dart';
@@ -765,6 +766,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: 'الظهور وعلامات القراءة والمحظورون',
               onTap: () =>
                   _open(PrivacySettingsScreen(repository: widget.repository))),
+        ]),
+        // «الأمان» قسم مستقل زي واتساب أندرويد (ط-٥ في مرجع التصميم):
+        // قفل التطبيق والأجهزة المرتبطة مش إعدادات حساب، دول حاجات بتحمي
+        // الجهاز والدخول. التحقق بخطوتين مش هنا لأنه محتاج دعم على
+        // السيرفر (PIN بيتفرض وقت الدخول) — مش مفتاح محلي.
+        _SettingsSection('الأمان', <Widget>[
           SettingsTile(
               icon: Icons.fingerprint,
               title: 'قفل التطبيق',
@@ -813,9 +820,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsTile(
               icon: Icons.chat_outlined,
               title: 'المحادثات',
-              subtitle: 'الخلفية وحجم الخط',
+              subtitle: 'السمة والخلفية وإعدادات الدردشة',
               onTap: () => _open(ChatsSettingsScreen(
                   repository: widget.repository))),
+          SettingsTile(
+              icon: Icons.keyboard_outlined,
+              title: 'اختصارات لوحة المفاتيح',
+              subtitle: 'الإجراءات السريعة',
+              onTap: () => _open(const KeyboardShortcutsScreen())),
           SettingsTile(
               icon: Icons.tune_rounded,
               title: 'عناصر تحكم',

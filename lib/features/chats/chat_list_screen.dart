@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_lock_service.dart';
@@ -73,6 +74,7 @@ import '../status/status_tray.dart';
 import '../chat/camera_screen.dart';
 import '../contacts/contacts_screen.dart';
 import '../settings/lists_settings_screen.dart';
+import '../../design/widgets/keyboard_shortcut_scope.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
@@ -143,6 +145,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
   bool _showArchived = false;
+
+  /// آخر محادثة اتفتحت باختصار «الدردشة التالية/السابقة». -1 = لسه مفيش.
+  int _shortcutChatIndex = -1;
 
   /// بنعرض المحادثات المقفولة؟ بيتفتح بالرقم السري من صف «المحادثات
   /// المقفولة» فوق القايمة، وبيرجع مقفول مع كل فتح للتطبيق.
@@ -3667,14 +3672,66 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// السفلي بتاع الزر العائم.
   bool get _tight => MediaQuery.sizeOf(context).height < 480;
 
+  /// اختصارات لوحة المفاتيح على قائمة الدردشات.
+  ///
+  /// القايمة في شاشة «اختصارات لوحة المفاتيح» هي نفس اللي هنا بالحرف:
+  /// أي سطر هناك له اختصار شغّال هنا، وأي اختصار هنا مكتوب هناك.
+  Map<ShortcutActivator, VoidCallback> _shortcutBindings() =>
+      <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.slash,
+            control: true, alt: true): _toggleSearch,
+        // بديل سريع زي واتساب ويب الجديد: Ctrl/Cmd+K.
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _toggleSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+            _toggleSearch,
+        // Alt + ↓/↑ للتنقل بين المحادثات.
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
+            () => unawaited(_openRelativeChat(1)),
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
+            () => unawaited(_openRelativeChat(-1)),
+        const SingleActivator(LogicalKeyboardKey.keyN,
+            control: true, alt: true): () {
+          if (!_busy) _showNewChatSheet();
+        },
+        const SingleActivator(LogicalKeyboardKey.comma,
+            control: true, alt: true): () => unawaited(_openSettings()),
+        const SingleActivator(LogicalKeyboardKey.bracketRight,
+                control: true,
+                alt: true,
+                shift: true): () => unawaited(_openRelativeChat(1)),
+        const SingleActivator(LogicalKeyboardKey.bracketLeft,
+                control: true,
+                alt: true,
+                shift: true): () => unawaited(_openRelativeChat(-1)),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_searching) _toggleSearch();
+        },
+      };
+
+  /// الدردشة اللي بعد/قبل الحالية بنفس ترتيب القايمة المعروضة.
+  Future<void> _openRelativeChat(int delta) async {
+    final List<ChatSummary> visible =
+        _filtered(_chats ?? const <ChatSummary>[]);
+    if (visible.isEmpty) return;
+    final int base = _shortcutChatIndex < 0
+        ? (delta > 0 ? -1 : 0)
+        : _shortcutChatIndex.clamp(0, visible.length - 1);
+    final int next = (base + delta) % visible.length;
+    _shortcutChatIndex = next < 0 ? next + visible.length : next;
+    await _open(visible[_shortcutChatIndex]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final chats = _chats;
     // خلفية القائمة = خلفية الثيم (#0B141A) زي home في واتساب
     // (`root_view` في `0x7f0e0ba0` بياخد `?0x7f0409d8`).
     final palette = context.p;
-    return Scaffold(
-      backgroundColor: palette.bg,
+    return KeyboardShortcutScope(
+      bindings: _shortcutBindings(),
+      child: Scaffold(
+        backgroundColor: palette.bg,
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
       appBar: _selecting
           ? _selectionHeader(context, palette)
@@ -3971,6 +4028,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                     ),
                   ),
                 ),
+      ),
     );
   }
 

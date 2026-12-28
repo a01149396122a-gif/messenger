@@ -7,7 +7,7 @@ import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/privacy_settings.dart';
 import 'package:messenger/data/theme_mode_service.dart';
-import 'package:messenger/features/settings/data_storage_screen.dart';
+import 'package:messenger/features/settings/media_settings_screens.dart';
 import 'package:messenger/features/settings/notifications_settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -73,7 +73,10 @@ void main() {
 
   testWidgets('البيانات والتخزين: فشل قراءة الإعدادات مبيوقّعش الشاشة',
       (tester) async {
-    await _pump(tester, DataStorageScreen(repository: _FailingRepository(me: _me)));
+    // التحميل التلقائي بقى في صفحته جوه «المحادثات»؛ نفس الشرط: صفوفه
+    // محلية، ففشل قراءة إعدادات الخصوصية من السيرفر ميكسرهاش.
+    await _pump(tester,
+        MediaAutoDownloadScreen(repository: _FailingRepository(me: _me)));
     expect(tester.takeException(), isNull,
         reason: 'فشل السيرفر ميكسرش الشاشة');
     expect(find.text('الصور والملصقات'), findsOneWidget,

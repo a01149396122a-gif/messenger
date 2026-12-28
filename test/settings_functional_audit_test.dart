@@ -19,6 +19,7 @@ import 'package:messenger/features/settings/appearance_screen.dart';
 import 'package:messenger/features/settings/chats_settings_screen.dart';
 import 'package:messenger/features/settings/data_storage_screen.dart';
 import 'package:messenger/features/settings/help_screen.dart';
+import 'package:messenger/features/settings/media_settings_screens.dart';
 import 'package:messenger/features/settings/notifications_settings_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
@@ -158,20 +159,20 @@ void main() {
 
   testWidgets('سويتش الجودة الأصلية للصور بيغيّر الإعداد وبيتحفظ',
       (tester) async {
-    await _pump(tester, DataStorageScreen(repository: _repository()),
-        height: 2000);
-    await tester.ensureVisible(find.text('ابعت الصور بالجودة الأصلية'));
+    await _pump(tester, const MediaUploadQualityScreen(), height: 2000);
+    await tester.ensureVisible(find.text('الصور'));
     await tester.pumpAndSettle();
     expect(AppSettings.instance.imageOriginalQuality.value, isFalse);
-    await tester.tap(find.text('ابعت الصور بالجودة الأصلية'));
+    await tester.tap(find.text('الصور'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أفضل جودة'));
     await tester.pumpAndSettle();
     expect(AppSettings.instance.imageOriginalQuality.value, isTrue,
-        reason: 'السويتش لازم يقلب الإعداد');
+        reason: 'اختيار «أفضل جودة» لازم يقلب الإعداد');
   });
 
   testWidgets('اختيار حجم الخط بيتغيّر وبيتحفظ', (tester) async {
-    await _pump(tester, ChatsSettingsScreen(repository: _repository()),
-        height: 2000);
+    await _pump(tester, const ChatFontSizeScreen(), height: 2000);
     await tester.ensureVisible(find.text('كبير'));
     await tester.pumpAndSettle();
     final before = AppSettings.instance.textScale.value;
@@ -251,7 +252,7 @@ void main() {
   });
 
   testWidgets('شيت التحميل التلقائي بيفتح وفيه خيارات الشبكات', (tester) async {
-    await _pump(tester, DataStorageScreen(repository: _repository()),
+    await _pump(tester, MediaAutoDownloadScreen(repository: _repository()),
         height: 2000);
     await tester.tap(find.text('الصور والملصقات').first);
     await tester.pumpAndSettle();
@@ -301,7 +302,7 @@ void main() {
   });
 
   testWidgets('زرار معاينة المحادثة بيفتح شيت', (tester) async {
-    await _pump(tester, ChatsSettingsScreen(repository: _repository()),
+    await _pump(tester, ChatThemeDefaultsScreen(repository: _repository()),
         height: 2400);
     final preview = find.text('معاينة');
     expect(preview, findsWidgets);
@@ -314,7 +315,7 @@ void main() {
   });
 
   testWidgets('اختيار خلفية محادثة بيتحفظ في التخزين', (tester) async {
-    await _pump(tester, ChatsSettingsScreen(repository: _repository()),
+    await _pump(tester, ChatThemeDefaultsScreen(repository: _repository()),
         height: 2400);
     final swatches = find.descendant(
         of: find.byType(Wrap).first, matching: find.byType(InkWell));

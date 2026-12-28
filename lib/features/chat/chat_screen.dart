@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 // حالة المشغل نفسها: هي اللي بتقول «خلص» و«اتوقف»، مش مؤقت ثابت.
 import 'package:just_audio/just_audio.dart' show PlayerState, ProcessingState;
 import '../../design/app_motion.dart';
+import '../../design/widgets/keyboard_shortcut_scope.dart';
 import '../../design/widgets/app_menu.dart';
 import '../../design/numerals.dart';
 import 'package:path_provider/path_provider.dart';
@@ -173,7 +174,7 @@ class ChatScreen extends StatefulWidget {
     required this.me,
     required this.chat,
     this.initialMessageId,
-    this.enterSends = kIsWeb,
+    this.enterSends = false,
     this.initialText,
     this.initialShare,
     this.initialShares,
@@ -197,11 +198,12 @@ class ChatScreen extends StatefulWidget {
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
   final String? initialMessageId;
 
-  /// Enter يبعت وShift+Enter سطر جديد. مفتوح على الويب زي واتساب ويب،
-  /// ومقفول على الموبايل لأن الكيبورد بيبعت سطر جديد بنفسه.
+  /// إجبار Enter على الإرسال مهما كان الإعداد. الافتراضي `false`: القرار
+  /// من `chat.enter_sends` (اللي المفتاح في «المحادثات» بيكتب فيه)،
+  /// وافتراضيه على الويب «بيبعت» و«بينزّل سطر» على الموبايل.
   ///
-  /// معامل مش ثابت على kIsWeb عشان الاختبار يقدر يشغّل نفس المسار على
-  /// الآلة (اختبار الويب في CI مش بيشتغل أصلًا).
+  /// المعامل باقي عشان الاختبار يقدر يشغّل مسار الويب على الآلة (اختبار
+  /// الويب في CI مش بيشتغل أصلًا).
   final bool enterSends;
 
   /// نص جاي من بره التطبيق (مشاركة من تطبيق تاني، أو لينك): بيتحط في مربع
@@ -6150,6 +6152,41 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// فتح/قفل شرائح المرفقات — الزرار في الكومبوزر واختصار Alt+A.
+  void _toggleAttachments() {
+    unawaited(_dismissVoiceHint());
+    _setAttachChips(!_attachChips);
+  }
+
+  /// اختصارات لوحة المفاتيح جوه المحادثة.
+  ///
+  /// نفس قاعدة شاشة «اختصارات لوحة المفاتيح»: كل سطر هناك شغّال هنا، وكل
+  /// سطر هنا مكتوب هناك. Escape مش هنا لأنه متغطّي بالفعل: شرائح المرفقات
+  /// ليها مستمع على `HardwareKeyboard`، وعارض الوسائط والتحديد ليهم
+  /// مستمعيهم — أي واحد فيهم بياخد المفتاح قبلنا، والباقي بيقفل الشات.
+  Map<ShortcutActivator, VoidCallback> _shortcutBindings() =>
+      <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyF,
+            control: true, shift: true): () => unawaited(_openSearch()),
+        const SingleActivator(LogicalKeyboardKey.keyS,
+            control: true, alt: true): () => unawaited(_openStickerPicker()),
+        const SingleActivator(LogicalKeyboardKey.keyA, alt: true):
+            _toggleAttachments,
+        const SingleActivator(LogicalKeyboardKey.keyI, alt: true): () {
+          if (widget.chat.isGroup) {
+            unawaited(_openGroupInfo());
+          } else {
+            unawaited(_openContactProfile());
+          }
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          // لو فيه تحديد رسايل أو شرائح مرفقات مفتوحة، Escape بيقفلها هي
+          // الأول (شوف `_handleEscape`) — هنا بنقفل الشات نفسه.
+          if (_selectMode || _attachChips) return;
+          Navigator.of(context).maybePop();
+        },
+      };
+
   /// Escape والشرائح مفتوحة = اقفلها.
   bool _handleEscape(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
@@ -11932,10 +11969,7 @@ class _ChatScreenState extends State<ChatScreen>
       onCancelRecording: () => unawaited(_cancelRecording()),
       onFinishRecording: () => unawaited(_finishRecording()),
       onOpenStickers: _openStickerPicker,
-      onOpenAttachments: () {
-        unawaited(_dismissVoiceHint());
-        _setAttachChips(!_attachChips);
-      },
+      onOpenAttachments: _toggleAttachments,
       onOpenCamera: () {
         unawaited(_dismissVoiceHint());
         unawaited(_capturePhoto());
@@ -12771,7 +12805,9 @@ class _ChatScreenState extends State<ChatScreen>
     final List<ChatMessage> reversed = display.rows;
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
-    return Theme(
+    return KeyboardShortcutScope(
+      bindings: _shortcutBindings(),
+      child: Theme(
       data: AppFonts.withChatFont(Theme.of(context)),
       child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
@@ -13092,6 +13128,7 @@ class _ChatScreenState extends State<ChatScreen>
             ),
           ),
         ],
+      ),
       ),
       ),
     );

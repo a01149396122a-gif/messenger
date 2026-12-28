@@ -8,7 +8,6 @@ import 'settings_widgets.dart';
 /// عناصر تحكم: إزاي التطبيق بيستجيب للمستخدم.
 ///
 /// كل بند هنا له **مستهلك حقيقي** في الكود، مش مفتاح بيتحفظ وبس:
-/// - إرسال بـEnter → `ChatScreen._enterSends` (منطقة الكتابة).
 /// - اهتزاز اللمس → `AppHaptics.trigger` (كل الاهتزازات في التطبيق).
 /// - جودة الصوت → `ChatScreen` وقت تسجيل الرسالة الصوتية.
 ///
@@ -29,24 +28,9 @@ class ControlsSettingsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsetsDirectional.only(bottom: Space.u24),
               children: <Widget>[
-                const SettingsKitLabel('الكتابة'),
-                ValueListenableBuilder<bool>(
-                  valueListenable: store.enterSends,
-                  builder: (BuildContext context, bool value, _) =>
-                      SettingsKitCard(
-                    children: <Widget>[
-                      SettingsKitSwitch(
-                        icon: Icons.keyboard_return_rounded,
-                        title: 'إرسال بـEnter',
-                        subtitle: value
-                            ? 'Enter بيبعت، وShift+Enter بيعمل سطر جديد'
-                            : 'Enter بيعمل سطر جديد، والإرسال من الزرار',
-                        value: value,
-                        onChanged: store.setEnterSends,
-                      ),
-                    ],
-                  ),
-                ),
+                // «مفتاح الإدخال للإرسال» انتقل لصفحة «المحادثات» (زي
+                // واتساب): الإعداد ليه مكان واحد، والشاشة دي بقت للمس
+                // والرسايل الصوتية.
                 const SettingsKitLabel('اللمس'),
                 ValueListenableBuilder<bool>(
                   valueListenable: store.hapticsEnabled,

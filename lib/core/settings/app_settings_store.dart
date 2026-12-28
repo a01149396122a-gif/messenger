@@ -53,6 +53,12 @@ class AppSettingsStore {
   /// مفتاح الإدخال بيبعت الرسالة بدل ما ينزّل سطر جديد.
   static const String keyEnterSends = 'chat.enter_sends';
 
+  /// تدقيق إملائي أثناء الكتابة في حقل الرسالة.
+  static const String keySpellCheck = 'chat.spell_check';
+
+  /// استبدال النص المحدد برمز تعبيري أثناء الكتابة (`:)` → 🙂).
+  static const String keyEmojiReplacement = 'chat.emoji_replacement';
+
   /// التحميل التلقائي على بيانات الموبايل.
   static const String keyAutodownloadMobile = 'media.autodownload_mobile';
 
@@ -110,9 +116,18 @@ class AppSettingsStore {
   /// بيقفلها بنفسه.
   static const bool defaultReduceMotion = false;
 
-  /// على الموبايل Enter بينزّل سطر جديد (السلوك الحالي)، وعلى الويب بيبعت
-  /// (شوف `ChatComposerBar`).
-  static const bool defaultEnterSends = false;
+  /// على الموبايل Enter بينزّل سطر جديد، وعلى الويب بيبعت — نفس افتراضي
+  /// واتساب على السطحين. القيمة دي هي **الافتراضي الأول بس**: بعد كده
+  /// المفتاح في «المحادثات» هو اللي بيحكم على كل الأسطح (شوف
+  /// `ChatComposerBar.enterSendsEnabled`).
+  static const bool defaultEnterSends = kIsWeb;
+
+  /// التدقيق الإملائي مفتوح افتراضيًا: واتساب بيجي كده، واللي مش عايزه
+  /// بيقفله.
+  static const bool defaultSpellCheck = true;
+
+  /// استبدال النص برمز تعبيري مفتوح افتراضيًا (نفس واتساب).
+  static const bool defaultEmojiReplacement = true;
 
   /// البوّابة الرئيسية للتحميل التلقائي: مفتوحة افتراضيًا عشان **ما تغيّرش**
   /// سلوك `AutoDownloadSettings` الحالي (هو اللي بيحدد كل نوع ميديا على
@@ -176,6 +191,14 @@ class AppSettingsStore {
 
   /// مستهلك: `ChatScreen._enterSends` → `ChatComposerBar`.
   final ValueNotifier<bool> enterSends = ValueNotifier<bool>(defaultEnterSends);
+
+  /// مستهلك: `ChatComposerBar` → `TextField.spellCheckConfiguration`.
+  final ValueNotifier<bool> spellCheck =
+      ValueNotifier<bool>(defaultSpellCheck);
+
+  /// مستهلك: `EmojiTextReplacement` في `chat_composer_bar.dart`.
+  final ValueNotifier<bool> emojiReplacement =
+      ValueNotifier<bool>(defaultEmojiReplacement);
 
   /// مستهلك: `MediaDownloadPreferences.permits`.
   final ValueNotifier<bool> autodownloadMobile =
@@ -245,6 +268,9 @@ class AppSettingsStore {
           prefs.getBool(keyHapticsEnabled) ?? defaultHapticsEnabled;
       reduceMotion.value = prefs.getBool(keyReduceMotion) ?? defaultReduceMotion;
       enterSends.value = prefs.getBool(keyEnterSends) ?? defaultEnterSends;
+      spellCheck.value = prefs.getBool(keySpellCheck) ?? defaultSpellCheck;
+      emojiReplacement.value =
+          prefs.getBool(keyEmojiReplacement) ?? defaultEmojiReplacement;
       autodownloadMobile.value =
           prefs.getBool(keyAutodownloadMobile) ?? defaultAutodownloadMobile;
       autodownloadWifi.value =
@@ -306,6 +332,16 @@ class AppSettingsStore {
   Future<void> setEnterSends(bool value) async {
     enterSends.value = value;
     await _saveBool(keyEnterSends, value);
+  }
+
+  Future<void> setSpellCheck(bool value) async {
+    spellCheck.value = value;
+    await _saveBool(keySpellCheck, value);
+  }
+
+  Future<void> setEmojiReplacement(bool value) async {
+    emojiReplacement.value = value;
+    await _saveBool(keyEmojiReplacement, value);
   }
 
   Future<void> setAutodownloadMobile(bool value) async {
@@ -461,6 +497,8 @@ class AppSettingsStore {
     hapticsEnabled.value = defaultHapticsEnabled;
     reduceMotion.value = defaultReduceMotion;
     enterSends.value = defaultEnterSends;
+    spellCheck.value = defaultSpellCheck;
+    emojiReplacement.value = defaultEmojiReplacement;
     autodownloadMobile.value = defaultAutodownloadMobile;
     autodownloadWifi.value = defaultAutodownloadWifi;
     cacheMaxMb.value = defaultCacheMaxMb;

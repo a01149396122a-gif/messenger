@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/settings/app_settings_store.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/domain/models/app_user.dart';
+import 'package:messenger/features/settings/chats_settings_screen.dart';
 import 'package:messenger/features/settings/controls_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -34,13 +35,16 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(_app(const ControlsSettingsScreen()));
+    // المفتاح انتقل لصفحة «المحادثات» (زي واتساب)، فبنفتحها هي.
+    await tester.pumpWidget(_app(ChatsSettingsScreen(repository: FakeRepository())));
     await tester.pumpAndSettle();
 
     expect(AppSettingsStore.instance.enterSends.value, isFalse,
         reason: 'الافتراضي: Enter بيعمل سطر جديد');
 
-    await tester.tap(find.text('إرسال بـEnter'));
+    await tester.ensureVisible(find.text('مفتاح "الإدخال" للإرسال'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مفتاح "الإدخال" للإرسال'));
     await tester.pumpAndSettle();
 
     expect(AppSettingsStore.instance.enterSends.value, isTrue);
@@ -49,7 +53,7 @@ void main() {
         reason: 'المفتاح اللي الشات بيقرا منه اتكتب فعلًا');
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(_app(const ControlsSettingsScreen()));
+    await tester.pumpWidget(_app(ChatsSettingsScreen(repository: FakeRepository())));
     await tester.pumpAndSettle();
     expect(AppSettingsStore.instance.enterSends.value, isTrue);
   });
@@ -129,6 +133,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ControlsSettingsScreen), findsOneWidget);
-    expect(find.text('إرسال بـEnter'), findsOneWidget);
+    // «إرسال بـEnter» بقى في «المحادثات»، وشاشة عناصر التحكم فيها الاهتزاز
+    // وجودة الصوت.
+    expect(find.text('اهتزاز اللمس'), findsOneWidget);
+    expect(find.text('إرسال بـEnter'), findsNothing);
   });
 }

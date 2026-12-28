@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/design.dart';
+import '../../design/widgets/wa_switch.dart';
 import '../../design/numerals.dart';
 
 bool settingsDark(BuildContext context) =>
@@ -419,7 +420,11 @@ class SettingsSectionLabel extends StatelessWidget {
       ),
       child: Text(
         text,
+        // عنوان القسم في واتساب 14/600 بلون الشرح (.6) — أصغر من عنوان
+        // الصف (16) عشان ما ينافسوش. كان 15/700.
         style: context.typography.sectionHeader.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
           color: context.colors.textSecondary,
         ),
       ),
@@ -604,8 +609,10 @@ class SettingsTile extends StatelessWidget {
                 // فبنثبّته ltr عشان يشاور للقدام (شمال في واجهة عربية).
                 Icon(Icons.chevron_left,
                     textDirection: TextDirection.ltr,
-                    size: Sizes.iconMd,
-                    color: context.colors.textDisabled),
+                    // السهم 24×24 زي واتساب (كان 20)، ولونه نفس لون
+                    // الشرح (.6) مش لون العنصر المعطّل.
+                    size: Sizes.iconLg,
+                    color: context.colors.textSecondary),
               ],
             ],
           ),
@@ -635,21 +642,9 @@ class SettingsSwitchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (receiptStyle) {
-      final dark = settingsDark(context);
-      // ألوان الإجراء (ثمب السويتش) مقصودة ومش من الباليت، فكل واحدة
-      // معلّمة على سطرها — التعليق لازم يفضل على نفس سطر اللون.
-      const thumbOnDark = Color(0xFF0B141A); // design-lint: ok (ثمب مقصود)
-      const thumbOffDark = Color(0xFF8696A0); // design-lint: ok (ثمب مقصود)
-      const trackOnDark = Color(0xFF00A884); // design-lint: ok (ثمب مقصود)
-      const trackOnLight = Color(0xFF008069); // design-lint: ok (ثمب مقصود)
-      const trackOffDark = Color(0xFF2F3B43); // design-lint: ok (ثمب مقصود)
-      const trackOffLight = Color(0xFFD1D7DB); // design-lint: ok (ثمب مقصود)
-      final thumbOn =
-          dark ? thumbOnDark : Colors.white; // design-lint: ok (ثمب)
-      final thumbOff =
-          dark ? thumbOffDark : Colors.white; // design-lint: ok (ثمب)
-      final trackOn = dark ? trackOnDark : trackOnLight;
-      final trackOff = dark ? trackOffDark : trackOffLight;
+      // نفس مقاسات المفتاح الموحّد ([WaSwitch]): المسار 40×24. الألوان
+      // بقت من الباليت بدل أرقام واتساب المحفورة، فالمفتاح بيفضل متسق مع
+      // باقي الشاشة لو المستخدم غيّر الباليت.
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
@@ -660,18 +655,7 @@ class SettingsSwitchTile extends StatelessWidget {
         subtitle: subtitle == null
             ? null
             : Text(subtitle!, style: context.texts.bodySmall),
-        trailing: Transform.scale(
-            scale: .85,
-            transformHitTests: false,
-            child: Switch(
-              value: value,
-              onChanged: onChanged,
-              thumbColor: WidgetStateProperty.resolveWith((states) =>
-                  states.contains(WidgetState.selected) ? thumbOn : thumbOff),
-              trackColor: WidgetStateProperty.resolveWith((states) =>
-                  states.contains(WidgetState.selected) ? trackOn : trackOff),
-              trackOutlineWidth: const WidgetStatePropertyAll(0.0),
-            )),
+        trailing: WaSwitch(value: value, onChanged: onChanged),
       ));
     }
     // الصف الموحّد: مربع أيقونة 36×36، وسويتش ذهبي (thumb accentGold،
@@ -712,25 +696,9 @@ class SettingsSwitchTile extends StatelessWidget {
                   leadingDistribution: TextLeadingDistribution.even,
                 ),
               ),
-        trailing: Switch(
-          value: value,
-          onChanged: onChanged,
-          thumbColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? context.colors.accentGold
-                : context.colors.textDisabled,
-          ),
-          trackColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? context.colors.accentGoldSubtle
-                : context.colors.card,
-          ),
-          trackOutlineColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? context.colors.accentGoldBorder
-                : context.colors.border,
-          ),
-        ),
+        // مفتاح واتساب: 40×24 بمقبض 16 (شوف [WaSwitch])، بدل مفتاح
+        // Material اللي كان 52×32.
+        trailing: WaSwitch(value: value, onChanged: onChanged),
       ),
     );
   }

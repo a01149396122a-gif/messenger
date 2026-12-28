@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
 import '../../design/widgets/rs_chevron.dart';
+import '../../design/widgets/wa_switch.dart';
 
 /// مقاسات قالب الإعدادات اللي مش في شبكة المسافات (36 مربع الأيقونة،
 /// 56 أقل ارتفاع لصف الراديو، 66 مسافة بداية الفاصل، 64 أقل ارتفاع للصف).
@@ -289,28 +290,8 @@ class SettingsKitSwitch extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: Space.u8),
-              Switch(
-                value: value,
-                onChanged: onChanged,
-                thumbColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.selected)
-                      ? c.accentGold
-                      : c.textDisabled,
-                ),
-                trackColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.selected)
-                      ? c.accentGoldSubtle
-                      : c.surface,
-                ),
-                trackOutlineColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.selected)
-                      ? c.accentGoldBorder
-                      : c.border,
-                ),
-                trackOutlineWidth: const WidgetStatePropertyAll(
-                  Sizes.borderWidth,
-                ),
-              ),
+              // نفس مفتاح واتساب المستخدم في باقي الإعدادات (40×24).
+              WaSwitch(value: value, onChanged: onChanged),
             ],
           ),
         ),

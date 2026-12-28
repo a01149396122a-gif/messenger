@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 // MaxLengthEnforcement: من services، ومش مُصدَّر من material.
-import 'package:flutter/services.dart' show MaxLengthEnforcement;
+import 'package:flutter/services.dart'
+    show MaxLengthEnforcement, TextInputFormatter;
 
 import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
@@ -12,6 +13,7 @@ import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/camera_glyph.dart';
 import '../../design/widgets/design.dart';
+import 'emoji_text_replacement.dart';
 import 'voice/voice_composer_widgets.dart';
 import 'widgets/circle_action_button.dart';
 import 'voice/voice_record_controller.dart';
@@ -22,8 +24,13 @@ import 'voice/voice_record_controller.dart';
 ///
 /// ودجت عرض بس: الكونترولر والفوكس والأفعال كلها جاية من الشات كمعاملات.
 /// التنسيق (مين يظهر: قارئ / تسجيل / كتابة) هنا، والقرارات في الشات.
-/// مفتاح الإدخال بيبعت؟ الويب ببيبعت بـEnter دايمًا (`webDefault`)،
-/// والموبايل بيتبع `chat.enter_sends` من [AppSettingsStore].
+/// مفتاح الإدخال بيبعت؟ الإعداد واحد على كل الأسطح (`chat.enter_sends`
+/// في [AppSettingsStore]) — زي واتساب: المفتاح في «المحادثات» بيحكم على
+/// الويب زي الموبايل. الافتراضي بس هو اللي بيفرق: الويب بيبدأ مفتوح
+/// والموبايل مقفول (`defaultEnterSends`).
+///
+/// `webDefault` فضل للتجبرة (الاختبارات): أي نداء بيمرّر `true` بيبعت
+/// بـEnter مهما كان الإعداد.
 bool enterSendsEnabled({required bool webDefault}) =>
     webDefault || AppSettingsStore.instance.enterSends.value;
 
@@ -275,7 +282,40 @@ class ChatComposerBar extends StatelessWidget {
                               value.text,
                               Directionality.of(context),
                             );
-                            final Widget field = TextField(
+                            // التدقيق الإملائي واستبدال النص برمز تعبيري
+                            // بيتقروا من الإعدادات مباشرةً، والقارئ هنا
+                            // بيسمع عليهم: من غير الـbuilder ده، تغيير
+                            // المفتاح من الإعدادات والرجوع للشات كان
+                            // بيسيب الحقل على الحالة القديمة.
+                            final Widget field = ListenableBuilder(
+                              listenable: Listenable.merge(<Listenable>[
+                                AppSettingsStore.instance.spellCheck,
+                                AppSettingsStore.instance.emojiReplacement,
+                              ]),
+                              builder: (BuildContext context, _) {
+                                final bool spell =
+                                    AppSettingsStore.instance.spellCheck.value;
+                                final bool emoji = AppSettingsStore
+                                    .instance.emojiReplacement.value;
+                                return TextField(
+                              // التدقيق الإملائي: مدقّق النظام (أندرويد)
+                              // على النص اللي بيتكتب. بنفعّله بس لو المنصة
+                              // عندها مدقّق فعلاً — Flutter بيرمي خطأ لو
+                              // طلبنا التدقيق ومنصة زي الويب أو سطح المكتب
+                              // ماعندهاش خدمة تدقيق.
+                              spellCheckConfiguration: spell &&
+                                      WidgetsBinding.instance
+                                          .platformDispatcher
+                                          .nativeSpellCheckServiceDefined
+                                  ? const SpellCheckConfiguration()
+                                  : null,
+                              // استبدال النص برمز تعبيري: بيحوّل الرموز
+                              // المكتوبة (`:)` `<3`) لإيموجي وقت الكتابة.
+                              inputFormatters: emoji
+                                  ? const <TextInputFormatter>[
+                                      EmojiTextReplacement()
+                                    ]
+                                  : const <TextInputFormatter>[],
                               controller: controller,
                               focusNode: focusNode,
                               onChanged: onChanged,
@@ -335,7 +375,8 @@ class ChatComposerBar extends StatelessWidget {
                                 contentPadding: const EdgeInsets.symmetric(
                                   vertical: Space.u13,
                                 ),
-                              ),
+                              ),);
+                              },
                             );
                             final int length = value.text.length;
                             if (length < kMaxMessageChars * 9 ~/ 10) {
