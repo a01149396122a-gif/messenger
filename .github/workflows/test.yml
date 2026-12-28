@@ -195,6 +195,23 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter compact 2>&1 | tee /tmp/suite.log
-      - name: بوابة الفشل (مفيش فشل جديد)
-        continue-on-error: true
-        run: python3 tool/test_failures_gate.py --report-only /tmp/suite.log
+      # البوابة الحقيقية: قايمة أسماء مش عدد. الفشل المعروف بيعدّي وبيتطبع،
+      # وأي فشل برّا القايمة بيفشّل الـjob — مفيش continue-on-error هنا عن قصد.
+      - name: سيلف-تست البوابة (الحالتين)
+        run: python3 tool/failure_allowlist_gate_selftest.py
+
+      - name: بوابة الفشل (قايمة الأسماء)
+        run: |
+          python3 tool/failure_allowlist_gate.py \
+            --log /tmp/suite.log \
+            --allowlist .github/test_failures_allowlist.txt \
+            --prune-out "$RUNNER_TEMP/allowlist-pruned.txt"
+
+      - name: القايمة المنقّاة (لو فيه حالات اتحلّت)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allowlist-pruned
+          path: ${{ runner.temp }}/allowlist-pruned.txt
+          if-no-files-found: ignore
+          retention-days: 7
