@@ -218,6 +218,14 @@ class MediaService {
   /// كلها.
   static const int maxUploadBytes = 150 * 1024 * 1024;
 
+  /// سقف **الخام** لأي صورة بتتاخد من الجهاز: ٥٠ ميجا.
+  ///
+  /// ده حارس أمان (ملف ضخم بيبلع ذاكرة وقت التحويل)، مش حد الإرسال. حد
+  /// الإرسال ١٥ ميجا وبيتقاس على اللي بيترفع فعلًا بعد الضغط — صورة
+  /// ٢٠ ميجا من موبايل حديث بتتصغّر لـ٢ وتتبعت عادي، ورفضها وقت الاختيار
+  /// كان بيرفض صور كانت شغالة قبل ما الحد يتوحّد.
+  static const int rawImageMaxBytes = 50 * 1024 * 1024;
+
   /// حد الصورة (وGIF) في الشات: ١٥ ميجا — نفس رقم السيرفر بالحرف.
   ///
   /// كان ٢٠٠ في العميل و١٥ في `_shared/media_limits.ts`: صورة ١٦ ميجا
@@ -317,11 +325,12 @@ class MediaService {
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
     if (picked == null) return null;
-    return _imageFromXFile(picked);
+    return imageFromXFile(picked);
   }
 
   /// صورة جاية من المنتقي (معرض أو كاميرا) بقت [PickedMedia] جاهزة للإرسال.
-  Future<PickedMedia?> _imageFromXFile(XFile picked) async {
+  @visibleForTesting
+  Future<PickedMedia?> imageFromXFile(XFile picked) async {
     // GIF: البايتات بتتبعت زي ما هي (التحويل بيضيّع الأنيميشن)، فبيتعلم
     // هنا عشان الشات يعرف يمنع الضغط ويعرض شارة «GIF».
     final bool animated = extensionOf(picked.name) == 'gif';
@@ -354,11 +363,11 @@ class MediaService {
       // وبعدين upload() يرفضه.
       final originalSize = await file.length();
       // **الترتيب مقصود: فحص أمان على الخام → تحويل → فحص الحد على الناتج.**
-      // الخام بيتقاس بالسقف العام مش بحد الصورة: HEIC ٢٠ ميجا من موبايل
+      // الخام بيتقاس بسقف الخام (٥٠) مش بحد الإرسال: HEIC ٢٠ ميجا من موبايل
       // حديث بيتحوّل JPEG ٣ ميجا، ورفضه بحد الـ١٥ كان بيرفض صورة سليمة.
       // واللي بيترفع فعلًا هو الناتج، فالناتج هو اللي بيتقاس بـ`imageMaxBytes`.
-      if (originalSize > maxUploadBytes) {
-        throw MediaTooLarge(originalSize, limit: maxUploadBytes);
+      if (originalSize > rawImageMaxBytes) {
+        throw MediaTooLarge(originalSize, limit: rawImageMaxBytes);
       }
       // (الصورة قبل التحويل حدها الأقصى العام: التحويل بيصغّرها.)
       final converted = await ImageCompressor.toJpeg(
@@ -393,8 +402,11 @@ class MediaService {
     // غير تحويل — التحويل لـJPEG بيضيّع الأنيميشن.
     final mime = _mimeOf(picked.name) ?? 'image/jpeg';
     final size = await file.length();
-    // الحد بيتحسب من النوع مش رقم واحد للكل (صورة ٢٠٠، صوت ٢٥، مستند ٥٠).
-    final int imageLimit = limitFor(mime: mime, isVideo: false);
+    // GIF مش بيتضغط (إعادة الترميز بتضيّع الأنيميشن)، فحد الإرسال هو اللي
+    // بيتطبق عليه وقت الاختيار. الصورة الساكنة بتتقاس بسقف الخام هنا،
+    // وحد الـ١٥ بيتطبق على الناتج بعد الضغط.
+    final int imageLimit =
+        animated ? imageMaxBytes : rawImageMaxBytes;
     if (size > imageLimit) throw MediaTooLarge(size, limit: imageLimit);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final String ext = switch (mime) {
@@ -919,7 +931,7 @@ class MediaService {
     if (guessed == null || !guessed.startsWith('image/')) {
       return documentFromGalleryXFile(picked);
     }
-    return _imageFromXFile(picked);
+    return imageFromXFile(picked);
   }
 
   /// مستند جاي من منتقي الوسائط: نفس قواعد [pickFile] بالظبط — النوع من
