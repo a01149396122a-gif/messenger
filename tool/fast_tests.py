@@ -60,14 +60,41 @@ def run(*cmd: str) -> str:
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 
 
+def is_golden_asset(path: str) -> bool:
+    return path.startswith("test/shots/") or path.lower().endswith(".png")
+
+
 def changed_files(base: str, head: str) -> list[str]:
-    """ملفات الـdiff. بيستخدم تلات نقط لو الأساس مش سلف (زي force-push)."""
+    """Diff plus any golden PNG touched in the commit range.
+
+    Keeping historical PNG touches matters when a delete/re-add sequence in a
+    single push leaves the endpoint tree byte-identical.
+    """
     try:
         run("git", "merge-base", "--is-ancestor", base, head)
-        spec = f"{base}..{head}"
+        diff_spec = f"{base}..{head}"
+        history_spec = diff_spec
     except subprocess.CalledProcessError:
-        spec = f"{base}...{head}"
-    return [l.strip() for l in run("git", "diff", "--name-only", spec).splitlines() if l.strip()]
+        diff_spec = f"{base}...{head}"
+        merge_base = run("git", "merge-base", base, head).strip()
+        history_spec = f"{merge_base}..{head}"
+
+    files = {
+        line.strip()
+        for line in run("git", "diff", "--name-only", diff_spec).splitlines()
+        if line.strip()
+    }
+    commits = run("git", "rev-list", history_spec).splitlines()
+    for commit in commits:
+        touched = run(
+            "git", "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit
+        )
+        files.update(
+            path.strip()
+            for path in touched.splitlines()
+            if path.strip() and is_golden_asset(path.strip())
+        )
+    return sorted(files)
 
 
 def pubspec_is_version_only(base: str, head: str) -> bool:
@@ -113,6 +140,57 @@ def all_tests() -> list[str]:
     return sorted(out)
 
 
+GOLDEN_MATCH = re.compile(r"matchesGoldenFile\s*\(\s*['\"]([^'\"]+)['\"]")
+
+
+def golden_test_files(paths: list[str], tests: list[str]) -> list[str]:
+    """Map changed PNG goldens to the tests that render them."""
+    sources: dict[str, str] = {}
+    golden_tests: list[str] = []
+    for test in tests:
+        try:
+            source = open(test, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if GOLDEN_MATCH.search(source):
+            golden_tests.append(test)
+            sources[test] = source
+
+    matched: set[str] = set()
+    for golden in paths:
+        golden = os.path.normpath(golden).replace("\\", "/")
+        filename = os.path.basename(golden)
+        for test in golden_tests:
+            source = sources[test]
+            for ref_match in GOLDEN_MATCH.finditer(source):
+                ref = ref_match.group(1).replace("\\", "/")
+                candidates = {
+                    os.path.normpath(ref).replace("\\", "/"),
+                    os.path.normpath(os.path.join("test", ref)).replace("\\", "/"),
+                    os.path.normpath(os.path.join(os.path.dirname(test), ref)).replace("\\", "/"),
+                }
+                if golden in candidates or filename in ref or filename in source:
+                    matched.add(test)
+
+    if matched:
+        return sorted(matched)
+
+    # If the test uses a computed path, prefer a similarly named shot test.
+    similar: set[str] = set()
+    for golden in paths:
+        stem = os.path.splitext(os.path.basename(golden))[0].casefold()
+        for test in golden_tests:
+            test_stem = os.path.basename(test).removesuffix("_test.dart").casefold()
+            if stem in test_stem or test_stem in stem:
+                similar.add(test)
+    if similar:
+        return sorted(similar)
+
+    # No literal mapping found: run every screenshot test, or all tests if
+    # none declares matchesGoldenFile statically, rather than skipping coverage.
+    return golden_tests or tests
+
+
 def reach_map(tests: list[str]) -> dict[str, list[str]]:
     """لكل ملف lib، التستات اللي بتوصله (closure كامل)."""
     rev: dict[str, list[str]] = {}
@@ -156,7 +234,12 @@ def main() -> int:
     if not changed:
         mode, selected, reason = "all", tests, "الـdiff فاضي — شغّل الكل"
     else:
-        code = [f for f in changed if f.startswith(("lib/", "test/"))]
+        code = [
+            f for f in changed
+            if f.startswith("lib/") and f.endswith(".dart")
+            or f.startswith("test/") and f.endswith(".dart")
+        ]
+        goldens = sorted({f for f in changed if is_golden_asset(f)})
         always = [f for f in changed if f.startswith(GENERAL_ALWAYS)]
         pubspec = "pubspec.yaml" in changed
         pubspec_general = pubspec and not pubspec_is_version_only(args.base, args.head)
@@ -168,35 +251,41 @@ def main() -> int:
         elif pubspec_general:
             mode, selected = "all", tests
             reason = "pubspec.yaml اتغيّر بأكتر من سطر الإصدار — شغّل الكل"
-        elif not code:
-            selected = []
-            if pubspec:
-                # سطر الإصدار مش تغيير عام، بس مش «أدوات» كمان — الرسالة
-                # الغلط بتخلّي اللي بيقرا الرن يفتكر إن pubspec مش بيأثر.
+        else:
+            pick: set[str] = set()
+            if code:
+                rev = reach_map(tests)
+                for f in code:
+                    if f.startswith("test/"):
+                        pick.add(f)
+                    pick.update(rev.get(f, []))
+                if not pick and not goldens:
+                    print("FAIL: الـdiff مس lib/ أو test/ والاختيار طلع صفر — "
+                          "بوابة بتعدّي من غير فحص.", file=sys.stderr)
+                    return 1
+            if goldens:
+                pick.update(golden_test_files(goldens, tests))
+
+            if pick:
+                if len(pick) > BUDGET:
+                    mode, selected = "all", tests
+                    reason = (f"المختار {len(pick)} تست — أكتر من ميزانية {BUDGET}، "
+                              f"السويت الكاملة أرخص من بوابة بتتقطع")
+                else:
+                    selected = sorted(pick)
+                    reason = (f"golden PNG اتغيّر — شغّل الاختبارات اللي بتستخدمه"
+                              if goldens and not code else
+                              "الـdiff مس كود أو golden — شغّل التستات المتأثرة")
+            elif pubspec:
+                selected = []
                 reason = ("pubspec.yaml: سطر version: بس — مش تغيير عام، ومفيش تست بيتأثر"
                           if not pubspec_general else "pubspec.yaml: تغيير عام")
             elif tooling_only:
+                selected = []
                 reason = "تغيير في أدوات/وركفلوز بس — مفيش تست لازم"
             else:
+                selected = []
                 reason = "مفيش تغيير في lib/ أو test/ — مفيش تست لازم"
-        else:
-            rev = reach_map(tests)
-            pick: set[str] = set()
-            for f in code:
-                if f.startswith("test/"):
-                    pick.add(f)
-                pick.update(rev.get(f, []))
-            if not pick:
-                print("FAIL: الـdiff مس lib/ أو test/ والاختيار طلع صفر — "
-                      "بوابة بتعدّي من غير فحص.", file=sys.stderr)
-                return 1
-            if len(pick) > BUDGET:
-                mode, selected = "all", tests
-                reason = (f"المختار {len(pick)} تست — أكتر من ميزانية {BUDGET}، "
-                          f"السويت الكاملة أرخص من بوابة بتتقطع")
-            else:
-                selected = sorted(pick)
-                reason = "الـdiff مس كود — التستات اللي بتوصل للملفات المتغيّرة"
 
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(selected) + ("\n" if selected else ""))

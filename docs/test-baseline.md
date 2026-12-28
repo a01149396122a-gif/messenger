@@ -8,6 +8,7 @@ This file tracks known failures separately from new regressions. The first-obser
 | `qa_list_controls` (H4) | `test/qa_list_controls.dart` | H4 expects the `اتعلّمت مقروءة` confirmation toast after marking all chats read; the toast expectation was reported failing. | 2026-12-28 |
 | `wa_chatlist_controls_test` (`الشارة والوقت من البيانات الحقيقية`) | `test/wa_chatlist_controls_test.dart` | The badge/time case searches for timestamp text containing `:` and was reported failing. | 2026-12-28 |
 | `manual_unread_cleared_test` | `test/manual_unread_cleared_test.dart` | Reported as a partial `3/4` result. The recovered baseline note did not identify which case or assertion failed, so this entry must be refined when the current test log provides it. | 2026-12-28 |
+| `statusAudienceLabel` | `test/status_composer_limits_test.dart` | Reported failing on clean `94b2dc0`; no specific assertion cause was included with the baseline report, so do not infer or fix it. | 2026-12-28 |
 
 ## Update rule
 
