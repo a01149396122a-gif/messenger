@@ -1,4 +1,4 @@
-import glob, re, os, json, sys
+import glob, re, os, json, sys, html
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -39,6 +39,14 @@ def classify(path):
     # بيأكد قيم/ثوابت من غير أي فعل أو حدث
     return 'data', tests, expects
 
+def write_step_summary(title, lines):
+    summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+    if not summary_path:
+        return
+    with open(summary_path, 'a', encoding='utf-8') as summary:
+        summary.write('## ' + title + '\n\n' + '\n'.join(lines) + '\n')
+
+
 def main():
     files = sorted(glob.glob(os.path.join(ROOT, 'test', '**', '*.dart'), recursive=True))
     rows = []
@@ -58,6 +66,11 @@ def main():
             out[kind] = [r['file'] for r in rows if r['kind'] == kind]
     if len(sys.argv) > 1 and sys.argv[1] == '--json':
         print(json.dumps(out, ensure_ascii=False, indent=1))
+        write_step_summary('Test-quality scan', [
+            f"Files scanned: {len(rows)}; tests found: {total_tests}.",
+            'Classification counts: ' + ', '.join(f'{kind}={count}' for kind, count in c.most_common()) + '.',
+            f"Dead test files: {len(out.get('dead', []))}; data-only files: {len(out.get('data', []))}.",
+        ])
         return
     print(f"files={len(rows)} tests={total_tests}")
     for k, v in c.most_common():
@@ -68,4 +81,13 @@ def main():
             if r['kind'] == kind:
                 print(f"  {r['file']}  (tests={r['tests']}, expects={r['expects']})")
 
-main()
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as exc:
+        message = f"FAIL: test quality scan failed: {type(exc).__name__}: {exc}"
+        print(message)
+        escaped = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+        print(f"::error title=Test-quality scan::{escaped}")
+        write_step_summary('Test-quality scan failed', [html.escape(message, quote=False)])
+        raise SystemExit(1)

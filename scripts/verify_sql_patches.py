@@ -20,6 +20,8 @@
 from __future__ import annotations
 
 import argparse
+import html
+import os
 import re
 import subprocess
 import sys
@@ -67,6 +69,32 @@ def load_reservations() -> dict[str, str]:
     return reservations
 
 
+def markdown_inline(value: str) -> str:
+    value = value.replace("\r", " ").replace("\n", " ")
+    return html.escape(value, quote=False).replace("|", "\\|").replace("`", "\\`")
+
+
+def report_gate(errors: list[str], warnings: list[str]) -> int:
+    for warning in warnings:
+        print(f"WARN: {warning}")
+    for error in errors:
+        print(f"FAIL: {error}")
+        escaped = error.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=SQL patch verification::{escaped}")
+    result = "FAIL: SQL patch verification found errors" if errors else "OK: SQL patch verification passed."
+    print(result)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        lines = ["## SQL patch verification", "", f"**Result:** {result}"]
+        if warnings:
+            lines.extend(["", "### Warnings"] + [f"- {markdown_inline(warning)}" for warning in warnings])
+        if errors:
+            lines.extend(["", "### Errors"] + [f"- {markdown_inline(error)}" for error in errors])
+        with open(summary_path, "a", encoding="utf-8") as summary:
+            summary.write("\n".join(lines) + "\n")
+    return 1 if errors else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="origin/integration/next")
@@ -75,6 +103,10 @@ def main() -> int:
     supa = Path("supabase")
     if not supa.is_dir():
         print("OK: No supabase/ directory.")
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write("## SQL patch verification\n\nNo `supabase/` directory; no SQL patches to inspect.\n")
         return 0
 
     all_files = sorted(p for p in supa.glob("patch_*.sql") if p.is_file())
@@ -163,15 +195,7 @@ def main() -> int:
                 "— verify latest logic was preserved!"
             )
 
-    for w in warnings:
-        print(f"WARN: {w}")
-    for e in errors:
-        print(f"FAIL: {e}", file=sys.stderr)
-
-    if errors:
-        return 1
-    print("OK: SQL patch verification passed.")
-    return 0
+    return report_gate(errors, warnings)
 
 
 if __name__ == "__main__":

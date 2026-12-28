@@ -38,27 +38,40 @@ jobs:
       - name: مفيش ملف ميت جديد
         run: |
           python3 - "$RUNNER_TEMP/scan.json" <<'PY'
-          import json, pathlib, sys
+          import json, os, pathlib, sys
           scan = json.load(open(sys.argv[1], encoding='utf-8'))
           bp = pathlib.Path('.github/test_quality_baseline.txt')
           base = set(p.strip() for p in bp.read_text(encoding='utf-8').splitlines() if p.strip()) if bp.exists() else set()
           now = set(scan.get('dead', []))
           new = sorted(now - base)
           fixed = sorted(base - now)
+          summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+          def write_summary(lines):
+              if summary_path:
+                  with open(summary_path, 'a', encoding='utf-8') as summary:
+                      summary.write('\n'.join(lines) + '\n')
+          summary = ['## Test-quality dead-file gate', '', f'Current dead files: {len(now)}; baseline files: {len(base)}.']
           if fixed:
               print(f"تحسّن: {len(fixed)} ملف ميت اتشال — احذفهم من البيسلاين:")
               for f in fixed: print("  -", f)
+              summary += ['', 'Fixed since baseline:'] + [f'- `{f}`' for f in fixed]
           if new:
               print(f"فشل: {len(new)} ملف تست ميت جديد (فيه test() ومفيش expect):")
-              for f in new: print("  +", f)
+              for f in new:
+                  print("  +", f)
+                  print(f"::error title=New dead test file::{f}")
+              summary += ['', 'New dead test files:'] + [f'- `{f}`' for f in new]
+              write_summary(summary)
               sys.exit(1)
           print(f"تمام: {len(now)} ملف ميت، كله في البيسلاين.")
+          summary += ['', 'Result: pass.']
+          write_summary(summary)
           PY
 
       - name: كل ملف «بيانات» له سبب
         run: |
           python3 - "$RUNNER_TEMP/scan.json" <<'PY'
-          import json, pathlib, sys
+          import json, os, pathlib, sys
           scan = json.load(open(sys.argv[1], encoding='utf-8'))
           exc = {}
           p = pathlib.Path('test_quality_exceptions.txt')
@@ -71,13 +84,27 @@ jobs:
           data = scan.get('data', [])
           missing = [f for f in data if not exc.get(f)]
           empty = [f for f in data if f in exc and not exc[f]]
+          summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+          def write_summary(lines):
+              if summary_path:
+                  with open(summary_path, 'a', encoding='utf-8') as summary:
+                      summary.write('\n'.join(lines) + '\n')
+          summary = ['## Test-quality data-file gate', '', f'Data files: {len(data)}; files without a reason: {len(missing) + len(empty)}.']
           if missing or empty:
+              problem_files = missing + empty
               print("فشل: ملفات «بيانات» من غير سبب مكتوب:")
-              for f in missing + empty: print("  -", f)
+              for f in problem_files:
+                  print("  -", f)
+                  print(f"::error title=Test data file missing reason::{f}")
               print("\nضيف سطر في test_quality_exceptions.txt بالشكل:")
               print("  test/xxx_test.dart | سبب مقبول (مثال: يتحوّل في دلتا التستات)")
+              summary += ['', 'Files without a written reason:'] + [f'- `{f}`' for f in problem_files]
+              summary += ['', 'Add a line to `test_quality_exceptions.txt` in the form `test/xxx_test.dart | reason`.']
+              write_summary(summary)
               sys.exit(1)
           print(f"تمام: {len(data)} ملف بيانات، كلهم بسبب.")
+          summary += ['', 'Result: pass.']
+          write_summary(summary)
           PY
 
   server:

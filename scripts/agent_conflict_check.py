@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import os
 import re
 import subprocess
@@ -183,6 +184,32 @@ def self_refs(head: str) -> set[str]:
     return refs
 
 
+def markdown_inline(value: str) -> str:
+    value = value.replace("\r", " ").replace("\n", " ")
+    return html.escape(value, quote=False).replace("|", "\\|").replace("`", "\\`")
+
+
+def report_gate(errors: list[str], warnings: list[str], success_message: str) -> int:
+    for warning in warnings:
+        print(f"WARN: {warning}")
+    for error in errors:
+        print(f"FAIL: {error}")
+        escaped = error.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Agent conflict check::{escaped}")
+    result = "FAIL: agent conflict check found errors" if errors else success_message
+    print(result)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        lines = ["## Agent conflict check", "", f"**Result:** {result}"]
+        if warnings:
+            lines.extend(["", "### Warnings"] + [f"- {markdown_inline(warning)}" for warning in warnings])
+        if errors:
+            lines.extend(["", "### Errors"] + [f"- {markdown_inline(error)}" for error in errors])
+        with open(summary_path, "a", encoding="utf-8") as summary:
+            summary.write("\n".join(lines) + "\n")
+    return 1 if errors else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="origin/integration/next")
@@ -195,11 +222,9 @@ def main() -> int:
     args = parser.parse_args()
 
     if not rev(args.base):
-        print(f"FAIL: فرع الأساس {args.base} مش موجود — اعمل git fetch الأول.", file=sys.stderr)
-        return 1
+        return report_gate([f"Base branch {args.base} not found; fetch it first."], [], "OK: inputs valid.")
     if not rev(args.head):
-        print(f"FAIL: {args.head} مش موجود.", file=sys.stderr)
-        return 1
+        return report_gate([f"{args.head} not found."], [], "OK: inputs valid.")
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -232,14 +257,7 @@ def main() -> int:
 
     # 2) مقارنة HEAD ضد كل فروع الوكلاء التانية
     if args.no_cross_branch:
-        for w in warnings:
-            print(f"WARN: {w}")
-        for e in errors:
-            print(f"FAIL: {e}", file=sys.stderr)
-        if errors:
-            return 1
-        print("OK: فحص الفرع الواحد عدّى (بدون مقارنة فروع).")
-        return 0
+        return report_gate(errors, warnings, "OK: single-branch check passed (cross-branch comparison skipped).")
 
     mine = self_refs(args.head)
     my_sha = rev(args.head)
@@ -272,17 +290,7 @@ def main() -> int:
             if not hit_line:
                 warnings.append(f"FILE OVERLAP (different lines) with {branch}: {path}")
 
-    for w in warnings:
-        print(f"WARN: {w}")
-    for e in errors:
-        print(f"FAIL: {e}", file=sys.stderr)
-
-    if errors:
-        return 1
-    if warnings:
-        return 0
-    print("OK: No multi-agent conflicts detected.")
-    return 0
+    return report_gate(errors, warnings, "OK: no multi-agent conflicts detected.")
 
 
 if __name__ == "__main__":
