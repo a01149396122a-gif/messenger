@@ -1207,26 +1207,6 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               ),
           ],
         ),
-        // درج جوه درج (ح-٤): «إدارة الأعضاء» و«عرض تغييرات الأعضاء».
-        // الاتنين شاشتين فعلية: الأولى بتشيل أعضاء بنداء سيرفر، والتانية
-        // بتقرا رسايل النظام من المحادثة نفسها.
-        GroupCard(children: <Widget>[
-          GroupRow(
-            key: const ValueKey<String>('group_member_changes_row'),
-            icon: Icons.history,
-            title: 'عرض تغييرات الأعضاء',
-            subtitle: 'مين انضم، مين خرج، ومين بقى مشرف',
-            onTap: () => _openMemberChanges(),
-          ),
-          if (_isAdmin)
-            GroupRow(
-              key: const ValueKey<String>('group_manage_members_row'),
-              icon: Icons.manage_accounts_outlined,
-              title: 'إدارة الأعضاء',
-              subtitle: 'شيل أعضاء من المجموعة',
-              onTap: () => _openManageMembers(),
-            ),
-        ]),
 
       ],
     );
@@ -1506,6 +1486,28 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             color: context.colors.danger,
             onTap: _busy ? null : _reportGroup,
           ),
+        ]),
+        // درج جوه درج (ح-٤): «إدارة الأعضاء» و«عرض تغييرات الأعضاء».
+        // مكانهم هنا مش في تاب الأعضاء عن قصد: تاب الأعضاء لازم يفضل
+        // بنفس ارتفاعه وقايمته (اختبارات الصفوف بتوصل لآخر عضو بـ
+        // ensureVisible، وأي كارت زيادة تحت القايمة بيخلّي الصف يلزق تحت
+        // شريط التابات ويلتقط اللمسة الشريط مش الزر).
+        GroupCard(children: <Widget>[
+          GroupRow(
+            key: const ValueKey<String>('group_member_changes_row'),
+            icon: Icons.history,
+            title: 'عرض تغييرات الأعضاء',
+            subtitle: 'مين انضم، مين خرج، ومين بقى مشرف',
+            onTap: () => _openMemberChanges(),
+          ),
+          if (_isAdmin)
+            GroupRow(
+              key: const ValueKey<String>('group_manage_members_row'),
+              icon: Icons.manage_accounts_outlined,
+              title: 'إدارة الأعضاء',
+              subtitle: 'شيل أعضاء من المجموعة',
+              onTap: () => _openManageMembers(),
+            ),
         ]),
       ],
     );

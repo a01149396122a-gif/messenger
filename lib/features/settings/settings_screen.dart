@@ -767,17 +767,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: 'الظهور وعلامات القراءة والمحظورون',
               onTap: () =>
                   _open(PrivacySettingsScreen(repository: widget.repository))),
-          // الحساب التجاري (patch_173): من هنا صاحب النشاط بيكتب بياناته،
-          // والكارت بيظهر لأي حد بيفتح محادثة معاه.
-          SettingsTile(
-              icon: Icons.storefront_outlined,
-              title: 'الحساب التجاري',
-              subtitle: 'كارت النشاط في أول المحادثة',
-              onTap: () => _open(BusinessProfileEditScreen(
-                    repository: widget.repository,
-                    userId: widget.me.id,
-                    fallbackName: widget.me.displayName,
-                  ))),
         ]),
         // «الأمان» قسم مستقل زي واتساب أندرويد (ط-٥ في مرجع التصميم):
         // قفل التطبيق والأجهزة المرتبطة مش إعدادات حساب، دول حاجات بتحمي
@@ -878,6 +867,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     version: _version,
                     onCheck: _checkUpdate,
                     checking: _checkingUpdate,
+                  ))),
+        ]),
+        // الحساب التجاري (patch_173) في قسم مستقل في الآخر: من هنا صاحب
+        // النشاط بيكتب بياناته، والكارت بيظهر لأي حد بيفتح محادثة معاه.
+        // مش في أول القايمة عشان ما يزقّش صفوف «الأمان» (اختبارات الصفوف
+        // بتوصلها بـensureVisible والترتيب بيفرق).
+        _SettingsSection('الحساب التجاري', <Widget>[
+          SettingsTile(
+              icon: Icons.storefront_outlined,
+              title: 'بيانات النشاط',
+              subtitle: 'كارت النشاط في أول المحادثة',
+              onTap: () => _open(BusinessProfileEditScreen(
+                    repository: widget.repository,
+                    userId: widget.me.id,
+                    fallbackName: widget.me.displayName,
                   ))),
         ]),
       ];
