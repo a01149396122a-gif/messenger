@@ -11,11 +11,6 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await lock.resetForTest();
-    // الحساب الحقيقي (PBKDF2 في isolate) مش بيخلص جوه zone التست
-    // (app_lock_service.dart: _hashPinAsync) — بنحقن حساب رخيص وحتمي،
-    // ومنطق القفل الحقيقي هو اللي بيتقاس.
-    lock.hashOverride = (String pin, List<int> salt, int iterations) async =>
-        <int>[...pin.codeUnits, ...salt];
     await lock.load();
   });
 
@@ -98,7 +93,7 @@ void main() {
     await lock.unlockAfterReauth();
     expect(lock.isLocked, isFalse);
     expect(lock.enabled.value, isTrue);
-    expect(await lock.verifyPin('4821'), isTrue);
+    expect(lock.verifyPin('4821'), isTrue);
   });
 
   test('إطفاء القفل بيمسح الهاش', () async {
@@ -106,19 +101,7 @@ void main() {
     await lock.disableLock();
     expect(lock.enabled.value, isFalse);
     expect(lock.hasPin, isFalse);
-    expect(await lock.verifyPin('4821'), isFalse);
-  });
-
-  test('التصفير بيرجّع حساب الـPIN الحقيقي (مفيش حقن بيفضل مسجّل)', () async {
-    // الحارس ده ضد أخطر غلطة ممكنة في الـseam: لو `hashOverride` فضل
-    // مسجّل، الإنتاج بيحسب رقم سري ضعيف ومحدش هيلاحظ. `resetForTest`
-    // لازم يمسحه زي `biometricOverride`.
-    lock.hashOverride = (String pin, List<int> salt, int iterations) async =>
-        <int>[0];
-    expect(lock.hashOverride, isNotNull);
-    await lock.resetForTest();
-    expect(lock.hashOverride, isNull,
-        reason: 'حقن حساب الـPIN فضل مسجّل بعد التصفير');
+    expect(lock.verifyPin('4821'), isFalse);
   });
 
   group('نص الإشعار', () {

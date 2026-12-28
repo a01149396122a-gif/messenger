@@ -15,10 +15,6 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await lock.resetForTest();
-    // الحساب الحقيقي (PBKDF2 في isolate) مش بيخلص جوه zone التست، فبنحقن
-    // حساب رخيص وحتمي — منطق القفل نفسه هو اللي بيتقاس.
-    lock.hashOverride = (String pin, List<int> salt, int iterations) async =>
-        <int>[...pin.codeUnits, ...salt];
     await lock.load();
   });
 

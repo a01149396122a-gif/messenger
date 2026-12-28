@@ -192,9 +192,6 @@ class AppLockService {
     biometricAvailable.value = false;
     grace.value = defaultGrace;
     biometricOverride = null;
-    // نفس المنطق: حقن الحساب ميفضلش مسجّل بعد التصفير، وإلا اختبار بيسيب
-    // حساب رخيص ورا وراه.
-    hashOverride = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
@@ -228,30 +225,9 @@ class AppLockService {
       biometricAvailable.value = false;
       return false;
     }
-    // الحقن بيتحترم هنا كمان: الاختبارات بتحط biometricOverride عشان تشغّل
-    // منطق القفل من غير بصمة حقيقية، والنداء القديم كان بيروح للبلجن على
-    // طول فيفضل معلّق (القناة مش موجودة في التست) وبيمنع الاختبار من إنه
-    // يخلص.
-    final Future<bool> Function()? override = biometricOverride;
-    if (override != null) {
-      try {
-        final available = await override();
-        biometricAvailable.value = available;
-        return available;
-      } catch (_) {
-        biometricAvailable.value = false;
-        return false;
-      }
-    }
     try {
-      // مهلة: بلجن بيعلّق (منصة مش مدعومة/قناة مقطوعة) مش المفروض يحبس
-      // فحص الإتاحة للأبد — القفل بيفضل شغّال بالرقم السري في كل الأحوال.
-      final supported = await _localAuth
-          .isDeviceSupported()
-          .timeout(_biometricProbeTimeout, onTimeout: () => false);
-      final canCheck = await _localAuth
-          .canCheckBiometrics
-          .timeout(_biometricProbeTimeout, onTimeout: () => false);
+      final supported = await _localAuth.isDeviceSupported();
+      final canCheck = await _localAuth.canCheckBiometrics;
       final available = supported && canCheck;
       biometricAvailable.value = available;
       return available;
@@ -261,14 +237,10 @@ class AppLockService {
     }
   }
 
-  /// أقصى وقت نستناه لبلجن البصمة قبل ما نعتبره مش متاح.
-  static const Duration _biometricProbeTimeout =
-      Duration(seconds: 2); // design-lint: ok (مهلة بلجن، مش حركة)
-
   /// بيسجّل رقم سري ويفعّل القفل. الرقم نفسه مش بيتخزن.
   Future<void> enableWithPin(String pin) async {
     final salt = _randomSalt();
-    final hash = await _computeHash(pin, salt, _iterations);
+    final hash = await _hashPinAsync(pin, salt, _iterations);
     _salt = base64Encode(salt);
     _hash = base64Encode(hash);
     _iter = _iterations;
@@ -372,7 +344,7 @@ class AppLockService {
     final hash = _hash;
     if (salt == null || hash == null) return false;
     final expected = base64Decode(hash);
-    final actual = await _computeHash(pin, base64Decode(salt), _iter);
+    final actual = await _hashPinAsync(pin, base64Decode(salt), _iter);
     // مقارنة ثابتة الوقت: الفرق في التوقيت ما يقولش للمهاجم كام بايت صح.
     if (actual.length != expected.length) return false;
     var diff = 0;
@@ -495,23 +467,6 @@ class AppLockService {
     int iterations,
   ) =>
       compute(_hashPinEntry, <Object>[pin, salt, iterations]);
-
-  /// للاختبارات: بديل لحساب الـhash.
-  ///
-  /// `compute` بينفّذ في isolate تاني، ومش بيخلص جوه zone التست (الساعة
-  /// وهمية ومفيش حد بيضخّ له رسايل)، فكل اختبار بيفعّل قفل أو يفتحه كان
-  /// بيعلّق للأبد. الحقن بيخلي الاختبارات تشغّل منطق القفل الحقيقي بحساب
-  /// رخيص؛ null = الحساب الحقيقي.
-  @visibleForTesting
-  Future<List<int>> Function(String pin, List<int> salt, int iterations)?
-      hashOverride;
-
-  Future<List<int>> _computeHash(String pin, List<int> salt, int iterations) {
-    final Future<List<int>> Function(String, List<int>, int)? override =
-        hashOverride;
-    if (override != null) return override(pin, salt, iterations);
-    return _hashPinAsync(pin, salt, iterations);
-  }
 
   static List<int> _hashPin(String pin, List<int> salt, int iterations) {
     final password = utf8.encode(pin);
