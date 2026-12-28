@@ -168,7 +168,17 @@ git push -q "https://x-access-token:${TOKEN}@github.com/a01149396122a-gif/messen
 echo "PUBLISHED $BUILD"
 
 # نسخة ثابتة لكل بيلد (ما تتغيّرش بعد كده).
-bash /workspace/publish_immutable.sh "$BUILD"
+# المسار نسبي للسكربت نفسه: `/workspace/publish_immutable.sh` مش موجود،
+# والنداء القديم كان بيفشل في سكوت بعد ما البريفيو يكون اتنشر خلاص.
+bash "$(dirname "$0")/publish_immutable.sh" "$BUILD"
 
 # خطوة إلزامية: هاش الباندل الحي لازم يساوي هاش اللي اتبنى.
-bash /workspace/verify_publish.sh "$BUILD"
+# مفيش سكربت منفصل لده (كان `/workspace/verify_publish.sh` ومش موجود)؛
+# الفحص نفسه هنا عشان ميبقاش خطوة ناقصة في كل نشر.
+LIVE=$(curl -fsS --max-time 120 "https://a01149396122a-gif.github.io/messenger-web/preview/main.dart.js?cache=$(date +%s)" | sha256sum | cut -d' ' -f1)
+BUILT_SHA=$(sha256sum "$SRC/main.dart.js" | cut -d' ' -f1)
+if [ "$LIVE" != "$BUILT_SHA" ]; then
+  echo "FAIL: هاش الباندل الحي ($LIVE) مش زي اللي اتبنى ($BUILT_SHA)"
+  exit 1
+fi
+echo "VERIFIED $BUILD — الباندل الحي مطابق للبناء ($LIVE)"
