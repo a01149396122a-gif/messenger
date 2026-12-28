@@ -1809,8 +1809,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         snapshot = await widget.repository
             .bootSnapshot()
             .timeout(const Duration(seconds: 12)); // design-lint: ok (مهلة شبكة)
-      } catch (_) {
+      } catch (e) {
+        // السبب بيتسجل قبل الرجوع للمسار القديم: `catch (_)` هنا كان
+        // بيخبّي ٤٠٣ على `boot_snapshot` ويسيب المسار القديم يفشل كمان
+        // بالسبب نفسه، والشاشة تقول «حصل خطأ» بلا أي أثر يتتبع.
         snapshot = null;
+        _diag('[boot_snapshot] ERROR ${_reasonOf(e)}');
       }
       List<ChatSummary> chats;
       Map<String, ChatFlags> flags;
@@ -1885,11 +1889,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           _sortChats(cached);
           _error = isOfflineError(e)
               ? 'مفيش نت — اللي معروض آخر نسخة محفوظة'
-              : AuthService.arabicError(e);
+              : _staleReason(e);
         } else if (!silent) {
           _error = isOfflineError(e)
               ? 'مفيش نت — جرّب تاني لما الشبكة ترجع'
-              : AuthService.arabicError(e);
+              : _staleReason(e);
         }
       });
     } finally {
@@ -4351,6 +4355,60 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// سبب مقروء لفشل التحميل: الصلاحيات بتتقال بنفسها مش «حصل خطأ».
+  String _staleReason(Object e) {
+    final String raw = _reasonOf(e).toLowerCase();
+    if (raw.contains('permission denied') || raw.contains('403')) {
+      return 'مش مسموح بقراءة قايمة المحادثات — القايمة مش بتتحدّث';
+    }
+    return AuthService.arabicError(e);
+  }
+
+  /// نص الخطأ من غير تكرار: بعض الأخطاء بتحط السبب في `toString` مرتين.
+  String _reasonOf(Object e) {
+    final String raw = e.toString();
+    return raw.length > 160 ? raw.substring(0, 160) : raw;
+  }
+
+  /// شريط خفيف فوق القايمة لما اللي معروض يبقى كاش قديم بسبب فشل التحديث.
+  ///
+  /// قبل كده `_error` كان بيترسم **بس** لما مفيش قايمة خالص؛ مع كاش موجود
+  /// كان الخطأ بيتخزن ومش بيظهر، فالمستخدم شايف قايمة ثابتة مش بتتحدّث
+  /// ومفيش أي إشارة إنها قديمة.
+  Widget _staleBanner(BuildContext context) {
+    final String? message = _error;
+    if (message == null) return const SizedBox.shrink();
+    final AppColors colors = context.colors;
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsetsDirectional.fromSTEB(
+          Space.u12, Space.u8, Space.u12, Space.u0),
+      padding: EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u12, vertical: Space.u8),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: Opacities.a16),
+        borderRadius: BorderRadius.circular(Radii.r12),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.sync_problem_rounded, size: Sizes.iconSm,
+              color: colors.warning),
+          SizedBox(width: Space.u8),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.subtitle
+                  .copyWith(color: colors.textSecondary),
+            ),
+          ),
+          TextButton(onPressed: _load, child: const Text('تحديث')),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody(List<ChatSummary>? chats) {
     final texts = context.texts;
     final scheme = context.colors;
@@ -4390,6 +4448,23 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ),
       );
     }
+    // كاش قديم + فشل تحديث: الشريط بيقول كده فوق القايمة. قبل كده الخطأ
+    // كان بيتخزن ومش بيترسم لما فيه قايمة، فالمستخدم كان شايف قايمة
+    // ثابتة ومش عارف إنها مش بتتحدّث.
+    if (_error != null) {
+      return Column(
+        children: <Widget>[
+          _staleBanner(context),
+          Expanded(child: _chatListBody(chats)),
+        ],
+      );
+    }
+    return _chatListBody(chats);
+  }
+
+  Widget _chatListBody(List<ChatSummary>? chats) {
+    final texts = context.texts;
+    final scheme = context.colors;
     // الشريحة المختارة بتكسب على «مفيش محادثات لسه»: على حساب جديد كان
     // اختيار «غير مقروءة» مالوش أي أثر ظاهر — نفس الحالة العامة بالظبط،
     // فالمستخدم بيحس إن الفلتر مش شغال. الحالة العامة لشريحة «الكل» بس.

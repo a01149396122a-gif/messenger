@@ -119,9 +119,14 @@ class FakeRepository implements ChatRepository {
     return extraChats[chatId];
   }
 
+  /// خطأ بيتقذف من `loadChats` (٤٠٣ صلاحيات مثلًا).
+  Object? loadChatsError;
+
   @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     calls.add('loadChats:$offset');
+    final Object? err = loadChatsError;
+    if (err != null) throw err;
     if (offset >= _chats.length) return <ChatSummary>[];
     final end = (offset + limit) > _chats.length ? _chats.length : offset + limit;
     return _chats.sublist(offset, end);

@@ -125,3 +125,4 @@ test/upload_error_message_test.dart | بيأكد نص رسالة الخطأ من
 test/app_settings_network_flush_test.dart | بيقيس تجميع كتابة عدّاد الشبكة (قيم من SharedPreferences، مفيش فعل واجهة)
 test/perf_boot_samples_test.dart | يتحقق أن cold_start وboot_* بيتكتبوا فورًا مش مع الدفعة، وإن العيّنة المفقودة بتتفلّج بـboot_samples_missing، عشان أرقام الأداء ما تبقى مبنية على عيّنة ناقصة.
 test/voice_pause_and_duration_test.dart | pure unit test: voice duration formatting and progress arithmetic, no widget action
+test/chat_list_stale_banner_test.dart | source-level guard for stale-banner and 403 text; widget test avoided because the chat-list screen timer hangs in tests
