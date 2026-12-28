@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""يختار التستات اللي تتشغّل في البوابة السريعة، من الـdiff مش من قايمة ثابتة.
+"""يحدد البوابة السريعة: الوضع (`targeted`/`all`) وقايمة التستات.
 
-ليه: قايمة ثابتة بتختار ملفات "نقية" بس، وده بيخلّي ملفات زي
-`lib/features/chats/chat_list_screen.dart` (٦٧ ملف widget، صفر ملف نقي) تعدّي
-من غير ما تتفتح ولا مرة. البوابة اللي بتفحص حاجة تانية غير اللي اتغيرت
-أوهم أمان.
+ليه: القايمة الثابتة ("الملفات النقية") كانت بتسيب ملفات زي
+`chat_list_screen.dart` (٦٧ ملف widget، صفر نقي) تعدّي من غير فحص. والـdiff
+بس مش كفاية: التغيير العام (theme / pubspec الحقيقي) محتاج السويت الكاملة،
+والـfast مش قادر يشيلها في سقفه.
 
-المنطق:
-  ١) المتغيّر = git diff --name-only base..head
-  ٢) أي ملف "عام" اتغيّر (pubspec / lib/theme / lib/config / assets / ...)
-     → شغّل الكل. ملف أساسي معناه كل حاجة ممكن تكون اتأثرت.
-  ٣) غير كده: لكل ملف متغيّر في lib/ أو test/، كل تست (نقي أو widget)
-     استيراداته بتوصله (closure كامل) → يتشغّل.
-  ٤) الـdiff فاضي أو حصل خطأ → شغّل الكل. الفشل هنا معناه البوابة مبتفحصش.
+الوضع:
+  all       → السويت الكاملة (job الـfull، سقف ١٢٠ دقيقة)
+  targeted  → التستات اللي استيرادتها بتوصل لملف متغيّر بس (job الـfast)
 
-المخرج: مسار كل تست في سطر، على stdout أو في --out.
+`all` لو:
+  - `lib/theme/**` · `lib/main.dart` · `lib/app.dart` · `lib/l10n/**` اتغيّروا
+  - `pubspec.yaml` اتغيّر بأي حاجة غير سطر `version:` (سطر الإصدار مش عام)
+  - الاختيار أكبر من ميزانية BUDGET — السويت الكاملة أرخص من بوابة بتتقطع
+
+`targeted` بصفر تست مسموح **بس** لو مفيش تغيير في `lib/` أو `test/`
+(تغيير في الأدوات/الوركفلوز). ولو فيه تغيير كود واختيار صفر → **يفشل**.
+
+المخرج: --out فيه قايمة التستات، --mode-out فيه `all` أو `targeted`.
 """
 from __future__ import annotations
 
@@ -25,12 +29,11 @@ import subprocess
 import sys
 
 IMPORT = re.compile(r"^\s*(?:import|export)\s+'([^']+)'", re.M)
+VERSION_LINE = re.compile(r"^[-+]\s*version\s*:")
 
-# أي تغيير هنا معناه إن كل التستات ممكن تكون اتأثرت.
-GENERAL_PREFIXES = (
-    "pubspec.yaml",
-    "pubspec.lock",
-    "analysis_options.yaml",
+# ملفات عامة بشكل قاطع: تغييرها بيمس كل حاجة — الثيم والأصول وإعداد البناء
+# (أيقونة، صلاحية، manifest) بتأثر على اللقطات والسلوك من غير ما تلمس lib.
+GENERAL_ALWAYS = (
     "lib/theme/",
     "lib/config/",
     "lib/l10n/",
@@ -40,16 +43,17 @@ GENERAL_PREFIXES = (
     "web/",
     "android/",
     "ios/",
+    "pubspec.lock",
+    "analysis_options.yaml",
 )
+# مسارات مش كود تطبيق: تغييرها بيدخل `targeted` من غير تستات.
+TOOLING = (".github/", "tool/", "scripts/", "docs/", "supabase/")
 
-# ملفات البوابة نفسها: لو اتغيّرت، التستات هي اللي بتحكم عليها — شغّل الكل.
-GENERAL_EXACT = {
-    "tool/test_failures_gate.py",
-    "tool/fast_tests.py",
-    "scripts/release_gate.py",
-    "scripts/agent_conflict_check.py",
-    "scripts/release_gate_symbols.txt",
-}
+# ميزانية الـfast: لو الاختيار أكبر من كده، السويت الكاملة أرخص من بوابة
+# بتتقطع في نصها. الميزانية بتتكيّف مع حجم التغيير الحقيقي، مش مع «الملف ده
+# بيتستورد من كام تست» — ٨٦٪ من ملفات lib بتوصل لأكتر من ٥٠ تست (الوسيط ٢٩٤)،
+# فقاعدة رقم ثابت صغير بتخلّي السويت الكاملة هي الحالة الشائعة.
+BUDGET = 300
 
 
 def run(*cmd: str) -> str:
@@ -57,40 +61,28 @@ def run(*cmd: str) -> str:
 
 
 def changed_files(base: str, head: str) -> list[str]:
-    """ملفات الـdiff. بيستخدم نقطتين لو الأساس مش سلف (زي force-push)."""
+    """ملفات الـdiff. بيستخدم تلات نقط لو الأساس مش سلف (زي force-push)."""
     try:
         run("git", "merge-base", "--is-ancestor", base, head)
         spec = f"{base}..{head}"
     except subprocess.CalledProcessError:
         spec = f"{base}...{head}"
-    out = run("git", "diff", "--name-only", spec)
-    return [line.strip() for line in out.splitlines() if line.strip()]
+    return [l.strip() for l in run("git", "diff", "--name-only", spec).splitlines() if l.strip()]
 
 
-def pubspec_version_only(base: str, head: str) -> bool:
-    """هل التغيير في pubspec.yaml محصور في سطر `version:`؟
-
-    سطر الإصدار مش بيأثر على أي تست، فاعتباره «ملف عام» كان بيقتل البوابة
-    السريعة عند كل إصدار (٦٦١ تست في job سقفه ١٥ دقيقة). أي تغيير تاني في
-    نفس الملف بيرجّع False ويمشي على قاعدة «شغّل الكل».
-    """
+def pubspec_is_version_only(base: str, head: str) -> bool:
+    """سطر الإصدار مش بيأثر على أي تست. أي تغيير تاني في pubspec عام."""
     try:
-        diff = run("git", "diff", "-U0", f"{base}..{head}", "--", "pubspec.yaml")
+        diff = run("git", "diff", f"{base}..{head}", "--", "pubspec.yaml")
     except subprocess.CalledProcessError:
         return False
-    lines = [
+    touched = [
         l for l in diff.splitlines()
         if (l.startswith("+") or l.startswith("-")) and not l.startswith(("+++", "---"))
     ]
-    if not lines:
-        return False
-    return all(l[1:].strip().startswith("version:") for l in lines)
-
-
-def resolve(path: str, importer: str) -> str | None:
-    if importer.startswith("test/") and not os.path.exists(path):
-        return None
-    return path
+    if not touched:
+        return True
+    return all(VERSION_LINE.match(l) for l in touched)
 
 
 def imports_of(path: str) -> list[str]:
@@ -113,27 +105,30 @@ def imports_of(path: str) -> list[str]:
 
 
 def all_tests() -> list[str]:
-    out: list[str] = []
-    for dirpath, _dirs, files in os.walk("test"):
+    out = []
+    for dirpath, _d, files in os.walk("test"):
         for f in files:
             if f.endswith("_test.dart"):
                 out.append(os.path.join(dirpath, f))
     return sorted(out)
 
 
-def reaches(test: str, targets: set[str]) -> bool:
-    seen: set[str] = set()
-    stack = imports_of(test)
-    while stack:
-        cur = stack.pop()
-        if cur in seen:
-            continue
-        seen.add(cur)
-        if cur in targets:
-            return True
-        if cur.endswith(".dart") and os.path.exists(cur):
-            stack.extend(imports_of(cur))
-    return False
+def reach_map(tests: list[str]) -> dict[str, list[str]]:
+    """لكل ملف lib، التستات اللي بتوصله (closure كامل)."""
+    rev: dict[str, list[str]] = {}
+    for t in tests:
+        seen: set[str] = set()
+        stack = imports_of(t)
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur.startswith("lib/"):
+                rev.setdefault(cur, []).append(t)
+            if cur.endswith(".dart") and os.path.exists(cur):
+                stack.extend(imports_of(cur))
+    return rev
 
 
 def main() -> int:
@@ -150,57 +145,71 @@ def main() -> int:
         print("FAIL: مفيش أي ملف test/*_test.dart — الريبو مش زي المتوقع.", file=sys.stderr)
         return 1
 
-    reason = ""
-    selected: list[str] = []
-    # targeted = البوابة السريعة، all = السويت الكاملة.
-    mode = "targeted"
     try:
         changed = changed_files(args.base, args.head)
     except subprocess.CalledProcessError as e:
         print(f"WARN: git diff فشل ({e}); هستخدم الكل.", file=sys.stderr)
         changed = []
-        reason = "مش قادر أحدد الـdiff"
+
+    mode, reason, selected = "targeted", "", []
 
     if not changed:
-        selected = tests
-        mode = "all"
-        reason = reason or "الـdiff فاضي — شغّل الكل"
+        mode, selected, reason = "all", tests, "الـdiff فاضي — شغّل الكل"
     else:
-        general = [f for f in changed if f.startswith(GENERAL_PREFIXES) or f in GENERAL_EXACT]
         code = [f for f in changed if f.startswith(("lib/", "test/"))]
-        if general and general == ["pubspec.yaml"] and pubspec_version_only(args.base, args.head):
-            selected = []
-            reason = "سطر version: في pubspec بس — مفيش تست بيتأثر"
-        elif general:
-            selected = tests
-            mode = "all"
-            reason = f"ملف عام اتغيّر ({', '.join(general[:3])}) — شغّل الكل"
+        always = [f for f in changed if f.startswith(GENERAL_ALWAYS)]
+        pubspec = "pubspec.yaml" in changed
+        pubspec_general = pubspec and not pubspec_is_version_only(args.base, args.head)
+        tooling_only = all(f.startswith(TOOLING) for f in changed)
+
+        if always:
+            mode, selected = "all", tests
+            reason = f"ملف عام اتغيّر ({always[0]}) — شغّل الكل"
+        elif pubspec_general:
+            mode, selected = "all", tests
+            reason = "pubspec.yaml اتغيّر بأكتر من سطر الإصدار — شغّل الكل"
         elif not code:
             selected = []
-            reason = "مفيش تغيير في lib/ أو test/ — مفيش تست لازم"
+            if pubspec:
+                # سطر الإصدار مش تغيير عام، بس مش «أدوات» كمان — الرسالة
+                # الغلط بتخلّي اللي بيقرا الرن يفتكر إن pubspec مش بيأثر.
+                reason = ("pubspec.yaml: سطر version: بس — مش تغيير عام، ومفيش تست بيتأثر"
+                          if not pubspec_general else "pubspec.yaml: تغيير عام")
+            elif tooling_only:
+                reason = "تغيير في أدوات/وركفلوز بس — مفيش تست لازم"
+            else:
+                reason = "مفيش تغيير في lib/ أو test/ — مفيش تست لازم"
         else:
-            targets = set(code)
-            selected = [t for t in tests if t in targets or reaches(t, targets)]
-            reason = "الـdiff مس كود — التستات اللي بتوصل للملفات المتغيّرة"
-            if not selected:
-                # مفيش تست بيوصل للي اتغيّر: ده مش سبب نعدّي، ده سبب نشتغل الكل.
-                selected = tests
-                mode = "all"
-                reason = "مفيش تست بيوصل للملفات المتغيّرة — شغّل الكل (تغطية ناقصة)"
+            rev = reach_map(tests)
+            pick: set[str] = set()
+            for f in code:
+                if f.startswith("test/"):
+                    pick.add(f)
+                pick.update(rev.get(f, []))
+            if not pick:
+                print("FAIL: الـdiff مس lib/ أو test/ والاختيار طلع صفر — "
+                      "بوابة بتعدّي من غير فحص.", file=sys.stderr)
+                return 1
+            if len(pick) > BUDGET:
+                mode, selected = "all", tests
+                reason = (f"المختار {len(pick)} تست — أكتر من ميزانية {BUDGET}، "
+                          f"السويت الكاملة أرخص من بوابة بتتقطع")
+            else:
+                selected = sorted(pick)
+                reason = "الـdiff مس كود — التستات اللي بتوصل للملفات المتغيّرة"
 
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(selected) + ("\n" if selected else ""))
-
     with open(args.mode_out, "w", encoding="utf-8") as fh:
         fh.write(mode + "\n")
 
     print(f"الوضع: {mode}")
     print(f"السبب: {reason}")
     print(f"متغيّر: {len(changed)} ملف | مختار: {len(selected)} تست من {len(tests)}")
-    for f in changed[:10]:
+    for f in changed[:12]:
         print(f"  ~ {f}")
-    if len(changed) > 10:
-        print(f"  … و{len(changed) - 10} كمان")
+    if len(changed) > 12:
+        print(f"  … و{len(changed) - 12} كمان")
     return 0
 
 

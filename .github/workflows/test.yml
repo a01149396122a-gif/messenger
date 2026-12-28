@@ -89,9 +89,14 @@ jobs:
     needs: select
     if: needs.select.result == 'success' && needs.select.outputs.mode == 'targeted' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # ٣٠ مش ١٥: الرن اللي شغّل تستات فعلية خد ١٤ دقيقة. البوابة اللي بتتقتل
+    # بتعدّي بصفر فحص، وده أسوأ من بوابة بطيئة. لو رن عدّى ٣٠، نعيد النظر في
+    # الميزانية (٣٠٠) مش في السقف.
+    timeout-minutes: 30
+    # مجموعة مشتركة مع full: رن واحد لكل ref والأحدث بيلغي الأقدم، فالطابور
+    # ما بيتراكمش.
     concurrency:
-      group: test-fast-${{ github.ref }}
+      group: test-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
@@ -130,7 +135,12 @@ jobs:
         run: |
           set -o pipefail
           mapfile -t FILES < /tmp/fast_tests.txt
-          timeout 780 flutter test --reporter compact "${FILES[@]}" 2>&1 | tee /tmp/fast.log
+          # السقف الداخلي أقل من سقف الـjob عشان بوابة الفشل تلحق تقول «اللوج
+          # مقطوع» بدل ما الـjob يموت من غير رسالة.
+          # --timeout 60s: تست معلّق لازم يفشل باسمه بدل ما ياكل السقف كله.
+          # (الـfull لسه من غيرها — تغييرها هناك بيعمل «فشل جديد» في البيسلاين
+          # قبل ما نقيس. تتضاف بعد أول رن كامل بأرقامه.)
+          timeout 1560 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/fast.log
       - name: بوابة الفشل (مفيش فشل جديد)
         if: steps.pick.outputs.n != '0'
         run: python3 tool/test_failures_gate.py /tmp/fast.log
@@ -140,7 +150,7 @@ jobs:
 
   # ============================================================
   # السويت الكاملة: لما الوضع all (تغيير عام) أو PR/ليلي/تشغيل يدوي.
-  # من غير cancel-in-progress: كل رن يخلص.
+  # cancel-in-progress: الأحدث بيلغي الأقدم — الطابور ما بيتراكمش.
   # ============================================================
   full:
     needs: select
@@ -148,8 +158,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
-      group: test-full-${{ github.ref }}
-      cancel-in-progress: false
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

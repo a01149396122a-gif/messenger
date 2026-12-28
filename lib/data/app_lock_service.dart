@@ -192,6 +192,9 @@ class AppLockService {
     biometricAvailable.value = false;
     grace.value = defaultGrace;
     biometricOverride = null;
+    // الحقن ميفضلش مسجّل بعد التصفير: حقن شغّال في الإنتاج = PIN ضعيف
+    // ومحدش هيلاحظ.
+    hashOverride = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
@@ -240,7 +243,7 @@ class AppLockService {
   /// بيسجّل رقم سري ويفعّل القفل. الرقم نفسه مش بيتخزن.
   Future<void> enableWithPin(String pin) async {
     final salt = _randomSalt();
-    final hash = await _hashPinAsync(pin, salt, _iterations);
+    final hash = await _computeHash(pin, salt, _iterations);
     _salt = base64Encode(salt);
     _hash = base64Encode(hash);
     _iter = _iterations;
@@ -344,7 +347,7 @@ class AppLockService {
     final hash = _hash;
     if (salt == null || hash == null) return false;
     final expected = base64Decode(hash);
-    final actual = await _hashPinAsync(pin, base64Decode(salt), _iter);
+    final actual = await _computeHash(pin, base64Decode(salt), _iter);
     // مقارنة ثابتة الوقت: الفرق في التوقيت ما يقولش للمهاجم كام بايت صح.
     if (actual.length != expected.length) return false;
     var diff = 0;
@@ -467,6 +470,23 @@ class AppLockService {
     int iterations,
   ) =>
       compute(_hashPinEntry, <Object>[pin, salt, iterations]);
+
+  /// بديل حساب الـhash — للاختبارات بس.
+  ///
+  /// `compute` بينفّذ في isolate تاني، ومفيش حد بيضخّ له رسايل جوه zone
+  /// التست، فكل تست بيفعّل قفل أو يفتحه كان بيعلّق للأبد (وبيقتل الرن كله
+  /// بعد مهلة الـjob، مش بيفشل). الحقن بيخلي التست يشغّل منطق القفل الحقيقي
+  /// بحساب رخيص. `null` = الحساب الحقيقي.
+  @visibleForTesting
+  Future<List<int>> Function(String pin, List<int> salt, int iterations)?
+      hashOverride;
+
+  Future<List<int>> _computeHash(String pin, List<int> salt, int iterations) {
+    final Future<List<int>> Function(String, List<int>, int)? override =
+        hashOverride;
+    if (override != null) return override(pin, salt, iterations);
+    return _hashPinAsync(pin, salt, iterations);
+  }
 
   static List<int> _hashPin(String pin, List<int> salt, int iterations) {
     final password = utf8.encode(pin);
