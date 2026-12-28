@@ -12116,10 +12116,22 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     if (!mounted || member) return;
-    setState(() => _leftGroup = true);
+    // نفس مسار الطرد بالحرف، مش نصه: القايمة اللي في الذاكرة بتتفضى كمان،
+    // مش القرص بس. الفتح من إشعار أو لينك على مجموعة اتطردت منها كان
+    // بيمسح الكاش من القرص ويسيب رسايلها معروضة على الشاشة.
+    _sub?.cancel();
+    _sub = null;
+    setState(() {
+      _leftGroup = true;
+      _bySeq.clear();
+      _fresh.clear();
+    });
     _revokeAccess();
     unawaited(purgeLeftChat(chatId: widget.chat.id, uid: widget.me.id));
     _toast('انت مش عضو في المجموعة دي — الكومبوزر اتقفل.');
+    // وبيتقفل زي الطرد: محادثة مش عضو فيها مالهاش معنى مفتوحة، ولو مقدرناش
+    // (راوت جذري) الشاشة بتفضل بحالة «مش عضو» برسايل مفضية.
+    _closeAfterLeave();
   }
 
   /// سجل المكالمات (فيه الفائتة كمان) للمحادثة دي.
