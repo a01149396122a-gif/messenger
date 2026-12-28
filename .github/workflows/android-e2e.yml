@@ -201,7 +201,13 @@ jobs:
           for i in $(seq 1 150); do b=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "device2 booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
 
+      # سقف على الخطوة نفسها، مش على الـjob بس. الـjob كله ٦٠ دقيقة، ولو
+      # السيناريو علّق بياكلهم كلهم ويموت الـjob قبل خطوات الـ`if: always()`
+      # — فالـlogcat عمره ما بيتسحب والرن بيطلع `cancelled` من غير سبب.
+      # الرنّات 52239028825 و52305101238 الاتنين ماتوا كده بعد ٦٥ دقيقة.
+      # ٢٥ دقيقة كفاية للسيناريو، وبعدها الـalways() بتشتغل جوه الستين.
       - name: Run scenario
+        timeout-minutes: 25
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
           DEV_A: emulator-5554
