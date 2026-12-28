@@ -1,0 +1,110 @@
+name: update goldens
+
+# توليد اللقطات على نفس الـrunner اللي بيختبرها.
+#
+# أي صورة بتتولّد على جهاز مطوّر بتحمل فروق راسم/خطوط، والبوابة تفضل حمرا
+# على الـCI للأبد — ده اللي خلّى ١٦٥ جولدن بيفشلوا بفروق ثابتة ٢.٥٩–٣.٣٥٪.
+#
+# والوركفلو القديم (tmp-update-goldens) كان بيغطي ٥ ملفات وبيسيب الباقي،
+# ومكتوب في تعليقه إنه «بيتخطى» ملفات — يعني بيقول إنه ولّد وهو ما ولّدش.
+# ده اتشال. البديل ده بيغطي **كل** ملفات اللقطات، وبيفشل لو أي ملف فشل أو
+# لو مفيش صورة اتغيّرت.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'ملف واحد بس (اختياري) — مثال: test/chat_states_shots_test.dart'
+        required: false
+        default: ''
+      reason:
+        description: 'سبب التوليد — بيتطبع في اللوج ويتربط بالكوميت'
+        required: true
+        default: ''
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          # نفس نسخة بوابة الاختبارات (test.yml): نسخة تانية بتطلع صور
+          # مختلفة والبوابة بتفشل على أي جهاز.
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - run: flutter pub get
+
+      - name: سبب التوليد
+        run: |
+          echo "السبب: ${{ inputs.reason }}"
+          echo "### سبب توليد اللقطات: ${{ inputs.reason }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: قايمة ملفات اللقطات
+        id: list
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.only }}" ]; then
+            printf '%s\n' "${{ inputs.only }}" > /tmp/shot_files.txt
+          else
+            find test -name '*_shots_test.dart' -o -name '*_shot_test.dart' \
+              | sort > /tmp/shot_files.txt
+          fi
+          count=$(wc -l < /tmp/shot_files.txt)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          cat /tmp/shot_files.txt
+          if [ "$count" -eq 0 ]; then
+            echo "::error::مفيش أي ملف لقطات اتلقى — الوركفلو مش هيفتري"
+            exit 1
+          fi
+
+      - name: ولّد — ملف ملف، وأي فشل يوقف الوركفلو
+        run: |
+          set -uo pipefail
+          failed=0
+          ran=0
+          : > /tmp/golden_summary.txt
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            ran=$((ran+1))
+            # كل ملف في عملية لوحده: اللقطات بتفتح singletons (كاش الصور،
+            # SharedPreferences، مخزن الميديا) وحالة ملف بتتسرّب للي بعده.
+            if flutter test --update-goldens "$f"; then
+              printf 'OK   %s\n' "$f" >> /tmp/golden_summary.txt
+            else
+              printf 'FAIL %s\n' "$f" >> /tmp/golden_summary.txt
+              failed=$((failed+1))
+            fi
+          done < /tmp/shot_files.txt
+
+          echo "ملفات: $ran — فشل: $failed"
+          cat /tmp/golden_summary.txt
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::$failed ملف لقطات فشل في التوليد"
+            exit 1
+          fi
+          if ! git status --porcelain | grep -qE '\.png$'; then
+            echo "::error::مفيش ولا صورة اتغيّرت — التوليد ما اشتغلش، ومش هنقول إنه نجح"
+            exit 1
+          fi
+
+      - name: ملخص
+        if: always()
+        run: |
+          {
+            echo '### نتيجة التوليد'
+            echo '```'
+            cat /tmp/golden_summary.txt 2>/dev/null || echo 'مفيش ملخص'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: goldens
+          path: |
+            test/**/*.png
+            /tmp/golden_summary.txt
