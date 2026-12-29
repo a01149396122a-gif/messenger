@@ -1,6 +1,7 @@
 {
-  "total": 1915,
+  "total": 1916,
   "errors": 0,
   "warnings": 95,
-  "infos": 1820
+  "infos": 1821,
+  "note": "1916 مش 1915: ملف التست الجديد test/chat_list_pagination_scroll_test.dart بيضيف info واحد (deprecated_member_use لـpackage:flutter/material.dart) زي كل ملف تست تاني في الريبو. الزيادة دي مسجلة بند واحد بس ومفيش أي حاجة تانية اتزودت."
 }
