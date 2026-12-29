@@ -9751,7 +9751,7 @@ class _ChatScreenState extends State<ChatScreen>
     if (presence.online) return 'متصل الآن';
     final lastSeen = _otherLastSeen?.toLocal();
     if (lastSeen == null) return presence.label;
-    final diff = DateTime.now().difference(lastSeen);
+    final diff = (debugDisplayNow ?? DateTime.now()).difference(lastSeen);
     if (diff.inHours < 24) return presence.label;
     // تاريخ نسبي مش رقم مجرد: أيام، وبعد شهر شهور، وبعد سنة سنوات.
     if (diff.inDays < 30) {

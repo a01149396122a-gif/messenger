@@ -764,7 +764,7 @@ class _GalleryTabState extends State<_GalleryTab>
     // `_items` مرتبة من الأحدث، فالمجموعات بتطلع بالترتيب من غير فرز تاني.
     final groups = <String, List<int>>{};
     for (var index = 0; index < _items.length; index++) {
-      final label = gallerySectionLabel(_items[index].createdAt);
+      final label = gallerySectionLabel(_items[index].createdAt, now: debugDisplayNow);
       groups.putIfAbsent(label, () => <int>[]).add(index);
     }
     return CustomScrollView(

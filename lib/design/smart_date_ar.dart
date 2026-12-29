@@ -39,7 +39,7 @@ abstract final class SmartDateAr {
 
   static SmartDateLabel format(DateTime timestamp, {DateTime? now}) {
     final DateTime localTs = timestamp.toLocal();
-    final DateTime localNow = (now ?? DateTime.now()).toLocal();
+    final DateTime localNow = (now ?? debugDisplayNow ?? DateTime.now()).toLocal();
     final DateTime todayUtc =
         DateTime.utc(localNow.year, localNow.month, localNow.day);
     final DateTime msgUtc =

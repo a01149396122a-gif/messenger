@@ -1,3 +1,15 @@
+/// ساعة العرض في التستات: بتحل محل `DateTime.now()` في أي نص بيتحسب
+/// بالنسبة لـ«الآن» (فاصل اليوم، وقت الصف في القايمة، عنوان مجموعة في المعرض).
+///
+/// ليه: اللقطات المرجعية بتتقارن بالبكسل، والنص ده كان بيتغيّر مع تاريخ
+/// تشغيل الـCI — «اليوم» بقت «أمس» بقت اسم يوم بقت تاريخ، فاللقطة تفشل من
+/// غير ما الكود يتغيّر. التست بيثبّت اللحظة، والكود بيفضل بيقرا الساعة
+/// الحقيقية في الإنتاج.
+///
+/// null = الساعة الحقيقية. مفيش أي كود إنتاج بيغيّره؛ الإعداد في التست بس
+/// (`test/support/display_clock.dart`).
+DateTime? debugDisplayNow;
+
 /// الأرقام في الواجهة: عربية-هندية (٠١٢٣٤٥٦٧٨٩) من مكان واحد.
 ///
 /// سبب وجود الملف: الأرقام كانت بتتكتب في كل شاشة بطريقتها، فطلعت أرقام
@@ -110,7 +122,7 @@ abstract final class Ar {
   /// «٢٠ ديسمبر ٢٠٢٦»، زي واتساب العربي.
   static String dayLabel(DateTime at, {DateTime? now}) {
     final local = at.toLocal();
-    final DateTime current = (now ?? DateTime.now()).toLocal();
+    final DateTime current = (now ?? debugDisplayNow ?? DateTime.now()).toLocal();
     final DateTime today = DateTime(current.year, current.month, current.day);
     final DateTime day = DateTime(local.year, local.month, local.day);
     // الفرق بين يومين لازم يتحسب على تواريخ UTC-منتصف-الليل: الطرح بين
