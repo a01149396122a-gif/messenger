@@ -76,7 +76,8 @@ FakeRepository _repo({List<ChatMessage>? messages}) => FakeRepository(
 
 Widget _wrap(Widget home) => MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(brightness: Brightness.dark, palette: AppPalette.waDark),
+      theme: AppTheme.build(
+          brightness: Brightness.dark, palette: AppPalette.waDark),
       builder: (BuildContext context, Widget? child) => Directionality(
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
@@ -116,7 +117,8 @@ void main() {
       _wrap(ChatScreen(repository: repo, me: repo.me, chat: _direct())),
     );
     await settle(tester);
-    expect(_stickerFinder, findsOneWidget, reason: 'الملصق مش ظاهر في المحادثة');
+    expect(_stickerFinder, findsOneWidget,
+        reason: 'الملصق مش ظاهر في المحادثة');
   }
 
   testWidgets('الضغط المطول على الملصق بيفتح منيو الرسالة', (
@@ -188,8 +190,8 @@ void main() {
     WidgetTester tester,
   ) async {
     await open(tester);
-    // ١٣٢ هي الخانة الافتراضية للملصق في _stickerBubble لما الرسالة
-    // مالهاش width/height في الميتاداتا. الغلاف مابيغيّرش المقاس.
-    expect(tester.getSize(_stickerFinder), const Size(132, 132));
+    // المقاس الافتراضي مصدره الثابت المشترك؛ الغلاف مابيغيّرش المقاس.
+    expect(tester.getSize(_stickerFinder),
+        const Size(Sizes.stickerDisplaySide, Sizes.stickerDisplaySide));
   });
 }

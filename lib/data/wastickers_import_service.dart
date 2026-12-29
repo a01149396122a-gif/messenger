@@ -1,5 +1,3 @@
-
-
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -17,14 +15,26 @@ const String wastickersTrayFileName = 'tray';
 /// مقدرش. الاختبارات بتحط بديل ثابت — التحويل الحقيقي محتاج منصة.
 typedef StickerImageConverter = Future<Uint8List?> Function(Uint8List bytes);
 
-/// التحويل الافتراضي: `flutter_image_compress` لـWebP بحد ٥١٢ بكسل، وبعدين
-/// بينزّل الجودة لحد ما الحجم يدخل تحت ٥١٢ ك.ب.
-///
-/// ليه بندوّر على الجودة بدل ما نقبل أول ناتج: الباكت بيرفض أي ملف أكبر
-/// من 524288 بايت بخطأ من السيرفر (`413`)، والرسالة دي مش مفهومة
-/// للمستخدم. هنا بنحاول بنفسنا، ولو الناتج لسه كبير بنرجّع null عشان
-/// الشاشة تقول «مقدرناش نحوله» بدل رفع بيفشل في النص.
-Future<Uint8List?> compressToStickerWebp(Uint8List bytes) async {
+/// التحويل الافتراضي: WebP بـ512×512 بالظبط، مع جودة تناقصية لحد أقل من
+/// 100 KB. الصورة اللي ما تقدرش تحقق الشرطين بترجع null بدل رفع مخالف.
+Future<Uint8List?> compressToStickerWebp(Uint8List bytes) => _compressToWebp(
+      bytes,
+      requiredSide: stickerRequiredSide,
+      maxBytes: stickerMaxBytes,
+    );
+
+Future<Uint8List?> compressToStickerTrayWebp(Uint8List bytes) =>
+    _compressToWebp(
+      bytes,
+      requiredSide: stickerTrayRequiredSide,
+      maxBytes: stickerTrayMaxBytes,
+    );
+
+Future<Uint8List?> _compressToWebp(
+  Uint8List bytes, {
+  required int requiredSide,
+  required int maxBytes,
+}) async {
   try {
     // المقاس بيتحسب من أبعاد الصورة نفسها.
     //
@@ -34,15 +44,10 @@ Future<Uint8List?> compressToStickerWebp(Uint8List bytes) async {
     // أكبر من ٥١٢. يعني أي ملصق مستطيل كان بيترفض دايمًا.
     final ({int width, int height})? dims = await _imageDimensions(bytes);
     if (dims == null) return null;
-    final int longest = dims.width > dims.height ? dims.width : dims.height;
-    final double scale =
-        longest > stickerMaxSide ? stickerMaxSide / longest : 1.0;
-    final int targetW =
-        (dims.width * scale).round().clamp(1, stickerMaxSide);
-    final int targetH =
-        (dims.height * scale).round().clamp(1, stickerMaxSide);
+    final int targetW = requiredSide;
+    final int targetH = requiredSide;
 
-    for (var quality = 90; quality >= 30; quality -= 15) {
+    for (var quality = 90; quality >= 15; quality -= 15) {
       final out = await FlutterImageCompress.compressWithList(
         bytes,
         minWidth: targetW,
@@ -51,32 +56,13 @@ Future<Uint8List?> compressToStickerWebp(Uint8List bytes) async {
         format: CompressFormat.webp,
       );
       if (out.isEmpty) return null;
-      // فحص أخير بالهيدر: لو الضلع الأطول طلع أكبر من ٥١٢ لأي سبب،
-      // بنعيد بمقاس أصغر بدل ما نرجّع ملف هيترفض بعدين.
+      // فحص أخير: المقاس لازم يطابق 512×512 بالظبط.
       final info = parseWebpHeader(out);
       if (info == null) return null;
-      if (info.width > stickerMaxSide || info.height > stickerMaxSide) {
-        final int over =
-            info.width > info.height ? info.width : info.height;
-        final double fix = stickerMaxSide / over;
-        final retry = await FlutterImageCompress.compressWithList(
-          bytes,
-          minWidth: (targetW * fix).round().clamp(1, stickerMaxSide),
-          minHeight: (targetH * fix).round().clamp(1, stickerMaxSide),
-          quality: quality,
-          format: CompressFormat.webp,
-        );
-        if (retry.isEmpty) return null;
-        final retryInfo = parseWebpHeader(retry);
-        if (retryInfo == null ||
-            retryInfo.width > stickerMaxSide ||
-            retryInfo.height > stickerMaxSide) {
-          return null;
-        }
-        if (retry.length < stickerMaxBytes) return retry;
-        continue;
+      if (info.width != requiredSide || info.height != requiredSide) {
+        return null;
       }
-      if (out.length < stickerMaxBytes) return out;
+      if (out.length < maxBytes) return out;
     }
     return null;
   } catch (_) {
@@ -85,14 +71,15 @@ Future<Uint8List?> compressToStickerWebp(Uint8List bytes) async {
 }
 
 /// بيحوّل ناتج المحرّر لملف WebP صالح للباكت قبل إنشاء أي صف أو رفعه.
-/// الحد صارم لأن الملفات لازم تفضل أقل من 512 KiB، مش مساوية له.
+/// لازم تفضل أقل من 100 KB، ومقاس 512×512 بالظبط.
 Future<Uint8List?> prepareStickerWebpForUpload(
   Uint8List bytes, {
   StickerImageConverter? converter,
 }) async {
-  final Uint8List? prepared =
-      await (converter ?? compressToStickerWebp)(bytes);
-  if (prepared == null || prepared.isEmpty || prepared.length >= stickerMaxBytes) {
+  final Uint8List? prepared = await (converter ?? compressToStickerWebp)(bytes);
+  if (prepared == null ||
+      prepared.isEmpty ||
+      prepared.length >= stickerMaxBytes) {
     return null;
   }
   final validation = validateSticker(bytes: prepared, size: prepared.length);
@@ -241,6 +228,8 @@ class WastickersImportService {
   StickerPackSink get _target => _sink ?? SupabaseStickerPackSink();
 
   StickerImageConverter get _convert => _converter ?? compressToStickerWebp;
+  StickerImageConverter get _convertTray =>
+      _converter ?? compressToStickerTrayWebp;
 
   /// بيقرا الحزمة من غير أي كتابة — الشاشة بتعرض الاسم وعدد الملصقات
   /// قبل ما المستخدم يوافق.
@@ -290,13 +279,14 @@ class WastickersImportService {
       stickerBytes.add(prepared);
     }
 
-    final tray = await _prepare(
+    final prepared = await _prepare(
       bytes: pack.trayBytes,
       needsConversion: pack.trayNeedsConversion,
+      tray: true,
     );
-    if (tray == null) {
+    if (prepared == null) {
       return const WastickersImportOutcome(
-        error: 'أيقونة الحزمة مش صالحة أو أكبر من ٥١٢ كيلوبايت.',
+        error: 'أيقونة الحزمة لازم تكون ٩٦×٩٦ وأقل من ٥٠ كيلوبايت.',
       );
     }
 
@@ -319,7 +309,7 @@ class WastickersImportService {
         uid: uid,
         packId: packId,
         stickerBytes: stickerBytes,
-        trayBytes: tray,
+        trayBytes: prepared,
       );
 
       progress?.value = progress.value.copyWith(current: 'الأيقونة');
@@ -375,12 +365,15 @@ class WastickersImportService {
   Future<Uint8List?> _prepare({
     required Uint8List bytes,
     required bool needsConversion,
+    bool tray = false,
   }) async {
-    final prepared = needsConversion ? await _convert(bytes) : bytes;
+    final prepared =
+        needsConversion ? await (tray ? _convertTray : _convert)(bytes) : bytes;
     if (prepared == null || prepared.isEmpty) return null;
-    final check = validateSticker(bytes: prepared, size: prepared.length);
-    if (!check.passed) return null;
-    return prepared;
+    final valid = tray
+        ? validateStickerTray(bytes: prepared, size: prepared.length)
+        : validateSticker(bytes: prepared, size: prepared.length).passed;
+    return valid ? prepared : null;
   }
 
   /// التراجع: الملفات المرفوعة الأول، وبعدين صف الحزمة. لو مسح الملفات

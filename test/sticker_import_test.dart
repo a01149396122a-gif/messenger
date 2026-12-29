@@ -112,7 +112,7 @@ void main() {
   group('التحقق قبل الرفع', () {
     test('ملف سليم بيعدّي', () {
       final bytes = _lossy(512, 512);
-      final result = validateSticker(bytes: bytes, size: 400 * 1024);
+      final result = validateSticker(bytes: bytes, size: stickerMaxBytes - 1);
       expect(result.passed, isTrue);
       expect(result.width, 512);
       expect(result.height, 512);
@@ -124,28 +124,49 @@ void main() {
       expect(result.reason, StickerRejectReason.notWebp);
     });
 
-    test('أكبر من ٥١٢ كيلوبايت بيترفض', () {
+    test('أقل من ١٠٠ كيلوبايت ومقاس ٥١٢×٥١٢ يعدّي', () {
       final result = validateSticker(
-        bytes: _lossy(200, 200),
-        size: stickerMaxBytes + 1,
+        bytes: _lossy(512, 512),
+        size: stickerMaxBytes - 1,
       );
-      expect(result.reason, StickerRejectReason.tooLarge);
-
-      final atLimit = validateSticker(
-        bytes: _lossy(200, 200),
-        size: stickerMaxBytes,
-      );
-      expect(atLimit.passed, isTrue);
+      expect(result.passed, isTrue);
     });
 
-    test('أكبر من ٥١٢ بكسل في أي بعد بيترفض', () {
+    test('١٠٠ كيلوبايت بالظبط أو أكتر بيتـرفض', () {
       expect(
-        validateSticker(bytes: _lossy(513, 100), size: 1024).reason,
+        validateSticker(bytes: _lossy(512, 512), size: stickerMaxBytes).reason,
+        StickerRejectReason.tooLarge,
+      );
+      expect(
+        validateSticker(bytes: _lossy(512, 512), size: stickerMaxBytes + 1)
+            .reason,
+        StickerRejectReason.tooLarge,
+      );
+    });
+
+    test('أي أبعاد غير ٥١٢×٥١٢ بالظبط بتترفض', () {
+      expect(
+        validateSticker(bytes: _lossy(513, 512), size: 1024).reason,
         StickerRejectReason.tooBig,
       );
       expect(
-        validateSticker(bytes: _lossy(100, 513), size: 1024).reason,
+        validateSticker(bytes: _lossy(512, 511), size: 1024).reason,
         StickerRejectReason.tooBig,
+      );
+    });
+
+    test('أيقونة الحزمة ٩٦×٩٦ وأقل من ٥٠ كيلوبايت فقط', () {
+      expect(
+        validateStickerTray(bytes: _lossy(96, 96), size: 49999),
+        isTrue,
+      );
+      expect(
+        validateStickerTray(bytes: _lossy(96, 96), size: stickerTrayMaxBytes),
+        isFalse,
+      );
+      expect(
+        validateStickerTray(bytes: _lossy(512, 512), size: 1000),
+        isFalse,
       );
     });
 
@@ -154,6 +175,32 @@ void main() {
         validateSticker(bytes: Uint8List(0), size: 0).reason,
         StickerRejectReason.empty,
       );
+    });
+  });
+
+  group('ترتيب مواضع الملصقات', () {
+    test('حذف أول أو وسط صف من 0،1،2 وبعدها الإضافة تستخدم 3', () {
+      for (final removeIndex in <int>[0, 1]) {
+        final stickers = <StickerItem>[
+          const StickerItem(id: 'a', path: 'a.webp', position: 0),
+          const StickerItem(id: 'b', path: 'b.webp', position: 1),
+          const StickerItem(id: 'c', path: 'c.webp', position: 2),
+        ]..removeAt(removeIndex);
+
+        expect(
+          nextStickerPosition(stickers),
+          3,
+          reason: 'بعد حذف الموضع ${removeIndex == 0 ? 0 : 1}',
+        );
+      }
+    });
+
+    test('الإضافة بعد فجوة حذف تستخدم أعلى موضع + 1', () {
+      final stickers = <StickerItem>[
+        const StickerItem(id: 'a', path: 'a.webp', position: 0),
+        const StickerItem(id: 'c', path: 'c.webp', position: 2),
+      ];
+      expect(nextStickerPosition(stickers), 3);
     });
   });
 
@@ -222,7 +269,8 @@ void main() {
         },
       );
       expect(text.startsWith('اتضاف ١٢ ملصق، واترفض ٣'), isTrue);
-      expect(text.contains('أكبر من ٥١٢ كيلوبايت: ٢'), isTrue);
+      expect(
+          text.contains('حجم الملصق لازم يكون أقل من ١٠٠ كيلوبايت: ٢'), isTrue);
       expect(text.contains('مش WebP'), isTrue);
     });
 
@@ -275,19 +323,13 @@ void _sheetTests() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    // زرار الاستيراد بقى أيقونة في صف الكبسولة (tooltip «استيراد ملصقات»)
-    // مش زرار بنص «استيراد»؛ النص ده موجود جوّه بانل الإدارة بس، والبانل
-    // مش بيترندر في الحالة دي. فالاختبار بيتأكد من المسار نفسه: الزرار
-    // موجود، ومفعّل، والضغط عليه بيوصل لخدمة الاستيراد.
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    await tester.pumpAndSettle();
     final importButton =
         find.byKey(const ValueKey<String>('sticker_import_button'));
     expect(importButton, findsOneWidget);
-    expect(find.byTooltip('استيراد ملصقات'), findsOneWidget);
-    expect(
-      tester.widget<IconButton>(importButton).onPressed,
-      isNotNull,
-      reason: 'زرار الاستيراد لازم يبقى مفعّل في الحالة دي',
-    );
+    expect(tester.widget<TextButton>(importButton).onPressed, isNotNull);
 
     // الحزمة المدمجة موجودة: شبكة ملصقات، ومفيش رسالة «مفيش ملصقات».
     expect(find.byType(GridView), findsOneWidget);
@@ -361,8 +403,7 @@ void _sheetTests() {
           of: find.byType(GridView),
           matching: find.byWidgetPredicate(
             (Widget widget) =>
-                widget is InkWell &&
-                '${widget.key}'.contains('sticker_tile_'),
+                widget is InkWell && '${widget.key}'.contains('sticker_tile_'),
           ),
         )
         .first;

@@ -64,12 +64,8 @@ class CameraPermissionDenied implements Exception {
   const CameraPermissionDenied();
 }
 
-/// الملف أكبر من حد الباكت.
-///
-/// الحدود اللايف في `media-upload-url` لكل نوع (`_shared/media_limits.ts`):
-/// صورة 200 ميجا، فيديو 150، مستند 50، صوت 25، نص 5. أي حاجة أكبر بترجع
-/// 413 بعد ما البايتات تتحوّل على الشبكة كلها، فالفحص هنا بيحصل قبل أول
-/// بايت والرسالة بتوصل للمستخدم مفهومة.
+/// ملف أكبر من حد العميل. حد الصوت/المستند في التطبيق ٢ جيجا حسب واتساب
+/// Help Center؛ الـfunctions الحالية لسه ٢٥MB/٥٠MB (client-only هنا).
 ///
 /// [limit] هو الحد اللي الملف اتقاس عليه (حد نوعه، مش أوسع سقف). من غيره
 /// الرسالة كانت بتقول «٢٠٠ ميجا» لفيديو حدّه ١٥٠ — رقم غلط في وش المستخدم.
@@ -201,7 +197,8 @@ class PreparedImage {
 /// في المتصفح) مش ودجت: لو المستخدم قفله من غير ما يختار، أو المتصفح ما
 /// بعتش حدث `change`، الـFuture بيفضل معلّق **للأبد** — وأي `await` عليه
 /// بيسيب الشات في حالة انتظار والشريط السفلي ميت.
-const Duration kPickerTimeout = Duration(seconds: 30); // design-lint: ok (مهلة، مش حركة)
+const Duration kPickerTimeout =
+    Duration(seconds: 30); // design-lint: ok (مهلة، مش حركة)
 
 class MediaService {
   MediaService._();
@@ -236,11 +233,9 @@ class MediaService {
   /// حد الفيديو: ١٥٠ ميجا. أقل من الصورة عن قصد — السقفين مش رقم واحد.
   static const int maxVideoBytes = VideoMedia.maxBytes;
 
-  /// حدود السيرفر التانية — نفس جدول `media_limits.ts` بالحرف.
-  ///
-  /// قبل كده كان التطبيق بيرسل صوت/مستند لحد ١٥٠ ميجا والسيرفر بيرفض فوق
-  /// ٢٥/٥٠ بـ413 بعد ما البايتات تروح كلها. الأرقام دي بتوقّف الإرسال على
-  /// العميل قبل الرفع.
+  /// حد الصوت (25 MiB) والمستند (50 MiB): المصدر هو
+  /// `supabase/functions/_shared/media_limits.ts`؛ لازم قيم العميل والسيرفر
+  /// تتغيّر معًا. راجعنا تطابقهما 2026-12-29.
   static const int audioMaxBytes = 25 * 1024 * 1024;
   static const int docMaxBytes = 50 * 1024 * 1024;
   static const int textMaxBytes = 5 * 1024 * 1024;
@@ -248,9 +243,7 @@ class MediaService {
   /// سقف الصورة بالظبط مكتوب للمستخدم في الرسالة.
   static const int maxUploadMb = maxUploadBytes ~/ (1024 * 1024);
 
-  /// الحد المناسب لنوع الملف — نفس جدول السيرفر بالحرف.
-  /// الجدول نفسه اللي في `supabase/functions/_shared/media_limits.ts` —
-  /// نوع بنوع، مش بادئة. أي نوع مش في الجدول بياخد أوسع سقف (UNKNOWN_MAX).
+  /// الحد الخاص بالنوع. الصوت والمستند مطابقان لسقف السيرفر.
   ///
   /// ليه مش `startsWith('application/')`: السيرفر بيعرف PDF/Word/Excel بس،
   /// و`application/zip` عنده نوع مش معروف (١٥٠) مش مستند (٥٠).
@@ -405,8 +398,7 @@ class MediaService {
     // GIF مش بيتضغط (إعادة الترميز بتضيّع الأنيميشن)، فحد الإرسال هو اللي
     // بيتطبق عليه وقت الاختيار. الصورة الساكنة بتتقاس بسقف الخام هنا،
     // وحد الـ١٥ بيتطبق على الناتج بعد الضغط.
-    final int imageLimit =
-        animated ? imageMaxBytes : rawImageMaxBytes;
+    final int imageLimit = animated ? imageMaxBytes : rawImageMaxBytes;
     if (size > imageLimit) throw MediaTooLarge(size, limit: imageLimit);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final String ext = switch (mime) {
@@ -455,9 +447,8 @@ class MediaService {
   ///
   /// اسم بينتهي بنقطة (`report.`) كان بيطلع `report..pdf` بنقطتين.
   static String _withExtension(String name, String ext) {
-    final trimmed = name.endsWith('.')
-        ? name.substring(0, name.length - 1)
-        : name;
+    final trimmed =
+        name.endsWith('.') ? name.substring(0, name.length - 1) : name;
     return '$trimmed.$ext';
   }
 
@@ -533,14 +524,13 @@ class MediaService {
       // صورة أصغر من الحد: مفيش تصغير ومفيش إعادة ترميز. قراءة المقاس
       // بمهلة قصيرة: لو مش قادرين نقراه، بنكمّل بالضغط العادي بدل ما
       // الإرسال يستنى.
-      final ({int width, int height})? dims = await _sendDims(original)
-          .timeout(
-              const Duration(milliseconds: 600), // design-lint: ok (مهلة قراءة المقاس، مش حركة)
-              onTimeout: () => null,
-            );
+      final ({int width, int height})? dims = await _sendDims(original).timeout(
+        const Duration(
+            milliseconds: 600), // design-lint: ok (مهلة قراءة المقاس، مش حركة)
+        onTimeout: () => null,
+      );
       if (dims != null) {
-        final int longest =
-            dims.width > dims.height ? dims.width : dims.height;
+        final int longest = dims.width > dims.height ? dims.width : dims.height;
         if (longest > 0 && longest <= sendMaxEdge) {
           return PreparedImage(original: original);
         }
@@ -549,23 +539,23 @@ class MediaService {
       final compressed = hook != null
           ? await hook(original)
           : original.localFile != null
-          ? await ImageCompressor.compressFile(
-              file: original.localFile!,
-              name: original.name,
-              mime: original.mime,
-              size: original.size,
-              maxEdge: sendMaxEdge,
-              quality: sendQuality,
-            )
-          : (original.bytes != null
-              ? await ImageCompressor.compressBytes(
-                  bytes: original.bytes!,
+              ? await ImageCompressor.compressFile(
+                  file: original.localFile!,
                   name: original.name,
                   mime: original.mime,
+                  size: original.size,
                   maxEdge: sendMaxEdge,
-                  quality: sendQuality / 100,
+                  quality: sendQuality,
                 )
-              : null);
+              : (original.bytes != null
+                  ? await ImageCompressor.compressBytes(
+                      bytes: original.bytes!,
+                      name: original.name,
+                      mime: original.mime,
+                      maxEdge: sendMaxEdge,
+                      quality: sendQuality / 100,
+                    )
+                  : null);
       if (compressed == null) return PreparedImage(original: original);
       // إنكودر رجّع صفر بايت أو نسخة من غير بيانات: الأصل هو اللي يتبعت.
       // قبل كده كان ممكن يتبعت ملف فاضي ويوصل للطرف التاني مكسور.
@@ -677,7 +667,9 @@ class MediaService {
       var mime = _mimeOf(picked.name);
       final isVideo = VideoMedia.mimeFor(picked.name) != null;
       final maxBytes = limitFor(mime: mime, isVideo: isVideo);
-      if (picked.size > maxBytes) throw MediaTooLarge(picked.size, limit: maxBytes);
+      if (picked.size > maxBytes) {
+        throw MediaTooLarge(picked.size, limit: maxBytes);
+      }
       final stream = picked.readStream;
       if (stream == null) return null;
       final bytes = BytesBuilder(copy: false);
@@ -770,9 +762,10 @@ class MediaService {
     }
   }
 
-  static Uint8List _headOf(Uint8List bytes) => bytes.length <= signatureHeadBytes
-      ? bytes
-      : Uint8List.sublistView(bytes, 0, signatureHeadBytes);
+  static Uint8List _headOf(Uint8List bytes) =>
+      bytes.length <= signatureHeadBytes
+          ? bytes
+          : Uint8List.sublistView(bytes, 0, signatureHeadBytes);
 
   static Uint8List? _tailOf(Uint8List bytes) =>
       bytes.length <= signatureTailBytes
@@ -1316,4 +1309,3 @@ class MediaService {
     return '${Ar.number((bytes / 1024).ceil())} كيلو';
   }
 }
-

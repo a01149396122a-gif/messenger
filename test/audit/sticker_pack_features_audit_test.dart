@@ -10,11 +10,12 @@ import 'package:messenger/theme/app_theme.dart';
 
 /// مخزن ملصقات مزيّف بإمكانيات قابلة للضبط.
 class _Store extends StickerStore {
-  _Store(this._packs, {this.caps = const StickerCapabilities(
-    addToPack: true,
-    editSticker: true,
-    reorderStickers: true,
-  )});
+  _Store(this._packs,
+      {this.caps = const StickerCapabilities(
+        addToPack: true,
+        editSticker: true,
+        reorderStickers: true,
+      )});
 
   final List<StickerPack> _packs;
   final StickerCapabilities caps;
@@ -53,7 +54,8 @@ StickerPack _pack({
       ownerId: ownerId,
       stickers: <StickerItem>[
         for (var i = 0; i < count; i++)
-          StickerItem(id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
+          StickerItem(
+              id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
       ],
     );
 
@@ -94,6 +96,11 @@ void main() {
     final store = _Store(<StickerPack>[_pack()]);
     await _pump(tester, store);
     await _openPack(tester, 'pack-a');
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
 
     final Finder button =
         find.byKey(const ValueKey<String>('sticker_pack_reorder_button'));
@@ -115,6 +122,11 @@ void main() {
     final store = _Store(<StickerPack>[_pack(ownerId: 'other')]);
     await _pump(tester, store);
     await _openPack(tester, 'pack-a');
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.byKey(const ValueKey<String>('sticker_pack_reorder_button')),
         findsNothing,
         reason: 'زرار الترتيب ظاهر على حزمة مش بتاعتي');
@@ -129,6 +141,11 @@ void main() {
     );
     await _pump(tester, store);
     await _openPack(tester, 'pack-a');
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.byKey(const ValueKey<String>('sticker_pack_reorder_button')),
         findsNothing,
         reason: 'الزرار ظاهر والسيرفر مش قادر يحفظ الترتيب');
@@ -143,7 +160,7 @@ void main() {
     await _pump(tester, store);
     await _openPack(tester, 'pack-a');
 
-    await tester.tap(find.byTooltip('بحث في الملصقات').first);
+    await tester.tap(find.byKey(const ValueKey<String>('sticker_search_open')));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }

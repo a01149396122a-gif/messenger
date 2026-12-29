@@ -91,7 +91,8 @@ StickerPack _pack(
       ownerId: ownerId,
       stickers: <StickerItem>[
         for (var i = 0; i < count; i++)
-          StickerItem(id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
+          StickerItem(
+              id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
       ],
     );
 
@@ -102,7 +103,8 @@ Future<void> _pump(WidgetTester tester, StickerStore store) async {
         textDirection: TextDirection.rtl,
         // مفتاح جديد كل مرة: من غيره pumpWidget تانية بتعيد استخدام نفس
         // الـState، فالإمكانيات القديمة بتفضل متخزنة.
-        child: Scaffold(body: StickerPickerSheet(key: UniqueKey(), store: store)),
+        child:
+            Scaffold(body: StickerPickerSheet(key: UniqueKey(), store: store)),
       ),
     ),
   );
@@ -119,8 +121,8 @@ Future<void> _openPackTab(WidgetTester tester, String packId) async {
 }
 
 Future<void> _longPressSticker(WidgetTester tester, String stickerId) async {
-  await tester.longPress(
-      find.byKey(ValueKey<String>('sticker_tile_$stickerId')));
+  await tester
+      .longPress(find.byKey(ValueKey<String>('sticker_tile_$stickerId')));
   // صور الشبكة مش بتخلص تحميل، فبنعدّد pumps بدل pumpAndSettle.
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -166,8 +168,7 @@ void main() {
     expect(find.text('إزالة'), findsOneWidget);
   });
 
-  testWidgets('إضافة ملصق لحزمة تانية: بيظهر فيها بنفس المسار',
-      (tester) async {
+  testWidgets('إضافة ملصق لحزمة تانية: بيظهر فيها بنفس المسار', (tester) async {
     final store = _Store(<StickerPack>[
       _pack('pack-a', 'حزمة أ'),
       _pack('pack-b', 'حزمة ب'),
@@ -256,8 +257,7 @@ void main() {
     expect(find.text('تعديل الملصق'), findsOneWidget);
     expect(find.text('الصورة نفسها ما بتتغيّرش من هنا.'), findsOneWidget);
 
-    await tester.enterText(
-        find.byKey(const Key('sticker-edit-emojis')), '😀');
+    await tester.enterText(find.byKey(const Key('sticker-edit-emojis')), '😀');
     await tester.tap(find.byKey(const Key('sticker-edit-save')));
     await _settle(tester);
 
@@ -299,8 +299,12 @@ void main() {
     );
     await _pump(tester, store);
     await _openPackTab(tester, 'pack-a');
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // البند في هيدر الحزمة، مش في شيت الضغط المطوّل.
+    // زر الترتيب موجود في لوحة الإدارة.
     await tester.tap(
       find.byKey(const ValueKey<String>('sticker_pack_reorder_button')),
     );
@@ -328,6 +332,10 @@ void main() {
     final store = _Store(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
     await _pump(tester, store);
     await _openPackTab(tester, 'pack-a');
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(
       find.byKey(const ValueKey<String>('sticker_pack_reorder_button')),
@@ -369,8 +377,8 @@ void main() {
     await _longPressSticker(tester, 'pack-a-0');
     await tester.tap(find.byKey(const Key('sticker-action-edit')));
     await _settle(tester);
-    expect(find.text('التعديل بيمشي على الملصق في الحزمة دي بس.'),
-        findsOneWidget);
+    expect(
+        find.text('التعديل بيمشي على الملصق في الحزمة دي بس.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sticker-emoji-chip-😀')));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('sticker-edit-save')));

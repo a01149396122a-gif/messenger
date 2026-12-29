@@ -117,7 +117,8 @@ class SupabaseStatusRepository implements StatusRepository {
       // 401/403) — من غيرهم «عدد الصفوف» مش بيقول ليه.
       final code = e is PostgrestException ? e.code : null;
       final detail = e is PostgrestException ? e.details : null;
-      _logStatusDiagnostic('statuses ERROR code=$code message=$e details=$detail');
+      _logStatusDiagnostic(
+          'statuses ERROR code=$code message=$e details=$detail');
       rethrow;
     }
 
@@ -129,9 +130,8 @@ class SupabaseStatusRepository implements StatusRepository {
     final List<dynamic> rowsList = rows as List;
     final String shape = rowsList
         .take(10)
-        .map((dynamic r) => r is Map
-            ? '${r['id']}:${r['user_id']}:${r['expires_at']}'
-            : '?')
+        .map((dynamic r) =>
+            r is Map ? '${r['id']}:${r['user_id']}:${r['expires_at']}' : '?')
         .join(' | ');
     _logStatusDiagnostic('statuses rows=${rowsList.length} [$shape]');
 
@@ -146,9 +146,9 @@ class SupabaseStatusRepository implements StatusRepository {
     // واحد منهم بتاعي. لو `live=0` يبقى `expires_at`/ساعة الجهاز، ولو
     // `mine=0` يبقى الحساب اللي فاتح مش صاحب الصفوف.
     final DateTime deviceNow = DateTime.now();
-    final int live = items.where((StatusItem i) => !i.isExpiredAt(deviceNow)).length;
-    final int mineCount =
-        items.where((StatusItem i) => i.userId == _me).length;
+    final int live =
+        items.where((StatusItem i) => !i.isExpiredAt(deviceNow)).length;
+    final int mineCount = items.where((StatusItem i) => i.userId == _me).length;
     _logStatusDiagnostic('statuses items=${items.length} live=$live '
         'mine=$mineCount me=$_me now=${deviceNow.toUtc().toIso8601String()}');
     if (items.isEmpty) return const StatusFeed.empty();
@@ -254,8 +254,7 @@ class SupabaseStatusRepository implements StatusRepository {
     // بيرجع 42703 والباك اند مش بيعرف العمود. بننزل للنشر من غيرهم بدل ما
     // النشر كله يفشل.
     // media_type قيمة منطقية ('image'|'video') مش mime — أي mime بيرجع 23514.
-    // duration_ms بيتسجل زي ما هو لما نعرفه. مفيش قص صامت: القيد في الداتابيز
-    // (0..60000) هو اللي بيحدد، وأي مدة أكبر بتترفض بدل ما تتسجل غلط.
+    // duration_ms بيتسجل زي ما هو لما نعرفه. حد العميل والسيرفر ٦٠٬٠٠٠ms.
     final full = <String, dynamic>{
       ...base,
       'media_type': media.isVideo ? 'video' : 'image',
@@ -494,7 +493,8 @@ class SupabaseStatusRepository implements StatusRepository {
       return 'تم الحفظ في ${file.path}';
     }
 
-    final file = File('${folder.path}/status_$stamp.${statusSaveExtension(item)}');
+    final file =
+        File('${folder.path}/status_$stamp.${statusSaveExtension(item)}');
     await file.writeAsString(item.displayText);
     return 'تم الحفظ في ${file.path}';
   }
@@ -509,7 +509,8 @@ class SupabaseStatusRepository implements StatusRepository {
     File file, {
     void Function(double? progress)? onProgress,
   }) async {
-    const timeout = Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
+    const timeout =
+        Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
     try {
       final request = await _sharedHttp.getUrl(Uri.parse(url)).timeout(timeout);
       final response = await request.close().timeout(timeout);

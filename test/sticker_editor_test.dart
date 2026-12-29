@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/sticker_pack_sink.dart';
 import 'package:messenger/data/sticker_store.dart';
-import 'package:messenger/data/sticker_import.dart' show parseWebpHeader, stickerMaxBytes;
+import 'package:messenger/data/sticker_import.dart'
+    show parseWebpHeader, stickerMaxBytes;
 import 'package:messenger/data/stickers/local_sticker_upload.dart';
 import 'package:messenger/data/wastickers_import_service.dart'
     show prepareStickerWebpForUpload;
@@ -190,7 +191,8 @@ void main() {
     ));
     // الصورة بتتحمّل بـI/O حقيقي، فبنستنى لحد ما زرار الحفظ يبقى مفعّل
     // بدل ما نفترض مدة ثابتة. الشرط هو نفس شرط الزر في الكود (_image != null).
-    final Finder saveButton = find.byKey(const ValueKey<String>('sticker-save'));
+    final Finder saveButton =
+        find.byKey(const ValueKey<String>('sticker-save'));
     for (var i = 0; i < 30; i++) {
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -221,12 +223,8 @@ void main() {
 
     final _FakeSink sink = _FakeSink();
     final _FakeStore store = _FakeStore(<StickerPack>[]);
-    // الـI/O الحقيقي ما بيكملش جوه زمن الاختبار الوهمي، فالقراءة بتحصل في
-    // runAsync. البايتات نفسها حقيقية.
-    late Uint8List webp;
-    await tester.runAsync(() async {
-      webp = await File('assets/stickers/fluent/love_16.webp').readAsBytes();
-    });
+    // مخرجات WebP الاصطناعية مطابقة لقاعدة 512×512 و<100KB.
+    final Uint8List webp = _webpWithSize(4096);
     Uint8List? renderedPng;
 
     await tester.pumpWidget(MaterialApp(
@@ -303,12 +301,8 @@ void main() {
 
     final _FakeSink sink = _FakeSink()..failUpload = true;
     final _FakeStore store = _FakeStore(<StickerPack>[]);
-    // الـI/O الحقيقي ما بيكملش جوه زمن الاختبار الوهمي، فالقراءة بتحصل في
-    // runAsync. البايتات نفسها حقيقية.
-    late Uint8List webp;
-    await tester.runAsync(() async {
-      webp = await File('assets/stickers/fluent/love_16.webp').readAsBytes();
-    });
+    // مخرجات WebP الاصطناعية مطابقة لقاعدة 512×512 و<100KB.
+    final Uint8List webp = _webpWithSize(4096);
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
@@ -380,7 +374,8 @@ void main() {
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
       ),
-      home: Scaffold(body: StickerPickerSheet(store: _FakeStore(<StickerPack>[pack]))),
+      home: Scaffold(
+          body: StickerPickerSheet(store: _FakeStore(<StickerPack>[pack]))),
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

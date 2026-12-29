@@ -182,7 +182,7 @@ Uint8List _webpBytes = Uint8List(0);
 Future<void> _loadWebp(WidgetTester tester) async {
   if (_webpBytes.isNotEmpty) return;
   await tester.runAsync(() async {
-    _webpBytes = await File('assets/stickers/fluent/love_16.webp').readAsBytes();
+    _webpBytes = await File('test/fixtures/sticker-512.webp').readAsBytes();
   });
 }
 
@@ -306,14 +306,18 @@ void main() {
     expect(find.byKey(const ValueKey<String>('sticker_panel')), findsOneWidget);
     final String savedPath = sink.lastPath!;
 
-    // ٤) اللوحة بتتقفل وتتفتح تاني، والملصق بيتقرا من نفس المخزن الوهمي.
-    await tester.tap(find.byKey(const ValueKey<String>('sticker_panel_close')));
-    await tester.pump();
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.byKey(const ValueKey<String>('sticker_panel')), findsNothing);
-
+    // ٤) فك المضيف وإعادة فتحه يقرأ الملصق المحفوظ من المخزن الوهمي.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await host(
+      tester,
+      (_) => StickerPickerSheet(
+        store: store,
+        recentStore: recents,
+        sink: sink,
+        ownerId: 'u1',
+        imageConverter: (_) async => _webpBytes,
+      ),
+    );
     await openSheet(tester);
     // حزمة «ملصقاتي» اللي اتعملت وقت الحفظ ظهرت في شريط الحزم.
     final packTab = find.byKey(const ValueKey<String>('pack_tab_pack-mine'));
@@ -473,7 +477,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StickerEditorScreen), findsNothing);
     expect(sink.calls, isEmpty, reason: 'مفيش حفظ من غير دوسة حفظ');
-    expect(find.byKey(const ValueKey<String>('pack_tab_pack-mine')), findsNothing);
+    expect(
+        find.byKey(const ValueKey<String>('pack_tab_pack-mine')), findsNothing);
 
     // والزرار رجع شغال.
     await tester.tap(create);
@@ -557,8 +562,7 @@ void main() {
     expect(find.byType(StickerEditorScreen), findsOneWidget);
   });
 
-  testWidgets(
-      'فشل قراءة الحزم: زرار الاستيراد شغال و«إنشاء ملصق» في الهيدر',
+  testWidgets('فشل قراءة الحزم: زرار الاستيراد شغال و«إنشاء ملصق» في الهيدر',
       (tester) async {
     final store = _FakeStore()..fail = true;
     final sink = _FakeSink(store);
@@ -580,7 +584,12 @@ void main() {
     expect(find.byKey(const ValueKey<String>('sticker_create_tile')),
         findsNothing);
 
-    // «إنشاء ملصق» موجود في الحالة الفاضية.
+    // «إنشاء ملصق» من زر الإدارة في الحالة الفاضية.
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     final createAction =
         find.byKey(const ValueKey<String>('sticker_create_empty_action'));
     expect(createAction, findsOneWidget);
@@ -590,9 +599,10 @@ void main() {
     // زرار الاستيراد في الحالة الفاضية تحت حد اللوحة (الحالة الفاضية أطول
     // من مساحة اللوحة وبتسكرول جوّاها) — ده سلوك موجود قبل التغيير ده
     // بالظبط، فبنعمل اللي المستخدم بيعمله: ننزل له.
-    await tester.ensureVisible(find.text('استيراد ملصقات'));
-    await tester.pump();
-    await tester.tap(find.text('استيراد ملصقات'));
+    final importButton =
+        find.byKey(const ValueKey<String>('sticker_import_button'));
+    expect(importButton, findsOneWidget);
+    await tester.tap(importButton);
     await tester.pump();
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -601,6 +611,11 @@ void main() {
         reason: 'زرار الاستيراد في الحالة الفاضية لازم يفضل موصول');
 
     // ومسار الإنشاء من الحالة الفاضية بيفتح المحرّر.
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await tester.tap(createAction);
     await tester.runAsync(() async {
       await tester.pump();
@@ -611,7 +626,8 @@ void main() {
     expect(find.byType(StickerEditorScreen), findsOneWidget);
   });
 
-  testWidgets('على الويب مفيش بلاطة إنشاء ولا زرار إنشاء (لا في الشبكة ولا في شاشة الفشل)',
+  testWidgets(
+      'على الويب مفيش بلاطة إنشاء ولا زرار إنشاء (لا في الشبكة ولا في شاشة الفشل)',
       (tester) async {
     final populated = _FakeStore(<StickerPack>[_myPack]);
     await _loadWebp(tester);
@@ -633,14 +649,11 @@ void main() {
     expect(find.byKey(const ValueKey<String>('sticker_create_tile')),
         findsNothing);
     // الشبكة نفسها شغالة — البلاطة بس هي اللي اتشالت.
-    expect(find.byKey(const ValueKey<String>('sticker_tile_a1')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('sticker_tile_a1')), findsOneWidget);
 
     // والحالة الفاضية على الويب كمان من غير زرار إنشاء.
-    await tester.tap(find.byKey(const ValueKey<String>('sticker_panel_close')));
-    await tester.pump();
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await tester.pumpWidget(const SizedBox.shrink());
     final empty = _FakeStore()..fail = true;
     await _loadWebp(tester);
     await host(
@@ -655,6 +668,11 @@ void main() {
     );
     await openSheet(tester);
     expect(find.text('مفيش ملصقات لسه'), findsOneWidget);
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.byKey(const ValueKey<String>('sticker_create_empty_action')),
         findsNothing);
   });
@@ -692,8 +710,8 @@ void main() {
 
     expect(find.byKey(const ValueKey<String>('sticker_tile_dog-9')),
         findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('sticker_create_tile')),
-        findsNothing,
+    expect(
+        find.byKey(const ValueKey<String>('sticker_create_tile')), findsNothing,
         reason: 'نتايج البحث ملصقات بس، مش مكان إضافة');
   });
 

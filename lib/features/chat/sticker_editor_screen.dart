@@ -77,9 +77,8 @@ class StickerCropGeometry {
     required Offset offset,
   }) {
     final double scale = coverScale(image, view) * zoom;
-    final double maxX = ((image.width * scale - view) / 2)
-        .clamp(0, double.infinity)
-        .toDouble();
+    final double maxX =
+        ((image.width * scale - view) / 2).clamp(0, double.infinity).toDouble();
     final double maxY = ((image.height * scale - view) / 2)
         .clamp(0, double.infinity)
         .toDouble();
@@ -98,8 +97,10 @@ class StickerCropGeometry {
     final double scale = coverScale(image, view) * zoom;
     if (scale <= 0) return Rect.zero;
     final double side = view / scale;
-    final double maxLeft = (image.width - side).clamp(0, double.infinity).toDouble();
-    final double maxTop = (image.height - side).clamp(0, double.infinity).toDouble();
+    final double maxLeft =
+        (image.width - side).clamp(0, double.infinity).toDouble();
+    final double maxTop =
+        (image.height - side).clamp(0, double.infinity).toDouble();
     final double left =
         (image.width / 2 - view / (2 * scale) - offset.dx / scale)
             .clamp(0, maxLeft)
@@ -269,8 +270,8 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
 
   Future<CreatedSticker> _persist(Uint8List bytes) async {
     final StickerPackSink sink = widget.sink ?? SupabaseStickerPackSink();
-    final String uid = widget.ownerId ??
-        (Supabase.instance.client.auth.currentUser?.id ?? '');
+    final String uid =
+        widget.ownerId ?? (Supabase.instance.client.auth.currentUser?.id ?? '');
     if (uid.isEmpty) throw StateError('not signed in');
     final Uint8List? webp = await prepareStickerWebpForUpload(
       bytes,
@@ -294,7 +295,7 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
     for (final StickerPack pack in packs) {
       if (pack.name == widget.packName && pack.ownerId == uid) {
         packId = pack.id;
-        position = pack.stickers.length;
+        position = nextStickerPosition(pack.stickers);
         break;
       }
     }
@@ -354,8 +355,8 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
       canPop: !_saving,
       onPopInvokedWithResult: (bool didPop, Object? _) {
         if (!didPop && _saving && mounted) {
-          setState(() =>
-              _error = 'جاري حفظ الملصق. استنى لحد ما نأكد النتيجة.');
+          setState(
+              () => _error = 'جاري حفظ الملصق. استنى لحد ما نأكد النتيجة.');
         }
       },
       child: Scaffold(
@@ -371,15 +372,13 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
             children: <Widget>[
               Expanded(
                 child: Center(
-                  child: _image == null
-                      ? _loading(context)
-                      : _cropArea(context),
+                  child:
+                      _image == null ? _loading(context) : _cropArea(context),
                 ),
               ),
               if (_error != null)
                 Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                  padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
                   child: Text(
                     _error!,
                     textAlign: TextAlign.center,
@@ -489,9 +488,7 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
             width: double.infinity,
             child: AppFilledButton(
               key: const ValueKey<String>('sticker-save'),
-              onPressed: _saving || _image == null
-                  ? null
-                  : () => _save(_view),
+              onPressed: _saving || _image == null ? null : () => _save(_view),
               child: _saving
                   ? SizedBox(
                       width: context.sizes.iconMd,

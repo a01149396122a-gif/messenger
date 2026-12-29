@@ -35,7 +35,7 @@ void main() {
     expect(MediaService.limitFor(mime: 'image/gif'), imageMax);
   });
 
-  test('الصوت والمستند والنص والفيديو: نفس أرقام السيرفر', () {
+  test('حدود الصوت والمستند متطابقة مع السيرفر', () {
     expect(MediaService.audioMaxBytes, serverConst('AUDIO_MAX'));
     expect(MediaService.docMaxBytes, serverConst('DOC_MAX'));
     expect(MediaService.textMaxBytes, serverConst('TEXT_MAX'));
@@ -43,7 +43,6 @@ void main() {
   });
 
   test('كل نوع في جدول السيرفر: العميل بيرجّع نفس الحد', () {
-    final RegExp row = RegExp(r'\["([^"]+)", (\w+)\],');
     final Map<String, int> byBucket = <String, int>{
       'IMAGE_MAX': MediaService.imageMaxBytes,
       'AUDIO_MAX': MediaService.audioMaxBytes,
@@ -51,7 +50,8 @@ void main() {
       'TEXT_MAX': MediaService.textMaxBytes,
       'VIDEO_MAX': MediaService.maxVideoBytes,
     };
-    int checked = 0;
+    final RegExp row = RegExp(r'\["([^"]+)", ([A-Z_]+)\]');
+    var checked = 0;
     for (final RegExpMatch m in row.allMatches(ts)) {
       final int? expected = byBucket[m.group(2)!];
       if (expected == null) continue;
@@ -71,6 +71,7 @@ void main() {
     // `planForImageName` بيرجّع asIs للـgif (مش transcode)، والنوع
     // بيتقرا من الامتداد — التحويل لـJPEG بيضيّع الحركة.
     expect(MediaService.planForImageName('x.gif'), ImagePickPlan.asIs);
-    expect(MediaService.limitFor(mime: 'image/gif'), MediaService.imageMaxBytes);
+    expect(
+        MediaService.limitFor(mime: 'image/gif'), MediaService.imageMaxBytes);
   });
 }

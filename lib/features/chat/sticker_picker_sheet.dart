@@ -73,51 +73,41 @@ class _StickerSkeletonGrid extends StatelessWidget {
 ///   (`0x7f070d6e` وغيره) بتشير لمورد 13dp وlayout تاني في الإصدار ده،
 ///   فاتشالت.
 abstract final class StickerPanelMetrics {
-  /// مساحة الملصقات في الـAPK: `emoji_view` = 230dp. بقت **الحد الأدنى**
-  /// للوحة، لأن الهيدر بقى صفّين (عنوان + بحث) بدل صف واحد مزنوق.
   static const double panelHeight = 230;
-  /// شريط التابات: `footer_toolbar_cont` = 44dp (شوف المرجع فوق).
-  static const double tabsBarHeight = 44;
 
-  /// الصف اللي فوق: كبسولة الوضع (ملصقات/إيموجي) وزرار البحث جنبها.
-  static const double headerRowHeight = 44;
-
-  /// صف البحث لما يتفتح: بيحل محل صف الكبسولة، مش بيتضاف تحته.
-  static const double searchRowHeight = 44;
-  static const double tabWidth = 40;
-  static const double tabGap = Space.u6;
-
-  /// كبسولة الوضع: ٢٢٠×٢٦ مقاسة من لقطة المستخدم (لقطة الفيديو ٢٨٨px
-  /// عرض = ٣٦٠dp، فـ`dp = px × 1.25`: الكبسولة ١٧٥×٢٠px = ٢١٩×٢٥dp).
-  static const double modePillWidth = 220;
-  static const double modePillHeight = 26;
-
-  /// صف اسم الحزمة فوق الشبكة: ١٣sp رمادي، ٢٦dp ارتفاع.
-  static const double packLabelHeight = 26;
-  static const double packLabelSize = 13;
-
-  /// حشوة شبكة الملصقات والفاصل بين البلاطات — نفس أرقام `GridView` تحت.
-  static const double gridPadding = Space.u12;
-  static const double gridGap = Space.u8;
-
-  /// خمسة أعمدة زي اللقطة: ٥ بلاطات + ٤ فواصل ٨dp = ٣٥٢dp جوه ٣٦٠.
-  /// كانوا ٤، والبلاطة كانت أعرض من المرجع.
+  /// لقطة واتساب الحقيقية: 1080×2400 عند DPR 3، ٢٩ ديسمبر ٢٠٢٦.
+  static const double headerRowHeight = 40;
+  static const double searchRowHeight = 40;
+  static const double modePillWidth = 190;
+  static const double modePillHeight = 32;
+  static const double gridPadding = 4;
+  static const double gridGap = 7;
+  static const double createTileSize = 52.7;
   static const int gridColumns = 5;
-  static const int gridRows = 2;
+  static const int gridRows = 3;
+  static const double tabsBarHeight = 64;
+  static const double packIconSize = 28;
+  static const double packIconGap = 7;
+  static const double packTouchHeight = 48;
+  static const double packAddBadgeSize = 16;
+  static const double railActionSlot = 32;
+  static const Color panelBackground = Color(0xFF13181C);
+  static const Color selectedModeBackground = Color(0xFF1F2C34);
+  static const Color headerMuted = Color(0xFF8E9C9B);
+  static const Color modeMuted = Color(0xFF8696A0);
+  static const Color modeSelected = Color(0xFFFFFFFF);
 
-  /// ارتفاع اللوحة لعرض معيّن: هيدر (صفّين) + شبكة فيها [gridRows] صفوف
-  /// كاملة + شريط التابات.
-  static double panelHeightFor(double width) {
+  static double gridCellSide(double width) {
     final double usable =
         width - (gridPadding * 2) - (gridGap * (gridColumns - 1));
-    final double tile = usable / gridColumns;
-    final double grid = (gridPadding * 2) +
-        (tile * gridRows) +
-        (gridGap * (gridRows - 1));
-    final double total = headerRowHeight +
-        packLabelHeight +
-        grid +
-        tabsBarHeight;
+    return math.min(Sizes.stickerDisplaySide, usable / gridColumns);
+  }
+
+  static double panelHeightFor(double width) {
+    final double tile = gridCellSide(width);
+    final double grid =
+        (gridPadding * 2) + (tile * gridRows) + (gridGap * (gridRows - 1));
+    final double total = headerRowHeight + grid + tabsBarHeight;
     // ما ينزلش تحت رقم الـAPK.
     return total < panelHeight ? panelHeight : total;
   }
@@ -242,6 +232,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   void initState() {
     super.initState();
+    // فتح لوحة الملصقات يستبدل الكيبورد؛ البحث جوه اللوحة هو اللي يفتحه تاني.
+    FocusManager.instance.primaryFocus?.unfocus();
     // ملف كلمات البحث العربي بيتحمّل مرة واحدة أول ما الشيت يفتح.
     unawaited(() async {
       try {
@@ -306,8 +298,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     setState(() {
       _packs = <StickerPack>[...current, ...fresh];
       if (openOnLocal) {
-        final index = _packs!
-            .indexWhere((pack) => LocalStickerPacks.isLocalId(pack.id));
+        final index =
+            _packs!.indexWhere((pack) => LocalStickerPacks.isLocalId(pack.id));
         if (index >= 0) _tab = index;
       }
     });
@@ -580,7 +572,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// الحزمة المدمجة مش في user_sticker_packs، فترتيبها ثابت في الأول.
   int _firstServerIndex(List<StickerPack> packs) {
     final first = packs.indexWhere(
-      (p) => p.id != BuiltinStickers.packId && !LocalStickerPacks.isLocalId(p.id),
+      (p) =>
+          p.id != BuiltinStickers.packId && !LocalStickerPacks.isLocalId(p.id),
     );
     return first < 0 ? packs.length : first;
   }
@@ -589,7 +582,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   int _serverPackCount(List<StickerPack> packs) {
     return packs
         .where((p) =>
-            p.id != BuiltinStickers.packId && !LocalStickerPacks.isLocalId(p.id))
+            p.id != BuiltinStickers.packId &&
+            !LocalStickerPacks.isLocalId(p.id))
         .length;
   }
 
@@ -642,7 +636,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     if (query.isEmpty) return _itemsForTabUnfiltered(packs);
     final packNameOf = <String, String>{
       for (final pack in packs)
-        for (final sticker in pack.stickers) sticker.id: pack.name.toLowerCase(),
+        for (final sticker in pack.stickers)
+          sticker.id: pack.name.toLowerCase(),
     };
     final byId = <String, StickerItem>{
       for (final pack in packs)
@@ -715,44 +710,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     return packs[tab];
   }
 
-  /// زرار «ترتيب الملصقات» في هيدر الحزمة: لصاحب الحزمة، ولو السيرفر عنده
-  /// دالة الترتيب. غير كده مش بيرسم خالص.
-  Widget? _reorderAction() {
-    final pack = _currentPack();
-    if (pack == null) return null;
-    if (pack.id == BuiltinStickers.packId ||
-        LocalStickerPacks.isLocalId(pack.id)) {
-      return null;
-    }
-    if (!_caps.reorderStickers) return null;
-    final me = widget.store.currentUserId;
-    if (pack.ownerId != null && pack.ownerId != me) return null;
-    return IconButton(
-      key: const ValueKey<String>('sticker_pack_reorder_button'),
-      tooltip: 'ترتيب ملصقات الحزمة',
-      onPressed: () => _reorderStickers(pack),
-      icon: const Icon(Icons.swap_vert, size: Sizes.iconSm),
-      visualDensity: VisualDensity.compact,
-    );
-  }
-
-  /// الصف اللي فوق اللوحة: زرار بحث، كبسولة الوضع (ملصقات | إيموجي)،
-  /// وأزرار الاستيراد والإغلاق.
-  ///
-  /// كان قبل كده صفّين (عنوان + وصف، وبعدهم مربع بحث بعرض اللوحة) — ٨٨dp
-  /// من ٢٣٠dp اللوحة بياخدوهم الهيدر. اللقطة فيها صف واحد ٢٦dp فيه كبسولة
-  /// مقسومة نصين والبحث أيقونة جنبها، فالباقي بيروح للملصقات.
+  /// هيدر واحد مشترك لحالات الملصقات وGIF والإيموجي، بأبعاد لقطة واتساب.
   Widget _header() {
-    final Widget? reorder = _reorderAction();
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-          context.spacing.md, Space.u8, context.spacing.sm, Space.u0),
-      child: SizedBox(
-        height: _searchOpen
-            ? StickerPanelMetrics.searchRowHeight
-            : StickerPanelMetrics.headerRowHeight,
-        child: _searchOpen ? _searchRow() : _pillRow(reorder),
-      ),
+    return SizedBox(
+      height: _searchOpen
+          ? StickerPanelMetrics.searchRowHeight
+          : StickerPanelMetrics.headerRowHeight,
+      child: _searchOpen ? _searchRow() : _pillRow(),
     );
   }
 
@@ -794,52 +758,29 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// صف الكبسولة: [بحث] [كبسولة إيموجي|GIF|ملصقات] [استيراد] [إغلاق].
-  ///
-  /// في وضع GIF بيختفي «بحث» و«استيراد»: الأول بيبحث في الملصقات
-  /// المحمّلة، والتاني بيستورد حزم — والاتنين مالهمش معنى واللوحة بتعرض
-  /// GIF. البحث بقى جوه تاب الـGIF نفسه.
-  Widget _pillRow(Widget? reorder) {
-    final bool stickers = !_emojiMode && !_gifMode;
+  /// هيدر لوحة الملصقات: إدارة على الشمال، كبسولة في النص، وبحث على اليمين.
+  Widget _pillRow() {
     return Row(
       children: <Widget>[
-        if (stickers)
-          IconButton(
-            key: const ValueKey<String>('sticker_search_open'),
-            tooltip: 'بحث',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _searchOpen = true),
-            icon: const Icon(Icons.search, size: Sizes.iconMd),
-          ),
-        Expanded(
-          child: Center(child: _modePill()),
-        ),
-        if (stickers && reorder != null) reorder,
-        if (stickers)
-          IconButton(
-            key: const ValueKey<String>('sticker_import_button'),
-            tooltip: 'استيراد ملصقات',
-            visualDensity: VisualDensity.compact,
-            onPressed: _importing ? null : _import,
-            icon: const Icon(Icons.add_photo_alternate_outlined,
-                size: Sizes.iconSm),
-          ),
-        // مفيش حزمة خالص: مسار «إنشاء ملصق» بيقف هنا بدل الشبكة (شوف
-        // [_createInEmptyHeader]).
-        if (stickers && _createInEmptyHeader)
-          IconButton(
-            key: const ValueKey<String>('sticker_create_empty_action'),
-            tooltip: 'إنشاء ملصق من صورة',
-            visualDensity: VisualDensity.compact,
-            onPressed: _creating ? null : _createSticker,
-            icon: const Icon(Icons.add, size: Sizes.iconSm),
-          ),
         IconButton(
-          key: const ValueKey<String>('sticker_panel_close'),
-          tooltip: 'إغلاق',
+          key: const ValueKey<String>('sticker_search_open'),
+          tooltip: 'بحث',
           visualDensity: VisualDensity.compact,
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close, size: Sizes.iconSm),
+          onPressed: () => setState(() => _searchOpen = true),
+          icon: const Icon(Icons.search,
+              size: 24, color: StickerPanelMetrics.modeSelected),
+        ),
+        Expanded(child: Center(child: _modePill())),
+        TextButton(
+          key: const ValueKey<String>('sticker_panel_manage'),
+          onPressed: _openManage,
+          style: TextButton.styleFrom(
+            foregroundColor: StickerPanelMetrics.headerMuted,
+            padding: const EdgeInsets.symmetric(horizontal: Space.u8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text('إدارة'),
         ),
       ],
     );
@@ -906,12 +847,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       key: key,
       onTap: onTap,
       child: Container(
-        color: selected ? context.colors.selectedRowBg : null,
+        color: selected ? StickerPanelMetrics.selectedModeBackground : null,
         alignment: Alignment.center,
         child: Icon(
           icon,
           size: Sizes.iconMd,
-          color: selected ? context.colors.textPrimary : context.colors.textSecondary,
+          color: selected
+              ? StickerPanelMetrics.modeSelected
+              : StickerPanelMetrics.modeMuted,
         ),
       ),
     );
@@ -919,7 +862,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   /// شيب واحد في الشريط العلوي.
   // ignore: unused_element
-  Widget _chip(String label, {required bool selected, required VoidCallback onTap}) {
+  Widget _chip(String label,
+      {required bool selected, required VoidCallback onTap}) {
     return ChoiceChip(
       label: ConstrainedBox(
         constraints: BoxConstraints(
@@ -930,8 +874,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: context.texts.labelSmall!.copyWith(
-            color:
-                selected ? context.colors.onPrimary : context.colors.textSecondary,
+            color: selected
+                ? context.colors.onPrimary
+                : context.colors.textSecondary,
           ),
         ),
       ),
@@ -940,149 +885,181 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
-  /// شريط التابات الحالي (بيلد 258): الحزم (بما فيها المحلية المضافة جنبها)،
-  /// ثم الإيموجي، الأخيرة، الإدارة، والمفضلة.
+  /// شريط الحزم: أيقونة الإدارة/الإضافة على الشمال، الحزم في النص، والمفضلة على اليمين.
   Widget _tabsBar(List<StickerPack> packs) {
     return Container(
       key: const ValueKey<String>('sticker_tabs_bar'),
       height: StickerPanelMetrics.tabsBarHeight,
       decoration: BoxDecoration(
-        color: context.colors.card,
-        border: Border(
-          top: BorderSide(color: context.colors.border, width: 1),
-        ),
+        color: StickerPanelMetrics.panelBackground,
+        border: Border(top: BorderSide(color: context.colors.border, width: 1)),
       ),
       child: Row(
         children: <Widget>[
-          // المفضلة على أول الشريط، و«إضافة» في آخره — ترتيب اللقطة.
-          _stripIcon(
+          _railAction(
             key: const ValueKey<String>('sticker_tab_favorites'),
             icon: Icons.star_border,
-            selectedIcon: Icons.star,
+            iconSize: 18,
             tooltip: 'المفضلة',
-            selected: _tab == _favoritesTab,
             onTap: () => setState(() => _tab = _favoritesTab),
+            selected: _tab == _favoritesTab,
           ),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: context.spacing.md),
+              padding: EdgeInsets.zero,
               child: Row(
                 children: <Widget>[
-                  for (var i = 0; i < packs.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Space.u2,
-                        vertical: Space.u2,
-                      ),
-                      child: _packIcon(packs[i], i),
-                    ),
+                  for (var i = 0; i < packs.length; i++) _packIcon(packs[i], i),
                 ],
               ),
             ),
           ),
-          _stripIcon(
-            key: const ValueKey<String>('sticker_tab_recents'),
-            icon: Icons.history,
-            tooltip: 'الأخيرة',
-            selected: _tab == _recentsTab,
-            onTap: () => setState(() => _tab = _recentsTab),
-          ),
-          _stripIcon(
-            key: const ValueKey<String>('sticker_tab_manage'),
-            icon: Icons.settings_outlined,
-            tooltip: 'إدارة',
-            selected: false,
-            onTap: _openManage,
-          ),
-          _stripIcon(
+          _railAction(
             key: const ValueKey<String>('sticker_tab_add'),
-            icon: Icons.add_circle_outline,
-            tooltip: 'إضافة ملصقات',
-            selected: false,
+            icon: Icons.add_box_outlined,
+            iconSize: 28,
+            tooltip: 'إدارة الحزم وإضافة ملصقات',
             onTap: _openManage,
+            selected: false,
           ),
         ],
       ),
     );
   }
 
-  /// أيقونة حزمة في الشريط: صورة الـtray، ولو مش موجودة أول ملصق فيها.
-  Widget _packIcon(StickerPack pack, int index) {
-    final selected = _tab == index;
-    final imagePath = pack.trayPath ??
-        (pack.stickers.isNotEmpty ? pack.stickers.first.path : null);
-    final tap = InkWell(
-      onTap: () => setState(() {
-        _tab = index;
-        _query = '';
-        _searchController.clear();
-      }),
-      borderRadius: BorderRadius.circular(Radii.r8),
-      child: Container(
-        key: ValueKey<String>('pack_tab_${pack.id}'),
-        width: StickerPanelMetrics.tabWidth,
-        height: StickerPanelMetrics.tabWidth,
-        decoration: BoxDecoration(
-          color: context.colors.selectedRowBg,
-          borderRadius: BorderRadius.circular(Radii.r8),
-          border: selected
-              ? Border.all(color: context.colors.primary, width: 2)
-              : null,
+  Widget _railAction({
+    required Key key,
+    required IconData icon,
+    double iconSize = Sizes.iconMd,
+    required String tooltip,
+    required VoidCallback onTap,
+    required bool selected,
+  }) {
+    return SizedBox(
+      width: StickerPanelMetrics.railActionSlot,
+      height: StickerPanelMetrics.tabsBarHeight,
+      child: IconButton(
+        key: key,
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: Icon(
+          icon,
+          size: iconSize,
+          color:
+              selected ? context.colors.primary : context.colors.textSecondary,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: imagePath == null
-            ? Icon(
-                Icons.emoji_emotions_outlined,
-                size: Sizes.iconMd,
-                color: context.colors.textSecondary,
-              )
-            : imagePath.startsWith('assets/')
-                ? Image.asset(imagePath, fit: BoxFit.cover)
-                : CachedMediaImage(
-                    path: imagePath,
-                    bucket: StickerImportService.bucket,
-                    fit: BoxFit.cover,
-                    alwaysLoad: true,
-                    errorWidget: Icon(
-                      Icons.emoji_emotions_outlined,
-                      size: Sizes.iconMd,
-                      color: context.colors.textSecondary,
-                    ),
-                  ),
       ),
-    );
-    return Tooltip(
-      message: pack.name,
-      child: pack.id == BuiltinStickers.packId
-          ? tap
-          : GestureDetector(
-              onLongPress: _removing == null ? () => _removePack(pack) : null,
-              child: tap,
-            ),
     );
   }
 
-  /// أيقونة صغيرة في آخر الشريط (المفضلة/الأخيرة/الإيموجي/الإدارة).
-  Widget _stripIcon({
-    required Key key,
-    required IconData icon,
-    required String tooltip,
-    required bool selected,
-    required VoidCallback onTap,
-    IconData? selectedIcon,
-  }) {
-    return IconButton(
-      key: key,
-      tooltip: tooltip,
-      onPressed: onTap,
-      visualDensity: VisualDensity.compact,
-      icon: Icon(
-        selected ? (selectedIcon ?? icon) : icon,
-        size: Sizes.iconMd,
-        color: selected ? context.colors.primary : context.colors.textSecondary,
+  /// كل عنصر هنا راجع من installedPacks، לכן ה-badge מציג שהוא כבר مضاف.
+  /// مفيش metadata في StickerPack تميّز الحزم المتحركة.
+  Widget _packIcon(StickerPack pack, int index) {
+    final bool selected = _tab == index;
+    final String? imagePath = pack.trayPath ??
+        (pack.stickers.isNotEmpty ? pack.stickers.first.path : null);
+    final Widget image = imagePath == null
+        ? Icon(Icons.emoji_emotions_outlined,
+            size: Sizes.iconMd, color: context.colors.textSecondary)
+        : imagePath.startsWith('assets/')
+            ? Image.asset(imagePath, fit: BoxFit.cover)
+            : CachedMediaImage(
+                path: imagePath,
+                bucket: StickerImportService.bucket,
+                fit: BoxFit.cover,
+                alwaysLoad: true,
+                errorWidget: Icon(Icons.emoji_emotions_outlined,
+                    size: Sizes.iconMd, color: context.colors.textSecondary),
+              );
+    final VoidCallback? onLongPress = _removing != null
+        ? null
+        : pack.id == BuiltinStickers.packId
+            ? () => showAppDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: const Text('الحزمة مدمجة'),
+                    content:
+                        const Text('الحزمة دي موجودة جوه التطبيق ومش بتتحذف.'),
+                    actions: <Widget>[
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: const Text('تمام'),
+                      ),
+                    ],
+                  ),
+                )
+            : () => unawaited(_removePack(pack));
+
+    return Tooltip(
+      message: pack.name,
+      child: InkWell(
+        key: ValueKey<String>('pack_touch_target_${pack.id}'),
+        onTap: () => setState(() {
+          _tab = index;
+          _query = '';
+          _searchController.clear();
+        }),
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(StickerPanelMetrics.packIconSize),
+        child: SizedBox(
+          width: StickerPanelMetrics.packIconSize +
+              StickerPanelMetrics.packIconGap,
+          height: StickerPanelMetrics.packTouchHeight,
+          child: Center(
+            child: SizedBox(
+              width: StickerPanelMetrics.packIconSize,
+              height: StickerPanelMetrics.packIconSize,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Container(
+                    key: ValueKey<String>('pack_tab_${pack.id}'),
+                    width: StickerPanelMetrics.packIconSize,
+                    height: StickerPanelMetrics.packIconSize,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: context.colors.selectedRowBg,
+                      border: selected
+                          ? Border.all(color: context.colors.primary, width: 2)
+                          : null,
+                    ),
+                    child: image,
+                  ),
+                  Positioned(
+                    bottom: -1,
+                    left: -1,
+                    width: StickerPanelMetrics.packAddBadgeSize,
+                    height: StickerPanelMetrics.packAddBadgeSize,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: StickerPanelMetrics.panelBackground,
+                        border:
+                            Border.all(color: context.colors.border, width: 1),
+                      ),
+                      child: Icon(Icons.add,
+                          size: 12, color: context.colors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
+  }
+
+  bool _canReorderPack(StickerPack pack) {
+    if (pack.id == BuiltinStickers.packId ||
+        LocalStickerPacks.isLocalId(pack.id) ||
+        !_caps.reorderStickers) {
+      return false;
+    }
+    final String? me = widget.store.currentUserId;
+    return pack.ownerId == null || pack.ownerId == me;
   }
 
   /// تاب «إدارة» (فريم `g_296`): كل الحزم بعدد ملصقاتها، حذف الحزم
@@ -1111,7 +1088,27 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     ),
                   ),
                   const Spacer(),
+                  TextButton(
+                    key: const ValueKey<String>('sticker_tab_recents'),
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      setState(() => _tab = _recentsTab);
+                    },
+                    child: const Text('الأخيرة'),
+                  ),
+                  if (_createInEmptyHeader)
+                    IconButton(
+                      key:
+                          const ValueKey<String>('sticker_create_empty_action'),
+                      tooltip: 'إنشاء ملصق من صورة',
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(_createSticker());
+                      },
+                      icon: const Icon(Icons.add, size: Sizes.iconSm),
+                    ),
                   TextButton.icon(
+                    key: const ValueKey<String>('sticker_import_button'),
                     onPressed: () {
                       Navigator.of(sheetContext).pop();
                       unawaited(_import());
@@ -1140,6 +1137,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                 itemBuilder: (context, index) {
                   final pack = packs[index];
                   final canDelete = pack.id != BuiltinStickers.packId;
+                  final canReorder = _canReorderPack(pack);
                   return ListTile(
                     key: ValueKey<String>('manage_pack_${pack.id}'),
                     leading: Icon(
@@ -1149,8 +1147,23 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     ),
                     title: Text(pack.name),
                     subtitle: Text('${pack.stickers.length} ملصق'),
-                    trailing: canDelete
-                        ? IconButton(
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (canReorder)
+                          IconButton(
+                            key: const ValueKey<String>(
+                                'sticker_pack_reorder_button'),
+                            tooltip: 'ترتيب ملصقات الحزمة',
+                            icon:
+                                const Icon(Icons.swap_vert, size: Sizes.iconSm),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await _reorderStickers(pack);
+                            },
+                          ),
+                        if (canDelete)
+                          IconButton(
                             tooltip: 'حذف الحزمة',
                             icon: const Icon(Icons.delete_outline,
                                 size: Sizes.iconMd),
@@ -1159,8 +1172,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                               Navigator.of(sheetContext).pop();
                               await _removePack(pack);
                             },
-                          )
-                        : null,
+                          ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -1182,12 +1196,19 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Future<void> _openStickerActions(StickerItem sticker) async {
-    final pack = _packFor(sticker);
-    if (pack == null) return;
+    final knownPack = _packFor(sticker);
+    final pack = knownPack ??
+        StickerPack(
+          id: 'recent:${sticker.id}',
+          name: 'الأخيرة',
+          stickers: <StickerItem>[sticker],
+        );
     final packs = _packs ?? const <StickerPack>[];
-    final index = packs.indexWhere((p) => p.id == pack.id);
+    final index =
+        knownPack == null ? -1 : packs.indexWhere((p) => p.id == knownPack.id);
     final first = _firstServerIndex(packs);
-    final bool onServer = pack.id != BuiltinStickers.packId &&
+    final bool onServer = knownPack != null &&
+        pack.id != BuiltinStickers.packId &&
         !LocalStickerPacks.isLocalId(pack.id) &&
         !BuiltinStickers.isBuiltinPath(sticker.path);
     await showStickerActions(
@@ -1196,20 +1217,27 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       sticker: sticker,
       isFavorite: _favoriteIds.contains(sticker.id),
       canFavorite: onServer,
-      canReorder: onServer && index >= first,
+      canReorder: onServer && index > first,
       canDelete: onServer,
+      canOpenPack: knownPack != null,
       canAddToPack: onServer && _caps.known && _caps.addToPack,
       canEdit: onServer && _caps.known && _caps.editSticker,
       sharedAcrossPacks: _sharedAcrossPacks(pack, sticker),
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
-        if (!mounted) return;
+        if (knownPack == null || !mounted) return;
         Navigator.of(context).push(StickerPackPreviewScreen.route(pack));
       },
-      onMoveToTop: () => _movePackToTop(pack),
-      onDelete: () => _deleteSticker(pack, sticker),
-      onAddToPack: () => _addToPack(pack, sticker),
-      onEdit: () => _editSticker(pack, sticker),
+      onMoveToTop: () =>
+          knownPack == null ? Future<void>.value() : _movePackToTop(pack),
+      onDelete: () => knownPack == null
+          ? Future<void>.value()
+          : _deleteSticker(pack, sticker),
+      onAddToPack: () =>
+          knownPack == null ? Future<void>.value() : _addToPack(pack, sticker),
+      onEdit: () => knownPack == null
+          ? Future<void>.value()
+          : _editSticker(pack, sticker),
     );
   }
 
@@ -1261,7 +1289,15 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               name: item.name,
               trayPath: item.trayPath,
               ownerId: item.ownerId,
-              stickers: ordered,
+              stickers: <StickerItem>[
+                for (var i = 0; i < ordered.length; i++)
+                  StickerItem(
+                    id: ordered[i].id,
+                    path: ordered[i].path,
+                    emojis: ordered[i].emojis,
+                    position: i,
+                  ),
+              ],
             ),
       ];
     });
@@ -1294,8 +1330,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error =
-          'مش قادر أضيف الملصق للحزمة دي — الحزمة لازم تكون بتاعتك.');
+      setState(() =>
+          _error = 'مش قادر أضيف الملصق للحزمة دي — الحزمة لازم تكون بتاعتك.');
       return;
     }
     if (!mounted) return;
@@ -1319,6 +1355,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   id: id,
                   path: sticker.path,
                   emojis: sticker.emojis,
+                  position: nextStickerPosition(item.stickers),
                 ),
               ],
             ),
@@ -1418,8 +1455,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     if (packs == null || _reordering || _removing != null) return;
     final from = packs.indexWhere((p) => p.id == pack.id);
     final first = _firstServerIndex(packs);
-    if (from < 0 || from == first ||
-        LocalStickerPacks.isLocalId(pack.id)) {
+    if (from < 0 || from == first || LocalStickerPacks.isLocalId(pack.id)) {
       return;
     }
     final previous = List<StickerPack>.from(packs);
@@ -1460,8 +1496,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         child: Icon(
           isFavorite ? Icons.star : Icons.star_border,
           size: Sizes.iconXs,
-          color:
-              isFavorite ? context.colors.accentGold : context.colors.textSecondary,
+          color: isFavorite
+              ? context.colors.accentGold
+              : context.colors.textSecondary,
           semanticLabel: isFavorite ? 'شيل من المفضلة' : 'ضيف للمفضلة',
         ),
       ),
@@ -1479,11 +1516,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     // `policy: fit` مش الافتراضي `exact`: تمرير عرض وطول مع بعض في `exact`
     // بيفك **أي** ملصق مش مربع (٥١٢×٢٥٦) كمربع، فيتفعص قبل `BoxFit.contain`.
     // و`math.max(1, …)` عشان كثافة شاشة صغيرة ما تطلعش صفر (صفر = مفيش فك).
+    final double imageSide = StickerPanelMetrics.gridCellSide(
+      math.min(MediaQuery.sizeOf(context).width, Layout.maxWidthSheet),
+    );
     final int cacheSide = math.max(
       1,
-      ((Sizes.stickerTileMin - Space.u16) *
-              MediaQuery.devicePixelRatioOf(context))
-          .round(),
+      (imageSide * MediaQuery.devicePixelRatioOf(context)).round(),
     );
     // على الويب المتصفح هو اللي بيتحكم في الفك، و`ResizeImage` ممنوع هناك.
     ImageProvider tileImage(ImageProvider raw) => kIsWeb
@@ -1513,8 +1551,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   ? Image(
                       image: tileImage(FileImage(File(sticker.path))),
                       semanticLabel: 'ملصق',
-                      width: Sizes.stickerTileMin - Space.u16,
-                      height: Sizes.stickerTileMin - Space.u16,
+                      width: imageSide,
+                      height: imageSide,
                       fit: BoxFit.contain,
                       gaplessPlayback: true,
                       errorBuilder: (_, __, ___) => Icon(
@@ -1526,16 +1564,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       ? Image(
                           image: tileImage(AssetImage(sticker.path)),
                           semanticLabel: label,
-                          width: Sizes.stickerTileMin - Space.u16,
-                          height: Sizes.stickerTileMin - Space.u16,
+                          width: imageSide,
+                          height: imageSide,
                           fit: BoxFit.contain,
                         )
                       : CachedMediaImage(
                           path: sticker.path,
                           semanticLabel: label,
                           bucket: StickerImportService.bucket,
-                          width: Sizes.stickerTileMin - Space.u16,
-                          height: Sizes.stickerTileMin - Space.u16,
+                          width: imageSide,
+                          height: imageSide,
                           fit: BoxFit.contain,
                           alwaysLoad: true,
                           errorWidget: Icon(
@@ -1566,7 +1604,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         heightFactor: 1,
         child: Container(
           decoration: BoxDecoration(
-            color: context.colors.card,
+            color: StickerPanelMetrics.panelBackground,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(Radii.r24),
             ),
@@ -1617,51 +1655,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       ),
                     )
                   else
-                  Expanded(
-                    child: _gifMode
-                        ? const GifPanel()
-                        : packs == null
-                        ? const _StickerSkeletonGrid()
-                        : packs.isEmpty
-                            ? _emptyPackListBody()
-                            : _buildPacksBody(packs),
-                  ),
+                    Expanded(
+                      child: _gifMode
+                          ? const GifPanel()
+                          : packs == null
+                              ? const _StickerSkeletonGrid()
+                              : packs.isEmpty
+                                  ? _emptyPackListBody()
+                                  : _buildPacksBody(packs),
+                    ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// اسم الحزمة اللي بتتعرض دلوقتي — بيتحط فوق الشبكة زي اللقطة.
-  String? _packLabel(List<StickerPack> packs) {
-    if (_tab == _favoritesTab) return 'المفضلة';
-    if (_tab == _recentsTab) return 'الأخيرة';
-    if (_tab < 0 || _tab >= packs.length) return null;
-    final String name = packs[_tab].name.trim();
-    return name.isEmpty ? null : name;
-  }
-
-  /// صف اسم الحزمة: ١٣sp رمادي على بداية السطر، ٢٦dp.
-  Widget _packLabelRow(String label) {
-    return SizedBox(
-      key: const ValueKey<String>('sticker_pack_label'),
-      height: StickerPanelMetrics.packLabelHeight,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
-            Space.u12, 0, Space.u12, 0),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: StickerPanelMetrics.packLabelSize,
-              height: 1.2,
-              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -1690,11 +1694,30 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           borderRadius: BorderRadius.circular(Radii.r12),
         ),
         child: Center(
-          child: Icon(
-            Icons.add,
-            size: Sizes.iconMd,
-            color: context.colors.textSecondary,
-            semanticLabel: 'إنشاء ملصق',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 20,
+                height: 20,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF25D366),
+                ),
+                child: const Icon(Icons.add, size: 17, color: Colors.white),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'إنشاء\nملصق',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1.0,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.textPrimary,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1736,28 +1759,35 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _buildPacksBody(List<StickerPack> packs) {
     final items = _itemsForTab(packs);
-    final String? label = _packLabel(packs);
     // بلاطة «إنشاء» أول الشبكة (شوف [_showCreate]).
     final bool showCreate = _showCreate;
     final int createCount = showCreate ? 1 : 0;
     return Column(
       children: <Widget>[
-        if (label != null && _query.isEmpty) _packLabelRow(label),
         Expanded(
           child: ClipRect(
             child: items.isEmpty && !showCreate
                 ? _emptyState()
                 : GridView.builder(
-                    padding: const EdgeInsets.all(Space.u12),
+                    key: const ValueKey<String>('sticker_grid'),
+                    padding:
+                        const EdgeInsets.all(StickerPanelMetrics.gridPadding),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: StickerPanelMetrics.gridColumns,
-                      mainAxisSpacing: Space.u8,
-                      crossAxisSpacing: Space.u8,
+                      mainAxisSpacing: StickerPanelMetrics.gridGap,
+                      crossAxisSpacing: StickerPanelMetrics.gridGap,
                     ),
                     itemCount: items.length + createCount,
                     itemBuilder: (context, index) {
-                      if (showCreate && index == 0) return _createTile();
+                      if (showCreate && index == 0) {
+                        return Center(
+                          child: SizedBox.square(
+                            dimension: StickerPanelMetrics.createTileSize,
+                            child: _createTile(),
+                          ),
+                        );
+                      }
                       final int itemIndex = index - createCount;
                       return _stickerTile(
                         items[itemIndex],

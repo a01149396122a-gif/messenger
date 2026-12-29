@@ -102,11 +102,15 @@ class _FakeStickerStore implements StickerStore {
   Future<void> deleteSticker(String stickerId) async {}
 
   @override
-  Future<bool> toggleFavorite(String stickerId, {required bool isFavorite}) async {
+  Future<bool> toggleFavorite(String stickerId,
+      {required bool isFavorite}) async {
     toggles.add((id: stickerId, wasFavorite: isFavorite));
     if (failToggle) throw StateError('الشبكة قطعت');
     favorites = isFavorite
-        ? <String>[for (final id in favorites) if (id != stickerId) id]
+        ? <String>[
+            for (final id in favorites)
+              if (id != stickerId) id
+          ]
         : <String>[stickerId, ...favorites];
     return !isFavorite;
   }
@@ -204,8 +208,34 @@ void main() {
 
       expect(find.byKey(const ValueKey<String>('sticker_tab_favorites')),
           findsOneWidget);
+      await tester
+          .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey<String>('sticker_tab_recents')),
           findsOneWidget);
+    });
+
+    testWidgets('ملصق أخير من حزمة مش محمّلة يفتح شيت الإجراءات',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final recent = RecentStickersStore();
+      await recent
+          .record(const StickerItem(id: 'remote-1', path: 'u/p/s.webp'));
+      await _pumpSheet(tester, store: _FakeStickerStore(), recents: recent);
+      await tester
+          .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.byKey(const ValueKey<String>('sticker_tab_recents')));
+      await tester.pump();
+      await tester.longPress(
+        find.byKey(const ValueKey<String>('sticker_tile_remote-1')),
+      );
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const Key('sticker-actions-close')), findsOneWidget);
+      expect(find.text('عرض حزمة الملصقات'), findsNothing);
     });
 
     testWidgets('تاب المفضلة بيعرض الملصقات المفضلة بس', (tester) async {
@@ -217,7 +247,8 @@ void main() {
       );
       await _pumpSheet(tester, store: store);
 
-      await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_favorites')));
+      await tester
+          .tap(find.byKey(const ValueKey<String>('sticker_tab_favorites')));
       await tester.pump();
 
       // ملصق واحد بس في التاب، وهو المفضل => نجمة مليانة على البلاطة
@@ -227,7 +258,8 @@ void main() {
         matching: find.byType(Icon),
       ));
       expect(tileStar.icon, Icons.star);
-      expect(find.byKey(const ValueKey<String>('favorite_star_s1')), findsNothing);
+      expect(
+          find.byKey(const ValueKey<String>('favorite_star_s1')), findsNothing);
     });
 
     testWidgets('النجمة بتضيف الملصق للمفضلة', (tester) async {
@@ -286,8 +318,8 @@ void main() {
       await tester.pump();
 
       // الأسهم اتشالت من الشريط؛ الترتيب بقى من شيت الضغط المطوّل.
-      await tester.longPress(
-          find.byKey(const ValueKey<String>('sticker_tile_s2')));
+      await tester
+          .longPress(find.byKey(const ValueKey<String>('sticker_tile_s2')));
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -318,7 +350,8 @@ void main() {
       expect(store.reorders, isEmpty);
     });
 
-    testWidgets('اختيار ملصق بيرجّعه من غير ما يسجّله في الأخيرة', (tester) async {
+    testWidgets('اختيار ملصق بيرجّعه من غير ما يسجّله في الأخيرة',
+        (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final store = _FakeStickerStore(
         packs: <StickerPack>[

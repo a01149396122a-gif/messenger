@@ -56,7 +56,10 @@ class _FakeStore extends StickerStore {
       {required bool isFavorite}) async {
     calls.add('toggleFavorite:$stickerId:$isFavorite');
     favorites = isFavorite
-        ? <String>[for (final id in favorites) if (id != stickerId) id]
+        ? <String>[
+            for (final id in favorites)
+              if (id != stickerId) id
+          ]
         : <String>[stickerId, ...favorites];
     return !isFavorite;
   }
@@ -140,34 +143,32 @@ void main() {
 
   // ------------------------------------------------------------------ أرقام
 
-  testWidgets('أرقام APK: اللوحة 230dp وشريط التابات 44dp', (tester) async {
+  testWidgets('أرقام APK: اللوحة 230dp وشريط التابات 64dp', (tester) async {
     await open(tester);
 
     // اللوحة: `emoji_view` = 230dp (0x7f0e085f) بقت **الحد الأدنى**.
-    // الهيدر بقى صفّين (عنوان+وصف / بحث) بدل صف واحد مزنوق، والشبكة
-    // بتوسّع لصفّين كاملين — الصف الناقص تحت شريط التابات هو العيب اللي
-    // اتصلح. الارتفاع المتوقع بيتحسب من نفس التوكنز.
+    // الهيدر 40dp، والشبكة تعرض 3 صفوف كاملة حسب العرض، والسلة 64dp.
+    // الارتفاع المتوقع بيتحسب من نفس الثوابت.
     final panel = find.byKey(const ValueKey<String>('sticker_panel'));
     expect(
       tester.getSize(panel).height,
       StickerPanelMetrics.panelHeightFor(412),
-      reason: 'اللوحة = هيدر صفّين + شبكة صفّين كاملين + شريط التابات',
+      reason: 'اللوحة = هيدر + شبكة 3 صفوف كاملة + شريط التابات',
     );
     expect(tester.getSize(panel).height, greaterThanOrEqualTo(230),
         reason: 'مساحة الملصقات ما نزلتش تحت رقم الـAPK (230dp)');
 
-    // شريط التابات: `footer_toolbar_cont` = 44dp (0x7f070d6e).
-    // شريط الحزم بقى أيقونات تحت (فريم g_296)، وارتفاعه 44dp زي الـAPK.
+    // شريط الحزم أسفل الشبكة، وارتفاعه 64dp.
     final strip = find.byKey(const ValueKey<String>('sticker_tabs_bar'));
-    expect(tester.getSize(strip).height, 44,
-        reason: 'شريط التابات 44dp من الـAPK');
+    expect(tester.getSize(strip).height, 64, reason: 'شريط التابات 64dp');
   });
 
   // -------------------------------------------------------------- الوظيفي
 
   testWidgets('تاب المفضلة بيعرض الملصقات المفضلة', (tester) async {
     await open(tester, favorites: <String>['s2']);
-    await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_favorites')));
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_tab_favorites')));
     await tester.pump(const Duration(milliseconds: 300));
 
     // المفضلة فيها s2 بس: الحالة الفاضية مش ظاهرة، والشبكة فيها بلاطة.
@@ -178,6 +179,11 @@ void main() {
 
   testWidgets('تاب الأخيرة فاضي بيشرح نفسه', (tester) async {
     await open(tester);
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_recents')));
     // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
     for (var i = 0; i < 10; i++) {
@@ -209,14 +215,16 @@ void main() {
     await tester.tap(star);
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(store.calls.where((c) => c.startsWith('toggleFavorite')), isNotEmpty);
+    expect(
+        store.calls.where((c) => c.startsWith('toggleFavorite')), isNotEmpty);
     verdict('نجمة المفضلة', 'شغال',
         store.calls.firstWhere((c) => c.startsWith('toggleFavorite')));
   });
 
   testWidgets('الضغط المطوّل على الحزمة بيحذفها بعد تأكيد', (tester) async {
     final (store, _) = await open(tester);
-    await tester.longPress(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
+    await tester
+        .longPress(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -236,8 +244,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     // الأسهم اتشالت من الشريط (فريم g_296)؛ الترتيب بقى من شيت الضغط
     // المطوّل على ملصق.
-    await tester.longPress(
-        find.byKey(const ValueKey<String>('sticker_tile_s3')));
+    await tester
+        .longPress(find.byKey(const ValueKey<String>('sticker_tile_s3')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -281,7 +289,8 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-    expect(find.byKey(const ValueKey<String>('pack_tab_pack-a')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('pack_tab_pack-a')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
     await tester.pump(const Duration(milliseconds: 300));
@@ -330,7 +339,7 @@ void main() {
 
     await open(tester, importService: importService);
     await tester
-        .tap(find.byKey(const ValueKey<String>('sticker_tab_manage')));
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -366,7 +375,7 @@ void main() {
     // ٢) زرار .wastickers: مسار تاني خالص
     // (`startWastickersImportFromDevice` — مفيش تست تاني بيلمسه).
     await tester
-        .tap(find.byKey(const ValueKey<String>('sticker_tab_manage')));
+        .tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

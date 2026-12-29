@@ -243,21 +243,9 @@ class StickerImportService {
         reject(StickerRejectReason.unreadable);
         continue;
       }
-      final info = parseWebpHeader(head.bytes);
-      if (info == null) {
-        reject(head.bytes.isEmpty
-            ? StickerRejectReason.empty
-            : StickerRejectReason.notWebp);
-        continue;
-      }
-      // الحجم من الملف نفسه مش من اللي المنتقي قاله: هو اللي هيروح
-      // للسيرفر، وهو اللي الباكت بيرفضه لو عدّى 512 ك.ب.
-      if (head.length > stickerMaxBytes) {
-        reject(StickerRejectReason.tooLarge);
-        continue;
-      }
-      if (info.width > stickerMaxSide || info.height > stickerMaxSide) {
-        reject(StickerRejectReason.tooBig);
+      final validation = validateSticker(bytes: head.bytes, size: head.length);
+      if (!validation.passed) {
+        reject(validation.reason!);
         continue;
       }
       valid.add(_ValidSticker(candidate: candidate));

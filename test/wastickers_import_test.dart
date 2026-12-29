@@ -38,7 +38,8 @@ Uint8List _zip(Map<String, List<int>> entries) {
 }
 
 /// حزمة سليمة: ٣ ملصقات بترتيب معيّن + أيقونة.
-Uint8List _validPack({List<String> files = const <String>['zebra', 'apple', 'moon']}) {
+Uint8List _validPack(
+    {List<String> files = const <String>['zebra', 'apple', 'moon']}) {
   final entries = <String, List<int>>{
     'manifest.json': utf8.encode(jsonEncode(<String, Object?>{
       'sticker_packs': <Map<String, Object?>>[
@@ -193,7 +194,8 @@ void main() {
           '$uid/pack-1/moon.webp',
         ],
       );
-      expect(sink.rows.map((r) => r['emojis']).toList(), <String>['e0', 'e1', 'e2']);
+      expect(sink.rows.map((r) => r['emojis']).toList(),
+          <String>['e0', 'e1', 'e2']);
       expect(sink.rows.every((r) => r['pack_id'] == 'pack-1'), isTrue);
 
       // النداءات بترتيبها: الحزمة، الأيقونة، الملصقات، الصفوف، التركيب.
@@ -225,7 +227,24 @@ void main() {
       final service = WastickersImportService(sink: sink);
       final outcome = await service.run(
         uid: uid,
-        bytes: _validPack(files: const <String>['tray', 'cat']),
+        bytes: _zip(<String, List<int>>{
+          'manifest.json': utf8.encode(jsonEncode(<String, Object?>{
+            'sticker_packs': <Map<String, Object?>>[
+              <String, Object?>{
+                'name': 'حزمة',
+                'publisher': 'أحمد',
+                'tray_image_file': 'tray-icon.webp',
+                'stickers': <Map<String, Object?>>[
+                  <String, Object?>{'image_file': 'tray.webp'},
+                  <String, Object?>{'image_file': 'cat.webp'},
+                ],
+              },
+            ],
+          })),
+          'tray-icon.webp': _webp(96, 96),
+          'tray.webp': _webp(512, 512),
+          'cat.webp': _webp(512, 512),
+        }),
       );
 
       expect(outcome.error, isNull);
@@ -239,13 +258,14 @@ void main() {
     test('PNG بيتحوّل لـWebP قبل الرفع، والناتج هو اللي بيترفع', () async {
       final sink = _FakeSink();
       final converted = _webp(512, 512, size: 4096);
+      final convertedTray = _webp(96, 96, size: 4096);
       var conversionCalls = 0;
       final service = WastickersImportService(
         sink: sink,
         converter: (Uint8List bytes) async {
           conversionCalls++;
           expect(sniffImageKind(bytes), ImageKind.png);
-          return converted;
+          return conversionCalls == 1 ? converted : convertedTray;
         },
       );
 
@@ -270,7 +290,7 @@ void main() {
   });
 
   group('الرفض قبل أي كتابة', () {
-    test('ملصق أكبر من ٥١٢ كيلوبايت: رسالة واضحة ومفيش أي صف', () async {
+    test('ملصق أكبر من ١٠٠ كيلوبايت: رسالة واضحة ومفيش أي صف', () async {
       final sink = _FakeSink();
       final service = WastickersImportService(sink: sink);
 
@@ -282,14 +302,14 @@ void main() {
           'stickers': <Object?>['big.webp'],
         })),
         'tray.webp': _webp(96, 96),
-        'big.webp': _webp(512, 512, size: stickerMaxBytes + 1),
+        'big.webp': _webp(512, 512, size: stickerMaxBytes),
       });
 
       final outcome = await service.run(uid: uid, bytes: pack);
 
       expect(outcome.error, isNotNull);
       expect(outcome.error, contains('big.webp'));
-      expect(outcome.error, contains('٥١٢'));
+      expect(outcome.error, contains('١٠٠'));
       expect(outcome.added, 0);
       // مفيش حزمة نص مبنية: ولا نداء واحد للسيرفر.
       expect(sink.calls, isEmpty);
@@ -336,12 +356,12 @@ void main() {
       expect(sink.calls, isEmpty);
     });
 
-    test('تحويل طلع أكبر من ٥١٢ كيلوبايت: مرفوض', () async {
+    test('تحويل طلع أكبر من ١٠٠ كيلوبايت: مرفوض', () async {
       final sink = _FakeSink();
       final service = WastickersImportService(
         sink: sink,
         converter: (Uint8List bytes) async =>
-            _webp(512, 512, size: stickerMaxBytes + 10),
+            _webp(512, 512, size: stickerMaxBytes),
       );
 
       final pack = _zip(<String, List<int>>{

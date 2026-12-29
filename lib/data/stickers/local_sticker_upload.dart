@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -7,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../offline_error.dart';
-import '../sticker_import.dart' show validateSticker;
+import '../sticker_import.dart' show stickerMaxBytes, validateSticker;
 import '../sticker_import_service.dart';
 import '../sticker_store.dart';
 
@@ -30,9 +31,7 @@ class LocalStickerUpload {
 
   static final LocalStickerUpload instance = LocalStickerUpload();
 
-  /// حد البكت نفسه (`file_size_limit` في patch_023). الرفع فوقه بيترفض
-  /// من التخزين برسالة مش واضحة، فبنقوله للمستخدم بنفسنا.
-  static const int maxFileBytes = 524288;
+  /// نفس حد واتساب Help Center، 2026-12-29، مصدره sticker_import.dart.
 
   static const String _packKeyPrefix = 'local_sticker_server_pack_v1';
   static const String _pathKeyPrefix = 'local_sticker_server_path_v1';
@@ -43,7 +42,8 @@ class LocalStickerUpload {
     required String userId,
     required String packKey,
     required String fileName,
-  }) => (
+  }) =>
+      (
         path: '$_pathKeyPrefix:$userId:$packKey/$fileName',
         pack: '$_packKeyPrefix:$userId:$packKey',
       );
@@ -97,7 +97,8 @@ class LocalStickerUpload {
     final String webpName = safeName.toLowerCase().endsWith('.webp')
         ? '${safeName.substring(0, safeName.length - 5)}.webp'
         : '$safeName.webp';
-    final String serverFileName = webpName == '.webp' ? 'sticker.webp' : webpName;
+    final String serverFileName =
+        webpName == '.webp' ? 'sticker.webp' : webpName;
 
     final prefs = await SharedPreferences.getInstance();
     final keys = cacheKeysFor(
@@ -119,16 +120,16 @@ class LocalStickerUpload {
       if (!await file.exists()) {
         throw const LocalStickerUploadException('الملصق مش موجود على الجهاز.');
       }
-      if (await file.length() > maxFileBytes) {
+      if (await file.length() > stickerMaxBytes) {
         throw const LocalStickerUploadException(
-          'حجم الملصق أكبر من المسموح به.',
+          'الملصق لازم يكون ٥١٢×٥١٢ وأقل من ١٠٠ كيلوبايت.',
         );
       }
       bytes = await file.readAsBytes();
-      if (bytes.length > maxFileBytes ||
+      if (bytes.length > stickerMaxBytes ||
           !validateSticker(bytes: bytes, size: bytes.length).passed) {
         throw const LocalStickerUploadException(
-          'ملف الملصق غير صالح أو أكبر من المسموح به.',
+          'الملصق لازم يكون ٥١٢×٥١٢ وأقل من ١٠٠ كيلوبايت.',
         );
       }
     } on LocalStickerUploadException {
@@ -235,18 +236,30 @@ class LocalStickerUpload {
     String emojis,
     SharedPreferences prefs,
   ) async {
+    final key = '$_positionKeyPrefix:$packId';
     try {
-      final key = '$_positionKeyPrefix:$packId';
-      final next = prefs.getInt(key) ?? 0;
-      await prefs.setInt(key, next + 1);
+      // بعد حذف آخر عنصر أو إعادة تثبيت التطبيق ممكن يبقى عدّاد prefs
+      // قديمًا. خُد أعلى موضع من السيرفر عشان ما نعيدش استخدام موضع موجود.
+      final rows = await db
+          .from('stickers')
+          .select('position')
+          .eq('pack_id', packId)
+          .order('position', ascending: false)
+          .limit(1);
+      final int latest = rows.isNotEmpty
+          ? (rows.first['position'] as num?)?.toInt() ?? -1
+          : -1;
+      final int next = math.max(prefs.getInt(key) ?? 0, latest + 1).toInt();
       await db.from('stickers').insert(<String, dynamic>{
         'pack_id': packId,
         'path': path,
         'emojis': emojis,
         'position': next,
       });
+      await prefs.setInt(key, next + 1);
     } catch (_) {
-      // الصف مش شرط للإرسال، والمسار نفسه مرفوع خلاص.
+      // فشل تسجيل الصف ما يمنعش إرسال الملصق؛ بس ما نخزّنش موضع محلي
+      // تخميني يقدر يعمل تكرار في الرفع الجاي.
     }
   }
 

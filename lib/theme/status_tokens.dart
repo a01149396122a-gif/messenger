@@ -335,9 +335,8 @@ const Duration statusReadTimeout = Duration(seconds: 10);
 /// فشلت بدل ما يفضل مستني.
 const Duration statusPublishTimeout = Duration(seconds: 45);
 
-/// أقصى مدة فيديو حالة — ٦٠ ثانية زي واتساب، ونفس قيد الداتابيز
-/// (`statuses_duration_check`: 0..60000). الفيديو الأطول بيترفض قبل الرفع
-/// برسالة واضحة بدل ما الصف يترفض في الداتابيز من غير سبب مفهوم.
+/// أقصى مدة فيديو الحالة: ٦٠٬٠٠٠ms، مطابقة لقيد السيرفر في
+/// `supabase/patch_037_statuses.sql`. لازم يتغيّرا معًا.
 const int statusVideoMaxMs = 60000;
 
 /// مدة عرض فيديو الحالة لما الداتابيز مفيهاش `duration_ms` (صف قديم، أو ملف
@@ -347,8 +346,8 @@ const Duration statusVideoFallbackDuration =
     Duration(milliseconds: statusVideoMaxMs);
 
 /// رسالة الفيديو الأطول من الحد — نص واحد تستخدمه شاشة النشر في كل مكان.
-const String statusVideoTooLongMessage =
-    'الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر';
+String get statusVideoTooLongMessage =>
+    'الفيديو أطول من ${Ar.number(statusVideoMaxMs ~/ 1000)} ثانية — اختار مقطع أقصر';
 
 /// «1:05» — مدة بالملي ثانية على شكل دقايق:ثواني.
 ///

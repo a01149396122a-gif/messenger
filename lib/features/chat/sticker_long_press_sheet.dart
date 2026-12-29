@@ -38,6 +38,7 @@ Future<void> showStickerActions(
   required Future<void> Function() onDelete,
   bool canAddToPack = false,
   bool canEdit = false,
+  bool canOpenPack = true,
   bool sharedAcrossPacks = false,
   Future<void> Function()? onAddToPack,
   Future<void> Function()? onEdit,
@@ -57,6 +58,7 @@ Future<void> showStickerActions(
       canDelete: canDelete,
       canAddToPack: canAddToPack && onAddToPack != null,
       canEdit: canEdit && onEdit != null,
+      canOpenPack: canOpenPack,
       sharedAcrossPacks: sharedAcrossPacks,
       onToggleFavorite: onToggleFavorite,
       onOpenPack: onOpenPack,
@@ -78,6 +80,7 @@ class _StickerActionSheet extends StatefulWidget {
     required this.canDelete,
     required this.canAddToPack,
     required this.canEdit,
+    required this.canOpenPack,
     required this.sharedAcrossPacks,
     required this.onToggleFavorite,
     required this.onOpenPack,
@@ -95,6 +98,7 @@ class _StickerActionSheet extends StatefulWidget {
   final bool canDelete;
   final bool canAddToPack;
   final bool canEdit;
+  final bool canOpenPack;
 
   /// الملصق موجود في أكتر من حزمة (نفس المسار). ساعتها «إزالة» بتشيله من
   /// الحزمة دي بس، والحزم التانية بتفضل فيها — والرسالة لازم تقول كده.
@@ -155,7 +159,8 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                     if (widget.canFavorite)
                       _row(
                         key: const Key('sticker-action-favorite'),
-                        icon: _favorite ? Icons.favorite : Icons.favorite_border,
+                        icon:
+                            _favorite ? Icons.favorite : Icons.favorite_border,
                         label: _favorite ? 'شيل من المفضلة' : 'ضيف للمفضلة',
                         color: _favorite ? context.colors.accentGold : null,
                         onTap: () async {
@@ -170,7 +175,8 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                         icon: Icons.add_box_outlined,
                         label: 'إضافة إلى حزمة الملصقات',
                         onTap: () async {
-                          final Future<void> Function()? run = widget.onAddToPack;
+                          final Future<void> Function()? run =
+                              widget.onAddToPack;
                           if (run == null) return;
                           Navigator.of(context).pop();
                           await run();
@@ -188,15 +194,16 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                           await run();
                         },
                       ),
-                    _row(
-                      key: const Key('sticker-action-open-pack'),
-                      icon: Icons.grid_view_rounded,
-                      label: 'عرض حزمة الملصقات',
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        widget.onOpenPack();
-                      },
-                    ),
+                    if (widget.canOpenPack)
+                      _row(
+                        key: const Key('sticker-action-open-pack'),
+                        icon: Icons.grid_view_rounded,
+                        label: 'عرض حزمة الملصقات',
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          widget.onOpenPack();
+                        },
+                      ),
                     if (widget.canReorder)
                       _row(
                         key: const Key('sticker-action-move-top'),
@@ -214,7 +221,8 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                         label: 'إزالة',
                         color: context.colors.danger,
                         onTap: () async {
-                          final NavigatorState navigator = Navigator.of(context);
+                          final NavigatorState navigator =
+                              Navigator.of(context);
                           final sure = await showAppDialog<bool>(
                             context: context,
                             builder: (dialogContext) => AlertDialog(
@@ -232,7 +240,8 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                                   child: const Text('إلغاء'),
                                 ),
                                 TextButton(
-                                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(true),
                                   child: const Text('شيله'),
                                 ),
                               ],
@@ -254,7 +263,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
   }
 
   Widget _stickerPreview() {
-    const double side = 140;
+    const double side = Sizes.stickerDisplaySide;
     return SizedBox(
       height: side,
       child: Center(

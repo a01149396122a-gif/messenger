@@ -13,6 +13,19 @@ const String _userB = '10000000-0000-4000-8000-000000000002';
 const String _packA = '20000000-0000-4000-8000-000000000001';
 const String _packB = '20000000-0000-4000-8000-000000000002';
 
+// Fixture bytes exercise the header validator only, not WebP decoding.
+Uint8List _webp512() {
+  final bytes = Uint8List(4096);
+  bytes.setRange(0, 4, 'RIFF'.codeUnits);
+  bytes.setRange(8, 12, 'WEBP'.codeUnits);
+  bytes.setRange(12, 16, 'VP8X'.codeUnits);
+  bytes[24] = 0xFF;
+  bytes[25] = 0x01;
+  bytes[27] = 0xFF;
+  bytes[28] = 0x01;
+  return bytes;
+}
+
 Future<void> _signIn(SupabaseClient client, String userId) async {
   final Session session = Session(
     accessToken: 'token-$userId',
@@ -44,8 +57,7 @@ void main() {
     final HttpServer server =
         await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final Map<String, String> packsByUser = <String, String>{};
-    final List<Map<String, dynamic>> stickerRows =
-        <Map<String, dynamic>>[];
+    final List<Map<String, dynamic>> stickerRows = <Map<String, dynamic>>[];
     final List<String> objectPaths = <String>[];
     final List<String> mimeTypes = <String>[];
     final List<String> upsertHeaders = <String>[];
@@ -76,7 +88,11 @@ void main() {
         request.response
           ..statusCode = HttpStatus.created
           ..write('[]');
-      } else if (path == '/rest/v1/stickers') {
+      } else if (path == '/rest/v1/stickers' && request.method == 'GET') {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..write('[]');
+      } else if (path == '/rest/v1/stickers' && request.method == 'POST') {
         stickerRows.add(jsonDecode(utf8.decode(body)) as Map<String, dynamic>);
         request.response
           ..statusCode = HttpStatus.created
@@ -113,8 +129,7 @@ void main() {
     try {
       final Directory packDir = Directory('${temp.path}/stickers/local-pack')
         ..createSync(recursive: true);
-      final Uint8List webp = await File('assets/stickers/fluent/love_16.webp')
-          .readAsBytes();
+      final Uint8List webp = _webp512();
       final File localFile = File('${packDir.path}/cat.webp')
         ..writeAsBytesSync(webp);
       final StickerItem recent = StickerItem(
@@ -136,7 +151,8 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(packsByUser.keys.toSet(), <String>{_userA, _userB});
       expect(objectPaths, hasLength(2));
-      expect(objectPaths.every((String path) => path.endsWith('_cat.webp')), isTrue);
+      expect(objectPaths.every((String path) => path.endsWith('_cat.webp')),
+          isTrue);
       expect(mimeTypes, <String>['image/webp', 'image/webp']);
       expect(
         upsertHeaders.every((String value) => value.toLowerCase() != 'true'),

@@ -74,7 +74,10 @@ StickerPack _pack(String id, String name, int count) => StickerPack(
       name: name,
       stickers: <StickerItem>[
         for (var i = 0; i < count; i++)
-          StickerItem(id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
+          StickerItem(
+            id: '$id-$i',
+            path: 'https://example.invalid/$id-$i.webp',
+          ),
       ],
     );
 
@@ -110,6 +113,45 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('shots/qa/sticker_panel_${tag}_412.png'),
+    );
+  });
+
+  testWidgets('لوحة الملصقات — 360 بثلاثة صفوف', skip: !_fontsReady,
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final base = AppTheme.dark();
+    final store = _Store(<StickerPack>[
+      _pack('pack-a', 'حزمة أ', 12),
+      _pack('pack-b', 'حزمة ب', 6),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: base.copyWith(
+        textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
+      ),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(body: StickerPickerSheet(store: store)),
+      ),
+    ));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey<String>('sticker_panel')))
+          .height,
+      closeTo(320.4, 0.1),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('shots/qa/sticker_panel_${tag}_360.png'),
     );
   });
 }

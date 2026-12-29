@@ -221,7 +221,7 @@ class _StickerEditScreenState extends State<StickerEditScreen> {
   }
 
   Widget _preview() {
-    const double side = 140;
+    const double side = Sizes.stickerDisplaySide;
     return SizedBox(
       height: side,
       child: Center(

@@ -73,7 +73,10 @@ String _officialManifest({
                   'image_file': 'apple.webp',
                   'emojis': <String>['🍎', '🍏'],
                 },
-                <String, Object?>{'image_file': 'moon.webp', 'emojis': <String>[]},
+                <String, Object?>{
+                  'image_file': 'moon.webp',
+                  'emojis': <String>[]
+                },
               ],
         },
       ],
@@ -183,8 +186,8 @@ void main() {
       }
     }
 
-    test('ملصق أكبر من ٥١٢ كيلوبايت بيترفض برسالة واضحة', () {
-      final big = _webp(512, 512, size: stickerMaxBytes + 1);
+    test('ملصق ١٠٠ كيلوبايت بالظبط بيتـرفض برسالة واضحة', () {
+      final big = _webp(512, 512, size: stickerMaxBytes);
       final bytes = _zip(<String, List<int>>{
         'manifest.json': utf8.encode(jsonEncode(<String, Object?>{
           'name': 'P',
@@ -317,8 +320,7 @@ void main() {
 
     test('حزمة متحركة مرفوضة (نطاق patch_023 ثابت بس)', () {
       final bytes = _zip(<String, List<int>>{
-        'manifest.json':
-            utf8.encode(_officialManifest(animated: true)),
+        'manifest.json': utf8.encode(_officialManifest(animated: true)),
         'tray.webp': _webp(96, 96),
         'zebra.webp': _webp(512, 512),
         'apple.webp': _webp(512, 512),
@@ -410,7 +412,8 @@ void main() {
       expect(sniffImageKind(_webp(10, 10)), ImageKind.webp);
       expect(sniffImageKind(_png()), ImageKind.png);
       expect(sniffImageKind(_jpeg()), ImageKind.jpeg);
-      expect(sniffImageKind(Uint8List.fromList(<int>[1, 2, 3])), ImageKind.unknown);
+      expect(sniffImageKind(Uint8List.fromList(<int>[1, 2, 3])),
+          ImageKind.unknown);
     });
 
     test('أسماء المسارات الآمنة', () {

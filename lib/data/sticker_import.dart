@@ -1,11 +1,23 @@
 import 'dart:typed_data';
 import '../design/numerals.dart';
 
-/// حدود الملصق — نفس أرقام patch_023 بالحرف: الباكت `stickers` مسجل
-/// عليه `file_size_limit = 524288` و`allowed_mime_types = image/webp`،
-/// فالرفض هنا بيحصل قبل الشبكة وبنفس الحد اللي السيرفر بيرفض بيه.
-const int stickerMaxBytes = 512 * 1024;
-const int stickerMaxSide = 512;
+/// من واتساب Help Center (https://faq.whatsapp.com/4148445205479237/?cms_platform=android
+/// وhttps://faq.whatsapp.com/1056840314992666/?cms_platform=android)، 2026-12-29.
+const int stickerRequiredSide = 512;
+const int stickerMaxBytes = 100000;
+
+/// حدود أيقونة الحزمة الثابتة من واتساب Help Center
+/// (https://faq.whatsapp.com/4148445205479237/?cms_platform=android)، 2026-12-29.
+const int stickerTrayRequiredSide = 96;
+const int stickerTrayMaxBytes = 50000;
+
+/// تحقق منفصل لأيقونة الحزمة؛ مش بتتطبق عليها قيود جسم الملصق.
+bool validateStickerTray({required Uint8List bytes, required int size}) {
+  if (size <= 0 || bytes.isEmpty || size >= stickerTrayMaxBytes) return false;
+  final info = parseWebpHeader(bytes);
+  return info?.width == stickerTrayRequiredSide &&
+      info?.height == stickerTrayRequiredSide;
+}
 
 /// أقصى طول لاسم الباكت (قيد `sticker_pack_name_len` في الداتابيز).
 const int stickerPackNameMaxLength = 60;
@@ -40,8 +52,10 @@ extension StickerRejectReasonText on StickerRejectReason {
   String get arabic => switch (this) {
         StickerRejectReason.empty => 'الملف فاضي',
         StickerRejectReason.notWebp => 'مش WebP (البصمة مش RIFF/WEBP)',
-        StickerRejectReason.tooLarge => 'أكبر من ٥١٢ كيلوبايت',
-        StickerRejectReason.tooBig => 'أكبر من ٥١٢ بكسل في البعد',
+        StickerRejectReason.tooLarge =>
+          'حجم الملصق لازم يكون أقل من ١٠٠ كيلوبايت',
+        StickerRejectReason.tooBig =>
+          'مقاس الملصق لازم يكون ٥١٢×٥١٢ بكسل بالظبط',
         StickerRejectReason.unreadable => 'الملف مش مقروء',
         StickerRejectReason.uploadFailed => 'الرفع فشل',
       };
@@ -112,19 +126,15 @@ WebpInfo? parseWebpHeader(Uint8List bytes) {
       return WebpInfo(width: width, height: height);
     case 'VP8L':
       if (bytes[20] != 0x2F) return null;
-      final bits = bytes[21] |
-          (bytes[22] << 8) |
-          (bytes[23] << 16) |
-          (bytes[24] << 24);
+      final bits =
+          bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24);
       final width = (bits & 0x3FFF) + 1;
       final height = ((bits >> 14) & 0x3FFF) + 1;
       return WebpInfo(width: width, height: height);
     case 'VP8X':
       final flags = bytes[20];
-      final width =
-          (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1;
-      final height =
-          (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1;
+      final width = (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1;
+      final height = (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1;
       return WebpInfo(
         width: width,
         height: height,
@@ -149,10 +159,10 @@ StickerValidation validateSticker({
   if (info == null) {
     return const StickerValidation.rejected(StickerRejectReason.notWebp);
   }
-  if (size > stickerMaxBytes) {
+  if (size >= stickerMaxBytes) {
     return const StickerValidation.rejected(StickerRejectReason.tooLarge);
   }
-  if (info.width > stickerMaxSide || info.height > stickerMaxSide) {
+  if (info.width != stickerRequiredSide || info.height != stickerRequiredSide) {
     return const StickerValidation.rejected(StickerRejectReason.tooBig);
   }
   return StickerValidation.ok(info.width, info.height);
@@ -178,8 +188,10 @@ int naturalCompare(String a, String b) {
       while (j < right.length && _isDigit(right.codeUnitAt(j))) {
         j++;
       }
-      final na = left.substring(startI, i).replaceFirst(RegExp(r'^0+(?=\d)'), '');
-      final nb = right.substring(startJ, j).replaceFirst(RegExp(r'^0+(?=\d)'), '');
+      final na =
+          left.substring(startI, i).replaceFirst(RegExp(r'^0+(?=\d)'), '');
+      final nb =
+          right.substring(startJ, j).replaceFirst(RegExp(r'^0+(?=\d)'), '');
       if (na.length != nb.length) return na.length - nb.length;
       final byValue = na.compareTo(nb);
       if (byValue != 0) return byValue;

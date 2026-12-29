@@ -14,6 +14,7 @@ class StickerItem {
     this.localFilePath,
     this.localPackKey,
     this.localPackName,
+    this.position,
   });
 
   final String id;
@@ -29,11 +30,25 @@ class StickerItem {
   /// اسم الحزمة المحلية — بيتستخدم كاسم للحزمة على السيرفر أول إرسال.
   final String? localPackName;
 
+  /// موضع صف الملصق على السيرفر. null للحزم المحلية/الأخيرة أو بيانات قديمة.
+  final int? position;
+
   /// هل ده ملف محلي (مش مسار على التخزين)؟
   ///
   /// المسار المحلي دايمًا مطلق (`/data/user/0/...`)، ومسار التخزين نسبي
   /// (`<uid>/<pack>/<file>`)، فالبادئة كفاية للتفريق.
   bool get isLocalFile => (localFilePath ?? path).startsWith('/');
+}
+
+/// موضع آمن للإضافة بعد أعلى position موجود، مش طول القائمة.
+/// حذف عنصر من النص يترك فجوة؛ استخدام `length` كان يعيد استعمال موضع موجود.
+int nextStickerPosition(List<StickerItem> stickers) {
+  var highest = -1;
+  for (var i = 0; i < stickers.length; i++) {
+    final int current = stickers[i].position ?? i;
+    if (current > highest) highest = current;
+  }
+  return highest + 1;
 }
 
 /// باكت ملصقات.
@@ -216,6 +231,7 @@ class StickerStore {
           id: row['id'] as String,
           path: (row['path'] as String?) ?? '',
           emojis: (row['emojis'] as String?) ?? '',
+          position: (row['position'] as num?)?.toInt(),
         ));
       }
       return <StickerPack>[

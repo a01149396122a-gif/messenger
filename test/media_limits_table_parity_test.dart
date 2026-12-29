@@ -67,7 +67,7 @@ void main() {
     expect(transcode, greaterThan(0));
     final String before =
         src.substring(transcode - 900 < 0 ? 0 : transcode - 900, transcode);
-    expect(before, contains('originalSize > maxUploadBytes'),
+    expect(before, contains('originalSize > rawImageMaxBytes'),
         reason: 'فحص الخام لازم يكون بالسقف العام مش بحد الصورة');
     final int afterLimit = src.indexOf('converted.size > imageMaxBytes');
     expect(afterLimit, greaterThan(transcode),

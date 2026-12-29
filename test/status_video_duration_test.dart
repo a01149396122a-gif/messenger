@@ -110,7 +110,7 @@ void main() {
 
   testWidgets('فيديو أطول من ٦٠ ثانية بيتقفل عند الحد', (tester) async {
     final repository = FakeStatusRepository();
-    // صف قديم/غريب بمدة أكبر من قيد الداتابيز: العارض بيقصّها على الحد.
+    // صف قديم/غريب بمدة أكبر من حد العميل: العارض بيقصّها على ٦٠ ثانية.
     final video = fakeVideoStatus(
       id: 'b1',
       userId: 'b',

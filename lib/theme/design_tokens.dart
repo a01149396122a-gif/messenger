@@ -61,13 +61,13 @@ abstract final class AppFonts {
   /// نسخة من الثيم بخط المحادثة بدل خط النظام. الشاشات بتستخدم الدالة دي
   /// بدل ما تكتب اسم الخط بنفسها.
   static ThemeData withChatFont(ThemeData base) => base.copyWith(
-    textTheme: base.textTheme.apply(
-      fontFamily: chatFontOverride ?? chatFamily,
-      // البدائل ضرورية: Naskh مفيهوش حروف لاتينية، ومن غيرها المتصفح
-      // بيرسم «QA Test» بخط سيريف (Times) جوّه واجهة عربية.
-      fontFamilyFallback: chatFallback,
-    ),
-  );
+        textTheme: base.textTheme.apply(
+          fontFamily: chatFontOverride ?? chatFamily,
+          // البدائل ضرورية: Naskh مفيهوش حروف لاتينية، ومن غيرها المتصفح
+          // بيرسم «QA Test» بخط سيريف (Times) جوّه واجهة عربية.
+          fontFamilyFallback: chatFallback,
+        ),
+      );
 
   /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
   /// ولا لاتينية): بنروح لأول خط على الجهاز/المتصفح فيه الحرف.
@@ -87,7 +87,6 @@ abstract final class AppFonts {
   /// والأرقام، فالنص الإنجليزي جوّه واجهة عربية يطلع بخط التطبيق مش سيريف.
   static const List<String> chatFallback = <String>['Cairo', ...fallback];
 }
-
 
 /// ستايل أي نص صغير فيه أرقام عربية-هندية (شارات، عدّادات، تواريخ، مدد).
 ///
@@ -407,7 +406,8 @@ class AppColors extends ThemeExtension<AppColors> {
       onAccentGold: onAccentGold ?? this.onAccentGold,
       accentGoldBorder: accentGoldBorder ?? this.accentGoldBorder,
       accentGoldSubtle: accentGoldSubtle ?? this.accentGoldSubtle,
-      accentGoldOnBubbleOut: accentGoldOnBubbleOut ?? this.accentGoldOnBubbleOut,
+      accentGoldOnBubbleOut:
+          accentGoldOnBubbleOut ?? this.accentGoldOnBubbleOut,
       success: success ?? this.success,
       onSuccess: onSuccess ?? this.onSuccess,
       danger: danger ?? this.danger,
@@ -474,8 +474,10 @@ class AppColors extends ThemeExtension<AppColors> {
       onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
       accentGold: Color.lerp(accentGold, other.accentGold, t)!,
       onAccentGold: Color.lerp(onAccentGold, other.onAccentGold, t)!,
-      accentGoldBorder: Color.lerp(accentGoldBorder, other.accentGoldBorder, t)!,
-      accentGoldSubtle: Color.lerp(accentGoldSubtle, other.accentGoldSubtle, t)!,
+      accentGoldBorder:
+          Color.lerp(accentGoldBorder, other.accentGoldBorder, t)!,
+      accentGoldSubtle:
+          Color.lerp(accentGoldSubtle, other.accentGoldSubtle, t)!,
       accentGoldOnBubbleOut:
           Color.lerp(accentGoldOnBubbleOut, other.accentGoldOnBubbleOut, t)!,
       success: Color.lerp(success, other.success, t)!,
@@ -523,7 +525,8 @@ class AppColors extends ThemeExtension<AppColors> {
       mediaScrim: Color.lerp(mediaScrim, other.mediaScrim, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       mediaScrimSoft: Color.lerp(mediaScrimSoft, other.mediaScrimSoft, t)!,
-      mediaScrimStrong: Color.lerp(mediaScrimStrong, other.mediaScrimStrong, t)!,
+      mediaScrimStrong:
+          Color.lerp(mediaScrimStrong, other.mediaScrimStrong, t)!,
       onMediaSoft: Color.lerp(onMediaSoft, other.onMediaSoft, t)!,
       onMediaBorder: Color.lerp(onMediaBorder, other.onMediaBorder, t)!,
       onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
@@ -842,6 +845,7 @@ abstract final class Radii {
   static const double r24 = 24;
   static const double r28 = 28;
   static const double r32 = 32;
+
   /// دائرة كاملة (شارات، أقراص، أفاتار).
   static const double pill = 999;
 
@@ -986,6 +990,7 @@ abstract final class Sizes {
 
   /// ارتفاع شريط التقدم في عارض الحالة (شاشة ١١ في المواصفة).
   static const double progressBarHeight = 3;
+
   /// شارة غير المقروء في القايمة — (ي): 20×20.
   static const double unreadBadgeMin = 20;
   static const double storyRingWidth = 2.5;
@@ -1006,6 +1011,7 @@ abstract final class Sizes {
   static const double sheetHandleWidth = 36;
   static const double sheetHandleHeight = 4;
   static const double dividerThickness = 0.8;
+
   /// حجم علامة القراءة جوه الفقاعة: أصغر من سطر الوقت عشان تبقى علامة،
   /// مش نص.
   static const double tickIconInline = 11;
@@ -1105,6 +1111,9 @@ abstract final class Sizes {
   /// قطر نقطة التسجيل الحمراء.
   static const double recordingDotSize = 10;
 
+  /// الحد المرجعي لمقاس عرض الملصق في المحادثة والمعاينات؛ الخلايا الأصغر
+  /// (مثل شبكة الاختيار) تقيّده بقيود المساحة المتاحة بدل رقم مكرر.
+  static const double stickerDisplaySide = 140;
 
   /// أدنى مقاس لخلية ملصق في شبكة الملصقات.
   static const double stickerTileMin = 88;
@@ -1233,15 +1242,78 @@ abstract final class MessageOverlayMetrics {
 
   /// الإيموجي اللي بتفتحهم «+».
   static const List<String> extraReactions = <String>[
-    '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
-    '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
-    '😘', '😗', '😚', '😙', '🥲', '😋', '😛', '😜',
-    '🤪', '😝', '🤗', '🤭', '🤫', '🤔', '😐', '😑',
-    '😶', '😏', '😒', '🙄', '😬', '😮‍💨', '🤥', '😌',
-    '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
-    '👍', '👎', '👏', '🙌', '🤝', '🙏', '💪', '✌️',
-    '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
-    '🔥', '✨', '🎉', '😭', '😢', '😡', '🤬', '💔',
+    '😀',
+    '😃',
+    '😄',
+    '😁',
+    '😆',
+    '😅',
+    '🤣',
+    '😂',
+    '🙂',
+    '🙃',
+    '😉',
+    '😊',
+    '😇',
+    '🥰',
+    '😍',
+    '🤩',
+    '😘',
+    '😗',
+    '😚',
+    '😙',
+    '🥲',
+    '😋',
+    '😛',
+    '😜',
+    '🤪',
+    '😝',
+    '🤗',
+    '🤭',
+    '🤫',
+    '🤔',
+    '😐',
+    '😑',
+    '😶',
+    '😏',
+    '😒',
+    '🙄',
+    '😬',
+    '😮‍💨',
+    '🤥',
+    '😌',
+    '😔',
+    '😪',
+    '🤤',
+    '😴',
+    '😷',
+    '🤒',
+    '🤕',
+    '🤢',
+    '👍',
+    '👎',
+    '👏',
+    '🙌',
+    '🤝',
+    '🙏',
+    '💪',
+    '✌️',
+    '❤️',
+    '🧡',
+    '💛',
+    '💚',
+    '💙',
+    '💜',
+    '🖤',
+    '🤍',
+    '🔥',
+    '✨',
+    '🎉',
+    '😭',
+    '😢',
+    '😡',
+    '🤬',
+    '💔',
   ];
 }
 
@@ -1262,6 +1334,7 @@ abstract final class Opacities {
   static const double a12 = 0.12;
   static const double a14 = 0.14;
   static const double a16 = 0.16;
+
   /// شفافية خلفية الإيموجي المختار في شريط التفاعل.
   static const double a20 = 0.20;
   static const double a25 = 0.25;
@@ -1337,6 +1410,7 @@ abstract final class Layout {
 
 /// Strict 4/8/12/16/24/32 spacing scale.
 @immutable
+
 /// نصوص صف قائمة المحادثات — الأرقام من APK واتساب 2.26.49.1.
 ///
 /// الاسم `style 0x7f1502e4` = 17sp، والمعاينة `0x7f1502e0` (نمط
@@ -1651,12 +1725,12 @@ class AppShadows extends ThemeExtension<AppShadows> {
     return AppShadows(
       none: BoxShadow.lerpList(none, other.none, t) ?? const <BoxShadow>[],
       card: BoxShadow.lerpList(card, other.card, t) ?? const <BoxShadow>[],
-      floating:
-          BoxShadow.lerpList(floating, other.floating, t) ?? const <BoxShadow>[],
+      floating: BoxShadow.lerpList(floating, other.floating, t) ??
+          const <BoxShadow>[],
       bubble:
           BoxShadow.lerpList(bubble, other.bubble, t) ?? const <BoxShadow>[],
-      goldGlow:
-          BoxShadow.lerpList(goldGlow, other.goldGlow, t) ?? const <BoxShadow>[],
+      goldGlow: BoxShadow.lerpList(goldGlow, other.goldGlow, t) ??
+          const <BoxShadow>[],
     );
   }
 }

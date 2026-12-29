@@ -59,7 +59,7 @@ void main() {
   testWidgets('فيديو أطول من ٦٠ ثانية بيترفض برسالة واضحة قبل الرفع',
       (tester) async {
     final repository = FakeStatusRepository();
-    final media = videoWithDuration(90000);
+    final media = videoWithDuration(60001);
 
     await pumpComposer(
       tester,
@@ -71,7 +71,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     // الرسالة بتقول السبب، مش «النشر فشل».
-    expect(find.text('الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر'), findsOneWidget);
+    expect(find.text('الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر'),
+        findsOneWidget);
     // ومفيش رفع حصل ولا زرار نشر شغال.
     final button = tester.widget<TextButton>(
       find.widgetWithText(TextButton, 'نشر'),
@@ -93,7 +94,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر'), findsNothing);
+    expect(
+        find.text('الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر'), findsNothing);
 
     await tester.tap(find.text('نشر'));
     await tester.pump();
@@ -145,7 +147,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('الحالة أطول من الحد المسموح — قصّرها شوية'), findsOneWidget);
+    expect(
+        find.text('الحالة أطول من الحد المسموح — قصّرها شوية'), findsOneWidget);
     expect(repository.publishedText, isEmpty);
   });
 

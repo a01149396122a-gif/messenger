@@ -45,7 +45,8 @@ Map<String, dynamic> _media(String name, String mime) => <String, dynamic>{
 
 /// الرسايل كلها فيها «الشغل» أو لأ — عشان الفلترة تتقاس على مجموعة معروفة.
 List<ChatMessage> _fixture() => <ChatMessage>[
-      _m('t1', 1, 'friend', 'اهلا بيك في الشغل', 'text', const Duration(days: 40)),
+      _m('t1', 1, 'friend', 'اهلا بيك في الشغل', 'text',
+          const Duration(days: 40)),
       _m('t2', 2, 'me', 'الاجتماع بكرة', 'text', const Duration(days: 20)),
       _m('im', 3, 'friend', 'صورة من الرحلة', 'image', const Duration(days: 3),
           metadata: _media('a.jpg', 'image/jpeg')),
@@ -152,10 +153,8 @@ List<String> _highlighted(WidgetTester tester) {
   // بيمنع أي ظل تاني إنه يتحسب «تحديد نتيجة».
   final Finder rings = find.byWidgetPredicate((Widget w) {
     if (w is! Container || w.decoration is! BoxDecoration) return false;
-    final List<BoxShadow>? shadows =
-        (w.decoration! as BoxDecoration).boxShadow;
-    return shadows != null &&
-        shadows.any((BoxShadow s) => s.spreadRadius > 0);
+    final List<BoxShadow>? shadows = (w.decoration! as BoxDecoration).boxShadow;
+    return shadows != null && shadows.any((BoxShadow s) => s.spreadRadius > 0);
   });
   final List<String> out = <String>[];
   for (final Element e in rings.evaluate()) {
@@ -186,7 +185,7 @@ bool _highlightedContains(WidgetTester tester, String needle) =>
 Future<void> _openSearch(WidgetTester tester) async {
   await tester.tap(find.byTooltip('خيارات المحادثة').first);
   await _settle(tester);
-  await tester.tap(find.text('بحث في المحادثة').last);
+  await tester.tap(find.text('بحث').last);
   await _settle(tester);
 }
 
@@ -209,6 +208,28 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
+  testWidgets('سطح البحث معتم ونتائج الشات مقصوصة تحته', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+
+    final Finder chrome =
+        find.byKey(const ValueKey<String>('chat-search-chrome'));
+    final Finder results =
+        find.byKey(const ValueKey<String>('chat-results-clip'));
+    expect(find.byKey(const Key('chat-search-hint')), findsOneWidget);
+    expect(chrome, findsOneWidget);
+    expect(results, findsOneWidget);
+    expect(tester.getRect(results).top,
+        greaterThanOrEqualTo(tester.getRect(chrome).bottom));
+
+    await _query(tester, 'الشغل');
+    expect(_counter(tester), '١ من ٥');
+    expect(tester.getRect(results).top,
+        greaterThanOrEqualTo(tester.getRect(chrome).bottom));
+    expect(tester.takeException(), isNull);
+    await _finish(tester);
+  });
+
   testWidgets('فلتر النوع بيقلّل النتائج فعلًا', (tester) async {
     await _openChat(tester);
     await _openSearch(tester);
@@ -217,7 +238,8 @@ void main() {
         reason: '«الشغل» في ٥ رسايل: تلات نصوص، فيديو، ومستند');
 
     await _tapChip(tester, 'نص');
-    expect(_counter(tester), '١ من ٣', reason: 'النص بس: القديمة واللينك والنهاردة');
+    expect(_counter(tester), '١ من ٣',
+        reason: 'النص بس: القديمة واللينك والنهاردة');
 
     await _tapChip(tester, 'فيديو');
     expect(_counter(tester), '١ من ١', reason: 'فيديو واحد');
@@ -270,15 +292,18 @@ void main() {
         .length;
 
     await _tapChip(tester, 'اليوم');
-    expect(_counter(tester), '١ من ${Ar.number(since(const Duration(days: 1)))}',
+    expect(
+        _counter(tester), '١ من ${Ar.number(since(const Duration(days: 1)))}',
         reason: '«اليوم» = آخر ٢٤ ساعة');
 
     await _tapChip(tester, '٧ أيام');
-    expect(_counter(tester), '١ من ${Ar.number(since(const Duration(days: 7)))}',
+    expect(
+        _counter(tester), '١ من ${Ar.number(since(const Duration(days: 7)))}',
         reason: 'الفيديو (يومين) داخل');
 
     await _tapChip(tester, '٣٠ يوم');
-    expect(_counter(tester), '١ من ${Ar.number(since(const Duration(days: 30)))}',
+    expect(
+        _counter(tester), '١ من ${Ar.number(since(const Duration(days: 30)))}',
         reason: 'رسالة الأربعين يوم لسه برّه');
 
     await _tapChip(tester, 'أي وقت');
@@ -303,15 +328,13 @@ void main() {
     await _settle(tester);
 
     final DateTime today = DateTime.now();
-    final int onDay = _fixture()
-        .where((ChatMessage m) {
-          final DateTime local = m.createdAt.toLocal();
-          return m.content.contains('الشغل') &&
-              local.year == today.year &&
-              local.month == today.month &&
-              local.day == today.day;
-        })
-        .length;
+    final int onDay = _fixture().where((ChatMessage m) {
+      final DateTime local = m.createdAt.toLocal();
+      return m.content.contains('الشغل') &&
+          local.year == today.year &&
+          local.month == today.month &&
+          local.day == today.day;
+    }).length;
     expect(_counter(tester), '١ من ${Ar.number(onDay)}',
         reason: 'رسايل النهاردة بس (فلتر يوم بالتقويم)');
     expect(find.widgetWithText(InputChip, 'تاريخ'), findsNothing,

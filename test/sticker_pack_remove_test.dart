@@ -106,9 +106,9 @@ void main() {
 
       await tester.tap(find.text('حذف'));
       // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       expect(store.removed, <String>['pack-a']);
       expect(_packFinder('pack-a'), findsNothing);
@@ -125,9 +125,9 @@ void main() {
       }
       await tester.tap(find.text('إلغاء'));
       // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       expect(store.removed, isEmpty);
       expect(_packFinder('pack-a'), findsOneWidget);
@@ -144,9 +144,9 @@ void main() {
       // آخر تاب هو «حزمة ب» — ده اللي بيكسر الفهرس لو اتشال.
       await tester.tap(_packFinder('pack-b'));
       // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(_packSelected(tester, 'pack-b'), isTrue);
 
       await tester.longPress(_packFinder('pack-b'));
@@ -155,9 +155,9 @@ void main() {
       }
       await tester.tap(find.text('حذف'));
       // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       expect(tester.takeException(), isNull);
       expect(_packFinder('pack-b'), findsNothing);
@@ -177,16 +177,17 @@ void main() {
       }
       await tester.tap(find.text('حذف'));
       // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       expect(store.removed, <String>['pack-a']);
       expect(_packFinder('pack-a'), findsOneWidget);
       expect(find.textContaining('مش قادرين نحذف الحزمة'), findsOneWidget);
     });
 
-    testWidgets('الحزمة المدمجة مالهاش حذف', (tester) async {
+    testWidgets('لمس الحزمة المدمجة يشرح إنها جزء من التطبيق بدون حذف',
+        (tester) async {
       final store = _FakeStore(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
       await _pumpSheet(tester, store);
 
@@ -196,8 +197,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      expect(find.text('حذف الحزمة؟'), findsNothing);
+      expect(find.text('الحزمة مدمجة'), findsOneWidget);
+      expect(find.text('الحزمة دي موجودة جوه التطبيق ومش بتتحذف.'),
+          findsOneWidget);
+      expect(find.text('تمام'), findsOneWidget);
+      await tester.tap(find.text('تمام'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(store.removed, isEmpty);
+      expect(_packFinder(BuiltinStickers.packId), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('اسم حزمة طويل بيتقصّ جوّه التاب على 320 من غير overflow',
@@ -226,7 +236,7 @@ void main() {
       final iconWidth = tester
           .getSize(find.byKey(const ValueKey<String>('pack_tab_pack-a')))
           .width;
-      expect(iconWidth, lessThanOrEqualTo(40));
+      expect(iconWidth, lessThanOrEqualTo(56));
     });
   });
 
@@ -294,7 +304,8 @@ void main() {
             response.write('null');
           default:
             response.statusCode = 404;
-            response.write(jsonEncode(<String, Object>{'message': 'not found'}));
+            response
+                .write(jsonEncode(<String, Object>{'message': 'not found'}));
         }
         await response.close();
       });

@@ -44,7 +44,7 @@ class StatusItem {
   final int? mediaWidth;
   final int? mediaHeight;
 
-  /// مدة الفيديو بالملي ثانية (0..60000 في الداتابيز).
+  /// مدة الفيديو بالملي ثانية (0..60000، مطابق لقيد الداتابيز).
   final int? durationMs;
 
   final DateTime createdAt;
@@ -82,7 +82,8 @@ class StatusItem {
       mediaHeight: (map['media_height'] as num?)?.toInt(),
       createdAt: _time(map['created_at']) ?? DateTime.now(),
       expiresAt: _time(map['expires_at']) ??
-          (DateTime.now().add(const Duration(hours: 24))), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          (DateTime.now().add(const Duration(
+              hours: 24))), // design-lint: ok (مؤقت أو مهلة، مش حركة)
     );
   }
 
@@ -130,8 +131,7 @@ class StatusReactions {
 
   int get total => counts.values.fold<int>(0, (sum, value) => sum + value);
 
-  List<String> reactorsFor(String emoji) =>
-      reactors[emoji] ?? const <String>[];
+  List<String> reactorsFor(String emoji) => reactors[emoji] ?? const <String>[];
 
   /// نفس الملخص بعد ما أنا بدّلت تفاعلي — بيتحسب محليًا عشان الشاشة
   /// تتحدّث في نفس اللحظة بدل ما تستنى إعادة القراءة.
@@ -312,7 +312,9 @@ class StatusViewer {
 DateTime serverAnchoredNow(List<StatusItem> items, DateTime deviceNow) {
   DateTime? newest;
   for (final item in items) {
-    if (newest == null || item.createdAt.isAfter(newest)) newest = item.createdAt;
+    if (newest == null || item.createdAt.isAfter(newest)) {
+      newest = item.createdAt;
+    }
   }
   if (newest == null) return deviceNow;
   final DateTime anchor = newest.toLocal();
@@ -337,7 +339,8 @@ const Duration maxStatusAge =
 
 /// أكبر فارق مقبول بين ساعة الجهاز وأحدث صف جاي من السيرفر قبل ما نعتبر
 /// ساعة الجهاز متقدّمة.
-const Duration skewTolerance = Duration(minutes: 5); // design-lint: ok (حدّ انحراف ساعة، مش حركة)
+const Duration skewTolerance =
+    Duration(minutes: 5); // design-lint: ok (حدّ انحراف ساعة، مش حركة)
 
 /// «قبل ٣ ساعات» — وصف مختصر لعمر الحالة.
 String statusAgeLabel(DateTime createdAt, DateTime now) {
