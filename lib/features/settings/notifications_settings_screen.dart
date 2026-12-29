@@ -101,7 +101,12 @@ class _NotificationsSettingsScreenState
   Future<void> _loadPermission() async {
     final state =
         await PermissionService.instance.status(AppPermission.notifications);
-    final muted = await NativeNotificationBridge.instance.messageChannelMuted();
+    // Channel state only affects the row when the app-level permission is
+    // granted. Avoid a native channel round-trip when the state is unknown or
+    // denied (including widget tests and unsupported platforms).
+    final muted = state == PermissionState.granted
+        ? await NativeNotificationBridge.instance.messageChannelMuted()
+        : null;
     final regError = await PushService.lastRegistrationError();
     if (mounted) {
       setState(() {
