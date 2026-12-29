@@ -70,6 +70,7 @@ import '../../data/send_rate_limit.dart';
 import '../../data/saved_chat.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
+import '../../data/post_send_housekeeping.dart';
 import '../../data/timed_http_client.dart';
 import '../../data/sticker_store.dart';
 import '../../data/stickers/local_sticker_upload.dart';
@@ -900,6 +901,7 @@ class _ChatScreenState extends State<ChatScreen>
   final Set<String> _starBusy = <String>{};
   StreamSubscription<String>? _reactionSub;
   Timer? _reactionRefresh;
+  late final PostSendHousekeeping _postSendHousekeeping;
 
   /// إشارات التثبيت من الطرف التاني (نفس قناة المحادثة).
   Timer? _pinRefresh;
@@ -1053,6 +1055,18 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void initState() {
     super.initState();
+    _postSendHousekeeping = PostSendHousekeeping(
+      onFlush: ({
+        required bool includeRead,
+        required bool includeReactions,
+      }) {
+        if (!mounted) return;
+        if (includeRead) _scheduleRead();
+        unawaited(_refreshCeilings());
+        if (includeReactions) unawaited(_loadReactions(onlyMissing: true));
+      },
+    );
+    unawaited(SupabaseConnectionWarmup.onChatOpenedOrResumed());
     // فتح شات مجموعة بعد ما خرجت منها (من إشعار، لينك، أو صف قديم في
     // القايمة) كان بيفتح بكومبوزر شغال و`myRole` قديم من الكاش. بنسأل
     // العضوية من أول لحظة، فالشات بيفتح مقفول لو مش عضو.
@@ -1524,6 +1538,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_userReceiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
+    _postSendHousekeeping.dispose();
     unawaited(_pollSub?.cancel());
     _pollRefresh?.cancel();
     unawaited(_typing.dispose());
@@ -1610,6 +1625,7 @@ class _ChatScreenState extends State<ChatScreen>
       // اتلغت — من غير السطر ده الحالة بتفضل مستنية للأبد.
       final Completer<void>? pending = _webPickerReturn;
       if (pending != null && !pending.isCompleted) pending.complete();
+      unawaited(SupabaseConnectionWarmup.onChatOpenedOrResumed());
       _listen();
       // المؤقتات اللي اتقفلت في الخلفية ترجع تشتغل.
       _startLiveTimers();
@@ -2473,6 +2489,19 @@ class _ChatScreenState extends State<ChatScreen>
   /// أحدث seq في الشات.
   int get _latestSeq =>
       _bySeq.isEmpty ? 0 : _bySeq.lastKey()!;
+
+  /// يجمع أعمال ما بعد الإرسال عشان ما تنافسش الرسالة اللي بعدها:
+  /// إيصال القراءة، سقوف التسليم/القراءة، وردود الفعل الناقصة.
+  /// كل إرسال جديد يعيد المهلة، فدفعة الرسائل تعمل قراءة واحدة.
+  void _schedulePostSendHousekeeping({
+    bool includeRead = true,
+    bool includeReactions = true,
+  }) {
+    _postSendHousekeeping.schedule(
+      includeRead: includeRead,
+      includeReactions: includeReactions,
+    );
+  }
 
   /// بنبلّغ السيرفر إننا قرأنا لحد آخر رسالة. مجمّعة (debounce) عشان
   /// ما نعملش تحديث لكل رسالة بتوصل.
@@ -3443,8 +3472,7 @@ class _ChatScreenState extends State<ChatScreen>
     });
     _scrollToLatest();
     _read.sentByMe(created.message.seq);
-    _scheduleRead();
-    unawaited(_refreshCeilings());
+    _schedulePostSendHousekeeping();
   }
 
   /// التفاعل بيتحط على الشاشة في نفس الفريم، والنداء للسيرفر بيتصفّ ورا
@@ -5203,11 +5231,8 @@ class _ChatScreenState extends State<ChatScreen>
         // كانت بتعلّم رسالة الطرف التاني اللي نزلت في نفس اللحظة (وصلت
         // وانت أوفلاين) مقروءة وانت ما شفتهاش.
         _read.sentByMe(sent.seq);
-        _scheduleRead();
-        unawaited(_refreshCeilings());
-        // بعد الإرسال بنسأل بس عن الردود اللي لسه ما شفناهاش: الردود
-        // القديمة مش بتتغيّر لأن الرسالة بترجع بردود فاضية.
-        unawaited(_loadReactions(onlyMissing: true));
+        // قراءة السقف وردود الفعل تتأجل وتتجمع بدل ما تزاحم الإرسال التالي.
+        _schedulePostSendHousekeeping();
       }
     } catch (e) {
       // **الحفظ قبل أي شرط على الشاشة.** كان هنا `if (!mounted) return;`
@@ -9324,6 +9349,10 @@ class _ChatScreenState extends State<ChatScreen>
         _replyingTo = null;
       });
       if (sent != null) {
+        _schedulePostSendHousekeeping(
+          includeRead: false,
+          includeReactions: false,
+        );
         await _discardTempAfterSend(media.localFile);
       }
     } catch (e) {
@@ -10993,7 +11022,10 @@ class _ChatScreenState extends State<ChatScreen>
         _replyingTo = null;
       });
       if (sent != null) {
-        unawaited(_refreshCeilings());
+        _schedulePostSendHousekeeping(
+          includeRead: false,
+          includeReactions: false,
+        );
         await _discardTempAfterSend(file);
       }
     } catch (e) {

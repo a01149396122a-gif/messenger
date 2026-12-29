@@ -149,6 +149,10 @@ abstract final class SupabaseConnectionWarmup {
 
   static Future<void> warmAtBoot() => _start();
 
+  /// تحضير نفس الاتصال عند فتح محادثة أو رجوع التطبيق للمقدمة.
+  /// الطلب غير حاجب، وفقط نداء متزامن يتشارك Future واحدًا.
+  static Future<void> onChatOpenedOrResumed() => _start();
+
   /// تشغيل مرة واحدة عند أول تركيز، باستخدام نفس بركة الاتصالات.
   static Future<void> onFirstComposerFocus() {
     if (_composerFocusUsed) return Future<void>.value();

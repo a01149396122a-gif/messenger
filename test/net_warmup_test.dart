@@ -69,6 +69,41 @@ void main() {
     mock.close();
   });
 
+  test('فتح الشات والرجوع للمقدمة يعيدان تحضير الاتصال المشترك', () async {
+    final List<String> paths = <String>[];
+    final http.Client mock = MockClient((http.Request request) async {
+      paths.add(request.url.path);
+      return http.Response('{"version":"test"}', 200);
+    });
+    SupabaseConnectionWarmup.configure(
+      client: mock,
+      baseUrl: 'https://demo.supabase.co',
+    );
+
+    await SupabaseConnectionWarmup.onChatOpenedOrResumed();
+    await SupabaseConnectionWarmup.onChatOpenedOrResumed();
+
+    expect(paths, <String>['/auth/v1/health', '/auth/v1/health']);
+    mock.close();
+  });
+
+  test('المحادثة تسخّن عند الفتح والرجوع من الخلفية', () {
+    final String source =
+        File('lib/features/chat/chat_screen.dart').readAsStringSync();
+    final int init = source.indexOf('void initState()');
+    final int resume = source.indexOf('void didChangeAppLifecycleState(');
+    expect(init, greaterThan(0));
+    expect(resume, greaterThan(init));
+    expect(
+      source.indexOf('SupabaseConnectionWarmup.onChatOpenedOrResumed()', init),
+      greaterThan(init),
+    );
+    expect(
+      source.indexOf('SupabaseConnectionWarmup.onChatOpenedOrResumed()', resume),
+      greaterThan(resume),
+    );
+  });
+
   test('رد فاشل من التحضير ما بيرميش', () async {
     final TimedHttpClient client = TimedHttpClient(MockClient((
       http.Request request,
