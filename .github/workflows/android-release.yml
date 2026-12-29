@@ -102,6 +102,10 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - run: flutter pub get
+      # نفس بوابة المحلل اللي في test.yml وbuild-apk: بازلاين مسجّل في
+      # scripts/analyze_baseline.json، وأي زيادة أو error = فشل.
+      - name: analyze (بوابة)
+        run: python3 scripts/analyze_gate.py
       - run: flutter build apk --release
 
       - name: Rename APK to app-release-<version>.apk
