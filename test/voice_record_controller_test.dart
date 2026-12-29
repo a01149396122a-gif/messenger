@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/design_tokens/voice_tokens.dart';
@@ -37,9 +39,19 @@ class _FakeWatch implements Stopwatch {
 class _FakeRecorder implements AudioRecorderAdapter {
   _FakeRecorder({this.permission = true, this.db = -20});
 
+  final StreamController<AudioCaptureState> stateController =
+      StreamController<AudioCaptureState>.broadcast(sync: true);
+  final StreamController<AudioCaptureStop> stopController =
+      StreamController<AudioCaptureStop>.broadcast(sync: true);
+  @override
+  Stream<AudioCaptureState> get stateChanges => stateController.stream;
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents => stopController.stream;
+
   bool permission;
   double db;
   bool throwOnStart = false;
+  bool throwOnStop = false;
   bool stopReturnsNull = false;
 
   int hasPermissionCount = 0;
@@ -49,6 +61,7 @@ class _FakeRecorder implements AudioRecorderAdapter {
   int resumeCount = 0;
   int stopCount = 0;
   int cancelCount = 0;
+  int disposeCount = 0;
   String? startedPath;
   int? lastSampleRate;
   int? lastBitRate;
@@ -87,11 +100,19 @@ class _FakeRecorder implements AudioRecorderAdapter {
   @override
   Future<String?> stop() async {
     stopCount++;
+    if (throwOnStop) throw StateError('recorder stop failed');
     return stopReturnsNull ? null : startedPath;
   }
 
   @override
   Future<void> cancel() async => cancelCount++;
+
+  @override
+  Future<void> dispose() async {
+    disposeCount++;
+    if (!stateController.isClosed) await stateController.close();
+    if (!stopController.isClosed) await stopController.close();
+  }
 
   @override
   Future<double> readDbFs() async => db;
@@ -317,6 +338,7 @@ void main() {
 
       expect(h.controller.state, VoiceRecordState.idle);
       expect(h.recorder.cancelCount, 1);
+      expect(h.recorder.disposeCount, 1);
       expect(h.store.deleted, <String>['/tmp/voice_voice-1.m4a']);
       expect(h.sent, isEmpty);
     });
@@ -562,6 +584,7 @@ void main() {
       expect(payload.byteSize, 4096);
       expect(payload.waveformQuantized.length, VoiceTokens.persistedBars);
       expect(h.controller.state, VoiceRecordState.idle);
+      expect(h.recorder.disposeCount, 1);
     });
 
     testWidgets('الإذن مرفوض: مفيش تسجيل ونداء التنبيه مرة واحدة',
@@ -594,6 +617,7 @@ void main() {
       expect(h.errors.length, 1);
       expect(h.controller.state, VoiceRecordState.idle);
       expect(h.recorder.cancelCount, 1);
+      expect(h.recorder.disposeCount, 1);
     });
 
     testWidgets(
@@ -627,6 +651,63 @@ void main() {
 
       expect(h.controller.waveform.sampleCount, greaterThan(0));
       expect(h.controller.waveform.liveSamples.value.last, greaterThan(0.0));
+    });
+
+    testWidgets('فشل stop يحرر المسجل ويرجع idle من غير إرسال',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _hold(tester, h);
+      h.watch.setElapsedMs(1500);
+      h.recorder.throwOnStop = true;
+
+      h.controller.onPointerUp();
+      await tester.pump();
+      await tester.pump();
+
+      expect(h.controller.state, VoiceRecordState.idle);
+      expect(h.recorder.cancelCount, 1);
+      expect(h.recorder.disposeCount, 1);
+      expect(h.errors, hasLength(1));
+      expect(h.sent, isEmpty);
+    });
+
+    testWidgets('قفل الشاشة لا يوقف التسجيل، ومقاطعة المنصة تلغيه',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _hold(tester, h);
+
+      h.controller.onAppPaused();
+      expect(h.controller.state, VoiceRecordState.holding);
+      expect(h.recorder.cancelCount, 0);
+
+      h.recorder.stateController.add(AudioCaptureState.paused);
+      await tester.pump();
+      await tester.pump();
+
+      expect(h.controller.state, VoiceRecordState.idle);
+      expect(h.recorder.cancelCount, 1);
+      expect(h.recorder.disposeCount, 1);
+      expect(h.sent, isEmpty);
+    });
+
+    testWidgets('حدث stopped من المنصة يلغي التسجيل من غير إرسال',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _hold(tester, h);
+
+      h.recorder.stopController.add(
+        const AudioCaptureStop(reason: 'interruption'),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(h.controller.state, VoiceRecordState.idle);
+      expect(h.recorder.cancelCount, 1);
+      expect(h.recorder.disposeCount, 1);
+      expect(h.sent, isEmpty);
     });
 
     testWidgets('dispose أثناء التسجيل يقفل المؤقتات', (tester) async {

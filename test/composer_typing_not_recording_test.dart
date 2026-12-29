@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/chat/chat_composer_bar.dart';
@@ -16,6 +18,13 @@ import 'package:messenger/theme/chat_colors.dart';
 /// flutter test test/composer_typing_not_recording_test.dart
 
 class _FakeAdapter implements AudioRecorderAdapter {
+  @override
+  Stream<AudioCaptureState> get stateChanges =>
+      const Stream<AudioCaptureState>.empty();
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents =>
+      const Stream<AudioCaptureStop>.empty();
+
   int starts = 0;
   @override
   Future<bool> hasPermission() async => true;
@@ -38,6 +47,8 @@ class _FakeAdapter implements AudioRecorderAdapter {
   Future<String?> stop() async => '/tmp/fake.m4a';
   @override
   Future<void> cancel() async {}
+  @override
+  Future<void> dispose() async {}
   @override
   Future<double> readDbFs() async => -20;
 }

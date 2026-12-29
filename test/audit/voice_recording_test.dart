@@ -5,6 +5,8 @@
 // ومخزن ملفات مزيف، فكل رقم هنا معروف بالظبط.
 //
 // بيتشغل بـ: flutter test test/audit/voice_recording_test.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/design_tokens/voice_tokens.dart';
@@ -43,6 +45,13 @@ class _FakeWatch implements Stopwatch {
 }
 
 class _FakeRecorder implements AudioRecorderAdapter {
+  @override
+  Stream<AudioCaptureState> get stateChanges =>
+      const Stream<AudioCaptureState>.empty();
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents =>
+      const Stream<AudioCaptureStop>.empty();
+
   _FakeRecorder({this.permission = true});
 
   bool permission;
@@ -89,6 +98,9 @@ class _FakeRecorder implements AudioRecorderAdapter {
 
   @override
   Future<void> cancel() async => cancelCount++;
+
+  @override
+  Future<void> dispose() async {}
 
   @override
   Future<double> readDbFs() async => -20;

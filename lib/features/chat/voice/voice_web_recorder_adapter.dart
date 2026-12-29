@@ -40,6 +40,10 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
   web.MediaStream? _stream;
   web.MediaRecorder? _recorder;
   final List<web.Blob> _chunks = <web.Blob>[];
+  final StreamController<AudioCaptureState> _stateController =
+      StreamController<AudioCaptureState>.broadcast(sync: true);
+  final StreamController<AudioCaptureStop> _stopController =
+      StreamController<AudioCaptureStop>.broadcast(sync: true);
   String _mime = '';
   bool _granted = false;
 
@@ -48,6 +52,12 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
 
   /// النوع اللي التسجيل بيمشي بيه فعلًا (بعد ما الباني قبله).
   String get mime => _mime;
+
+  @override
+  Stream<AudioCaptureState> get stateChanges => _stateController.stream;
+
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents => _stopController.stream;
 
   @override
   Future<bool> hasPermission() async => _granted && _stream != null;
@@ -93,7 +103,15 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
     _recorder = recorder;
     _mime = recorder.mimeType;
     _wireAnalyser(stream);
+    recorder.onstop = ((web.Event _) {
+      if (!identical(_recorder, recorder)) return;
+      _recorder = null;
+      _teardownAudio();
+      _stateController.add(AudioCaptureState.stopped);
+      _stopController.add(const AudioCaptureStop(reason: 'platform'));
+    }).toJS;
     recorder.start(200);
+    _stateController.add(AudioCaptureState.recording);
   }
 
   web.MediaRecorder _buildRecorder(web.MediaStream stream, int bitRateBps) {
@@ -122,6 +140,7 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
     final recorder = _recorder;
     if (recorder == null || recorder.state != 'recording') return;
     recorder.pause();
+    _stateController.add(AudioCaptureState.paused);
   }
 
   @override
@@ -129,6 +148,7 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
     final recorder = _recorder;
     if (recorder == null || recorder.state != 'paused') return;
     recorder.resume();
+    _stateController.add(AudioCaptureState.recording);
   }
 
   /// بيوقف التسجيل ويرجّع لينك `blob:` للبايتس، أو null لو مفيش تسجيل.
@@ -139,6 +159,8 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
     final stopped = Completer<void>();
     recorder.onstop = ((web.Event _) {
       if (!stopped.isCompleted) stopped.complete();
+      _stateController.add(AudioCaptureState.stopped);
+      _stopController.add(const AudioCaptureStop(reason: 'stop'));
     }).toJS;
     try {
       recorder.stop();
@@ -156,6 +178,7 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
     final chunks = <web.Blob>[..._chunks];
     _chunks.clear();
     _teardownAudio();
+    _stateController.add(AudioCaptureState.stopped);
     if (chunks.isEmpty) return null;
     final blob = web.Blob(
       <JSAny>[...chunks].toJS,
@@ -175,6 +198,8 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
       } catch (_) {
         // مش مسجل أصلًا
       }
+      _stateController.add(AudioCaptureState.stopped);
+      _stopController.add(const AudioCaptureStop(reason: 'cancel'));
     }
     _teardownAudio();
   }
@@ -199,7 +224,6 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
     }
   }
 
-  /// تحرير الموارد: الشاشة بتنده عليها في `dispose`.
   Future<void> dispose() async {
     await cancel();
     _stream = null;
