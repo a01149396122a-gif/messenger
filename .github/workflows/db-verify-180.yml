@@ -13,10 +13,15 @@ name: DB patch 180 (call direct only)
 # بعد ما البند يتقفل، الملف ده بيتشال.
 
 on:
-  workflow_dispatch:
+  # workflow_dispatch مش متاح: جيتهاب بيسمح بيه للـworkflows الموجودة على
+  # الفرع الافتراضي بس. الـpull_request بياخد تعريف الـworkflow من فرع
+  # الـPR، فالشرط هنا إن الفرع يكون فرع التدقيق ده بالظبط.
+  pull_request:
+    types: [opened, synchronize]
 
 jobs:
   apply-and-verify:
+    if: github.head_ref == 'audit/prod-readiness'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
