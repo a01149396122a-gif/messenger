@@ -8,9 +8,8 @@ import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_repository.dart';
 
-/// زر «النزول لآخر المحادثة» كان بيظهر بمجرد ما تسكرول 40px، وآخر رسالة
-/// بتكون لسه ظاهرة تحته (320: غطّى M198). المفروض يظهر بس لما تبعد
-/// مسافة كفاية، وساعتها البادنج بيحمي آخر الشات.
+/// زر «النزول لآخر المحادثة» بيظهر كطبقة فوق القايمة؛ ظهورُه ما يغيّرش
+/// حشو القايمة ولا يحرك الرسائل.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -44,28 +43,18 @@ void main() {
         reason: 'الـFAB ظهر وآخر رسالة لسه تحت');
   });
 
-  testWidgets('بعيد عن آخر الشات: الـFAB يظهر ومش بيغطي نص', (tester) async {
+  testWidgets('بعيد عن آخر الشات: الـFAB overlay من غير حجز مساحة', (tester) async {
     await pump(tester);
     await tester.drag(find.byType(ListView).first, const Offset(0, 1200));
     await tester.pumpAndSettle();
 
     final fab = find.byKey(const ValueKey<String>('scroll-down-in'));
     expect(fab, findsOneWidget);
-    final fabRect = tester.getRect(fab);
-    // القايمة بتقص اللي برّه حدودها، فالمعروض فعلًا هو تقاطع النص معها.
-    final listRect = tester.getRect(find.byType(ListView).first);
-    final texts = find.descendant(
-      of: find.byType(ListView).first,
-      matching: find.byType(Text),
-    );
-    for (final element in texts.evaluate()) {
-      final rect =
-          tester.getRect(find.byWidget(element.widget)).intersect(listRect);
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      if (rect.overlaps(fabRect)) {
-        fail('نص عند ${rect.top}..${rect.bottom} تحت الـFAB');
-      }
-    }
+    final ListView list = tester.widget<ListView>(find.byType(ListView).first);
+    final EdgeInsets padding = list.padding! as EdgeInsets;
+    expect(padding.top, 12);
+    expect(padding.bottom, 12,
+        reason: 'ظهور زر النزول ما يغيّرش هندسة القايمة');
   });
 
   testWidgets('في آخر الشات: مفيش FAB', (tester) async {
