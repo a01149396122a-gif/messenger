@@ -35,10 +35,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- قفل التطبيق: بصمة الإصبع -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- تطبيقات الملصقات اللي بتحمي الـContentProvider بتاعها بصلاحية
-         خاصة بواتساب: من غير الإذن ده الـquery بيرجع SecurityException،
-         والمستخدم بيشوف رسالة إن التطبيق ده بيسمح لواتساب بس. -->
+    <!-- إذن مخصص في بروتوكول مزوّدي ملصقات واتساب. طلبه لا يضمن إن
+         مزوّد الحزمة هيسمح لرسايل بالقراءة؛ أندرويد بيفرض صلاحية المصدر،
+         وفشلها له رسالة عربية ومسار بديل في شاشة الاستيراد. -->
     <uses-permission android:name="com.whatsapp.sticker.READ" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <!-- تحديث التطبيق من جوه نفسه: التطبيق مش على متجر، فلازم إذن
          التثبيت من بره المتجر عشان يقدر يسلّم الـAPK للمثبّت. -->
@@ -267,6 +268,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Provider visibility for the source authorities observed in sticker
+             share/import flows. Visibility does not grant access when a source
+             provider protects its data with com.whatsapp.sticker.READ. -->
+        <provider
+            android:authorities="com.marsvard.stickermakerforwhatsapp.stickercontentprovider;mx.com.kambary.stickerdownloader.stickercontentprovider" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
