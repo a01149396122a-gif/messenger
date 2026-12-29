@@ -247,7 +247,8 @@ class AppLockService {
       // فحص الإتاحة للأبد — القفل بيفضل شغّال بالرقم السري في كل الأحوال،
       // والمستخدم كان بيشوف شاشة قفل معلّقة من غير سبب واضح.
       final supported = await _probe(_localAuth.isDeviceSupported);
-      final canCheck = await _probe(_localAuth.canCheckBiometrics);
+      // canCheckBiometrics خاصية بترجع Future، مش دالة.
+      final canCheck = await _probe(() => _localAuth.canCheckBiometrics);
       final available = supported && canCheck;
       biometricAvailable.value = available;
       return available;
