@@ -34,10 +34,17 @@ final class PresentOutcome {
   bool get canFallback => kind == PresentOutcomeKind.failedNoDisplay;
 
   /// فيه إشعار ظاهر (أو اتعرض قبل كده) — المستدعي ميعملش حاجة تانية.
+  ///
+  /// `suppressed_muted` **مش** داخلة هنا: معناها إن قناة الرسايل مكتومة على
+  /// مستوى النظام، يعني مفيش إشعار اتعرض خالص. قبل كده كانت محسوبة «اتعرض»،
+  /// فالمعاينة كانت بترجع نجاح والدرج فاضي، والمستخدم مش عارف السبب.
   bool get isSettled =>
       kind == PresentOutcomeKind.posted ||
-      kind == PresentOutcomeKind.suppressedDuplicate ||
-      kind == PresentOutcomeKind.suppressedMuted;
+      kind == PresentOutcomeKind.suppressedDuplicate;
+
+  /// مكتوم على مستوى **قناة** النظام (مش كتم المحادثة ولا إذن التطبيق):
+  /// لازم تتقال للمستخدم صريحة، وإلا الشاشة بتقول «مفعّل» ومفيش إشعار بيوصل.
+  bool get isOsMuted => kind == PresentOutcomeKind.suppressedMuted;
 
   @override
   String toString() => 'PresentOutcome($kind, reason: $reason)';
