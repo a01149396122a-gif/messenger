@@ -5,6 +5,8 @@
 # العدد الفريد في ذلك الرن: 353 فشل في 148 ملف.
 # إضافة مستقلة بتاريخ 2026-12-28: 8 حالات محددة في 5 ملفات، فشلت كما هي
 # على 79b5eca7 وa6d83129؛ أُضيفت بعد الرن التاريخي ولا تدخل في أرقامه أعلاه.
+# إضافة مستقلة بتاريخ 2026-12-30: 9 حالات محددة في 6 ملفات، فشلت على base 1e58f72
+# وظهرت بنفس التوقيعات على current 32694a9؛ أُضيفت بعد الرن التاريخي ولا تدخل في أرقامه أعلاه.
 # ملفات الـrunner (زي test/audit/regression_all_test.dart) مستثناة من العدّ —
 # لأنها بتشغّل ملفات تانية فكل فشل كان بيتحسب مرتين. الرقم الخام في اللوج ٣٦٣.
 #
@@ -99,6 +101,15 @@ case | test/network_bytes_batch_test.dart | عشرين تنزيل = صفر كت�
 case | test/audit3/chat_screen_fixes_test.dart | الكومبوزر على 320: الحقل مقروء والكاميرا في الشرائح | The 320dp composer and camera-chip layout assertion fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
 case | test/audit3/chat_screen_fixes_test.dart | هيدر التحديد من غير اختيار: «اختر رسايل» ومفيش صورة | The empty-selection header assertion fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
 case | test/audit3/chat_screen_fixes_test.dart | البحث من غير كتابة: مفيش «مفيش نتايج» | The empty-search assertion against a no-results state fails; reproduced unchanged on clean 79b5eca7 and a6d83129.
+case | test/audit/list_search_status_parity_test.dart | فلتر «تاريخ» في بحث المحادثة | The test cannot find «بحث في المحادثة» when tapping; reproduced on base 1e58f72 and current 32694a9 with the same finder assertion.
+case | test/audit/list_search_status_parity_test.dart | تنقل الأسهم بين النتائج | The test cannot find «بحث في المحادثة» when tapping; reproduced on base 1e58f72 and current 32694a9 with the same finder assertion.
+case | test/audit/settings_inventory_test.dart | جرد شاشات الإعدادات | Flutter test teardown reports a pending Timer after widget disposal; reproduced on base 1e58f72 and current 32694a9.
+case | test/qa_contacts_entry_test.dart | E2 «جهات الاتصال» في قائمة ⋮ | The test cannot find «جهات الاتصال» when tapping the overflow entry; reproduced on base 1e58f72 and current 32694a9.
+case | test/qa_list_chips_ref_test.dart | R3 «+» بيفتح شاشة القوائم | After tapping «+», no ListsSettingsScreen is found; reproduced on base 1e58f72 and current 32694a9.
+case | test/qa_list_chips_ref_test.dart | R7 «أضف للمفضلة» بتضيف والشريحة بتفلتر | The test cannot find «أضف للمفضلة» when tapping; reproduced on base 1e58f72 and current 32694a9.
+case | test/qa_list_filters_test.dart | F5 صف الأرشيف بيظهر ويختفي مع الأرشفة | The test cannot find «أرشفة» when tapping; reproduced on base 1e58f72 and current 32694a9.
+case | test/qa_settings_more_test.dart | الإبلاغ عن مجموعة من قائمتها بيبعت نوع chat | ensureVisible throws StateError: No element; reproduced on base 1e58f72 and current 32694a9.
+case | test/qa_settings_more_test.dart | البحث بيلاقي «قفل» ويفتح قفل التطبيق | Flutter test teardown reports a pending Timer after widget disposal; reproduced on base 1e58f72 and current 32694a9.
 
 1 test/audit/call_paths_behavior_test.dart
 1 test/audit/chat_diag_test.dart

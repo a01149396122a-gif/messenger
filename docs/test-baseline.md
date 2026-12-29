@@ -19,6 +19,15 @@ This file tracks known failures separately from new regressions. The first-obser
 | `statusAudienceLabel` | `test/status_composer_limits_test.dart` | Reported failing on clean `94b2dc0`; no specific assertion cause was included with the baseline report, so do not infer or fix it. | 2026-12-28 |
 | `group_audit_fixes_test` (4 cases) | `test/group_audit_fixes_test.dart` | Reported failing on clean `4f531afe`; individual assertion names/reasons were not included in the report. Keep as baseline; do not fix. | 2026-12-28 |
 | `system_message_menu_test` (one case) | `test/system_message_menu_test.dart` | Second test case reported failing on clean `4f531afe`; the exact case name/reason was not included. Keep as baseline; do not fix. | 2026-12-28 |
+| `فلتر «تاريخ» في بحث المحادثة` | `test/audit/list_search_status_parity_test.dart` | The test cannot find «بحث في المحادثة» when tapping; reproduced on the pre-task base `1e58f72` and current `32694a9` with the same finder assertion. | 2026-12-30 |
+| `تنقل الأسهم بين النتائج` | `test/audit/list_search_status_parity_test.dart` | The test cannot find «بحث في المحادثة» when tapping; reproduced on the pre-task base `1e58f72` and current `32694a9` with the same finder assertion. | 2026-12-30 |
+| `جرد شاشات الإعدادات` | `test/audit/settings_inventory_test.dart` | Flutter test teardown reports a pending Timer after widget disposal; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
+| `E2 «جهات الاتصال» في قائمة ⋮` | `test/qa_contacts_entry_test.dart` | The test cannot find «جهات الاتصال» when tapping the overflow entry; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
+| `R3 «+» بيفتح شاشة القوائم` | `test/qa_list_chips_ref_test.dart` | After tapping «+», no `ListsSettingsScreen` is found; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
+| `R7 «أضف للمفضلة» بتضيف والشريحة بتفلتر` | `test/qa_list_chips_ref_test.dart` | The test cannot find «أضف للمفضلة» when tapping; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
+| `F5 صف الأرشيف بيظهر ويختفي مع الأرشفة` | `test/qa_list_filters_test.dart` | The test cannot find «أرشفة» when tapping; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
+| `الإبلاغ عن مجموعة من قائمتها بيبعت نوع chat` | `test/qa_settings_more_test.dart` | `ensureVisible` throws `StateError: No element`; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
+| `البحث بيلاقي «قفل» ويفتح قفل التطبيق` | `test/qa_settings_more_test.dart` | Flutter test teardown reports a pending Timer after widget disposal; reproduced on `1e58f72` and `32694a9`. | 2026-12-30 |
 
 ## Update rule
 
