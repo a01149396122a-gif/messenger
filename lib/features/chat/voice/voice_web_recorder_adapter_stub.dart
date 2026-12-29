@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'audio_recorder_adapter.dart';
 
 /// نسخة غير الويب: مفيش `MediaRecorder` بره المتصفح.
@@ -5,7 +7,18 @@ import 'audio_recorder_adapter.dart';
 /// الملف ده بس عشان `chat_screen` يتبنى على الموبايل من غير ما يشيل
 /// `package:web`. على الموبايل المسجل الشغال هو `LazyRecordPackageAdapter`.
 class WebAudioRecorderAdapter implements AudioRecorderAdapter {
+  static final Stream<AudioCaptureState> _noStates =
+      const Stream<AudioCaptureState>.empty();
+  static final Stream<AudioCaptureStop> _noStops =
+      const Stream<AudioCaptureStop>.empty();
+
   String get mime => '';
+
+  @override
+  Stream<AudioCaptureState> get stateChanges => _noStates;
+
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents => _noStops;
 
   @override
   Future<bool> hasPermission() async => false;
@@ -37,5 +50,6 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
   @override
   Future<double> readDbFs() async => -160;
 
+  @override
   Future<void> dispose() async {}
 }

@@ -62,10 +62,10 @@ enum VoiceDragAxis { none, cancel, lock }
 ///    `onPointerDown` لازم يفضل حي لحد `onPointerUp`؛ الحركة بـ`Transform`
 ///    أو تغيير الحجم مش بتقطع مسار المؤشر، لكن الفك من الشجرة بيقطعه.
 ///
-/// ولو حصل قطع رغم كده (مكالمة، إيماءة نظام، إعادة بناء الشاشة)،
-/// [onPointerCancel] و[onAppPaused] بيقفلوا التسجيل بدل ما يضيّعوا صوت
-/// المستخدم. والماكينة بتاخد إحداثيات **عامة** (global) مش محلية، فأي ويدجت
-/// في الشجرة يقدر يغذّيها من غير ما نعيد حساب أي موضع.
+/// ولو حصل قطع رغم كده (مكالمة أو إيماءة نظام)، [onPointerCancel] بيقفل
+/// التسجيل. قفل الشاشة/الخلفية ما بيوقفش الالتقاط؛ انقطاع المنصة نفسه
+/// بيرجع للـidle من غير إرسال تلقائي. والماكينة بتاخد إحداثيات **عامة**
+/// (global) مش محلية، فأي ويدجت في الشجرة يقدر يغذّيها من غير حساب موضع.
 class VoiceRecordController extends ChangeNotifier {
   VoiceRecordController({
     required AudioRecorderAdapter recorder,
@@ -130,6 +130,11 @@ class VoiceRecordController extends ChangeNotifier {
   bool _midLockHapticFired = false;
   bool _samplingInFlight = false;
   bool _disposed = false;
+  bool _localPauseInFlight = false;
+  Timer? _localPauseEventTimer;
+  StreamSubscription<AudioCaptureState>? _platformStateSub;
+  StreamSubscription<AudioCaptureStop>? _platformStoppedSub;
+  Future<void>? _releaseFuture;
 
   /// رقم الجلسة: بيزيد مع كل رجوع لـ[idle]، فأي `await` قديم بيلاقي الرقم
   /// اتغيّر وبيبطّل بدل ما يكتب على جلسة تانية.
@@ -268,9 +273,8 @@ class VoiceRecordController extends ChangeNotifier {
   /// استدعيها من `WidgetsBindingObserver` عند `AppLifecycleState.paused`.
   void onAppPaused() {
     if (_disposed) return;
-    if (_state == VoiceRecordState.holding) {
-      _lockRecording();
-    }
+    // Screen lock/backgrounding must not stop capture. Incoming-call audio
+    // interruptions are handled through the platform recorder state stream.
   }
 
   // -------------------------------------------------------- دورة التسجيل
@@ -301,6 +305,12 @@ class VoiceRecordController extends ChangeNotifier {
 
       _activeLocalId = localId;
       _activePath = path;
+      await _listenToPlatform(session);
+      if (stale()) {
+        await _releaseRecorder(cancel: true);
+        await _deleteTempFile(path);
+        return;
+      }
 
       waveform.reset();
       _elapsedWatch
@@ -318,7 +328,7 @@ class VoiceRecordController extends ChangeNotifier {
 
       // لو الإصبع اتشال أثناء فتح الإذن أو بدء المكتبة: نقفل ونمسح.
       if (stale()) {
-        await _safeCancelRecorder();
+        await _releaseRecorder(cancel: true);
         return;
       }
 
@@ -326,7 +336,7 @@ class VoiceRecordController extends ChangeNotifier {
       _setState(VoiceRecordState.holding);
       _startSamplingLoop();
     } catch (e) {
-      await _safeCancelRecorder();
+      await _releaseRecorder(cancel: true);
       _resetToIdle();
       _onRecorderError(e);
     }
@@ -380,12 +390,25 @@ class VoiceRecordController extends ChangeNotifier {
     _sampleTimer?.cancel();
     _elapsedWatch.stop();
     elapsed.value = const Duration(milliseconds: VoiceTokens.maxRecordingMs);
+    _localPauseInFlight = true;
+    _localPauseEventTimer?.cancel();
+    _localPauseEventTimer = Timer(const Duration(seconds: 1), () {
+      _localPauseInFlight = false;
+      _localPauseEventTimer = null;
+    });
     try {
       await _recorder.pause();
     } catch (_) {
-      // وقف المكتبة فشل: الملف لسه على الجهاز، والمستخدم لسه قادر يبعت.
+      // فشل الإيقاف المؤقت يسيب المايك محجوز: نلغي ونحرر بدل استمرار التسجيل.
+      await cancelRecording();
+      _onRecorderError(StateError('recorder pause failed at duration limit'));
+      return;
     }
-    if (_disposed) return;
+    if (_disposed ||
+        (_state != VoiceRecordState.holding &&
+            _state != VoiceRecordState.locked)) {
+      return;
+    }
     _hapticHeavy();
     _setState(VoiceRecordState.limitReached);
     _onLimitReached?.call();
@@ -402,8 +425,17 @@ class VoiceRecordController extends ChangeNotifier {
   /// Pause / Resume للتسجيل المثبّت.
   Future<void> togglePauseResume() async {
     if (_disposed) return;
+    final bool pausing = _state == VoiceRecordState.locked;
+    if (pausing) {
+      _localPauseInFlight = true;
+      _localPauseEventTimer?.cancel();
+      _localPauseEventTimer = Timer(const Duration(seconds: 1), () {
+        _localPauseInFlight = false;
+        _localPauseEventTimer = null;
+      });
+    }
     try {
-      if (_state == VoiceRecordState.locked) {
+      if (pausing) {
         await _recorder.pause();
         _elapsedWatch.stop();
         _sampleTimer?.cancel();
@@ -417,6 +449,7 @@ class VoiceRecordController extends ChangeNotifier {
         _setState(VoiceRecordState.locked);
       }
     } catch (e) {
+      await cancelRecording();
       _onRecorderError(e);
     }
   }
@@ -435,9 +468,12 @@ class VoiceRecordController extends ChangeNotifier {
     _hapticLight();
 
     final path = _activePath;
-    await _safeCancelRecorder();
-    await _deleteTempFile(path);
-    _resetToIdle();
+    try {
+      await _releaseRecorder(cancel: true);
+    } finally {
+      await _deleteTempFile(path);
+      _resetToIdle();
+    }
   }
 
   /// قفل التسجيل وترجيع الحمولة الجاهزة للإرسال.
@@ -458,48 +494,54 @@ class VoiceRecordController extends ChangeNotifier {
 
     _setState(VoiceRecordState.finalizing);
 
-    // أقل من الحد الأدنى: مسح صامت من غير أي رسالة في الشات.
     if (durationMs < VoiceTokens.minRecordingMs || localId == null) {
-      await _safeCancelRecorder();
+      await _releaseRecorder(cancel: true);
       await _deleteTempFile(fallbackPath);
       _resetToIdle();
       _onQuickTapHint();
       return;
     }
 
+    RecordedVoicePayload? payload;
+    Object? failure;
     try {
       // `stop()` ممكن ترجّع نص **فاضي** مش null، و`??` مش بتمسك الفاضي —
       // فالماكينة كانت بتكمل بمسار فاضي. بنعالج الحالتين.
       final stopped = await _recorder.stop();
       final finalPath =
           (stopped == null || stopped.isEmpty) ? fallbackPath : stopped;
-      if (finalPath == null || finalPath.isEmpty) {
-        _resetToIdle();
-        return;
+      if (finalPath != null && finalPath.isNotEmpty) {
+        final size = await _fileStore.sizeOf(finalPath);
+        if (size >= VoiceTokens.minVoiceFileBytes) {
+          payload = RecordedVoicePayload(
+            localId: localId,
+            localPath: finalPath,
+            durationMs: durationMs,
+            byteSize: size,
+            waveformQuantized: waveform.exportQuantized(),
+          );
+        } else {
+          await _deleteTempFile(finalPath);
+        }
       }
-      final size = await _fileStore.sizeOf(finalPath);
-      if (size < VoiceTokens.minVoiceFileBytes) {
-        await _deleteTempFile(finalPath);
-        _resetToIdle();
-        return;
-      }
-
-      final payload = RecordedVoicePayload(
-        localId: localId,
-        localPath: finalPath,
-        durationMs: durationMs,
-        byteSize: size,
-        waveformQuantized: waveform.exportQuantized(),
-      );
-      _hapticMedium();
-      _resetToIdle();
-      _onReadyToSend(payload);
     } catch (e) {
+      failure = e;
       await _safeCancelRecorder();
       await _deleteTempFile(fallbackPath);
-      _resetToIdle();
-      _onRecorderError(e);
+    } finally {
+      await _releaseRecorder();
     }
+
+    _resetToIdle();
+    if (failure != null) {
+      _onRecorderError(failure);
+      return;
+    }
+    if (payload == null) {
+      return;
+    }
+    _hapticMedium();
+    _onReadyToSend(payload);
   }
 
   // ------------------------------------------------------------ أدوات
@@ -521,11 +563,116 @@ class VoiceRecordController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _listenToPlatform(int session) async {
+    await _cancelPlatformListeners();
+    _platformStateSub = _recorder.stateChanges.listen(
+      (AudioCaptureState state) {
+        if (_disposed || _session != session) return;
+        final active = _state == VoiceRecordState.arming ||
+            _state == VoiceRecordState.holding ||
+            _state == VoiceRecordState.locked ||
+            _state == VoiceRecordState.paused ||
+            _state == VoiceRecordState.limitReached;
+        if (!active) return;
+        if (state == AudioCaptureState.paused) {
+          if (_localPauseInFlight) {
+            _localPauseInFlight = false;
+            _localPauseEventTimer?.cancel();
+            _localPauseEventTimer = null;
+            return;
+          }
+          // The plugin pauses and releases its audio session on an incoming
+          // call. Cancel instead of preserving a draft or resuming it later.
+          unawaited(cancelRecording());
+        } else if (state == AudioCaptureState.stopped) {
+          unawaited(cancelRecording());
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (_disposed || _session != session) return;
+        final active = _state == VoiceRecordState.arming ||
+            _state == VoiceRecordState.holding ||
+            _state == VoiceRecordState.locked ||
+            _state == VoiceRecordState.paused;
+        if (!active) return;
+        unawaited(cancelRecording());
+        _onRecorderError(error);
+      },
+    );
+    _platformStoppedSub = _recorder.stoppedEvents.listen(
+      (AudioCaptureStop stop) {
+        if (_disposed || _session != session) return;
+        if (stop.error != null && stop.error!.isNotEmpty) {
+          _onRecorderError(StateError(stop.error!));
+        } else if (stop.reason == 'error') {
+          _onRecorderError(StateError('recorder stopped with an error'));
+        }
+        final active = _state == VoiceRecordState.arming ||
+            _state == VoiceRecordState.holding ||
+            _state == VoiceRecordState.locked ||
+            _state == VoiceRecordState.paused ||
+            _state == VoiceRecordState.limitReached;
+        if (active) unawaited(cancelRecording());
+      },
+      onError: (Object error, StackTrace stack) {
+        if (_disposed || _session != session) return;
+        final active = _state == VoiceRecordState.arming ||
+            _state == VoiceRecordState.holding ||
+            _state == VoiceRecordState.locked ||
+            _state == VoiceRecordState.paused;
+        if (!active) return;
+        unawaited(cancelRecording());
+        _onRecorderError(error);
+      },
+    );
+  }
+
+  Future<void> _cancelPlatformListeners() async {
+    final StreamSubscription<AudioCaptureState>? stateSub = _platformStateSub;
+    final StreamSubscription<AudioCaptureStop>? stoppedSub = _platformStoppedSub;
+    _platformStateSub = null;
+    _platformStoppedSub = null;
+    if (stateSub != null) {
+      try {
+        await stateSub.cancel();
+      } catch (_) {
+        // نكمل إلغاء الـsubscription التاني وتحرير المسجل.
+      }
+    }
+    if (stoppedSub != null) {
+      try {
+        await stoppedSub.cancel();
+      } catch (_) {
+        // نكمل تحرير المسجل حتى لو القناة اترمت.
+      }
+    }
+  }
+
   Future<void> _safeCancelRecorder() async {
     try {
       await _recorder.cancel();
     } catch (_) {
       // الإلغاء مش حرج: المهم إن الماكينة ترجع لحالة نظيفة.
+    }
+  }
+
+  Future<void> _releaseRecorder({bool cancel = false}) {
+    final Future<void>? pending = _releaseFuture;
+    if (pending != null) return pending;
+    final Future<void> release = _releaseRecorderInternal(cancel: cancel);
+    _releaseFuture = release;
+    return release.whenComplete(() {
+      if (identical(_releaseFuture, release)) _releaseFuture = null;
+    });
+  }
+
+  Future<void> _releaseRecorderInternal({required bool cancel}) async {
+    await _cancelPlatformListeners();
+    if (cancel) await _safeCancelRecorder();
+    try {
+      await _recorder.dispose();
+    } catch (_) {
+      // نحاول الإلغاء ونحرر القناة حتى لو المكتبة فشلت في خطوة.
     }
   }
 
@@ -540,6 +687,9 @@ class VoiceRecordController extends ChangeNotifier {
 
   void _resetToIdle() {
     _session++;
+    _localPauseEventTimer?.cancel();
+    _localPauseEventTimer = null;
+    _localPauseInFlight = false;
     _armTimer?.cancel();
     _sampleTimer?.cancel();
     _elapsedWatch
@@ -563,9 +713,11 @@ class VoiceRecordController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _session++;
+    _localPauseEventTimer?.cancel();
+    _localPauseEventTimer = null;
     _armTimer?.cancel();
     _sampleTimer?.cancel();
-    unawaited(_safeCancelRecorder());
+    unawaited(_releaseRecorder(cancel: true));
     // `cancel` بيوقف التسجيل ويسيب الملف المؤقت على القرص، و
     // `_resetToIdle` بتنسى المسار — فكان بيفضل ملف صوت يتيم في مجلد
     // المؤقت كل ما الشات يتقفل والتسجيل شغال.

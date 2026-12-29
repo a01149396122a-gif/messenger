@@ -20,6 +20,7 @@ on:
     branches:
       - integration/next
       - 'ui/**'
+      - fix/voice-recorder-release
     paths:
       - 'lib/**'
       - 'test/**'

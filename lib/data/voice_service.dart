@@ -237,6 +237,7 @@ class VoiceService {
     } catch (e, stack) {
       _recording = false;
       _currentPath = null;
+      await _releaseRecorder();
       final result = _classify(e);
       _reportRecordFailure(
         e,
@@ -301,6 +302,7 @@ class VoiceService {
         stage: 'record_start_web',
         mime: _web.mime,
       );
+      await _web.cancel();
       return result;
     }
   }
@@ -418,6 +420,8 @@ class VoiceService {
         mime: _currentMime,
       );
       return null;
+    } finally {
+      await _releaseRecorder();
     }
   }
 
@@ -441,6 +445,12 @@ class VoiceService {
         stage: 'record_stop_web',
         mime: mime,
       );
+    } finally {
+      try {
+        await _web.cancel();
+      } catch (error) {
+        debugPrint('voice web recorder cleanup failed: $error');
+      }
     }
     if (bytes == null || bytes.lengthInBytes < VoiceTokens.minVoiceFileBytes) {
       return null;
@@ -479,8 +489,6 @@ class VoiceService {
       await _recorder.cancel();
     } catch (error, stack) {
       debugPrint('voice cancel failed: $error');
-      // المسجل في حالة مش معروفة: نرميه ونعمل واحد جديد عشان المايك
-      // يتحرر أكيد.
       CrashReporting.recordUnexpected(
         error,
         stack,
@@ -488,12 +496,8 @@ class VoiceService {
         stage: 'record_cancel',
         mime: _currentMime,
       );
-      try {
-        await _recorder.dispose();
-      } catch (error) {
-        debugPrint('voice recorder dispose failed: $error');
-      }
-      _recorder = AudioRecorder();
+    } finally {
+      await _releaseRecorder();
     }
     if (path != null) {
       try {
@@ -592,12 +596,24 @@ class VoiceService {
 
   bool get isPlaying => _player.playing;
 
-  Future<void> dispose() async {
+  Future<void> _releaseRecorder({bool replace = true}) async {
+    final AudioRecorder recorder = _recorder;
     try {
-      await _recorder.dispose();
+      await recorder.dispose();
     } catch (error) {
-      debugPrint('[voice] $error');
+      debugPrint('[voice] recorder dispose failed: $error');
+    } finally {
+      if (replace && identical(_recorder, recorder)) {
+        _recorder = AudioRecorder();
+      }
     }
+  }
+
+  Future<void> dispose() async {
+    _recording = false;
+    _startedAt = null;
+    _currentPath = null;
+    await _releaseRecorder(replace: false);
     try {
       await _player.dispose();
     } catch (error) {

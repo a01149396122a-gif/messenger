@@ -767,10 +767,6 @@ class _ChatScreenState extends State<ChatScreen>
   /// [FeatureFlags.voiceLockAndPause] اتقفل، الكومبوزر ما بيشوفهاش
   /// والسلوك القديم (ضغطة تبدأ التسجيل) بيرجع بالكامل.
   VoiceRecordController? _voice;
-  LazyRecordPackageAdapter? _voiceAdapter;
-
-  /// مسجل الويب (MediaRecorder مباشرة). null على الموبايل.
-  WebAudioRecorderAdapter? _voiceWebRecorder;
 
   /// مخزن تسجيل الويب (بايتس في الذاكرة). null على الموبايل، واللي بيقرا
   /// التسجيل بعد كده بيعرف من هنا إنه على الويب.
@@ -1435,12 +1431,6 @@ class _ChatScreenState extends State<ChatScreen>
     // بنحرر المسجل نفسه عشان نقطة المايك ما تفضلش شغالة.
     _voice?.dispose();
     _voice = null;
-    final LazyRecordPackageAdapter? adapter = _voiceAdapter;
-    _voiceAdapter = null;
-    if (adapter != null) unawaited(adapter.dispose());
-    final WebAudioRecorderAdapter? webRecorder = _voiceWebRecorder;
-    _voiceWebRecorder = null;
-    if (webRecorder != null) unawaited(webRecorder.dispose());
     PerfLog.channels('chat_closed');
     // رسالة الحالة (زي «الصوت مش بيشتغل») بتفضل متعلقة فوق الشاشات التانية
     // لو المستخدم خرج من المحادثة قبل ما الست ثواني تخلص. بنشيلها مع الخروج.
@@ -10718,8 +10708,6 @@ class _ChatScreenState extends State<ChatScreen>
         kIsWeb ? WebAudioRecorderAdapter() : null;
     final LazyRecordPackageAdapter? adapter =
         webRecorder == null ? LazyRecordPackageAdapter() : null;
-    _voiceAdapter = adapter;
-    _voiceWebRecorder = webRecorder;
     // على الويب مفيش ملفات: `record` بيسجل في الذاكرة وبيرجّع لينك `blob:`
     // بعد `stop()`، و`getTemporaryDirectory()` بيرمي هناك. فبنختار مخزن
     // الذاكرة ومسار وهمي على الويب بس — الموبايل زي ما هو بالظبط.

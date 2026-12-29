@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:record/record.dart';
 
 import '../../../data/permission_service.dart';
@@ -12,6 +14,25 @@ class RecordPackageAdapter implements AudioRecorderAdapter {
       : _recorder = recorder ?? AudioRecorder();
 
   final AudioRecorder _recorder;
+
+  @override
+  Stream<AudioCaptureState> get stateChanges =>
+      _recorder.onStateChanged().map((RecordState state) {
+        return switch (state) {
+          RecordState.record => AudioCaptureState.recording,
+          RecordState.pause => AudioCaptureState.paused,
+          RecordState.stop => AudioCaptureState.stopped,
+        };
+      });
+
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents =>
+      _recorder.onStopped().map(
+            (RecordStop stop) => AudioCaptureStop(
+              reason: stop.reason.name,
+              error: stop.error,
+            ),
+          );
 
   @override
   Future<bool> hasPermission() async {
@@ -79,7 +100,8 @@ class RecordPackageAdapter implements AudioRecorderAdapter {
     return amplitude.current;
   }
 
-  /// تحرير الموارد — الشاشة بتنده عليها في `dispose`.
+  /// تحرير الموارد.
+  @override
   Future<void> dispose() => _recorder.dispose();
 }
 
@@ -92,6 +114,12 @@ class LazyRecordPackageAdapter implements AudioRecorderAdapter {
   RecordPackageAdapter? _inner;
 
   RecordPackageAdapter get _adapter => _inner ??= RecordPackageAdapter();
+
+  @override
+  Stream<AudioCaptureState> get stateChanges => _adapter.stateChanges;
+
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents => _adapter.stoppedEvents;
 
   @override
   Future<bool> hasPermission() => _adapter.hasPermission();
@@ -121,12 +149,15 @@ class LazyRecordPackageAdapter implements AudioRecorderAdapter {
   Future<String?> stop() => _adapter.stop();
 
   @override
-  Future<void> cancel() => _adapter.cancel();
+  Future<void> cancel() async {
+    final RecordPackageAdapter? inner = _inner;
+    if (inner != null) await inner.cancel();
+  }
 
   @override
   Future<double> readDbFs() => _adapter.readDbFs();
 
-  /// بتحرر المسجل لو اتعمل، وإلا مفيش حاجة تتحرر.
+  @override
   Future<void> dispose() async {
     final RecordPackageAdapter? inner = _inner;
     _inner = null;

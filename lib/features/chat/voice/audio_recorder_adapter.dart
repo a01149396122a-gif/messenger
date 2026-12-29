@@ -12,6 +12,8 @@
 /// * [cancel] بتوقف وتمسح الملف المؤقت.
 library;
 
+import 'dart:async';
+
 /// تسجيل صوتي جاهز للإرسال، بعد ما اتقفل وبقى له حجم وموجة.
 class RecordedVoicePayload {
   const RecordedVoicePayload({
@@ -38,8 +40,25 @@ class RecordedVoicePayload {
   final List<int> waveformQuantized;
 }
 
+/// حالة الميكروفون كما أبلغت بها المنصة.
+enum AudioCaptureState { recording, paused, stopped }
+
+/// سبب انتهاء التسجيل الذي أبلغت به المنصة.
+class AudioCaptureStop {
+  const AudioCaptureStop({required this.reason, this.error});
+
+  final String reason;
+  final String? error;
+}
+
 /// الواجهة الوحيدة اللي الماكينة بتشوف بيها الميكروفون.
 abstract interface class AudioRecorderAdapter {
+  /// تغيّرات الحالة الصادرة من المنصة، بما فيها الانقطاع أو الفشل الخارجي.
+  Stream<AudioCaptureState> get stateChanges;
+
+  /// تفاصيل كل نهاية أبلغت بها المنصة.
+  Stream<AudioCaptureStop> get stoppedEvents;
+
   /// هل الإذن ممنوح بالفعل (من غير ما نسأل المستخدم)؟
   Future<bool> hasPermission();
 
@@ -64,6 +83,9 @@ abstract interface class AudioRecorderAdapter {
 
   /// إلغاء: إيقاف + مسح الملف المؤقت.
   Future<void> cancel();
+
+  /// تحرير كل موارد المسجل وقنوات أحداثه.
+  Future<void> dispose();
 
   /// شدة الصوت الحالية بوحدة dBFS.
   Future<double> readDbFs();

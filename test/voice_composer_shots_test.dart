@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -75,6 +76,13 @@ Future<void> _loadFonts() async {
 }
 
 class _FakeAdapter implements AudioRecorderAdapter {
+  @override
+  Stream<AudioCaptureState> get stateChanges =>
+      const Stream<AudioCaptureState>.empty();
+  @override
+  Stream<AudioCaptureStop> get stoppedEvents =>
+      const Stream<AudioCaptureStop>.empty();
+
   int _i = 0;
   static const List<double> _levels = <double>[
     -46, -28, -14, -9, -22, -35, -11, -7, -19, -30,
@@ -97,6 +105,8 @@ class _FakeAdapter implements AudioRecorderAdapter {
   Future<String?> stop() async => '/tmp/fake.m4a';
   @override
   Future<void> cancel() async {}
+  @override
+  Future<void> dispose() async {}
   @override
   Future<double> readDbFs() async => _levels[_i++ % _levels.length];
 }
