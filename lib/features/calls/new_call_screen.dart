@@ -379,14 +379,11 @@ class _NewCallScreenState extends State<NewCallScreen> {
               label: 'الاتصال برقم',
               onTap: _openDialer,
             ),
-            Tooltip(
-              message: 'جهات الاتصال',
-              child: _actionRow(
-                icon: Icons.person_add_alt_1_outlined,
-                label: 'جهة اتصال جديدة',
-                key: const Key('open-contacts'),
-                onTap: _openContacts,
-              ),
+            _actionRow(
+              icon: Icons.contacts_outlined,
+              label: 'جهات الاتصال',
+              key: const Key('open-contacts'),
+              onTap: _openContacts,
             ),
             if (_frequent.isNotEmpty) ...<Widget>[
               const SizedBox(height: Space.u8),
