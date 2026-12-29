@@ -1,0 +1,97 @@
+// فرضية من مراجعة المصدر (حساب ٣٦٣، تذكرة SOURCE_ONLY):
+// «تحميل صفحة تانية في قايمة المحادثات ممكن يهزّ موضع المستخدم».
+//
+// السبب المحتمل: `_loadMoreChats` بيضم الصفحة الجديدة ثم بيعيد ترتيب القايمة
+// كلها (`_sortChats`) في `setState`. لو الصفحة الجديدة فيها صفوف بتتسلسل فوق
+// الصفوف الظاهرة (رسالة جديدة وصلت، أو محادثة مثبّتة)، القايمة بتتحرك تحت
+// إيد المستخدم.
+//
+// الاختبار بيقيس الشيء الوحيد اللي يهم المستخدم: الصف اللي قدامه بيفضل في
+// نفس المكان على الشاشة بعد ما الصفحة التانية تتحمّل.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+ChatSummary row(int i) => ChatSummary(
+      id: 'c$i',
+      type: ChatType.group,
+      title: 'فريق $i',
+      myRole: ChatRole.owner,
+      seq: i,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: 'me',
+            role: ChatRole.owner,
+            username: 'abdullah',
+            displayName: 'عبدالله'),
+        ChatMemberInfo(
+            userId: 'friend',
+            role: ChatRole.member,
+            username: 'sara',
+            displayName: 'سارة'),
+      ],
+      lastMessageText: 'آخر رسالة $i',
+      // الأحدث الأول: الصف ١ أحدث صف، والترتيب ثابت مع الترتيب المتوقع.
+      lastMessageAt: DateTime(2026, 12, 20, 12).subtract(Duration(minutes: i)),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('تحميل صفحة تانية ما بيحركش الصف اللي قدام المستخدم',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // ١٢٠ محادثة: الصفحة الأولى ٥٠، فمحتاجين تمرير لآخرها عشان الفوتر
+    // يطلب الصفحة التانية.
+    final repo = FakeRepository(
+      chats: <ChatSummary>[for (var i = 1; i <= 120; i++) row(i)],
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(repository: repo, auth: AuthService(), me: repo.me),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(repo.calls.where((String c) => c.startsWith('loadChats:')).toList(),
+        <String>['loadChats:0'],
+        reason: 'التحميل الأول بيطلب الصفحة الأولى بس');
+
+    // نمرّر لآخر الصفحة الأولى: الفوتر (مؤشر التحميل) بيتولد فيبعت الطلب.
+    for (var i = 0; i < 8; i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+      await tester.pump();
+    }
+    await tester.pump();
+
+    final List<String> calls = repo.calls
+        .where((String c) => c.startsWith('loadChats:'))
+        .toList();
+    expect(calls, contains('loadChats:50'),
+        reason: 'الفوتر لازم يطلب الصفحة التانية بـoffset ٥٠');
+
+    // بنقيس صف ظاهر قبل ما الصفحة الجديدة تترسم.
+    final Finder anchor = find.text('فريق 60');
+    expect(anchor, findsOneWidget,
+        reason: 'صف من الصفحة الأولى لازم يكون ظاهر عشان نقيس عليه');
+    final Offset before = tester.getTopLeft(anchor);
+
+    // نخلّي الطلب يخلص والـsetState يترسم.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final Offset after = tester.getTopLeft(anchor);
+    expect((after.dy - before.dy).abs(), lessThan(1.0),
+        reason: 'الصف اللي قدام المستخدم اتحرك ${(after.dy - before.dy).abs()}px '
+            'بعد تحميل الصفحة التانية — القايمة بتتزحزح تحت إيده');
+  });
+}
