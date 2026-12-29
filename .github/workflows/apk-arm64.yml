@@ -47,6 +47,8 @@ jobs:
           fi
 
       - run: flutter pub get
+      - name: analyze (بوابة)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Build release APK (arm64 only)
         # --target-platform لوحده مش كفاية: build.gradle.kts بيرجع للاتنين لو
