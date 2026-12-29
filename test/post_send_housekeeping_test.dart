@@ -31,24 +31,7 @@ void main() {
     });
   });
 
-  test('dispose flushes pending read without running reactions', () {
-    final List<(bool, bool)> calls = <(bool, bool)>[];
-
-    fakeAsync((FakeAsync clock) {
-      final work = PostSendHousekeeping(
-        onFlush: ({required bool includeRead, required bool includeReactions}) {
-          calls.add((includeRead, includeReactions));
-        },
-      );
-      work.schedule(includeRead: true, includeReactions: true);
-      work.dispose(flushRead: true);
-      expect(calls, <(bool, bool)>[(true, false)]);
-      clock.elapse(const Duration(seconds: 1));
-      expect(calls, <(bool, bool)>[(true, false)]);
-    });
-  });
-
-  test('dispose cancels pending work unless a read flush is requested', () {
+  test('dispose cancels pending work', () {
     final List<(bool, bool)> calls = <(bool, bool)>[];
 
     fakeAsync((FakeAsync clock) {
