@@ -49,6 +49,7 @@ import '../../data/gif_service.dart';
 import '../../data/image_compressor.dart';
 import '../../data/image_thumbnail.dart';
 import '../../data/media_service.dart';
+import '../../data/recent_stickers_store.dart';
 import 'camera_capture.dart';
 import 'video_recorder_screen.dart';
 import 'manual_media_box.dart';
@@ -9030,17 +9031,36 @@ class _ChatScreenState extends State<ChatScreen>
   /// الملصقات المستوردة من تطبيقات الملصقات محفوظة على الجهاز، فبتترفع
   /// للتخزين أول مرة تتبعت (والرفع بيتخزن، فبعدها بتبعت من غير شبكة زيادة).
   Future<void> _sendSticker(StickerItem sticker, String packId) async {
+    final String? replyTo = _replyingTo?.id;
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    if (_adminsOnlyForMe) {
+      _toast('المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.');
+      return;
+    }
+    if (!NetworkStatus.instance.isOnline) {
+      _toast('مفيش نت — الملصق ما اتبعتش. جرّب تاني لما يرجع.');
+      return;
+    }
     var path = sticker.path;
     var pack = packId;
     if (sticker.isLocalFile) {
-      final uploaded = await LocalStickerUpload.instance.ensureUploaded(sticker);
-      if (uploaded == null) {
+      try {
+        final uploaded = await LocalStickerUpload.instance.ensureUploaded(sticker);
+        if (uploaded == null) {
+          throw const LocalStickerUploadException('مش قادر أجهّز الملصق ده.');
+        }
+        path = uploaded.path;
+        pack = uploaded.packId;
+      } catch (error) {
         if (!mounted) return;
-        _toast('مش قادر أرفع الملصق ده — اتأكد من النت ومن حجم الملف وجرّب تاني');
+        _toast(error is LocalStickerUploadException
+            ? error.message
+            : 'مش قادر أجهّز الملصق ده. جرّب تاني.');
         return;
       }
-      path = uploaded.path;
-      pack = uploaded.packId;
     }
     if (!mounted) return;
     final clientId = newClientMessageId();
@@ -9065,16 +9085,28 @@ class _ChatScreenState extends State<ChatScreen>
         clientMsgId: clientId,
         type: 'sticker',
         metadata: <String, dynamic>{'path': path, 'pack_id': pack},
-        replyTo: _replyingTo?.id,
+        replyTo: replyTo,
       );
       if (!mounted) return;
+      if (sent == null) {
+        setState(() => _markOutgoing(clientId, MessageStatus.failed));
+        _toast('مش قادر نبعت الملصق دلوقتي. جرّب تاني.');
+        return;
+      }
       setState(() {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
-        if (sent != null) _bySeq[sent.seq] = sent;
+        _bySeq[sent.seq] = sent;
         // شريط الرد بيقفل مع الملصق كمان: قبل كده كان بيفضل مفتوح،
         // والرسالة اللي بعده تطلع وفيها اقتباس مش مقصود.
-        _replyingTo = null;
+        if (_replyingTo?.id == replyTo) _replyingTo = null;
       });
+      unawaited(() async {
+        try {
+          await RecentStickersStore().record(sticker);
+        } catch (_) {
+          // «الأخيرة» اختيارية؛ فشل التخزين ما يغيّرش نجاح الإرسال.
+        }
+      }());
     } catch (e) {
       if (!mounted) return;
       setState(() => _markOutgoing(clientId, MessageStatus.failed));

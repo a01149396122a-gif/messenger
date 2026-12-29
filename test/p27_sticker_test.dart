@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/data/recent_stickers_store.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -74,6 +75,7 @@ void main() {
   }
 
   testWidgets('الملصق بيتبعت واللوحة بتقفل', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -108,5 +110,49 @@ void main() {
         repo.sent.where((ChatMessage m) => m.type == 'sticker').toList();
     expect(stickers, hasLength(1), reason: 'مفيش ملصق اتبعت للريبو');
     expect(stickers.single.metadata?['path'], isNotEmpty);
+
+    // العقد: الإرسال الناجح بيسجّل الملصق في «الأخيرة». الاختيار لوحده
+    // مابيسجّلش (متغطي في sticker_favorites_recent و sticker_panel_audit).
+    final recents = await RecentStickersStore().load();
+    expect(
+      recents.map((item) => item.path),
+      contains(stickers.single.metadata?['path']),
+      reason: 'الإرسال الناجح ماسجّلش الملصق في الأخيرة',
+    );
+  });
+
+  testWidgets('إرسال فاشل مابيسجّلش في الأخيرة', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final FakeRepository repo = _repo();
+    await tester.pumpWidget(
+      _wrap(ChatScreen(repository: repo, me: repo.me, chat: _direct())),
+    );
+    await settle(tester);
+
+    await tester.tap(find.byTooltip('ملصقات وإيموجي'));
+    await settle(tester);
+    final Finder tiles = find.byWidgetPredicate(
+      (Widget w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('sticker_tile_'),
+    );
+    expect(tiles, findsWidgets, reason: 'مفيش ملصقات في اللوحة');
+
+    repo.sendError = StateError('network down');
+    final Element first = tiles.evaluate().first;
+    final String firstKey = (first.widget.key! as ValueKey<String>).value;
+    await tester.tap(find.byKey(ValueKey<String>(firstKey)), warnIfMissed: false);
+    await settle(tester);
+
+    expect(
+      repo.sent.where((ChatMessage m) => m.type == 'sticker'),
+      isEmpty,
+      reason: 'الملصق اتبعت رغم الفشل',
+    );
+    final recents = await RecentStickersStore().load();
+    expect(recents, isEmpty, reason: 'الإرسال الفاشل سجّل الملصق في الأخيرة');
   });
 }

@@ -318,7 +318,7 @@ void main() {
       expect(store.reorders, isEmpty);
     });
 
-    testWidgets('اختيار ملصق بيسجّله في الأخيرة ويرجّعه', (tester) async {
+    testWidgets('اختيار ملصق بيرجّعه من غير ما يسجّله في الأخيرة', (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final store = _FakeStickerStore(
         packs: <StickerPack>[
@@ -359,8 +359,11 @@ void main() {
       }
 
       expect(picked?.id, 's1');
+      // العقد الجديد: الاختيار بيرجّع الملصق بس. التسجيل في «الأخيرة» بيحصل
+      // بعد إرسال ناجح في شاشة المحادثة (chat_screen)، مش عند الاختيار.
+      // الإثبات الموجب والسالب للسلوك ده في p27_sticker_test.
       final recents = await RecentStickersStore().load();
-      expect(recents.map((item) => item.id), contains('s1'));
+      expect(recents.map((item) => item.id), isNot(contains('s1')));
     });
   });
 }

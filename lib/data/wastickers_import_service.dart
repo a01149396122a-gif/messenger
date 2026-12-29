@@ -73,15 +73,30 @@ Future<Uint8List?> compressToStickerWebp(Uint8List bytes) async {
             retryInfo.height > stickerMaxSide) {
           return null;
         }
-        if (retry.length <= stickerMaxBytes) return retry;
+        if (retry.length < stickerMaxBytes) return retry;
         continue;
       }
-      if (out.length <= stickerMaxBytes) return out;
+      if (out.length < stickerMaxBytes) return out;
     }
     return null;
   } catch (_) {
     return null;
   }
+}
+
+/// بيحوّل ناتج المحرّر لملف WebP صالح للباكت قبل إنشاء أي صف أو رفعه.
+/// الحد صارم لأن الملفات لازم تفضل أقل من 512 KiB، مش مساوية له.
+Future<Uint8List?> prepareStickerWebpForUpload(
+  Uint8List bytes, {
+  StickerImageConverter? converter,
+}) async {
+  final Uint8List? prepared =
+      await (converter ?? compressToStickerWebp)(bytes);
+  if (prepared == null || prepared.isEmpty || prepared.length >= stickerMaxBytes) {
+    return null;
+  }
+  final validation = validateSticker(bytes: prepared, size: prepared.length);
+  return validation.passed ? prepared : null;
 }
 
 /// أبعاد الصورة من بايتاتها — من غير أي باكدج زيادة.

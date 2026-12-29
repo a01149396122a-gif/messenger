@@ -19,12 +19,8 @@ bool settingsDark(BuildContext context) =>
 const double _rowMinHeightOneLine = 48;
 const double _rowMinHeightTwoLine = 60;
 
-/// حشو الصف رأسيًا من س-2 = 8، بس الـListTile بيحسب ارتفاعه بنفسه لما
-/// المحتوى يبقى أكبر من الحد الأدنى: 2×حشو + عنوان 24 + شرح 17 (14sp + 3dp).
-/// بـ8 كان بيطلع 57 مش 60، فـ9.5 هو الحشو اللي بيدي 60 بالظبط بنفس الخطوط:
-/// 2×9.5 + 24 + 17 = 60. (صف بسطر واحد: 24 + 19 = 43، فالحد الأدنى 48
-/// هو اللي بيحكم.)
-const double _rowVerticalPadding = 9.5;
+/// الحشو الرأسي لكل صف إعدادات: 16dp.
+const double _rowVerticalPadding = 16;
 
 /// لون الإجراء الهدّام: `colors.danger` نفسه — أحمر واحد في التطبيق كله.
 ///

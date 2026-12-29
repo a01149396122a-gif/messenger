@@ -306,8 +306,13 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('بستورد الملصقات'),
+    return PopScope(
+      canPop: _closing,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) _cancel.request();
+      },
+      child: AlertDialog(
+        title: const Text('بستورد الملصقات'),
       content: ValueListenableBuilder<StickerImportProgress>(
         valueListenable: _progress,
         builder: (context, progress, _) {
@@ -356,6 +361,7 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
           child: const Text('إلغاء'),
         ),
       ],
+      ),
     );
   }
 }
@@ -694,8 +700,13 @@ class _WastickersProgressDialogState extends State<_WastickersProgressDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('بستورد الحزمة'),
+    return PopScope(
+      canPop: _closing,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) _cancel.request();
+      },
+      child: AlertDialog(
+        title: const Text('بستورد الحزمة'),
       content: ValueListenableBuilder<StickerImportProgress>(
         valueListenable: _progress,
         builder: (context, progress, _) {
@@ -736,6 +747,7 @@ class _WastickersProgressDialogState extends State<_WastickersProgressDialog> {
           child: const Text('إلغاء'),
         ),
       ],
+      ),
     );
   }
 }

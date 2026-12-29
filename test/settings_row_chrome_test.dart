@@ -13,6 +13,12 @@ import 'package:messenger/theme/app_theme.dart';
 const double _rowOneLine = 48;
 const double _rowTwoLine = 60;
 
+/// صف SettingsTile القديم (ListTile): الحشو الرأسي بقى 16dp، فالارتفاع
+/// المقيس بقى 2×16+24 = 56 للسطر الواحد، و2×16+24+17 = 73 لسطرين.
+/// (الـkit الجديد مش بيقرا الحشو ده، فقياساته فضلت 48/60.)
+const double _listTileOneLine = 56;
+const double _listTileTwoLine = 73;
+
 /// سطر العنوان: 16sp × 1.5 (listTitle).
 const double _titleLine = 24;
 
@@ -214,7 +220,7 @@ void main() {
   });
 
   group('SettingsTile (ListTile): الارتفاع', () {
-    testWidgets('48 بسطر واحد و60 بسطرين', (tester) async {
+    testWidgets('56 بسطر واحد و73 بسطرين', (tester) async {
       await tester.pumpWidget(_app(
         SettingsCard(children: <Widget>[
           SettingsTile(icon: Icons.lock_outline, title: 'الخصوصية', onTap: () {}),
@@ -227,8 +233,8 @@ void main() {
         ]),
       ));
       final rows = find.byType(SettingsTile);
-      expect(tester.getSize(rows.first).height, _rowOneLine);
-      expect(tester.getSize(rows.last).height, _rowTwoLine);
+      expect(tester.getSize(rows.first).height, _listTileOneLine);
+      expect(tester.getSize(rows.last).height, _listTileTwoLine);
     });
 
     testWidgets('شرح 3 سطور بيكبر ومش بيتقص', (tester) async {

@@ -90,7 +90,7 @@ class _FakeSink implements StickerPackSink {
     required String publisher,
   }) async {
     calls.add('createPack:$ownerId:$name');
-    store.addPack(StickerPack(id: packId, name: name));
+    store.addPack(StickerPack(id: packId, name: name, ownerId: ownerId));
     return packId;
   }
 
@@ -174,6 +174,18 @@ Widget _app(Widget home) => MaterialApp(
       home: home,
     );
 
+/// بايتات الـWebP الحقيقية، مقروءة مرة واحدة خارج الـfake async.
+///
+/// الـI/O الحقيقي ما بيكملش جوه زمن الاختبار الوهمي، فقراءة الملف لازم
+/// تحصل في [WidgetTester.runAsync]. البايتات نفسها حقيقية ومفيش أي تزييف.
+Uint8List _webpBytes = Uint8List(0);
+Future<void> _loadWebp(WidgetTester tester) async {
+  if (_webpBytes.isNotEmpty) return;
+  await tester.runAsync(() async {
+    _webpBytes = await File('assets/stickers/fluent/love_16.webp').readAsBytes();
+  });
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -245,6 +257,7 @@ void main() {
     final store = _FakeStore();
     final sink = _FakeSink(store);
     final recents = RecentStickersStore();
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -252,6 +265,7 @@ void main() {
         recentStore: recents,
         sink: sink,
         ownerId: 'u1',
+        imageConverter: (_) async => _webpBytes,
       ),
     );
     await openSheet(tester);
@@ -275,12 +289,18 @@ void main() {
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 600));
     });
-    await tester.pumpAndSettle();
+    // زر الحفظ بيعرض مؤشر دائري غير محدَّد المدة أثناء الحفظ، فـpumpAndSettle
+    // عمره ما بيستقر. بنتقدّم بعدد إطارات محدود بدل انتظار استقرار مستحيل.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
 
     expect(sink.calls, contains('createPack:u1:ملصقاتي'));
-    expect(sink.calls, contains('upload:image/png'));
+    expect(sink.calls, contains('upload:image/webp'));
     expect(sink.calls, contains('insert:1'));
     expect(sink.calls, contains('attach:u1:pack-mine'));
+    expect(sink.contentType, 'image/webp');
+    expect(sink.lastPath, endsWith('.webp'));
     // المحرّر قفل ورجع للوحة.
     expect(find.byType(StickerEditorScreen), findsNothing);
     expect(find.byKey(const ValueKey<String>('sticker_panel')), findsOneWidget);
@@ -318,6 +338,7 @@ void main() {
     // يقفل اللوحة ويفتحها عشان يشوف ملصقه — وده اللي التست ده بيمسكه.
     final store = _FakeStore();
     final sink = _FakeSink(store);
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -325,6 +346,7 @@ void main() {
         recentStore: RecentStickersStore(),
         sink: sink,
         ownerId: 'u1',
+        imageConverter: (_) async => _webpBytes,
       ),
     );
     await openSheet(tester);
@@ -377,6 +399,7 @@ void main() {
       (tester) async {
     final store = _FakeStore();
     final sink = _FakeSink(store);
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -423,6 +446,7 @@ void main() {
       (tester) async {
     final store = _FakeStore();
     final sink = _FakeSink(store);
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -465,6 +489,7 @@ void main() {
   testWidgets('البلاطة أول خلية في الشبكة (RTL: أول خلية على اليمين)',
       (tester) async {
     final store = _FakeStore();
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -499,6 +524,7 @@ void main() {
       const StickerPack(id: 'pack-empty', name: 'حزمة فاضية'),
     ]);
     final sink = _FakeSink(store);
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -537,6 +563,7 @@ void main() {
     final store = _FakeStore()..fail = true;
     final sink = _FakeSink(store);
     final importService = _RecordingImportService();
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -587,6 +614,7 @@ void main() {
   testWidgets('على الويب مفيش بلاطة إنشاء ولا زرار إنشاء (لا في الشبكة ولا في شاشة الفشل)',
       (tester) async {
     final populated = _FakeStore(<StickerPack>[_myPack]);
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -614,6 +642,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     final empty = _FakeStore()..fail = true;
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(
@@ -637,6 +666,7 @@ void main() {
         StickerItem(id: 'dog-9', path: _assetSticker, emojis: '🐶'),
       ]),
     ]);
+    await _loadWebp(tester);
     await host(
       tester,
       (_) => StickerPickerSheet(

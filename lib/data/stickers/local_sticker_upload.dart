@@ -1,11 +1,21 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../offline_error.dart';
+import '../sticker_import.dart' show validateSticker;
 import '../sticker_import_service.dart';
 import '../sticker_store.dart';
+
+class LocalStickerUploadException implements Exception {
+  const LocalStickerUploadException(this.message);
+
+  final String message;
+}
 
 /// رفع ملصق مستورد لسيرفر رسايل وقت إرساله أول مرة.
 ///
@@ -28,6 +38,16 @@ class LocalStickerUpload {
   static const String _pathKeyPrefix = 'local_sticker_server_path_v1';
   static const String _positionKeyPrefix = 'local_sticker_server_pos_v1';
 
+  @visibleForTesting
+  static ({String path, String pack}) cacheKeysFor({
+    required String userId,
+    required String packKey,
+    required String fileName,
+  }) => (
+        path: '$_pathKeyPrefix:$userId:$packKey/$fileName',
+        pack: '$_packKeyPrefix:$userId:$packKey',
+      );
+
   final SupabaseClient? _client;
 
   SupabaseClient? get _db {
@@ -45,26 +65,48 @@ class LocalStickerUpload {
   Future<({String path, String packId})?> ensureUploaded(
     StickerItem sticker,
   ) async {
-    final localPath = sticker.localFilePath;
+    final localPath = sticker.localFilePath?.isNotEmpty == true
+        ? sticker.localFilePath!
+        : (sticker.isLocalFile ? sticker.path : null);
     if (localPath == null || localPath.isEmpty) return null;
     // تاب «الأخيرة» بيحفظ المسار بس، فلو المفتاح مش موجود بنستخرجه من شكل
     // المسار: <filesDir>/stickers/<packKey>/<file>.webp.
     final segments = localPath.split('/');
     final packKey = sticker.localPackKey ??
         (segments.length >= 2 ? segments[segments.length - 2] : null);
-    if (packKey == null || packKey.isEmpty) return null;
+    if (packKey == null || packKey.isEmpty) {
+      throw const LocalStickerUploadException('مش قادر أتعرف على حزمة الملصق.');
+    }
 
     final db = _db;
-    if (db == null) return null;
+    if (db == null) {
+      throw const LocalStickerUploadException('سجّل دخولك عشان تبعت الملصق.');
+    }
     final uid = db.auth.currentUser?.id;
-    if (uid == null) return null;
+    if (uid == null) {
+      throw const LocalStickerUploadException('سجّل دخولك عشان تبعت الملصق.');
+    }
 
     final fileName = localPath.split('/').last;
-    if (fileName.isEmpty) return null;
+    if (fileName.isEmpty) {
+      throw const LocalStickerUploadException('اسم ملف الملصق مش صالح.');
+    }
+    final String safeName = fileName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll('..', '_');
+    final String webpName = safeName.toLowerCase().endsWith('.webp')
+        ? '${safeName.substring(0, safeName.length - 5)}.webp'
+        : '$safeName.webp';
+    final String serverFileName = webpName == '.webp' ? 'sticker.webp' : webpName;
 
     final prefs = await SharedPreferences.getInstance();
-    final pathKey = '$_pathKeyPrefix:$packKey/$fileName';
-    final packKeyPref = '$_packKeyPrefix:$packKey';
+    final keys = cacheKeysFor(
+      userId: uid,
+      packKey: packKey,
+      fileName: fileName,
+    );
+    final pathKey = keys.path;
+    final packKeyPref = keys.pack;
     final cachedPath = prefs.getString(pathKey);
     final cachedPack = prefs.getString(packKeyPref);
     if (cachedPath != null && cachedPack != null) {
@@ -72,11 +114,27 @@ class LocalStickerUpload {
     }
 
     final file = File(localPath);
+    final Uint8List bytes;
     try {
-      if (!await file.exists()) return null;
-      if (await file.length() > maxFileBytes) return null;
+      if (!await file.exists()) {
+        throw const LocalStickerUploadException('الملصق مش موجود على الجهاز.');
+      }
+      if (await file.length() > maxFileBytes) {
+        throw const LocalStickerUploadException(
+          'حجم الملصق أكبر من المسموح به.',
+        );
+      }
+      bytes = await file.readAsBytes();
+      if (bytes.length > maxFileBytes ||
+          !validateSticker(bytes: bytes, size: bytes.length).passed) {
+        throw const LocalStickerUploadException(
+          'ملف الملصق غير صالح أو أكبر من المسموح به.',
+        );
+      }
+    } on LocalStickerUploadException {
+      rethrow;
     } catch (_) {
-      return null;
+      throw const LocalStickerUploadException('مش قادر أقرأ ملف الملصق.');
     }
 
     try {
@@ -87,16 +145,19 @@ class LocalStickerUpload {
             packKey: packKey,
             name: sticker.localPackName ?? 'ملصقات',
           );
-      if (packId == null) return null;
+      if (packId == null) {
+        throw const LocalStickerUploadException('مش قادر أجهّز حزمة الملصق.');
+      }
       if (cachedPack == null) await prefs.setString(packKeyPref, packId);
 
-      final path = '$uid/$packId/$fileName';
-      await db.storage.from(StickerImportService.bucket).upload(
+      final path =
+          '$uid/$packId/${DateTime.now().microsecondsSinceEpoch}_$serverFileName';
+      await db.storage.from(StickerImportService.bucket).uploadBinary(
             path,
-            file,
+            bytes,
             fileOptions: const FileOptions(
               contentType: 'image/webp',
-              upsert: true,
+              upsert: false,
             ),
           );
       await prefs.setString(pathKey, path);
@@ -104,8 +165,11 @@ class LocalStickerUpload {
       // بس بيسيب الحزمة ظاهرة للمستخدم على أجهزته التانية.
       unawaited(_insertStickerRow(db, packId, path, sticker.emojis, prefs));
       return (path: path, packId: packId);
-    } catch (_) {
-      return null;
+    } catch (error) {
+      if (error is LocalStickerUploadException) rethrow;
+      throw const LocalStickerUploadException(
+        'مش قادر أرفع الملصق دلوقتي. جرّب تاني لما النت يستقر.',
+      );
     }
   }
 
@@ -115,8 +179,9 @@ class LocalStickerUpload {
     required String packKey,
     required String name,
   }) async {
+    late final Map<String, dynamic> row;
     try {
-      final row = await db
+      row = await db
           .from('sticker_packs')
           .insert(<String, dynamic>{
             'owner_id': uid,
@@ -124,20 +189,43 @@ class LocalStickerUpload {
           })
           .select('id')
           .single();
-      final packId = row['id'] as String?;
-      if (packId == null) return null;
-      try {
-        await db.from('user_sticker_packs').insert(<String, dynamic>{
-          'user_id': uid,
-          'pack_id': packId,
-        });
-      } catch (_) {
-        // مركّبة أصلًا أو النداء فشل: الحزمة اتعملت، والملصق هيرتفع.
-      }
-      return packId;
-    } catch (_) {
-      return null;
+    } catch (error) {
+      throw LocalStickerUploadException(
+        _packSetupFailureMessage(error, 'إنشاء حزمة الملصق'),
+      );
     }
+
+    final Object? id = row['id'];
+    if (id is! String || id.isEmpty) {
+      throw const LocalStickerUploadException(
+        'الخادم لم يُرجع معرّف حزمة الملصق، فلم يبدأ رفعه.',
+      );
+    }
+    final String packId = id;
+
+    try {
+      await db.from('user_sticker_packs').upsert(
+        <String, dynamic>{'user_id': uid, 'pack_id': packId},
+        onConflict: 'user_id,pack_id',
+        ignoreDuplicates: true,
+      );
+    } catch (error) {
+      throw LocalStickerUploadException(
+        _packSetupFailureMessage(error, 'ربط الحزمة بحسابك'),
+      );
+    }
+    return packId;
+  }
+
+  String _packSetupFailureMessage(Object error, String action) {
+    if (isOfflineError(error)) {
+      return 'الاتصال بالخادم انقطع أثناء $action. تحقق من الإنترنت ثم أعد المحاولة.';
+    }
+    if (error is PostgrestException &&
+        (error.code == '42501' || error.code == 'PGRST301')) {
+      return 'الخادم رفض $action بسبب صلاحيات الحساب. سجّل الدخول مجددًا أو تحقق من صلاحياتك.';
+    }
+    return 'تعذر $action على الخادم؛ لم يبدأ رفع الملصق. حاول مرة أخرى.';
   }
 
   Future<void> _insertStickerRow(
@@ -149,8 +237,8 @@ class LocalStickerUpload {
   ) async {
     try {
       final key = '$_positionKeyPrefix:$packId';
-      final next = (prefs.getInt(key) ?? 0) + 1;
-      await prefs.setInt(key, next);
+      final next = prefs.getInt(key) ?? 0;
+      await prefs.setInt(key, next + 1);
       await db.from('stickers').insert(<String, dynamic>{
         'pack_id': packId,
         'path': path,

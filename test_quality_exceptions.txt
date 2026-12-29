@@ -128,3 +128,5 @@ test/perf_boot_samples_test.dart | يتحقق أن cold_start وboot_* بيتك�
 test/voice_pause_and_duration_test.dart | pure unit test: voice duration formatting and progress arithmetic, no widget action
 test/chat_list_stale_banner_test.dart | source-level guard for stale-banner and 403 text; widget test avoided because the chat-list screen timer hangs in tests
 test/net_warmup_test.dart | يتحقق إن تحضير اتصال Supabase بيبعت طلب واحد على /auth/v1/health، وإن فشله ما بيرميش، وإن أول نداء بيتسجل مرة واحدة — قيم رجوع بس، مفيش فعل واجهة
+test/audit/callkit_silent_ringtone_test.dart | يتحقق من إعدادات CallKit اللي يمررها التطبيق لحالات صوت المكالمات، ولا يشغّل رنينًا أو واجهة.
+test/audit/call_alert_ringer_test.dart | يتحقق من حالة CallRinger بعد start() وتغيير الإعدادات، من غير تشغيل واجهة أو اختبار isolate الرنين الخلفي.

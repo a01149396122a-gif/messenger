@@ -37,6 +37,27 @@ class _FakeStore extends StickerStore {
   }
 }
 
+const String _testUserId = '10000000-0000-4000-8000-000000000001';
+
+/// العقد الجديد في [StickerStore]: «مفيش مستخدم مسجّل» غير «فشل قراءة»،
+/// والحزم بترجع فاضية من غير جلسة. فالاختبار بيدخل بحساب زي التطبيق.
+Future<void> _signIn(SupabaseClient client) async {
+  final Session session = Session(
+    accessToken: 'token-$_testUserId',
+    tokenType: 'bearer',
+    refreshToken: 'refresh-$_testUserId',
+    expiresIn: 3600,
+    user: User(
+      id: _testUserId,
+      appMetadata: const <String, dynamic>{},
+      userMetadata: const <String, dynamic>{},
+      aud: 'authenticated',
+      createdAt: DateTime.utc(2026).toIso8601String(),
+    ),
+  );
+  await client.auth.recoverSession(jsonEncode(session.toJson()));
+}
+
 /// باكت سيرفر من غير ملصقات: الشبكة الفاضية بتخلي الاختبار ما يستناش
 /// تحميل صورة من الشبكة، وpumpAndSettle بيرجع على طول.
 StickerPack _pack(String id, String name) => StickerPack(id: id, name: name);
@@ -227,6 +248,7 @@ void main() {
       bodies = <String>[];
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       client = SupabaseClient('http://127.0.0.1:${server.port}', 'test-key');
+      await _signIn(client);
       server.listen((request) async {
         final body = await utf8.decoder.bind(request).join();
         requests.add(request.uri);

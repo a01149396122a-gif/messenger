@@ -337,3 +337,9 @@ test/press_shots_test.dart :: moved25
 test/press_shots_test.dart :: chips_idle
 test/press_shots_test.dart :: chips_held
 test/press_shots_test.dart :: quick_held
+test/media_limits_table_parity_test.dart :: ترتيب المسار: تحويل قبل فحص حد الصورة
+test/media_storage_test.dart :: الملف الكبير = فشل دائم برسالة عربية
+test/permissions_files_test.dart :: الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠
+test/permissions_files_test.dart :: رسالة «الملف كبير» بتقول الحد الحقيقي مش ١٠ ميجا
+test/video_support_test.dart :: الصورة ٢٠٠ والفيديو ١٥٠
+test/video_support_test.dart :: فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح

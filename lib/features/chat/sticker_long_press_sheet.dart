@@ -147,97 +147,106 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
               thickness: Sizes.hairlineDivider,
               color: context.colors.border,
             ),
-            if (widget.canFavorite)
-              _row(
-                key: const Key('sticker-action-favorite'),
-                icon: _favorite ? Icons.favorite : Icons.favorite_border,
-                label: _favorite ? 'شيل من المفضلة' : 'ضيف للمفضلة',
-                color: _favorite ? context.colors.accentGold : null,
-                onTap: () async {
-                  await widget.onToggleFavorite();
-                  if (!mounted) return;
-                  setState(() => _favorite = !_favorite);
-                },
-              ),
-            if (widget.canAddToPack)
-              _row(
-                key: const Key('sticker-action-add-to-pack'),
-                icon: Icons.add_box_outlined,
-                label: 'إضافة إلى حزمة الملصقات',
-                onTap: () async {
-                  final Future<void> Function()? run = widget.onAddToPack;
-                  if (run == null) return;
-                  Navigator.of(context).pop();
-                  await run();
-                },
-              ),
-            if (widget.canEdit)
-              _row(
-                key: const Key('sticker-action-edit'),
-                icon: Icons.edit_outlined,
-                label: 'تعديل',
-                onTap: () async {
-                  final Future<void> Function()? run = widget.onEdit;
-                  if (run == null) return;
-                  Navigator.of(context).pop();
-                  await run();
-                },
-              ),
-            _row(
-              key: const Key('sticker-action-open-pack'),
-              icon: Icons.grid_view_rounded,
-              label: 'عرض حزمة الملصقات',
-              onTap: () {
-                Navigator.of(context).pop();
-                widget.onOpenPack();
-              },
-            ),
-            if (widget.canReorder)
-              _row(
-                key: const Key('sticker-action-move-top'),
-                icon: Icons.arrow_circle_up_outlined,
-                label: 'نقل إلى الأعلى',
-                onTap: () async {
-                  Navigator.of(context).pop();
-                  await widget.onMoveToTop();
-                },
-              ),
-            if (widget.canDelete)
-              _row(
-                key: const Key('sticker-action-delete'),
-                icon: Icons.delete_outline,
-                label: 'إزالة',
-                color: context.colors.danger,
-                onTap: () async {
-                  final NavigatorState navigator = Navigator.of(context);
-                  final sure = await showAppDialog<bool>(
-                    context: context,
-                    builder: (dialogContext) => AlertDialog(
-                      title: const Text('تشيل الملصق؟'),
-                      content: Text(
-                        widget.sharedAcrossPacks
-                            ? 'هيتشال من الحزمة دي بس. الحزم التانية اللي فيها '
-                                'نفس الملصق مش هتتأثر، ولا الرسايل اللي اتبعتت بيه.'
-                            : 'هيتشال من الحزمة، والرسايل اللي اتبعتت بيه مش هتتأثر.',
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (widget.canFavorite)
+                      _row(
+                        key: const Key('sticker-action-favorite'),
+                        icon: _favorite ? Icons.favorite : Icons.favorite_border,
+                        label: _favorite ? 'شيل من المفضلة' : 'ضيف للمفضلة',
+                        color: _favorite ? context.colors.accentGold : null,
+                        onTap: () async {
+                          await widget.onToggleFavorite();
+                          if (!mounted) return;
+                          setState(() => _favorite = !_favorite);
+                        },
                       ),
-                      actions: <Widget>[
-                        TextButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(false),
-                          child: const Text('إلغاء'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.of(dialogContext).pop(true),
-                          child: const Text('شيله'),
-                        ),
-                      ],
+                    if (widget.canAddToPack)
+                      _row(
+                        key: const Key('sticker-action-add-to-pack'),
+                        icon: Icons.add_box_outlined,
+                        label: 'إضافة إلى حزمة الملصقات',
+                        onTap: () async {
+                          final Future<void> Function()? run = widget.onAddToPack;
+                          if (run == null) return;
+                          Navigator.of(context).pop();
+                          await run();
+                        },
+                      ),
+                    if (widget.canEdit)
+                      _row(
+                        key: const Key('sticker-action-edit'),
+                        icon: Icons.edit_outlined,
+                        label: 'تعديل',
+                        onTap: () async {
+                          final Future<void> Function()? run = widget.onEdit;
+                          if (run == null) return;
+                          Navigator.of(context).pop();
+                          await run();
+                        },
+                      ),
+                    _row(
+                      key: const Key('sticker-action-open-pack'),
+                      icon: Icons.grid_view_rounded,
+                      label: 'عرض حزمة الملصقات',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        widget.onOpenPack();
+                      },
                     ),
-                  );
-                  if (sure != true || !mounted) return;
-                  navigator.pop();
-                  await widget.onDelete();
-                },
+                    if (widget.canReorder)
+                      _row(
+                        key: const Key('sticker-action-move-top'),
+                        icon: Icons.arrow_circle_up_outlined,
+                        label: 'نقل إلى الأعلى',
+                        onTap: () async {
+                          Navigator.of(context).pop();
+                          await widget.onMoveToTop();
+                        },
+                      ),
+                    if (widget.canDelete)
+                      _row(
+                        key: const Key('sticker-action-delete'),
+                        icon: Icons.delete_outline,
+                        label: 'إزالة',
+                        color: context.colors.danger,
+                        onTap: () async {
+                          final NavigatorState navigator = Navigator.of(context);
+                          final sure = await showAppDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('تشيل الملصق؟'),
+                              content: Text(
+                                widget.sharedAcrossPacks
+                                    ? 'هيتشال من الحزمة دي بس. الحزم التانية اللي فيها '
+                                        'نفس الملصق مش هتتأثر، ولا الرسايل اللي اتبعتت بيه.'
+                                    : 'هيتشال من الحزمة، والرسايل اللي اتبعتت بيه مش هتتأثر.',
+                              ),
+                              actions: <Widget>[
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(false),
+                                  child: const Text('إلغاء'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                                  child: const Text('شيله'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (sure != true || !mounted) return;
+                          navigator.pop();
+                          await widget.onDelete();
+                        },
+                      ),
+                  ],
+                ),
               ),
+            ),
           ],
         ),
       ),

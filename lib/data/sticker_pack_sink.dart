@@ -28,10 +28,8 @@ abstract class StickerPackSink {
 
   /// بيرفع ملف ملصق واحد على مساره.
   ///
-  /// [contentType] بيتحدد من صيغة الملف اللي بنرفعه: ملصقات الاستيراد
-  /// webp، وملصق «إنشاء ملصق» من صورة المستخدم png — التطبيق مفيهوش
-  /// مُرمِّز WebP، وشيت الملصقات بيقرا الملف من اللينك مش من نوع المحتوى،
-  /// فالاتنين بيتعرضوا زي بعض.
+  /// [contentType] بيتحدد من صيغة الملف اللي بنرفعه؛ كل ملصقات الباكت WebP.
+  /// أي صورة تدخل المحرر بتتحول قبل الرفع، والأيقونة ليها مسارها وإعدادها.
   Future<void> uploadSticker({
     required String path,
     required Uint8List bytes,
@@ -130,10 +128,11 @@ class SupabaseStickerPackSink implements StickerPackSink {
     required String userId,
     required String packId,
   }) async {
-    await _db.from('user_sticker_packs').insert(<String, dynamic>{
-      'user_id': userId,
-      'pack_id': packId,
-    });
+    await _db.from('user_sticker_packs').upsert(
+      <String, dynamic>{'user_id': userId, 'pack_id': packId},
+      onConflict: 'user_id,pack_id',
+      ignoreDuplicates: true,
+    );
   }
 
   @override

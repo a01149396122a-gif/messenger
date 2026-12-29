@@ -166,7 +166,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
               bottom: Space.u8,
             ),
             child: Text(
-              '${Ar.number(visible.length)} عضو',
+              Ar.membersLabel(visible.length),
               style: context.typography.subtitle.copyWith(
                 color: context.colors.textSecondary,
               ),

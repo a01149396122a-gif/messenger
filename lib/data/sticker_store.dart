@@ -153,7 +153,9 @@ class StickerStore {
   /// الحزمة وناشرها حتى لو المالك حذفها.
   Future<List<StickerPack>> installedPacks() async {
     final db = _db;
-    if (db == null) return <StickerPack>[];
+    // مستخدم من غير تسجيل دخول ما عندوش حزم سيرفر، وده غير فشل قراءة
+    // لحساب متسجل دخوله.
+    if (db == null || db.auth.currentUser == null) return <StickerPack>[];
     try {
       // ١) اللي أنا مركّبه، بترتيبي أنا. استعلام عادي على عمودين، من غير
       //    فلتر جوّه العلاقة — عشان ما نعتمدش على شكل خاص لفلتر الموارد
@@ -227,8 +229,9 @@ class StickerStore {
           ),
       ];
     } catch (_) {
-      // الجداول موجودة من patch_023، بس لو حصل أي خطأ الشات شغال عادي
-      return <StickerPack>[];
+      // عطل القراءة لازم يفضل مميز عن «مفيش حزم» عشان المحرر ما يعملش
+      // حزمة جديدة واللوحة ما تخبيش حزم المستخدم.
+      rethrow;
     }
   }
 

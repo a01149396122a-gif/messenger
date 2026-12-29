@@ -6,10 +6,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/sticker_pack_sink.dart';
 import 'package:messenger/data/sticker_store.dart';
+import 'package:messenger/data/sticker_import.dart' show parseWebpHeader, stickerMaxBytes;
+import 'package:messenger/data/stickers/local_sticker_upload.dart';
+import 'package:messenger/data/wastickers_import_service.dart'
+    show prepareStickerWebpForUpload;
 import 'package:messenger/features/chat/sticker_editor_screen.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+Uint8List _webpWithSize(int size) {
+  final Uint8List bytes = Uint8List(size);
+  bytes.setRange(0, 4, 'RIFF'.codeUnits);
+  bytes.setRange(8, 12, 'WEBP'.codeUnits);
+  bytes.setRange(12, 16, 'VP8X'.codeUnits);
+  bytes[24] = 0xFF;
+  bytes[25] = 0x01;
+  bytes[27] = 0xFF;
+  bytes[28] = 0x01;
+  return bytes;
+}
 
 /// «إنشاء ملصق»: القص والحفظ لازم يوصلوا ملصق حقيقي في حزمة «ملصقاتي»،
 /// والحزمة دي هي نفسها اللي شيت الملصقات بيقرا منها — مش عرض في المحرّر بس.
@@ -18,6 +34,7 @@ class _FakeSink implements StickerPackSink {
   final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
   Uint8List? stickerBytes;
   String? contentType;
+  String? stickerPath;
   String? attachedUser;
   String packId = 'pack-1';
   bool failUpload = false;
@@ -48,6 +65,7 @@ class _FakeSink implements StickerPackSink {
     String contentType = 'image/webp',
   }) async {
     calls.add('upload:$path');
+    stickerPath = path;
     if (failUpload) throw StateError('upload failed');
     stickerBytes = bytes;
     this.contentType = contentType;
@@ -97,14 +115,119 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('إنشاء ملصق من صورة بيحفظ في «ملصقاتي» والملصق 512×512',
+  test('حد WebP: ملف قريب من السقف يعدّي، والمساوي له يترفض', () async {
+    final Uint8List? nearLimit = await prepareStickerWebpForUpload(
+      Uint8List(1),
+      converter: (_) async => _webpWithSize(stickerMaxBytes - 1),
+    );
+    expect(nearLimit, hasLength(stickerMaxBytes - 1));
+    expect(parseWebpHeader(nearLimit!)?.width, 512);
+
+    final Uint8List? atLimit = await prepareStickerWebpForUpload(
+      Uint8List(1),
+      converter: (_) async => _webpWithSize(stickerMaxBytes),
+    );
+    expect(atLimit, isNull);
+  });
+
+  test('مفتاح كاش الرفع مختلف بين حسابين', () {
+    final keysA = LocalStickerUpload.cacheKeysFor(
+      userId: 'user-a',
+      packKey: 'local-pack',
+      fileName: 'sticker.webp',
+    );
+    final keysB = LocalStickerUpload.cacheKeysFor(
+      userId: 'user-b',
+      packKey: 'local-pack',
+      fileName: 'sticker.webp',
+    );
+    expect(keysA.path, isNot(keysB.path));
+    expect(keysA.pack, isNot(keysB.pack));
+  });
+
+  test('مستطيل القص يفضل جوه الصورة بعد التحريك والتصغير', () {
+    const Size image = Size(2048, 1024);
+    final Offset moved = StickerCropGeometry.clampOffset(
+      image: image,
+      view: 360,
+      zoom: 3,
+      offset: const Offset(9000, -9000),
+    );
+    final Offset zoomedOut = StickerCropGeometry.clampOffset(
+      image: image,
+      view: 360,
+      zoom: 1,
+      offset: moved,
+    );
+    final Rect crop = StickerCropGeometry.sourceRect(
+      image: image,
+      view: 360,
+      zoom: 1,
+      offset: zoomedOut,
+    );
+    expect(crop.left, greaterThanOrEqualTo(0));
+    expect(crop.top, greaterThanOrEqualTo(0));
+    expect(crop.right, lessThanOrEqualTo(image.width));
+    expect(crop.bottom, lessThanOrEqualTo(image.height));
+  });
+
+  testWidgets('لو WebP مش هينزل تحت الحد بتظهر رسالة قبل الإنشاء',
       (tester) async {
+    final _FakeSink sink = _FakeSink();
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: StickerEditorScreen(
+        image: File('test/fixtures/pink.png'),
+        sink: sink,
+        ownerId: 'u1',
+        store: _FakeStore(<StickerPack>[]),
+        imageConverter: (_) async => _webpWithSize(stickerMaxBytes),
+      ),
+    ));
+    // الصورة بتتحمّل بـI/O حقيقي، فبنستنى لحد ما زرار الحفظ يبقى مفعّل
+    // بدل ما نفترض مدة ثابتة. الشرط هو نفس شرط الزر في الكود (_image != null).
+    final Finder saveButton = find.byKey(const ValueKey<String>('sticker-save'));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+      final dynamic w = tester.widget(saveButton);
+      if (w.onPressed != null) break;
+    }
+    final dynamic finalW = tester.widget(saveButton);
+    expect(finalW.onPressed, isNotNull,
+        reason: 'زرار الحفظ فضل مقفول — الصورة ما اتحمّلتش');
+
+    await tester.tap(saveButton);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+
+    expect(find.text('الصورة كبيرة ومقدرناش نضغطها للحجم المطلوب.'),
+        findsOneWidget);
+    expect(sink.calls, isEmpty);
+  });
+
+  testWidgets('إنشاء ملصق بيحوّل الناتج لـWebP قبل الرفع', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
     final _FakeSink sink = _FakeSink();
     final _FakeStore store = _FakeStore(<StickerPack>[]);
+    // الـI/O الحقيقي ما بيكملش جوه زمن الاختبار الوهمي، فالقراءة بتحصل في
+    // runAsync. البايتات نفسها حقيقية.
+    late Uint8List webp;
+    await tester.runAsync(() async {
+      webp = await File('assets/stickers/fluent/love_16.webp').readAsBytes();
+    });
+    Uint8List? renderedPng;
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
@@ -123,6 +246,10 @@ void main() {
                     sink: sink,
                     ownerId: 'u1',
                     store: store,
+                    imageConverter: (Uint8List bytes) async {
+                      renderedPng = bytes;
+                      return webp;
+                    },
                   ),
                 ),
               );
@@ -133,7 +260,6 @@ void main() {
       ),
     ));
 
-    // فك ترميز الصورة عمل حقيقي: الضغط والانتظار جوه runAsync.
     await tester.runAsync(() async {
       await tester.tap(find.text('افتح'));
       await tester.pump();
@@ -153,16 +279,20 @@ void main() {
     expect(sink.rows, hasLength(1));
     expect(sink.rows.single['pack_id'], 'pack-1');
     expect(sink.rows.single['path'], startsWith('u1/pack-1/'));
+    expect(sink.rows.single['path'], endsWith('.webp'));
     expect(sink.attachedUser, 'u1');
-    expect(sink.contentType, 'image/png');
-    // المحرّر بيتقفل بعد الحفظ (القيمة الراجعة بتتستخدم في توست العارض).
+    expect(sink.contentType, 'image/webp');
+    expect(parseWebpHeader(sink.stickerBytes!), isNotNull);
+    expect(sink.stickerBytes, orderedEquals(webp));
     expect(find.byKey(const ValueKey<String>('sticker-save')), findsNothing);
 
     await tester.runAsync(() async {
-      final ui.Codec codec = await ui.instantiateImageCodec(sink.stickerBytes!);
+      final ui.Codec codec = await ui.instantiateImageCodec(renderedPng!);
       final ui.FrameInfo frame = await codec.getNextFrame();
       expect(frame.image.width, StickerEditorScreen.outputSize);
       expect(frame.image.height, StickerEditorScreen.outputSize);
+      frame.image.dispose();
+      codec.dispose();
     });
   });
 
@@ -173,6 +303,12 @@ void main() {
 
     final _FakeSink sink = _FakeSink()..failUpload = true;
     final _FakeStore store = _FakeStore(<StickerPack>[]);
+    // الـI/O الحقيقي ما بيكملش جوه زمن الاختبار الوهمي، فالقراءة بتحصل في
+    // runAsync. البايتات نفسها حقيقية.
+    late Uint8List webp;
+    await tester.runAsync(() async {
+      webp = await File('assets/stickers/fluent/love_16.webp').readAsBytes();
+    });
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
@@ -191,6 +327,7 @@ void main() {
                     sink: sink,
                     ownerId: 'u1',
                     store: store,
+                    imageConverter: (_) async => webp,
                   ),
                 ),
               );
@@ -230,7 +367,7 @@ void main() {
       id: 'pack-1',
       name: 'ملصقاتي',
       stickers: const <StickerItem>[
-        StickerItem(id: 's1', path: 'u1/pack-1/1.png'),
+        StickerItem(id: 's1', path: 'u1/pack-1/1.webp'),
       ],
     );
     tester.view.physicalSize = const Size(412, 915);

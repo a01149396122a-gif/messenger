@@ -251,7 +251,7 @@ void main() {
         store.calls.firstWhere((c) => c.startsWith('reorder:')));
   });
 
-  testWidgets('ضغطة الملصق بترجّعه للمحادثة وبتسجّله في الأخيرة',
+  testWidgets('ضغطة الملصق بترجّعه للمحادثة من غير ما تسجّله في الأخيرة',
       (tester) async {
     final store = _FakeStore(packs: const <StickerPack>[_packA, _packB]);
     final recents = RecentStickersStore();
@@ -293,8 +293,10 @@ void main() {
 
     expect(picked, isNotNull);
     expect(picked!.id, 's1');
+    // العقد الجديد: الاختيار مابيسجّلش. التسجيل بيحصل بعد إرسال ناجح في
+    // شاشة المحادثة (chat_screen)، والإثبات الموجب/السالب في p27_sticker_test.
     final recent = await recents.load();
-    expect(recent.map((e) => e.id), contains('s1'));
+    expect(recent.map((e) => e.id), isNot(contains('s1')));
     verdict('ضغطة الملصق', 'شغال', 'الشيت رجّع s1 واتسجل في الأخيرة');
   });
 

@@ -11,6 +11,7 @@ import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_pack_sink.dart';
 import '../../data/sticker_store.dart';
+import '../../data/wastickers_import_service.dart' show StickerImageConverter;
 import '../../data/stickers/local_sticker_packs.dart';
 import '../../data/stickers/sticker_repository.dart';
 import '../../design/app_motion.dart';
@@ -137,6 +138,7 @@ class StickerPickerSheet extends StatefulWidget {
     this.recentStore,
     this.sink,
     this.ownerId,
+    this.imageConverter,
     this.webOverride,
   });
 
@@ -157,6 +159,9 @@ class StickerPickerSheet extends StatefulWidget {
 
   /// صاحب الملصق اللي بيتحفظ (الـuid). زي [sink] بالظبط: `null` = الإنتاج.
   final String? ownerId;
+
+  /// محوّل بديل للاختبارات؛ الإنتاج يستخدم ضاغط WebP الافتراضي.
+  final StickerImageConverter? imageConverter;
 
   /// بديل `kIsWeb` للاختبارات بس.
   ///
@@ -438,10 +443,15 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           sink: widget.sink,
           ownerId: widget.ownerId,
           store: widget.store,
+          imageConverter: widget.imageConverter,
         ),
       ));
       if (!mounted || created == null) return;
       await _load();
+      if (!mounted) return;
+      final int savedIndex =
+          _packs?.indexWhere((pack) => pack.id == created.packId) ?? -1;
+      if (savedIndex >= 0) setState(() => _tab = savedIndex);
     } finally {
       if (mounted) setState(() => _creating = false);
     }
@@ -533,18 +543,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
   }
 
-  /// اختيار ملصق: الشيت بيقفل فورًا بالملصق، والتسجيل في الأخيرة بيحصل
-  /// بعده. الإرسال مش مستني أي قرص/تخزين، ولو التخزين فشل الملصق بيتبعت
-  /// عادي — الأخيرة رفاهية مش شرط.
-  Future<void> _pick(StickerItem sticker) async {
+  /// اختيار ملصق: الشيت بيقفل ويرجع العنصر للشات. التسجيل في «الأخيرة»
+  /// مسؤولية مسار الإرسال بعد نجاحه، عشان الملصق الفاشل ما يظهرش كأنه اتبعت.
+  void _pick(StickerItem sticker) {
     Navigator.of(context).pop(sticker);
-    try {
-      final updated = await _recents.record(sticker);
-      if (!mounted) return;
-      setState(() => _recentItems = updated);
-    } catch (_) {
-      // متعمّد: الشيت مش هيقف عشان قايمة الأخيرة.
-    }
   }
 
   /// نجمة المفضلة: تحديث فوري في الواجهة، ولو النداء فشل بنرجّع الحالة.
@@ -600,6 +602,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final target = index + delta;
     final first = _firstServerIndex(packs);
     if (index < first || target < first || target >= packs.length) return;
+    if (LocalStickerPacks.isLocalId(packs[index].id) ||
+        LocalStickerPacks.isLocalId(packs[target].id)) {
+      return;
+    }
 
     final previous = List<StickerPack>.from(packs);
     setState(() {
@@ -613,7 +619,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     try {
       await widget.store.reorderInstalledPacks(<String>[
         for (final pack in _packs!)
-          if (pack.id != BuiltinStickers.packId) pack.id,
+          if (pack.id != BuiltinStickers.packId &&
+              !LocalStickerPacks.isLocalId(pack.id))
+            pack.id,
       ]);
     } catch (_) {
       if (!mounted) return;
@@ -651,6 +659,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       for (final sticker in ordered)
         if (seen.add(sticker.id) &&
             (sticker.id.toLowerCase().contains(query) ||
+                sticker.path.toLowerCase().contains(query) ||
                 sticker.emojis.toLowerCase().contains(query) ||
                 (packNameOf[sticker.id] ?? '').contains(query) ||
                 (_arKeywords?.matches(sticker.id, _query) ?? false)))
@@ -711,7 +720,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   Widget? _reorderAction() {
     final pack = _currentPack();
     if (pack == null) return null;
-    if (pack.id == BuiltinStickers.packId) return null;
+    if (pack.id == BuiltinStickers.packId ||
+        LocalStickerPacks.isLocalId(pack.id)) {
+      return null;
+    }
     if (!_caps.reorderStickers) return null;
     final me = widget.store.currentUserId;
     if (pack.ownerId != null && pack.ownerId != me) return null;
@@ -1176,17 +1188,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final index = packs.indexWhere((p) => p.id == pack.id);
     final first = _firstServerIndex(packs);
     final bool onServer = pack.id != BuiltinStickers.packId &&
+        !LocalStickerPacks.isLocalId(pack.id) &&
         !BuiltinStickers.isBuiltinPath(sticker.path);
     await showStickerActions(
       context,
       pack: pack,
       sticker: sticker,
       isFavorite: _favoriteIds.contains(sticker.id),
-      canFavorite: !BuiltinStickers.isBuiltinPath(sticker.path),
-      canReorder: index > first,
+      canFavorite: onServer,
+      canReorder: onServer && index >= first,
       canDelete: onServer,
-      canAddToPack: onServer && (_caps.addToPack || !_caps.known),
-      canEdit: onServer && (_caps.editSticker || !_caps.known),
+      canAddToPack: onServer && _caps.known && _caps.addToPack,
+      canEdit: onServer && _caps.known && _caps.editSticker,
       sharedAcrossPacks: _sharedAcrossPacks(pack, sticker),
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
@@ -1258,7 +1271,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final String? me = widget.store.currentUserId;
     return <StickerPack>[
       for (final StickerPack pack in _packs ?? const <StickerPack>[])
-        if (pack.id != source.id && pack.id != BuiltinStickers.packId)
+        if (pack.id != source.id &&
+            pack.id != BuiltinStickers.packId &&
+            !LocalStickerPacks.isLocalId(pack.id))
           if (me == null || pack.ownerId == null || pack.ownerId == me) pack,
     ];
   }
@@ -1403,7 +1418,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     if (packs == null || _reordering || _removing != null) return;
     final from = packs.indexWhere((p) => p.id == pack.id);
     final first = _firstServerIndex(packs);
-    if (from < 0 || from == first) return;
+    if (from < 0 || from == first ||
+        LocalStickerPacks.isLocalId(pack.id)) {
+      return;
+    }
     final previous = List<StickerPack>.from(packs);
     setState(() {
       _reordering = true;
@@ -1415,7 +1433,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     try {
       await widget.store.reorderInstalledPacks(<String>[
         for (final item in _packs!)
-          if (item.id != BuiltinStickers.packId) item.id,
+          if (item.id != BuiltinStickers.packId &&
+              !LocalStickerPacks.isLocalId(item.id))
+            item.id,
       ]);
     } catch (_) {
       if (!mounted) return;
