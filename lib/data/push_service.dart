@@ -142,7 +142,14 @@ class PushService {
   }
 
   Future<void> start(String userId, ChatRepository repository) async {
-    if (_started) return;
+    // **مش `if (_started) return;`** — ده كان بيخلّي أول حساب بس في العملية
+    // هو اللي بيسجّل توكن. لو المستخدم بدّل الحساب من غير ما العملية تتقفل
+    // (والخروج مش دايمًا بينادي `unregister`)، الحساب التاني كان يرجع من
+    // هنا فورًا ومفيش توكن ليه على السيرفر خالص — لا إشعارات ولا مكالمات،
+    // من غير أي أثر ولا خطأ. (متقاس 2026-12-29: جهاز واحد، حساب سجّل
+    // والتاني لأ، في نفس اللحظة تقريبًا.)
+    if (_started && _userId == userId) return;
+    if (_started) await _detachListeners();
     if (!FirebaseConfig.isConfigured) return;
 
     try {
@@ -201,8 +208,18 @@ class PushService {
       // يفضل صامت تمامًا — لا إشعارات ولا مكالمات — لحد ما يقفل التطبيق
       // بالقوة.
       _started = saved;
-    } catch (_) {
-      // مفيش بيانات Firebase أو حصل خطأ — نكمّل عادي
+      if (saved) {
+        await _clearError();
+      } else {
+        await _noteError(token == null || token.isEmpty
+            ? 'getToken رجّع فاضي'
+            : 'حفظ التوكن فشل (register_device_token)');
+      }
+    } catch (error) {
+      // مفيش بيانات Firebase أو حصل خطأ — نكمّل عادي، بس بنسيب السبب
+      // على الجهاز: في release مفيش لوج بيطلع للسيرفر (ClientLogPolicy)،
+      // فمن غير السطر ده كل فشل هنا بيختفي تمامًا.
+      await _noteError('start: $error');
     }
   }
 
@@ -242,10 +259,27 @@ class PushService {
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null || token.isEmpty) return;
       _token = token;
-      await _save(userId, token, repository);
-    } catch (_) {
+      if (await _save(userId, token, repository)) {
+        await _clearError();
+      }
+    } catch (error) {
       // نفس سياسة الملف: الإشعار تحسين، والفشل بيتعوّض في الرجوع الجاي.
+      await _noteError('reassert: $error');
     }
+  }
+
+  /// فك المستمعات ونسيان الحساب السابق — من غير أي نداء للسيرفر.
+  ///
+  /// مش بنستخدم `unregister` هنا عن قصد: تسجيل الحساب الجديد نفسه بيشيل
+  /// صف الحساب القديم لنفس التوكن على السيرفر (register_device_token)،
+  /// و`unregister` بيمسح الصف قبل ما الجديد يتكتب — نافذة ضياع مش لازمة.
+  Future<void> _detachListeners() async {
+    _started = false;
+    _token = null;
+    for (final sub in _subs) {
+      await sub.cancel();
+    }
+    _subs.clear();
   }
 
   Future<void> unregister(ChatRepository repository) async {
@@ -348,10 +382,47 @@ class PushService {
         deviceName: await currentDeviceName(),
       );
       return true;
-    } catch (_) {
+    } catch (error) {
       // لو الجدول أو RLS رفضوا، مش مشكلة حرجة — بس بنرجع false
       // عشان الخدمة تعيد المحاولة بدل ما تفترض إنها نجحت.
+      await _noteError('register_device_token: $error');
       return false;
+    }
+  }
+
+  /// آخر سبب فشل في تسجيل التوكن — على الجهاز.
+  ///
+  /// ليه مش `client_error_logs`: [ClientLogPolicy] بتمنع أي كتابة في
+  /// release، يعني نسخة المستخدم ما بتبعتش حاجة. الشاشة بتعرض السطر ده
+  /// فالمستخدم يصوره، ونعرف السبب من غير لوج.
+  static const String _errorKey = 'push_reg_error_v1';
+
+  Future<void> _noteError(String reason) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_errorKey, reason);
+    } catch (_) {
+      // مفيش تخزين: السبب بيضيع، ومفيش حاجة تانية نعملها.
+    }
+  }
+
+  Future<void> _clearError() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_errorKey);
+    } catch (_) {
+      // نفس السبب
+    }
+  }
+
+  /// آخر سبب فشل (null = مفيش فشل مسجّل). الشاشة بتقراه.
+  static Future<String?> lastRegistrationError() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.getString(_errorKey);
+      return (value == null || value.isEmpty) ? null : value;
+    } catch (_) {
+      return null;
     }
   }
 }
