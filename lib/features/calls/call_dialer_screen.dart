@@ -33,6 +33,27 @@ class DialerTarget {
   final String name;
 }
 
+/// المسار الافتراضي لتحويل رقم لهدف مكالمة: بصمة الرقم → مطابقة جهات
+/// الاتصال → فتح محادثة مباشرة.
+///
+/// بره الشاشة عشان «مكالمة جديدة» ([NewCallScreen] في
+/// `new_call_screen.dart`) تستخدمه هي كمان: قواعد تحويل الرقم لازم تفضل
+/// واحدة في المكانين، وإلا رقم يلاقي صاحبه من لوحة الأرقام وما يلاقيهوش
+/// من منتقي الجهات.
+Future<DialerTarget?> resolveDialerTarget(String number) async {
+  final hash = ContactMatchService.hashPhone(number);
+  if (hash == null) return null;
+  final ChatRepository repo = SupabaseChatRepository();
+  final matches = await repo.matchContacts(<String>[hash]);
+  if (matches.isEmpty) return null;
+  final match = matches.first;
+  final chatId = await repo.createDirectChat(match.userId);
+  final name = match.contactName.isNotEmpty
+      ? match.contactName
+      : (match.displayName.isNotEmpty ? match.displayName : match.username);
+  return DialerTarget(chatId: chatId, peerId: match.userId, name: name);
+}
+
 /// لوحة الأرقام. الشاشة دي مش كانت موجودة قبل كده خالص — مبنية بأرقام
 /// الـAPK: `layout/0x7f0e1941.xml` (`InCallDialPadView`).
 ///
@@ -159,17 +180,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
   Future<DialerTarget?> _resolve(String number) async {
     final custom = widget.resolve;
     if (custom != null) return custom(number);
-    final hash = ContactMatchService.hashPhone(number);
-    if (hash == null) return null;
-    final ChatRepository repo = SupabaseChatRepository();
-    final matches = await repo.matchContacts(<String>[hash]);
-    if (matches.isEmpty) return null;
-    final match = matches.first;
-    final chatId = await repo.createDirectChat(match.userId);
-    final name = match.contactName.isNotEmpty
-        ? match.contactName
-        : (match.displayName.isNotEmpty ? match.displayName : match.username);
-    return DialerTarget(chatId: chatId, peerId: match.userId, name: name);
+    return resolveDialerTarget(number);
   }
 
   /// لصق رقم من الحافظة. واتساب بيعملها بضغطة مطولة على الرقم المعروض،

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/recent_stickers_store.dart';
+import 'package:messenger/data/sticker_import_service.dart';
 import 'package:messenger/data/sticker_store.dart';
+import 'package:messenger/features/chat/sticker_import_sheet.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +17,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// الأرقام من `res/layout/APKTOOL_RENAMED_0x7f0e085f.xml`:
 /// اللوحة `emoji_view` = 230dp، شريط التابات `footer_toolbar_cont` = 44dp
 /// (`0x7f070d6e`)، وتاب الأيقونة 40dp (`0x7f0713ba`).
+
+/// خدمة استيراد وهمية: بتسجّل إن مسار الاستيراد اتنده فعلًا.
+class _RecordingImportService extends StickerImportService {
+  int picked = 0;
+
+  @override
+  Future<List<StickerCandidate>?> pickCandidates() async {
+    picked++;
+    return null;
+  }
+}
 
 class _FakeStore extends StickerStore {
   _FakeStore({required this.packs, List<String> favorites = const <String>[]})
@@ -100,6 +114,7 @@ void main() {
   Future<(_FakeStore, RecentStickersStore)> open(
     WidgetTester tester, {
     List<String> favorites = const <String>[],
+    StickerImportService? importService,
   }) async {
     final store = _FakeStore(
       packs: const <StickerPack>[_packA, _packB],
@@ -110,7 +125,11 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_app(Scaffold(
-      body: StickerPickerSheet(store: store, recentStore: recents),
+      body: StickerPickerSheet(
+        store: store,
+        recentStore: recents,
+        importService: importService,
+      ),
     )));
     // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
     for (var i = 0; i < 10; i++) {
@@ -279,8 +298,42 @@ void main() {
     verdict('ضغطة الملصق', 'شغال', 'الشيت رجّع s1 واتسجل في الأخيرة');
   });
 
-  testWidgets('زرار الاستيراد متوصّل فعلًا (مش زرار ميت)', (tester) async {
-    await open(tester);
+  testWidgets('بانل الإدارة: «استيراد» و.wastickers متوصّلين فعلًا',
+      (tester) async {
+    // الزرارين دول مش في اللوحة نفسها: هم في بانل «إدارة الملصقات» اللي
+    // بيفتح من تاب الإدارة. التست بيفتح البانل فعلاً على الودجت الحقيقي،
+    // ويثبت إن كل زرار بيوصل لمساره — مش بس إن `onPressed != null`.
+    final importService = _RecordingImportService();
+    var wastickersPicks = 0;
+    debugWastickersPicker = () async {
+      wastickersPicks++;
+      return null; // المستخدم قفل منتقي الملفات
+    };
+    addTearDown(() => debugWastickersPicker = null);
+    // قناة إعدادات النظام: من غير رد، `StickerFileAccess.ensure` بيستنى
+    // مهلة ٣ ثواني قبل ما يكمّل لأي من المسارين.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('messenger/app_settings'),
+      (MethodCall call) async =>
+          call.method == 'needsStoragePermission' ? false : null,
+    );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('messenger/app_settings'),
+        null,
+      );
+    });
+
+    await open(tester, importService: importService);
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_tab_manage')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('إدارة الملصقات'), findsOneWidget);
+
     final import = tester.widget<TextButton>(
       find.ancestor(
         of: find.text('استيراد'),
@@ -296,6 +349,33 @@ void main() {
       ),
     );
     expect(wastickers.onPressed, isNotNull);
+
+    // ١) «استيراد»: بيقفل البانل وبيوصل لخدمة استيراد الصور.
+    await tester.tap(find.text('استيراد'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(importService.picked, 1,
+        reason: '«استيراد» لازم يوصل لخدمة الاستيراد');
+    // سناك بار «مفيش ملفات اتختارت» بيقفل بمهلته، فبنسيبه يخلص قبل ما
+    // نفتح البانل تاني (وإلا بيغطي شريط التابات).
+    await tester.pump(const Duration(seconds: 5));
+
+    // ٢) زرار .wastickers: مسار تاني خالص
+    // (`startWastickersImportFromDevice` — مفيش تست تاني بيلمسه).
+    await tester
+        .tap(find.byKey(const ValueKey<String>('sticker_tab_manage')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byIcon(Icons.folder_zip_outlined));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(wastickersPicks, 1,
+        reason: 'زرار .wastickers لازم يوصل لمنتقي الملفات');
+    expect(find.text('إدارة الملصقات'), findsNothing,
+        reason: 'البانل بيتقفل قبل ما المسار يبدأ');
     verdict('زرار الاستيراد + .wastickers', 'شغال',
         'الاتنين متوصّلين بـstartStickerImport/startWastickersImportFromDevice');
   });

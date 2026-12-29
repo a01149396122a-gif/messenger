@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/haptics/app_haptics.dart';
 import '../../core/settings/app_settings_store.dart';
+import '../../core/settings/notification_alerts.dart';
 import 'call_sound_prefs.dart';
 
 /// نغمة الرنين والاهتزاز وقت الرنين.
@@ -33,6 +34,17 @@ class CallRinger {
   /// [outgoing] بيرن بنغمة أهدى (المستخدم شايف الشاشة أصلًا).
   Future<void> start({bool outgoing = false}) async {
     if (_starting || isRinging) return;
+    // شكل تنبيه «المكالمات» من صفحة الإشعارات بيحكم على المكالمة الواردة:
+    // «صامت» و«باهت» معناهم إن المكالمة توصل الدرج بس — من غير نغمة ولا
+    // اهتزاز. قبل الربط ده كان الصف بيتحفظ وبيتعرض، والرنّال مش شايفه،
+    // فالمستخدم يظبط المكالمات على صامت والتليفون يفضل يرن.
+    //
+    // المكالمة الصادرة مش إشعار: نغمة الانتظار رد فعل على دوسة المستخدم
+    // نفسه، فإعداد شكل الإشعار مش بيخصها.
+    final NotificationAlert callAlert =
+        NotificationAlertStore.instance.valueOf(NotificationKind.call);
+    final bool alertPlaysSound = outgoing || callAlert.playsSound;
+    final bool alertVibrates = outgoing || callAlert.vibrates;
     _starting = true;
     final int generation = _generation;
     // «صامت» في إعدادات نغمة الرنين: بنكمّل الاهتزاز بس من غير صوت.
@@ -41,7 +53,8 @@ class CallRinger {
       // المكالمة اتقفلت وإحنا بنقرا الإعداد: مفيش رنين يتسلّح.
       if (generation != _generation) return;
       // «صامت» بيقفل الصوت بس، مش الرنين كله: الاهتزاز تحت بيكمل.
-      if (ringtone != CallRingtone.silent) {
+      // وشكل الإشعار «صامت»/«باهت» بيقفل الصوت كمان.
+      if (alertPlaysSound && ringtone != CallRingtone.silent) {
         final player = AudioPlayer();
         await player.setAsset('assets/sounds/ring.wav');
         await player.setLoopMode(LoopMode.one);
@@ -65,6 +78,8 @@ class CallRinger {
     _haptics?.cancel();
     // الاهتزاز على الموبايل بس: الويب مش بيدعمه بشكل موثوق.
     if (kIsWeb) return;
+    // شكل الإشعار «صامت»: مفيش اهتزاز كمان — مش صوت بس.
+    if (!alertVibrates) return;
     // المستخدم قافل الاهتزاز من إعدادات المكالمات: صوت بس.
     if (!vibrationAllowed()) return;
     _haptics = Timer.periodic(const Duration(milliseconds: 1500), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)

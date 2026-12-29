@@ -190,8 +190,13 @@ void main() {
     expect(find.text('شلة الشغل'), findsWidgets);
     expect(find.text('مجموعة · ٣ أعضاء'), findsOneWidget);
 
-    // لينك الوصف الأخضر للأدمن لما مفيش وصف (نصه «ضيف وصف للمجموعة»).
-    expect(find.text('ضيف وصف للمجموعة'), findsOneWidget);
+    // لينك الوصف الأخضر للأدمن لما مفيش وصف.
+    expect(find.text('إضافة وصف للمجموعة'), findsOneWidget);
+    expect(find.text('ضيف وصف للمجموعة'), findsNothing);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/group_description_after.png'),
+    );
 
     // الدواير: الوسائط + بحث (الوسائط مكتوبة كمان في التاب، فالدايرة
     // بتتأكد من الأيقونة والنص اللي برة شريط التابات).
@@ -201,6 +206,13 @@ void main() {
 
   testWidgets('عضو عادي من غير وصف: مفيش لينك إضافة', (tester) async {
     await open(tester, myRole: ChatRole.member);
+    expect(find.text('إضافة وصف للمجموعة'), findsNothing);
+    expect(find.text('ضيف وصف للمجموعة'), findsNothing);
+  });
+
+  testWidgets('مالك من غير وصف: لينك إضافة وصف ظاهر', (tester) async {
+    await open(tester, myRole: ChatRole.owner);
+    expect(find.text('إضافة وصف للمجموعة'), findsOneWidget);
     expect(find.text('ضيف وصف للمجموعة'), findsNothing);
   });
 

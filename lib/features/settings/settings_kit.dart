@@ -4,11 +4,28 @@ import '../../theme/tokens.dart';
 import '../../design/widgets/rs_chevron.dart';
 import '../../design/widgets/wa_switch.dart';
 
-/// مقاسات قالب الإعدادات اللي مش في شبكة المسافات (36 مربع الأيقونة،
-/// 56 أقل ارتفاع لصف الراديو، 66 مسافة بداية الفاصل، 64 أقل ارتفاع للصف).
-const double _iconBox = 36;
+/// مقاسات قالب الإعدادات اللي مش في شبكة المسافات (56 أقل ارتفاع لصف
+/// الراديو، 66 مسافة بداية الفاصل، 48/60 أقل ارتفاع لصف الإعدادات).
 const double _radioMinHeight = 56;
 const double _dividerIndent = 66;
+
+/// ارتفاع صف الإعدادات من مرجع واتساب (القسم س-2): **48** لصف بسطر واحد
+/// و**60** لصف بسطرين.
+///
+/// الاتنين **حد أدنى** مش ارتفاع ثابت: الصف اللي شرحه 3 سطور (زي «انضم إلى
+/// الإصدار التجريبي») بياخد ارتفاعه الطبيعي ويكبر، مش بيتقص.
+const double _rowMinHeightOneLine = 48;
+const double _rowMinHeightTwoLine = 60;
+
+/// حشو الصف رأسيًا: 8 (`padding: 8px 16px 8px 0` في س-2).
+///
+/// سطر العنوان 24 + 8 فوق + 8 تحت = 40، أقل من 48 — فالحد الأدنى هو اللي
+/// بيحدد ارتفاع الصف بسطر واحد. بسطرين: 24 + 18.5 + 16 = 58.5، فالحد
+/// الأدنى 60 هو اللي بيحكم.
+const double _rowVerticalPadding = Space.u8;
+
+/// ارتفاع بلوك التحميل — أكبر من صف واحد عشان يمثل صف بسطرين وهو لسه
+/// بيتحمّل (مش صف حقيقي، فمش داخل حساب ارتفاع الصف).
 const double _tileMinHeight = 64;
 
 /// أرقام صف الإعدادات من الـAPK (نفس أرقام `settings_widgets.dart`):
@@ -144,26 +161,20 @@ class SettingsKitTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: _tileMinHeight),
+        // 48 بسطر واحد و60 بسطرين (س-2).
+        constraints: BoxConstraints(
+          minHeight: subtitleText == null
+              ? _rowMinHeightOneLine
+              : _rowMinHeightTwoLine,
+        ),
         padding: const EdgeInsetsDirectional.symmetric(
           horizontal: SettingsType.rowHorizontalPadding,
-          vertical: SettingsType.rowVerticalPadding,
+          vertical: _rowVerticalPadding,
         ),
         child: Row(
           children: <Widget>[
-            Container(
-              width: _iconBox,
-              height: _iconBox,
-              decoration: BoxDecoration(
-                color: c.selectedRowBg,
-                borderRadius: BorderRadius.circular(Radii.r10),
-              ),
-              child: Icon(
-                icon,
-                size: Sizes.iconLg,
-                color: iconColor ?? c.textSecondary,
-              ),
-            ),
+            // أيقونة 24dp عريانة زي واتساب — مش 36 جوه مربع ملوّن.
+            Icon(icon, size: Sizes.iconLg, color: iconColor ?? c.textSecondary),
             const SizedBox(width: Space.u12),
             Expanded(
               child: Column(
@@ -244,22 +255,20 @@ class SettingsKitSwitch extends StatelessWidget {
       child: InkWell(
         onTap: onChanged == null ? null : () => onChanged!(!value),
         child: Container(
-          constraints: const BoxConstraints(minHeight: _tileMinHeight),
+          // نفس أرقام الصف العادي: 48 بسطر واحد و60 بسطرين (س-2).
+          constraints: BoxConstraints(
+            minHeight: subtitleText == null
+                ? _rowMinHeightOneLine
+                : _rowMinHeightTwoLine,
+          ),
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: SettingsType.rowHorizontalPadding,
-            vertical: SettingsType.rowVerticalPadding,
+            vertical: _rowVerticalPadding,
           ),
           child: Row(
             children: <Widget>[
-              Container(
-                width: _iconBox,
-                height: _iconBox,
-                decoration: BoxDecoration(
-                  color: c.selectedRowBg,
-                  borderRadius: BorderRadius.circular(Radii.r10),
-                ),
-                child: Icon(icon, size: Sizes.iconLg, color: c.textSecondary),
-              ),
+              // أيقونة 24dp عريانة زي واتساب — مش 36 جوه مربع ملوّن.
+              Icon(icon, size: Sizes.iconLg, color: c.textSecondary),
               const SizedBox(width: Space.u12),
               Expanded(
                 child: Column(
@@ -291,7 +300,21 @@ class SettingsKitSwitch extends StatelessWidget {
               ),
               const SizedBox(width: Space.u8),
               // نفس مفتاح واتساب المستخدم في باقي الإعدادات (40×24).
-              WaSwitch(value: value, onChanged: onChanged),
+              //
+              // مساحة اللمس الافتراضية للمفتاح (48) أكبر من محتوى الصف، فكانت
+              // بتخلي صف السويتش 64 مش 48. واتساب بيعمل العكس: صندوق المفتاح
+              // بارتفاعه المرسوم، ومساحة اللمس هي الصف كله (InkWell فوقيه).
+              Theme(
+                data: Theme.of(context).copyWith(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                // ارتفاع ثابت 32 = مسار المفتاح المرسوم. من غيره المفتاح
+                // بيحجز 40 (مسار + حشو لمس) وصف السويتش بيطلع 56.
+                child: SizedBox(
+                  height: Sizes.iconXxl,
+                  child: WaSwitch(value: value, onChanged: onChanged),
+                ),
+              ),
             ],
           ),
         ),

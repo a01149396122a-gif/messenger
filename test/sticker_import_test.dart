@@ -1,9 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+// `show MethodChannel` بس: استيراد الملف كله بيخلي `dart:typed_data`
+// زايد (Uint8List موجود في الاتنين) وده بيزوّد عدّاد التحليل.
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/builtin_stickers.dart';
 import 'package:messenger/data/sticker_import.dart';
+import 'package:messenger/data/sticker_import_service.dart';
 import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 
@@ -54,6 +58,17 @@ Uint8List _extended(int width, int height, {bool animated = false}) {
   bytes[28] = (h >> 8) & 0xFF;
   bytes[29] = (h >> 16) & 0xFF;
   return bytes;
+}
+
+/// خدمة استيراد وهمية: بتسجّل إن زرار الاستيراد وصل للمسار فعلًا.
+class _RecordingImportService extends StickerImportService {
+  int picked = 0;
+
+  @override
+  Future<List<StickerCandidate>?> pickCandidates() async {
+    picked++;
+    return null;
+  }
 }
 
 void main() {
@@ -229,10 +244,30 @@ void main() {
 void _sheetTests() {
   testWidgets('شيت الملصقات بيعرض الحزمة المدمجة من غير أي باكت سيرفر',
       (tester) async {
+    // قناة إعدادات النظام: من غير رد، `StickerFileAccess.ensure` بيستنى
+    // مهلة ٣ ثواني قبل ما يكمّل للاستيراد. الرد هنا نفس رد الجهاز.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('messenger/app_settings'),
+      (MethodCall call) async =>
+          call.method == 'needsStoragePermission' ? false : null,
+    );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('messenger/app_settings'),
+        null,
+      );
+    });
+
+    final importService = _RecordingImportService();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: StickerPickerSheet(store: StickerStore()),
+          body: StickerPickerSheet(
+            store: StickerStore(),
+            importService: importService,
+          ),
         ),
       ),
     );
@@ -240,11 +275,34 @@ void _sheetTests() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.text('استيراد'), findsOneWidget);
+    // زرار الاستيراد بقى أيقونة في صف الكبسولة (tooltip «استيراد ملصقات»)
+    // مش زرار بنص «استيراد»؛ النص ده موجود جوّه بانل الإدارة بس، والبانل
+    // مش بيترندر في الحالة دي. فالاختبار بيتأكد من المسار نفسه: الزرار
+    // موجود، ومفعّل، والضغط عليه بيوصل لخدمة الاستيراد.
+    final importButton =
+        find.byKey(const ValueKey<String>('sticker_import_button'));
+    expect(importButton, findsOneWidget);
+    expect(find.byTooltip('استيراد ملصقات'), findsOneWidget);
+    expect(
+      tester.widget<IconButton>(importButton).onPressed,
+      isNotNull,
+      reason: 'زرار الاستيراد لازم يبقى مفعّل في الحالة دي',
+    );
+
     // الحزمة المدمجة موجودة: شبكة ملصقات، ومفيش رسالة «مفيش ملصقات».
     expect(find.byType(GridView), findsOneWidget);
     expect(find.textContaining('مفيش ملصقات'), findsNothing);
     expect(find.byType(Image), findsWidgets);
+
+    // الضغط بيوصل للاستيراد فعلًا — مش زرار ميت.
+    await tester.tap(importButton);
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(importService.picked, 1);
+    // سناك بار «مفيش ملفات اتختارت» بيقفل بمهلته، فبنسيبه يخلص.
+    await tester.pump(const Duration(seconds: 5));
   });
 
   test('حزمة Fluent موجودة في أصول التطبيق ومتقراه', () async {
@@ -296,8 +354,17 @@ void _sheetTests() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(GridView), findsOneWidget);
+    // أول خلية في الشبكة بقت بلاطة «إنشاء ملصق» (مفتاحها `sticker_create_tile`)،
+    // فبندوس على أول ملصق حقيقي مش على أول InkWell في الشبكة.
     final cell = find
-        .descendant(of: find.byType(GridView), matching: find.byType(InkWell))
+        .descendant(
+          of: find.byType(GridView),
+          matching: find.byWidgetPredicate(
+            (Widget widget) =>
+                widget is InkWell &&
+                '${widget.key}'.contains('sticker_tile_'),
+          ),
+        )
         .first;
     await tester.tap(cell);
     await tester.pump();

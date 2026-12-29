@@ -108,8 +108,11 @@ String atHandle(String username) => '\u2066@$username\u2069';
 ///
 /// - صف العضو: `res/layout/APKTOOL_RENAMED_0x7f0e0a6a.xml` → ارتفاع
 ///   `68dp` (`0x7f070fc7`)، حشو بداية `16dp` (`0x7f070fc5`) ونهاية `14dp`
-///   (`0x7f070950`)، أفاتار `40dp` (`0x7f070fc6`)، الاسم ستايل `0x7f1502e4`
-///   (١٧sp عن `0x7f15011c`)، والحالة `0x7f1502e3` (١٤sp).
+///   (`0x7f070950`)، أفاتار `48dp` (مرجع أندرويد:
+///   `docs/wa-reference/group-info/README.md` §٢ «تاب الأعضاء»، فريم
+///   `f118` — «صف العضو: أفاتار 48»؛ الـ`40dp` القديم كان من APK
+///   2.26.49.1)، الاسم ستايل `0x7f1502e4` (١٧sp عن `0x7f15011c`)،
+///   والحالة `0x7f1502e3` (١٤sp).
 /// - صف «ضيف عضو» و«الخروج»: `add_participant_button` في
 ///   `0x7f0e0aab.xml` → `68dp`، والأيقونة دايرة `40dp`
 ///   (`pending_participants_icon` + ستايل `0x7f1502df`).
@@ -156,7 +159,16 @@ abstract final class GroupInfoMetrics {
   static const double rowHeight = 68;
   static const double rowStartPadding = Space.u16;
   static const double rowEndPadding = Space.u14;
+  /// أفاتار صف «إدارة الأعضاء» و«تغييرات الأعضاء» — 40dp.
   static const double avatar = Space.u40;
+
+  /// أفاتار صف العضو في تاب «الأعضاء» — 48dp.
+  ///
+  /// المصدر: `docs/wa-reference/group-info/README.md` سطر ٢١، قسم ٢ «تاب
+  /// الأعضاء»، فريم `f118` — «صف العضو: أفاتار 48». الـ40 القديم كان من
+  /// APK 2.26.49.1. الهيدر (86) ليه ثابته في `GroupTabsMetrics` ومش هنا.
+  static const double memberAvatar = Space.u48;
+
   static const double iconCircle = Space.u40;
   static const double icon = Sizes.iconLg;
   static const double iconStartGap = Space.u8;
@@ -1085,7 +1097,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             horizontal: Space.u8,
           ),
           child: Text(
-            'ضيف وصف للمجموعة',
+            'إضافة وصف للمجموعة',
             textAlign: TextAlign.center,
             style: context.typography.listTitle.copyWith(
               fontSize: GroupTabsMetrics.linkSize,
@@ -1974,7 +1986,7 @@ class GroupMemberRow extends StatelessWidget {
               uid: member.userId,
               name: _name,
               path: member.avatarUrl,
-              radius: GroupInfoMetrics.avatar / 2,
+              radius: GroupInfoMetrics.memberAvatar / 2,
             ),
             const SizedBox(width: Space.u16),
             Expanded(

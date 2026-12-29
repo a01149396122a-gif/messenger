@@ -4,6 +4,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// أنواع الإشعارات اللي ليها شكل مستقل.
 enum NotificationKind { message, group, call, status }
 
+extension NotificationKindAlerts on NotificationKind {
+  /// النوع ده ليه مسار تسليم إشعار حقيقي في البناء ده؟
+  ///
+  /// الرسايل والمجموعات بس هما اللي بيمشوا على مسار العرض
+  /// (`NotificationService._show`). المكالمات بتظهر من CallKit، والحالات
+  /// مالهاش مسار خالص — فمفيش حاجة «مقفول» يقفلها فيهم.
+  bool get hasDeliveryPath =>
+      this == NotificationKind.message || this == NotificationKind.group;
+
+  /// الاختيارات المعروضة للنوع في صفحة الإشعارات.
+  ///
+  /// «مقفول» بيتعرض على الأنواع اللي ليها مسار تسليم بس: صف بيعرض اختيار
+  /// مش بينفّذ حاجة بيوعد المستخدم بحاجة مش صحيحة، وده أسوأ من إن الاختيار
+  /// مايكونش موجود.
+  List<NotificationAlert> get alertOptions {
+    if (hasDeliveryPath) return NotificationAlert.values;
+    return NotificationAlert.values
+        .where((NotificationAlert alert) => alert.delivers)
+        .toList(growable: false);
+  }
+}
+
 /// شكل التنبيه لنوع إشعار: بيحدد الصوت والاهتزاز والظهور.
 enum NotificationAlert {
   /// صوت + اهتزاز + نافذة فوق الشاشة.
@@ -14,6 +36,13 @@ enum NotificationAlert {
 
   /// باهت: بيوصل الدرج بس من غير نافذة فوق الشاشة.
   faded,
+
+  /// مقفول: النوع ده مابيعملش إشعار خالص — لا صوت، ولا اهتزاز، ولا ظهور
+  /// في الدرج.
+  ///
+  /// «صامت» كان لسه بيسلّم الإشعار، فمكانش ينفع تقفل نوع لوحده من غير ما
+  /// تقفل الإشعارات كلها.
+  off,
 }
 
 extension NotificationAlertText on NotificationAlert {
@@ -21,22 +50,29 @@ extension NotificationAlertText on NotificationAlert {
         NotificationAlert.loud => 'صوت واهتزاز',
         NotificationAlert.silent => 'صامت',
         NotificationAlert.faded => 'باهت',
+        NotificationAlert.off => 'مقفول',
       };
 
   String get description => switch (this) {
         NotificationAlert.loud => 'صوت واهتزاز ونافذة فوق الشاشة',
         NotificationAlert.silent => 'بيظهر في الدرج من غير صوت ولا اهتزاز',
         NotificationAlert.faded => 'بيوصل الدرج بس، من غير نافذة فوق الشاشة',
+        NotificationAlert.off => 'مفيش إشعار خالص من النوع ده',
       };
 
   bool get playsSound => this == NotificationAlert.loud;
   bool get vibrates => this == NotificationAlert.loud;
+
+  /// النوع ده لسه بيسلّم إشعار؟ «مقفول» هو الوحيد اللي لأ.
+  bool get delivers => this != NotificationAlert.off;
 
   /// القناة اللي بتفرض الشكل على أندرويد ٨+ (الصوت والاهتزاز من القناة).
   String? get androidChannel => switch (this) {
         NotificationAlert.loud => null, // بتتحدد من إعدادات النغمة/الاهتزاز
         NotificationAlert.silent => 'messages_silent_v1',
         NotificationAlert.faded => 'messages_quiet_v1',
+        // مقفول: مفيش عرض أصلًا، فمفيش قناة محتاجة تتعمل.
+        NotificationAlert.off => null,
       };
 }
 

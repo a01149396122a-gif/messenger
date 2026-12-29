@@ -18,7 +18,14 @@ import '../../theme/tokens.dart';
 /// دي إعدادات الجهاز، بتتحفظ محليًا ([AppSettings]) و`NotificationService`
 /// بيقراها وقت عرض الإشعار — مش وقت الضغط على المفتاح.
 class NotificationsSettingsScreen extends StatefulWidget {
-  const NotificationsSettingsScreen({super.key});
+  const NotificationsSettingsScreen({super.key, this.sendTestNotification});
+
+  /// مسار «إرسال إشعار تجريبي».
+  ///
+  /// الافتراضي هو المعاينة الحقيقية في [NotificationService] بنفس شكل تنبيه
+  /// الرسايل اللي المستخدم مختاره. الاختبار بيحط بديل عشان يتأكد إن الدوسة
+  /// بتوصل للمسار ده فعلًا من غير ما يعرض إشعار حقيقي.
+  final Future<bool> Function()? sendTestNotification;
 
   @override
   State<NotificationsSettingsScreen> createState() =>
@@ -43,6 +50,31 @@ class _NotificationsSettingsScreenState
 
   /// حالة إذن الإشعارات من النظام: بتحكم في الصف اللي فوق.
   PermissionState? _permission;
+
+  /// حالة زر «إرسال»: بيتقفل وهو بيبعت عشان الدوسة المتكررة ما تبعتش
+  /// إشعارين ورا بعض.
+  bool _sendingTest = false;
+
+  Future<void> _sendTestNotification() async {
+    if (_sendingTest) return;
+    setState(() => _sendingTest = true);
+    final Future<bool> Function() send = widget.sendTestNotification ??
+        () => NotificationService.instance.previewAlert(NotificationKind.message);
+    bool shown;
+    try {
+      shown = await send();
+    } catch (_) {
+      shown = false;
+    }
+    if (!mounted) return;
+    setState(() => _sendingTest = false);
+    // زر تجريبي من غير رد فعل بيبان بايظ: لو الإشعار ماظهرش بنقول السبب.
+    if (!shown) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'الإشعار التجريبي ماظهرش — اتأكد من إذن الإشعارات، أو إن نوع الرسايل مش مقفول.')));
+    }
+  }
 
   @override
   void initState() {
@@ -208,6 +240,15 @@ class _NotificationsSettingsScreenState
                     ),
                 ],
               ),
+              const SettingsKitLabel('إشعار تجريبي'),
+              SettingsKitCard(
+                children: <Widget>[
+                  _TestNotificationRow(
+                    sending: _sendingTest,
+                    onSend: _sendTestNotification,
+                  ),
+                ],
+              ),
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u24,
@@ -276,7 +317,10 @@ class _NotificationsSettingsScreenState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                for (final NotificationAlert option in NotificationAlert.values)
+                // اختيارات النوع: «مقفول» بيتعرض بس للأنواع اللي ليها مسار
+                // تسليم حقيقي (الرسايل والمجموعات). المكالمات والحالات
+                // بيفضلوا على اختياراتهم التلاتة زي ما هي.
+                for (final NotificationAlert option in kind.alertOptions)
                   Semantics(
                     selected: option == current,
                     inMutuallyExclusiveGroup: true,
@@ -300,6 +344,8 @@ class _NotificationsSettingsScreenState
     );
     if (picked == null || picked == current) return;
     await NotificationAlertStore.instance.set(kind, picked);
+    // «مقفول»: مفيش إشعار يتعرض، فالمعاينة هتكون مربكة — بنسيبها.
+    if (!picked.delivers) return;
     // المعاينة الفورية: نفس المسار الحقيقي بنفس شكل التنبيه.
     unawaited(NotificationService.instance.previewAlert(kind));
   }
@@ -318,3 +364,61 @@ IconData _kindIcon(NotificationKind kind) => switch (kind) {
       NotificationKind.call => Icons.call_outlined,
       NotificationKind.status => Icons.trip_origin,
     };
+
+/// صف «إرسال إشعار تجريبي»: سطر واحد وزر **نص** بلون أخضر في آخره — مش زر
+/// ممتلئ ومش أيقونة.
+///
+/// ليه مش `SettingsKitTile`؟ لأن الصف ده مالوش أيقونة ولا سهم ولا شرح،
+/// و`settings_kit.dart` مشترك مع شاشات تانية — فالصف بيتبني هنا بدل ما
+/// يتغيّر ملف مشترك عشان حالة واحدة.
+class _TestNotificationRow extends StatelessWidget {
+  const _TestNotificationRow({required this.sending, required this.onSend});
+
+  /// الزر بيتقفل طول ما الإرسال شغّال.
+  final bool sending;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      constraints: const BoxConstraints(minHeight: _testRowMinHeight),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: SettingsType.rowHorizontalPadding,
+        vertical: SettingsType.rowVerticalPadding,
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'إرسال إشعار تجريبي',
+              style: context.typography.listTitle.copyWith(
+                fontSize: SettingsType.rowTitleSize,
+                color: c.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.u8),
+          TextButton(
+            onPressed: sending ? null : onSend,
+            style: TextButton.styleFrom(
+              foregroundColor: c.success,
+              disabledForegroundColor: c.textDisabled,
+              minimumSize: const Size(Space.u48, Space.u40),
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u16,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Radii.r12),
+              ),
+            ),
+            child: const Text('إرسال'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// أقل ارتفاع لصف الإشعار التجريبي — نفس أقل ارتفاع صف الإعدادات.
+const double _testRowMinHeight = 64;

@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/errors/app_failure.dart';
+import '../../data/permission_service.dart';
 import '../../core/haptics/app_haptics.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_fab.dart';
+import '../../design/widgets/app_header.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart';
 import 'call_dialer_screen.dart';
@@ -17,9 +19,22 @@ import 'call_settings_screen.dart';
 import 'call_models.dart';
 import 'call_repository.dart';
 import 'call_screen.dart' show formatCallDuration;
+import 'new_call_screen.dart';
 import '../../design/numerals.dart';
 import '../../theme/call_tokens.dart';
 import '../common/user_avatar.dart';
+
+/// ساعة بديلة لاختبارات الرندر.
+///
+/// تسمية «إمتى» في صف السجل بتقارن بـ`DateTime.now()`: النهارده ← ساعة،
+/// أمس ← «أمس»، وأقدم ← تاريخ + ساعة. يعني أي golden للتبويب بيبقى معتمد
+/// على ساعة الجهاز، وأول ما اليوم يتغيّر الصف بيكتب «أمس» والصورة
+/// القديمة ما بقتش مطابقة.
+///
+/// التستات بتثبّت الساعة من هنا، والإنتاج سايبها `null` = الساعة الحقيقية
+/// زي ما هي (مفيش أي تغيير سلوك).
+@visibleForTesting
+DateTime? debugCallHistoryNow;
 
 /// سجل المكالمات: كل المكالمات الصادرة والواردة، والفائتة بلون مميز.
 ///
@@ -33,6 +48,10 @@ class CallHistoryScreen extends StatefulWidget {
     this.peerName,
     this.repository,
     this.showBack = true,
+    this.notificationsAllowed,
+    this.enableNotifications,
+    this.favouritesStore,
+    this.startCall,
   });
 
   /// سهم الرجوع في الهيدر.
@@ -47,6 +66,20 @@ class CallHistoryScreen extends StatefulWidget {
   final String? peerId;
   final String? peerName;
   final CallRepository? repository;
+
+  /// إذن الإشعارات مفتوح؟ `null` = المنصة مش بتقول الحالة (ويب/اختبار)،
+  /// وساعتها مفيش بانر. بيتحقن في التست بدل قناة الأذونات.
+  final Future<bool?> Function()? notificationsAllowed;
+
+  /// «تشغيل» في البانر: بيطلب الإذن ويفتح إعدادات النظام لو مقفول نهائيًا.
+  /// بيتحقن في التست.
+  final Future<void> Function()? enableNotifications;
+
+  /// مخزن المفضلة — بيتحقن في التست.
+  final CallFavouritesStore? favouritesStore;
+
+  /// بدء مكالمة من المفضلة — بيتحقن في التست بدل `CallService`.
+  final void Function(String chatId, String peerId, String name)? startCall;
 
   @override
   State<CallHistoryScreen> createState() => _CallHistoryScreenState();
@@ -78,29 +111,136 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   CallHistoryFilter _filter = CallHistoryFilter.all;
   Set<String> _favourites = <String>{};
 
+  /// المفضلة كأشخاص (جهة واحدة لكل واحد، بأحدث نجمة) — القسم اللي فوق
+  /// القايمة بيعرضهم.
+  List<FavouriteCall> _favouritePeople = const <FavouriteCall>[];
+
+  late final CallFavouritesStore _favouritesStore =
+      widget.favouritesStore ?? CallFavouritesStore.instance;
+
+  /// البحث في السجل — بيتفتح من أيقونة في الهيدر، وبيشتغل على السجل كله
+  /// مش على الصفحة اللي في الإيد.
+  final TextEditingController _searchController = TextEditingController();
+  bool _searching = false;
+  String _query = '';
+
+  /// بنكمّل صفحات أقدم في الخلفية وقت البحث: أول ٥٠ مكالمة مش كفاية لو
+  /// اللي بتدوّر عليه مكالمته من شهرين.
+  bool _loadingAllForSearch = false;
+
+  /// وصلنا لسقف من السقفين، وفيه مكالمات أقدم لسه مش داخلة البحث.
+  bool _searchCapped = false;
+
+  /// سقف السجلات المقبولة: ١٠ صفحات (٥٠٠ مكالمة) **لعمر الشاشة**،
+  /// والصفحة الأولى بتاعة [_load] محسوبة جوّاه. ده سقف الذاكرة واللي
+  /// المستخدم شايفه، مش سقف شغل الشبكة.
+  static const int _searchPageCap = 10;
+
+  /// سقف الطلبات المرسلة: كل طلب بحث بيتحسب هنا **وقت إرساله**، ولو رجع
+  /// قديم واتشال فاضل محسوب — الشغل اتعمل فعلًا. ده اللي بيحدّ شغل
+  /// الشبكة، وهو اللي بيخلّي «اقفل/افتح» في حلقة آمنة.
+  static const int _searchDispatchCap = 20;
+
+  /// العدّادات على مستوى الشاشة مش البحث: قفل البحث وفتحه أو تغيير
+  /// الكلمة مابيرجّعوهمش، وإلا «اقفل/افتح/اكتب» يفضل يسحب السجل زي
+  /// «اكتب/اكتب/اكتب». بيرجعوا في [_load] بس — إعادة تحميل أول صفحة.
+  int _searchDispatches = 0;
+  int _searchPagesAccepted = 0;
+
+  /// جيل البحث: بيتزوّد مع كل تغيير في النص، ومع المسح، ومع القفل. أي
+  /// صفحة بترجع بجيل قديم بتتشال قبل ما تلمس الحالة.
+  int _searchGeneration = 0;
+
+  /// قفل الترقيم الواحد: البحث و«عرض المزيد» بيقروا نفس [_offset]، فلو
+  /// اشتغلوا مع بعض هيطلبوا نفس الـoffset مرتين ويعدّوا على نطاق.
+  bool _paging = false;
+
+  /// إذن الإشعارات مقفول؟ البانر بيظهر هنا لأن المكالمة الفائتة أهم إشعار
+  /// في التطبيق، وبتضيع في صمت لما الإذن يكون مقفول.
+  bool _notificationsOff = false;
+
+  /// المستخدم قفل البانر بنفسه — في الجلسة دي بس.
+  bool _bannerDismissed = false;
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
     unawaited(_loadFavourites());
+    unawaited(_loadNotificationState());
+  }
+
+  Future<void> _loadNotificationState() async {
+    bool? allowed;
+    try {
+      allowed = await (widget.notificationsAllowed ??
+          _defaultNotificationsAllowed)();
+    } catch (_) {
+      allowed = null;
+    }
+    if (!mounted) return;
+    // null = المنصة مش بتقول الحالة: مفيش بانر كدّاب.
+    setState(() => _notificationsOff = allowed == false);
+  }
+
+  static Future<bool?> _defaultNotificationsAllowed() async {
+    final state =
+        await PermissionService.instance.status(AppPermission.notifications);
+    if (state == null) return null;
+    return state == PermissionState.granted;
+  }
+
+  Future<void> _enableNotifications() async {
+    try {
+      final custom = widget.enableNotifications;
+      if (custom != null) {
+        await custom();
+      } else {
+        final outcome = await PermissionService.instance
+            .ensure(AppPermission.notifications);
+        // مقفول نهائيًا: النظام مش هيسأل تاني، فالحل إعدادات الجهاز.
+        if (outcome == PermissionOutcome.blocked) {
+          await PermissionService.instance.openSettings(notifications: true);
+        }
+      }
+    } catch (_) {
+      // القناة مش موجودة (ويب/اختبار): البانر بيفضل زي ما هو.
+    }
+    if (!mounted) return;
+    await _loadNotificationState();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadFavourites() async {
-    final list = await CallFavouritesStore.instance.load();
+    final list = await _favouritesStore.load();
     if (!mounted) return;
+    // جهة واحدة لكل شخص: النجمة صف-بصف، والقسم بيعرض الناس مش المكالمات.
+    final seen = <String>{};
+    final people = <FavouriteCall>[
+      for (final FavouriteCall f in list)
+        if (seen.add(f.peerId)) f,
+    ];
     // النجمة صف-بصف: مفتاحها رقم المكالمة نفسها. قبل كده كانت مفتاحها
     // جهة الاتصال، فنجمة واحدة كانت بتنجّم كل صفوف نفس الشخص (في سجل
     // المحادثة: الأربع كلهم).
-    setState(() => _favourites = list
-        .map((FavouriteCall f) => f.callId)
-        .where((String id) => id.isNotEmpty)
-        .toSet());
+    setState(() {
+      _favourites = list
+          .map((FavouriteCall f) => f.callId)
+          .where((String id) => id.isNotEmpty)
+          .toSet();
+      _favouritePeople = people;
+    });
   }
 
   Future<void> _toggleFavourite(CallSession call) async {
     final peerId = call.peerOf(_mine);
     final name = _names[peerId] ?? widget.peerName ?? '';
-    final added = await CallFavouritesStore.instance.toggle(FavouriteCall(
+    final added = await _favouritesStore.toggle(FavouriteCall(
       peerId: peerId,
       chatId: call.chatId,
       name: name,
@@ -256,6 +396,11 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       setState(() => _failure = result.failure);
       return;
     }
+    // إعادة تحميل أول صفحة = الشاشة بتبدأ من جديد: سقف المقبول بيرجع
+    // للصفحة الأولى اللي لسه بنجيبها دلوقتي، وسقف المرسل لصفر.
+    _searchPagesAccepted = 1;
+    _searchDispatches = 0;
+    _searchGeneration++;
     final page = result.value!;
     final mine = _repo.myUid ?? '';
     final filtered = _filterChat(page);
@@ -273,15 +418,19 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   /// صفحة كمان تحت القايمة: أي مكالمة أقدم من أول ٥٠ بتظهر بالضغط على
   /// «عرض المزيد» بدل ما تفضل مستخبية.
   Future<void> _loadMore() async {
-    if (_loadingMore || !_hasMore) return;
+    if (_paging || !_hasMore) return;
+    _paging = true;
     setState(() => _loadingMore = true);
     try {
-      final page = await _repo.recentCalls(limit: _pageSize, offset: _offset);
+      // الـoffset بيتقري مرة واحدة قبل الطلب، ومفيش حد تاني بيغيّره في
+      // نفس اللحظة لأن [_paging] مقفول.
+      final offset = _offset;
+      final page = await _repo.recentCalls(limit: _pageSize, offset: offset);
       final filtered = _filterChat(page);
       if (!mounted) return;
       setState(() {
         _calls = <CallSession>[...?_calls, ...filtered];
-        _offset += page.length;
+        _offset = offset + page.length;
         _hasMore = page.length == _pageSize;
         _loadingMore = false;
       });
@@ -289,6 +438,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _loadingMore = false);
+    } finally {
+      _paging = false;
     }
   }
 
@@ -299,16 +450,380 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     setState(() => _names = <String, String>{..._names, ...names});
   }
 
+  /// بانر «الإشعارات متوقفة. تشغيل» فوق القايمة، بشكل واتساب: خلفية خضرا
+  /// غامقة، النص عادي وكلمة «تشغيل» بالأكسنت، وقفل على الطرف.
+  Widget _notificationsBanner() {
+    final palette = context.p;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16, Space.u8, Space.u16, Space.u0),
+      child: Container(
+        key: const Key('notifications-off-banner'),
+        decoration: BoxDecoration(
+          color: palette.accentSoft,
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u12, Space.u4, Space.u4, Space.u4),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.notifications_off_outlined,
+              size: Sizes.iconMd,
+              color: palette.accent,
+            ),
+            const SizedBox(width: Space.u8),
+            Expanded(
+              child: Text(
+                'الإشعارات متوقفة.',
+                style: context.texts.bodyMedium
+                    ?.copyWith(color: palette.textPrimary),
+              ),
+            ),
+            TextButton(
+              key: const Key('notifications-off-enable'),
+              onPressed: () => unawaited(_enableNotifications()),
+              style: TextButton.styleFrom(
+                foregroundColor: palette.accent,
+                padding: const EdgeInsets.symmetric(horizontal: Space.u8),
+                minimumSize: const Size(Space.u0, Sizes.touchTargetMin),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('تشغيل'),
+            ),
+            IconButton(
+              key: const Key('notifications-off-dismiss'),
+              tooltip: 'إخفاء التنبيه',
+              icon: const Icon(Icons.close_rounded, size: Sizes.iconSm),
+              color: palette.textSecondary,
+              onPressed: () => setState(() => _bannerDismissed = true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// مكالمة من المفضلة: المفضلة معاها chatId وpeerId، فبتتصل على طول.
+  void _callFavourite(FavouriteCall favourite) {
+    final custom = widget.startCall;
+    if (custom != null) {
+      custom(favourite.chatId, favourite.peerId, favourite.name);
+      return;
+    }
+    VoiceCall.launch(
+      context,
+      chatId: favourite.chatId,
+      peerId: favourite.peerId,
+      peerName: favourite.name,
+    );
+  }
+
+  /// «إضافة إلى المفضلة»: بنختار من الناس اللي في السجل نفسه.
+  ///
+  /// النجمة على الصف بتضيف مكالمة، والقسم ده بيضيف شخص — من غير ما
+  /// نطلب منه يدوّر على صف قديم في السجل عشان ينجّمه.
+  Future<void> _addFavourite() async {
+    final mine = _mine;
+    final seen = <String>{};
+    final candidates = <FavouriteCall>[
+      for (final CallSession call in _calls ?? const <CallSession>[])
+        if (seen.add(call.peerOf(mine)))
+          FavouriteCall(
+            peerId: call.peerOf(mine),
+            chatId: call.chatId,
+            name: _names[call.peerOf(mine)] ?? '',
+          ),
+    ];
+    final existing = _favouritePeople.map((FavouriteCall f) => f.peerId).toSet();
+    final pick = await showModalBottomSheet<FavouriteCall>(
+      context: context,
+      builder: (BuildContext context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u16, Space.u16, Space.u8),
+              child: Text('إضافة إلى المفضلة',
+                  style: context.texts.titleMedium),
+            ),
+            if (candidates.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(Space.u16),
+                child: Text('مفيش حد في السجل يتضاف',
+                    style: context.texts.bodyMedium
+                        ?.copyWith(color: context.p.textSecondary)),
+              ),
+            for (final FavouriteCall person in candidates)
+              ListTile(
+                leading: UserAvatar(name: person.name, radius: Sizes.iconMd),
+                title: Text(person.name.isEmpty ? person.peerId : person.name),
+                trailing: existing.contains(person.peerId)
+                    ? Icon(Icons.check_rounded, color: context.p.accent)
+                    : null,
+                onTap: () => Navigator.of(context).pop(person),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    if (existing.contains(pick.peerId)) return;
+    await _favouritesStore.toggle(pick);
+    await _loadFavourites();
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('اتضاف للمفضلة')),
+    );
+  }
+
+  /// قسم المفضلة فوق القايمة: العنوان، شريط الأشخاص، وصف الإضافة.
+  Widget _favouritesSection() {
+    final palette = context.p;
+    return Column(
+      key: const Key('favourites-section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.u16, Space.u12, Space.u16, Space.u4),
+          child: Text(
+            'المفضلة',
+            style: context.typography.sectionHeader
+                .copyWith(color: palette.textMuted),
+          ),
+        ),
+        if (_favouritePeople.isNotEmpty)
+          SizedBox(
+            height: Space.u88,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, 0, Space.u16, 0),
+              itemCount: _favouritePeople.length,
+              itemBuilder: (BuildContext context, int index) {
+                final FavouriteCall person = _favouritePeople[index];
+                return Padding(
+                  padding: const EdgeInsetsDirectional.only(end: Space.u12),
+                  child: InkWell(
+                    key: Key('favourite-tile-${person.peerId}'),
+                    borderRadius: BorderRadius.circular(Radii.r12),
+                    onTap: () => _callFavourite(person),
+                    child: SizedBox(
+                      width: Space.u56,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          UserAvatar(
+                              name: person.name, radius: Sizes.iconMd),
+                          const SizedBox(height: Space.u4),
+                          Text(
+                            person.name.isEmpty ? person.peerId : person.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.labelSmall
+                                ?.copyWith(color: palette.textPrimary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        InkWell(
+          key: const Key('add-favourite-row'),
+          onTap: () => unawaited(_addFavourite()),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.u16, Space.u4, Space.u16, Space.u4),
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.person_add_alt_1_outlined,
+                    size: Sizes.iconMd, color: palette.accent),
+                const SizedBox(width: Space.u12),
+                Text(
+                  'إضافة إلى المفضلة',
+                  style: context.texts.bodyMedium
+                      ?.copyWith(color: palette.textPrimary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// فتح/قفل خانة البحث. القفل بيمسح النص، فالشاشة ترجع زي ما كانت.
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) {
+        _searchController.clear();
+        _query = '';
+        _searchCapped = false;
+        // جيل جديد = أي صفحة في الطريق بتتشال.
+        _searchGeneration++;
+      }
+    });
+  }
+
+  void _clearSearch() {
+    setState(() {
+      _searchController.clear();
+      _query = '';
+      _searchCapped = false;
+      _searchGeneration++;
+    });
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      _searchCapped = false;
+      // كل تعديل بيبطل أي صفحة في الطريق.
+      _searchGeneration++;
+    });
+    if (value.trim().isEmpty) return;
+    unawaited(_loadAllForSearch());
+  }
+
+  /// بيكمّل السجل لحد آخر صفحة (بسقف) وقت ما فيه بحث شغّال.
+  ///
+  /// البحث في اللي اتحمّل بس كان هيرجّع «مفيش نتايج» لشخص مكالمته من
+  /// شهرين — وده بالظبط اللي بيخلّي المستخدم يدوّر في السجل بإيده.
+  Future<void> _loadAllForSearch() async {
+    // طلب واحد في المرة: نفس القفل اللي «عرض المزيد» بياخده.
+    if (_paging || !_hasMore) return;
+    if (_query.trim().isEmpty) return;
+    if (_searchPagesAccepted >= _searchPageCap ||
+        _searchDispatches >= _searchDispatchCap) {
+      setState(() => _searchCapped = true);
+      return;
+    }
+    final generation = _searchGeneration;
+    _paging = true;
+    var restart = false;
+    setState(() {
+      _loadingAllForSearch = true;
+      _searchCapped = false;
+    });
+    try {
+      while (mounted &&
+          _hasMore &&
+          _searchPagesAccepted < _searchPageCap &&
+          _searchDispatches < _searchDispatchCap &&
+          generation == _searchGeneration) {
+        // النص اتفضّى أو البحث اتقفل بعد آخر طلب: مفيش طلب جديد.
+        if (_query.trim().isEmpty) break;
+        final offset = _offset;
+        // سقف المرسل بيتصرف هنا، قبل الطلب. الصفحة المتروكة بعد كده
+        // بتفضل محسوبة عليه.
+        _searchDispatches++;
+        final page = await _repo.recentCalls(limit: _pageSize, offset: offset);
+        if (!mounted) return;
+        if (generation != _searchGeneration) {
+          // جيل قديم: النتيجة كلها بتتشال — مفيش _calls، مفيش _offset،
+          // ومفيش زيادة في سقف المقبول. الـoffset بيفضل زي ما هو، فالطلب
+          // الجاي بيطلب نفس النطاق اللي ما اتحمّلش (إعادة محاولة مقصودة).
+          restart = true;
+          return;
+        }
+        final filtered = _filterChat(page);
+        setState(() {
+          _calls = <CallSession>[...?_calls, ...filtered];
+          _offset = offset + page.length;
+          _hasMore = page.length == _pageSize;
+          _searchPagesAccepted++;
+        });
+        await _loadNames(filtered, _mine);
+        if (!mounted) return;
+        // صفحة فاضية = خلص السجل، مفيش داعي نطلب تاني.
+        if (page.isEmpty) break;
+      }
+      if (!mounted) return;
+      setState(() {
+        _loadingAllForSearch = false;
+        _searchCapped = _hasMore &&
+            (_searchPagesAccepted >= _searchPageCap ||
+                _searchDispatches >= _searchDispatchCap);
+      });
+    } catch (_) {
+      // البحث بيفضل شغّال على اللي اتحمّل: مشكلة الشبكة مش سبب لمسح النص.
+      if (!mounted) return;
+      setState(() => _loadingAllForSearch = false);
+    } finally {
+      _paging = false;
+      if (mounted) {
+        if (_loadingAllForSearch) {
+          setState(() => _loadingAllForSearch = false);
+        }
+        // جيل جديد اتكتب أثناء الطلب: بنبدأ من جديد بالجيل الحالي.
+        if (restart && _query.trim().isNotEmpty && _hasMore) {
+          unawaited(_loadAllForSearch());
+        }
+      }
+    }
+  }
+
+  /// البحث: بالاسم الظاهر، أو بمعرّف الطرف التاني (اليوزرنيم/الـuid)، أو
+  /// بمعرّف المحادثة.
+  ///
+  /// مفيش رقم تليفون في صف المكالمة نفسه (`CallSession` فيها المعرّفات
+  /// بس)، فالرقم مش حقل بحث هنا — بدل ما ندوّر في حقل مش موجود.
+  List<CallSession> _applySearch(List<CallSession> calls) {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return calls;
+    return calls.where((CallSession call) {
+      final peer = call.peerOf(_mine);
+      final name = (_names[peer] ?? '').toLowerCase();
+      return name.contains(query) ||
+          peer.toLowerCase().contains(query) ||
+          call.chatId.toLowerCase().contains(query);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final calls = _calls;
-    final shown = calls == null ? const <CallSession>[] : _applyFilter(calls);
+    final filtered =
+        calls == null ? const <CallSession>[] : _applyFilter(calls);
+    final shown = _applySearch(filtered);
+    final searchingText = _query.trim().isNotEmpty;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: SettingsAppBar(
         'سجل المكالمات',
         back: widget.showBack,
+        // خانة البحث في الهيدر نفسه، زي الإعدادات وقايمة المحادثات.
+        search: _searching
+            ? AppHeaderSearch(
+                controller: _searchController,
+                onClose: _toggleSearch,
+                hintText: 'دوّر بالاسم أو المعرّف',
+                onChanged: _onQueryChanged,
+              )
+            : null,
         actions: <Widget>[
+          if (!_searching)
+            IconButton(
+              tooltip: 'بحث في المكالمات',
+              icon: const Icon(Icons.search_rounded),
+              onPressed: _toggleSearch,
+            ),
+          // «مكالمة جديدة»: اختيار جهة اتصال بالاسم من التبويب. الزر
+          // العائم فضل على لوحة الأرقام زي ما هو — ده مسار زيادة، مش بديل.
+          IconButton(
+            tooltip: 'مكالمة جديدة',
+            icon: const Icon(Icons.add_ic_call_outlined),
+            onPressed: () => Navigator.of(context).push(
+              AppPageRoute<void>(builder: (_) => const NewCallScreen()),
+            ),
+          ),
           IconButton(
             tooltip: 'تشخيص المكالمات',
             icon: const Icon(Icons.monitor_heart_outlined),
@@ -342,6 +857,14 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       body: DesktopSettingsBody(
         child: Column(
           children: <Widget>[
+            if (_notificationsOff && !_bannerDismissed) _notificationsBanner(),
+            // المفضلة فوق القايمة، زي واتساب: ناس بنتصل بيهم كتير.
+            //
+            // القسم بيظهر بس لما فيه مفضّل واحد على الأقل: عنوان فاضي أو
+            // صف «إضافة» لوحده فوق قايمة مش حاجة المستخدم الجديد محتاج
+            // يشوفها. أول مفضّل بيتضاف من النجمة على الصف (زرار موجود
+            // أصلاً)، وبعد كده الصف ده بيوسّع القايمة.
+            if (_favouritePeople.isNotEmpty) _favouritesSection(),
             // شرائح الـAPK: الكل / الفائتة / الصادرة — بتفلتر اللي اتحمّل.
             if (calls != null && calls.isNotEmpty)
               Padding(
@@ -358,6 +881,29 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       _filterChip(context, CallHistoryFilter.outgoing, 'الصادرة'),
                     ],
                   ),
+                ),
+              ),
+            // البحث بيكمّل صفحات أقدم: بنقول إنه بيدوّر بدل ما القايمة
+            // تبان ناقصة من غير سبب.
+            if (_searching && _loadingAllForSearch)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16, 0, Space.u16, Space.u4),
+                child: Row(
+                  children: <Widget>[
+                    const SizedBox(
+                      width: Space.u16,
+                      height: Space.u16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: Sizes.spinnerStroke),
+                    ),
+                    const SizedBox(width: Space.u8),
+                    Text(
+                      'بيدوّر في السجل كله…',
+                      style: context.texts.labelMedium
+                          ?.copyWith(color: context.colors.textSecondary),
+                    ),
+                  ],
                 ),
               ),
             Expanded(
@@ -391,6 +937,17 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                     AppPageRoute<void>(builder: (_) => const CallDialerScreen()),
                   ),
                 )
+              : shown.isEmpty && searchingText
+                  // بحث من غير نتايج: الرسالة بتقول إن البحث هو اللي مفيش
+                  // فيه حاجة، مش إن السجل فاضي.
+                  ? AppEmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'مفيش نتايج',
+                      description: 'مفيش مكالمة بالاسم أو المعرّف ده'
+                          '${_searchCapped ? ' في اللي اتحمّل من السجل' : ''}.',
+                      actionLabel: 'مسح البحث',
+                      onAction: _clearSearch,
+                    )
               : shown.isEmpty
                   // فلتر من غير نتايج ≠ سجل فاضي: الرسالة بتقول إن الفلتر
               // اللي مختار هو اللي مفيش فيه حاجة.
@@ -418,7 +975,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                   itemBuilder: (context, index) {
                     if (index >= shown.length) {
                       return ListTile(
-                        onTap: _loadingMore ? null : _loadMore,
+                        onTap: _paging ? null : _loadMore,
                         title: Center(
                           child: _loadingMore
                               ? const SizedBox(
@@ -454,6 +1011,18 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                   },
                 ),
             ),
+            // سقف البحث: بنقول إن فيه أقدم مش داخل البحث بدل ما النتيجة
+            // تبان كاملة وهي مش كاملة.
+            if (_searchCapped)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16, Space.u4, Space.u16, Space.u8),
+                child: Text(
+                  'لسه فيه مكالمات أقدم من كده مش داخلة في البحث',
+                  style: context.texts.labelSmall
+                      ?.copyWith(color: context.colors.textSecondary),
+                ),
+              ),
           ],
         ),
       ),
@@ -572,7 +1141,8 @@ class _CallRow extends StatelessWidget {
         call.status == CallStatus.declined ||
         call.status == CallStatus.failed;
     final name = peerName.isNotEmpty ? peerName : 'مستخدم';
-    final when = callWhenLabel(call.startedAt);
+    final when =
+        callWhenLabel(call.startedAt, now: debugCallHistoryNow);
 
     return InkWell(
       onTap: onTap,
@@ -654,7 +1224,8 @@ class _CallRow extends StatelessWidget {
                             final bool narrow = box.maxWidth < 110;
                             final String label = callRowLabel(call, outgoing);
                             final String stamp = narrow
-                                ? callWhenCompact(call.startedAt)
+                                ? callWhenCompact(call.startedAt,
+                                    now: debugCallHistoryNow)
                                 : when;
                             return Text(
                               narrow ? '$label\n$stamp' : '$label · $stamp',

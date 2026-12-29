@@ -13,6 +13,15 @@ import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'group_info_screen.dart';
 
+/// قطر أفاتار صف العضو في الشاشة دي.
+///
+/// 48 عشان يطابق قطر نفس صف العضو في تاب الأعضاء جوه معلومات المجموعة،
+/// فالليستة الواحدة بتترسم بمقاس واحد في المكانين.
+///
+/// ثابت محلي مقصود: GroupInfoMetrics.avatar المشترك لسه 40 لأن شاشة
+/// تغييرات الأعضاء بتستخدمه وبتفضل زي ما هي.
+const double _memberAvatarDiameter = 48;
+
 /// «إدارة الأعضاء» — درج جوه درج زي واتساب (ح-٤ و ح-٥ في مرجع التصميم).
 ///
 /// الشاشة دي مش عرض تاني لقايمة الأعضاء: تاب الأعضاء في معلومات المجموعة
@@ -227,7 +236,7 @@ class _ManageMemberRow extends StatelessWidget {
               uid: member.userId,
               name: name,
               path: member.avatarUrl,
-              radius: GroupInfoMetrics.avatar / 2,
+              radius: _memberAvatarDiameter / 2,
             ),
             const SizedBox(width: Space.u16),
             Expanded(

@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,9 +9,11 @@ import 'package:messenger/domain/models/business_profile.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/business_account_card.dart';
+import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/group_system_text.dart';
 import 'package:messenger/features/chat/manage_members_screen.dart';
 import 'package:messenger/features/chat/member_changes_screen.dart';
+import 'package:messenger/features/common/user_avatar.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_repository.dart';
@@ -271,4 +276,156 @@ void main() {
     await tester.pumpAndSettle();
     expect(blocked, isTrue);
   });
+
+  group('أفاتار صف إدارة الأعضاء', () {
+    setUpAll(_loadShotFonts);
+
+    final String shotTag = Platform.environment['SHOT_TAG'] ?? 'after';
+
+    testWidgets('قطر الأفاتار المرسوم 48', (WidgetTester tester) async {
+      final ChatSummary chat = _manageGroup();
+      final FakeRepository repo = FakeRepository(chats: <ChatSummary>[chat]);
+
+      await tester.pumpWidget(_manageScreen(repo, chat, AppTheme.dark()));
+      await tester.pumpAndSettle();
+
+      final Finder avatars = find.byType(UserAvatar);
+      expect(avatars, findsNWidgets(chat.members.length));
+      for (int i = 0; i < chat.members.length; i++) {
+        final Size size = tester.getSize(avatars.at(i));
+        expect(
+          size,
+          const Size(48, 48),
+          reason: 'العضو «${chat.members[i].displayName}» اترسم بقطر '
+              '${size.width}×${size.height}',
+        );
+        expect(tester.widget<UserAvatar>(avatars.at(i)).radius, 24);
+      }
+
+      // الثابت المشترك ما اتلمسش: شاشة تغييرات الأعضاء لسه بترسم 40.
+      expect(GroupInfoMetrics.avatar, 40);
+    });
+
+    Future<void> shoot(WidgetTester tester, String width, Size viewport) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final ChatSummary chat = _manageGroup();
+      final FakeRepository repo = FakeRepository(chats: <ChatSummary>[chat]);
+      final ThemeData base = AppTheme.dark();
+      await tester.pumpWidget(_manageScreen(
+        repo,
+        chat,
+        base.copyWith(
+          textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 400));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('shots/qa/manage_members_avatar_${shotTag}_$width.png'),
+      );
+    }
+
+    testWidgets('إدارة الأعضاء — 412 داكن', skip: !_shotFontsReady,
+        (WidgetTester tester) async {
+      await shoot(tester, '412', const Size(412, 892));
+    });
+
+    testWidgets('إدارة الأعضاء — 360 داكن', skip: !_shotFontsReady,
+        (WidgetTester tester) async {
+      await shoot(tester, '360', const Size(360, 800));
+    });
+  });
+
+}
+
+/// أعضاء مصطنعين لصفوف «إدارة الأعضاء»: مالك، أنا مشرف، وعضوين.
+ChatMemberInfo _manageMember(String id, ChatRole role, String name) =>
+    ChatMemberInfo(
+      userId: id,
+      role: role,
+      username: id,
+      displayName: name,
+    );
+
+ChatSummary _manageGroup() => ChatSummary(
+      id: 'group-1',
+      type: ChatType.group,
+      title: 'شلة الشغل',
+      myRole: ChatRole.admin,
+      seq: 12,
+      members: <ChatMemberInfo>[
+        _manageMember('owner', ChatRole.owner, 'سارة'),
+        _manageMember('me', ChatRole.admin, 'عبدالله'),
+        _manageMember('u3', ChatRole.member, 'عمر'),
+        _manageMember('u4', ChatRole.member, 'هالة'),
+      ],
+      lastMessageText: 'تمام',
+      lastMessageAt: DateTime(2026, 12, 20, 22, 40),
+    );
+
+Widget _manageScreen(FakeRepository repo, ChatSummary chat, ThemeData theme) =>
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ManageMembersScreen(
+          repository: repo,
+          chat: chat,
+          me: repo.me,
+        ),
+      ),
+    );
+
+String get _shotSdkFonts {
+  final String? fromEnv = Platform.environment['FLUTTER_ROOT'];
+  final String root = fromEnv != null && fromEnv.isNotEmpty
+      ? fromEnv
+      : File(Platform.resolvedExecutable)
+          .parent
+          .parent
+          .parent
+          .parent
+          .parent
+          .path;
+  return '$root/bin/cache/artifacts/material_fonts';
+}
+
+bool get _shotFontsReady =>
+    File('$_shotSdkFonts/Roboto-Regular.ttf').existsSync() &&
+    File('assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf')
+        .existsSync();
+
+Future<void> _loadShotFonts() async {
+  final File iconFile = File('$_shotSdkFonts/MaterialIcons-Regular.otf');
+  if (iconFile.existsSync()) {
+    final FontLoader icons = FontLoader('MaterialIcons');
+    icons.addFont(
+      Future<ByteData>.value(ByteData.view(iconFile.readAsBytesSync().buffer)),
+    );
+    await icons.load();
+  }
+  final FontLoader roboto = FontLoader('Roboto');
+  for (final String name in <String>['Regular', 'Medium', 'Bold']) {
+    final File file = File('$_shotSdkFonts/Roboto-$name.ttf');
+    if (!file.existsSync()) continue;
+    roboto.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
+  }
+  await roboto.load();
+  // العربي بعيلة مستقلة: عيلة Roboto في بيئة الاختبار بترجع مربعات للنص
+  // العربي، و«Noto Sans Arabic» بتشتغل زي ما هي.
+  final File arabic =
+      File('assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf');
+  if (arabic.existsSync()) {
+    final FontLoader noto = FontLoader('Noto Sans Arabic');
+    noto.addFont(
+      Future<ByteData>.value(ByteData.view(arabic.readAsBytesSync().buffer)),
+    );
+    await noto.load();
+  }
 }

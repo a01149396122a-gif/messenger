@@ -5,6 +5,7 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
 import '../../core/settings/app_settings_store.dart';
+import '../../core/settings/notification_alerts.dart';
 import '../../data/crash_reporting.dart';
 import 'call_service.dart';
 
@@ -77,6 +78,10 @@ class CallKitService {
     required String callerName,
   }) async {
     if (kIsWeb || callId.isEmpty) return;
+    // الـisolate الخلفي (البوش والتطبيق مقفول) بيبدأ بقيم افتراضية، فالـstore
+    // بيرجّع «صوت واهتزاز» دايمًا مهما كان اختيار المستخدم. نفس اللي
+    // `NotificationService.showFromPush` بيعمله قبل ما يعرض.
+    await NotificationAlertStore.instance.load();
     try {
       await FlutterCallkitIncoming.showCallkitIncoming(incomingParams(
         callId: callId,
@@ -97,6 +102,26 @@ class CallKitService {
       );
     }
   }
+
+  /// اسم ملف الصوت الصامت في `android/app/src/main/res/raw/`.
+  ///
+  /// الاسم ده لازم يطابق اسم الملف بالظبط: البلجن بيحوّله لـresource في
+  /// باكدج التطبيق. اسم مش موجود = رجوع لنغمة النظام الافتراضية، يعني
+  /// الصمت بيضيع.
+  static const String _silentRingtone = 'call_silent';
+
+  /// القيمة اللي البلجن بيعتبرها «نغمة النظام الافتراضية».
+  ///
+  /// بنبعتها صريحة في حالة «صوت واهتزاز» عشان السلوك يفضل زي ما هو
+  /// النهارده، مش عشان نغيّره.
+  static const String _defaultRingtone = 'system_ringtone_default';
+
+  /// «صامت» و«باهت» من غير صوت، و«صوت واهتزاز» زي ما هو.
+  @visibleForTesting
+  static bool alertIsSilent() =>
+      !NotificationAlertStore.instance
+          .valueOf(NotificationKind.call)
+          .playsSound;
 
   /// باراميترز الإشعار الوارد. مفصولة عن الإرسال عشان الاختبار يتأكد إن
   /// «شكل الإشعار» بيوصل للبلجن فعلًا مش بس بيتحفظ.
@@ -129,6 +154,10 @@ class CallKitService {
         backgroundColor: '#0B1220',
         textAccept: 'قبول',
         textDecline: 'رفض',
+        // ملف صامت بدل نغمة النظام: الإشعار والشاشة زي ما هما، بس من غير
+        // صوت. الاهتزاز مش مربوط بالباراميتر ده، فجهاز في الوضع العادي
+        // هيفضل يهتز.
+        ringtonePath: alertIsSilent() ? _silentRingtone : _defaultRingtone,
         incomingCallNotificationChannelName: _incomingChannel,
         missedCallNotificationChannelName: _missedChannel,
       ),

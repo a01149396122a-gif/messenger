@@ -104,6 +104,21 @@ class NotificationService with WidgetsBindingObserver {
     ),
     bridge: _nativeBridge,
   );
+  /// للمختبارات: بديل لمسار العرض الحقيقي، عشان نتأكد إن قرار «مقفول»
+  /// بيمنع العرض فعلًا — مش إنه بيتحفظ وبس.
+  @visibleForTesting
+  Future<PresentOutcome> Function(MessageNotificationPayload payload)?
+      debugPresentOverride;
+
+  Future<PresentOutcome> _present(
+    MessageNotificationPayload payload, {
+    bool countFailures = true,
+  }) {
+    final override = debugPresentOverride;
+    if (override != null) return override(payload);
+    return _presenter.presentMessage(payload, countFailures: countFailures);
+  }
+
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
   /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
   StreamSubscription<Map<String, dynamic>>? _messageSub;
@@ -942,6 +957,8 @@ class NotificationService with WidgetsBindingObserver {
   Future<bool> previewAlert(NotificationKind kind) async {
     await init();
     final NotificationAlert alert = NotificationAlertStore.instance.valueOf(kind);
+    // النوع مقفول: مفيش إشعار يتعرض، فالمعاينة مش هتورّي حاجة.
+    if (!alert.delivers) return false;
     final String title = switch (kind) {
       NotificationKind.message => 'نور حسن',
       NotificationKind.group => 'فريق الشغل · نور',
@@ -960,7 +977,7 @@ class NotificationService with WidgetsBindingObserver {
     final String messageId =
         'preview-${kind.name}-${DateTime.now().microsecondsSinceEpoch}';
 
-    final PresentOutcome outcome = await _presenter.presentMessage(
+    final PresentOutcome outcome = await _present(
       MessageNotificationPayload(
         chatId: chatId,
         messageId: messageId,
@@ -1054,6 +1071,12 @@ class NotificationService with WidgetsBindingObserver {
     String? chatTitle,
     bool isGroup = false,
   }) async {
+    // شكل التنبيه لنوع الإشعار (رسالة/مجموعة) بيتحسب هنا مرة واحدة، قبل أي
+    // مسار. «مقفول» معناه مفيش إشعار خالص: لا عرض، ولا عدّاد، ولا صوت —
+    // وده اللي بيخلّي المستخدم يقفل نوع لوحده من غير ما يقفل الإشعارات كلها.
+    final NotificationAlert alert = NotificationAlertStore.instance
+        .valueOf(isGroup ? NotificationKind.group : NotificationKind.message);
+    if (!alert.delivers) return false;
     // الويب: مفيش flutter_local_notifications، فالإشعار بيطلع من
     // Notification API بتاع المتصفح، والعدّاد من عنوان التبويب.
     if (kIsWeb) return _showOnWeb(chatId: chatId, title: title, body: body);
@@ -1064,11 +1087,8 @@ class NotificationService with WidgetsBindingObserver {
     final options = AppSettings.instance;
     // silent: الرسالة عدّت سقف الإشعارات في الدقيقة — بتتحدّث في نفس الإشعار
     // من غير صوت ولا اهتزاز، والعداد بيزيد. مفيش رسالة بتضيع.
-    // شكل التنبيه لنوع الإشعار (رسالة/مجموعة) بيحكم قبل إعدادات النغمة
-    // والاهتزاز العامة: «صامت» و«باهت» بيمنعوا الاتنين، و«صوت واهتزاز»
-    // بيسيب القرار لإعدادات الجهاز.
-    final NotificationAlert alert = NotificationAlertStore.instance
-        .valueOf(isGroup ? NotificationKind.group : NotificationKind.message);
+    // شكل التنبيه بيحكم قبل إعدادات النغمة والاهتزاز العامة: «صامت» و«باهت»
+    // بيمنعوا الاتنين، و«صوت واهتزاز» بيسيب القرار لإعدادات الجهاز.
     final sound = silent
         ? false
         : (alert.playsSound && options.notificationSound.value);
@@ -1087,7 +1107,7 @@ class NotificationService with WidgetsBindingObserver {
 
     // عرض واحد، وباك-إند واحد: الـselector بيقرا الراية مرة واحدة وبيختار
     // المسار. الرجوع للمكتبة بيحصل بس لو الأصلي قال إنه ماعرضش حاجة.
-    final PresentOutcome outcome = await _presenter.presentMessage(
+    final PresentOutcome outcome = await _present(
       MessageNotificationPayload(
         chatId: chatId,
         messageId: (messageId != null && messageId.isNotEmpty)

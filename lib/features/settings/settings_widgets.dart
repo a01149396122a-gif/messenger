@@ -11,6 +11,21 @@ import '../../design/numerals.dart';
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
 
+/// ارتفاع صف الإعدادات من مرجع واتساب (القسم س-2): **48** لصف بسطر واحد
+/// و**60** لصف بسطرين.
+///
+/// الاتنين **حد أدنى** مش ارتفاع ثابت: الصف اللي شرحه 3 سطور (زي «انضم إلى
+/// الإصدار التجريبي» في المساعدة) بياخد ارتفاعه الطبيعي ويكبر، مش بيتقص.
+const double _rowMinHeightOneLine = 48;
+const double _rowMinHeightTwoLine = 60;
+
+/// حشو الصف رأسيًا من س-2 = 8، بس الـListTile بيحسب ارتفاعه بنفسه لما
+/// المحتوى يبقى أكبر من الحد الأدنى: 2×حشو + عنوان 24 + شرح 17 (14sp + 3dp).
+/// بـ8 كان بيطلع 57 مش 60، فـ9.5 هو الحشو اللي بيدي 60 بالظبط بنفس الخطوط:
+/// 2×9.5 + 24 + 17 = 60. (صف بسطر واحد: 24 + 19 = 43، فالحد الأدنى 48
+/// هو اللي بيحكم.)
+const double _rowVerticalPadding = 9.5;
+
 /// لون الإجراء الهدّام: `colors.danger` نفسه — أحمر واحد في التطبيق كله.
 ///
 /// كان #FF8A94 هنا و#F56071 في المحادثة، فصف «حذف حسابي» كان جنبه زرار
@@ -526,33 +541,22 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       onTap: onTap,
-      // صف الإعدادات مش أقل من 64، والشرح بياخد سطرين قبل القص.
-      minTileHeight: Space.u64,
+      // 48 لصف بسطر واحد و60 لصف بسطرين (س-2).
+      minTileHeight:
+          subtitle == null ? _rowMinHeightOneLine : _rowMinHeightTwoLine,
       visualDensity: compact ? const VisualDensity(vertical: -2) : null,
-      // حشو الصف المكافئ لواتساب (24 أفقي / 16 رأسي) جوه الكارت.
+      // حشو الصف المكافئ لواتساب (24 أفقي / 8 رأسي) جوه الكارت.
       contentPadding: const EdgeInsetsDirectional.symmetric(
         horizontal: SettingsType.rowHorizontalPadding,
       ),
-      minVerticalPadding: SettingsType.rowVerticalPadding,
-      // المواصفة: الأيقونة iconMd جوه شارة 36 بحواف r10 وخلفية
-      // selectedRowBg، ولون primary (أو danger في الخروج).
-      leading: Container(
-        width: Sizes.avatarChatHeader,
-        height: Sizes.avatarChatHeader,
-        decoration: BoxDecoration(
-          color: iconColor == null
-              ? context.colors.selectedRowBg
-              : iconColor!.withValues(alpha: Opacities.a12),
-          borderRadius: BorderRadius.circular(Radii.r10),
-        ),
-        child: Icon(
-          icon,
-          // أيقونة الصف 24dp زي أغلب أيقونات شاشة الإعدادات في `icons.md`،
-          // ولونها لون الشرح: الصفوف بتحط
-          // `app:0x7f040738="?0x7f0409c2"` (١١ صف من ٢٠) — مش لون الأكسنت.
-          size: Sizes.iconLg,
-          color: iconColor ?? context.colors.textSecondary,
-        ),
+      minVerticalPadding: _rowVerticalPadding,
+      // أيقونة 24dp عريانة زي واتساب (س-2) — مش 36 جوه مربع ملوّن.
+      // لونها لون الشرح: الصفوف بتحط
+      // `app:0x7f040738="?0x7f0409c2"` (١١ صف من ٢٠) — مش لون الأكسنت.
+      leading: Icon(
+        icon,
+        size: Sizes.iconLg,
+        color: iconColor ?? context.colors.textSecondary,
       ),
       title: Text(
         title,
@@ -663,21 +667,18 @@ class SettingsSwitchTile extends StatelessWidget {
     return MergeSemantics(
       child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
-        // نفس أرقام الصف العادي: 24/16 حشو، أيقونة 24 بلون الشرح،
-        // عنوان 16sp، شرح 14sp + 3dp.
-        minTileHeight: Space.u64,
-        minVerticalPadding: SettingsType.rowVerticalPadding,
+        // نفس أرقام الصف العادي: 48 بسطر واحد و60 بسطرين، أيقونة 24
+        // عريانة بلون الشرح، عنوان 16sp، شرح 14sp + 3dp.
+        minTileHeight:
+            subtitle == null ? _rowMinHeightOneLine : _rowMinHeightTwoLine,
+        minVerticalPadding: _rowVerticalPadding,
         contentPadding: const EdgeInsetsDirectional.symmetric(
           horizontal: SettingsType.rowHorizontalPadding,
         ),
-        leading: Container(
-          width: Sizes.avatarChatHeader,
-          height: Sizes.avatarChatHeader,
-          decoration: BoxDecoration(
-            color: context.colors.selectedRowBg,
-            borderRadius: BorderRadius.circular(Radii.r10),
-          ),
-          child: Icon(icon, size: Sizes.iconLg, color: context.colors.textSecondary),
+        leading: Icon(
+          icon,
+          size: Sizes.iconLg,
+          color: context.colors.textSecondary,
         ),
         title: Text(
           title,

@@ -119,7 +119,7 @@ void main() {
 
   // ---------------------------------------------------------------- أرقام APK
 
-  testWidgets('أرقام APK: صف العضو 68 وأفاتار 40 واسم 17 وحالة 14',
+  testWidgets('أرقام APK: صف العضو 68 وأفاتار 48 واسم 17 وحالة 14',
       (tester) async {
     await open(tester);
 
@@ -130,8 +130,11 @@ void main() {
     final avatar = find
         .descendant(of: row, matching: find.byType(UserAvatar))
         .first;
-    expect(tester.getSize(avatar).width, 40,
-        reason: 'أفاتار صف العضو 40dp (0x7f070fc6)');
+    // الأفاتار بقى 48dp حسب مرجع أندرويد (`docs/wa-reference/group-info/
+    // README.md` §٢، فريم `f118` — «صف العضو: أفاتار 48»)؛ الـ40 القديم
+    // كان من APK 2.26.49.1.
+    expect(tester.getSize(avatar).width, 48,
+        reason: 'أفاتار صف العضو 48dp (مرجع أندرويد f118)');
 
     final name = tester.widget<Text>(find.text('سارة').first);
     expect(name.style?.fontSize, 17,

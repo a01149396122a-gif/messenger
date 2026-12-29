@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
+import '../../data/media_service.dart';
 import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
+import '../../data/sticker_pack_sink.dart';
 import '../../data/sticker_store.dart';
 import '../../data/stickers/local_sticker_packs.dart';
 import '../../data/stickers/sticker_repository.dart';
@@ -20,6 +22,7 @@ import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'gif_panel.dart';
+import 'sticker_editor_screen.dart';
 import 'sticker_import_sheet.dart';
 import 'emoji_panel.dart';
 import 'sticker_keywords.dart';
@@ -60,14 +63,20 @@ class _StickerSkeletonGrid extends StatelessWidget {
 ///   `res/layout/APKTOOL_RENAMED_0x7f0e085f.xml` → `230dp` (ثابت). كان
 ///   عندنا ٤٥٪ من ارتفاع الشاشة، يعني ٤١٢dp على موبايل ٩١٥ — لوحة قد
 ///   الشاشة تقريبًا بدل لوحة قصيرة فوق الكيبورد.
-/// - شريط التابات/الفوتر: `footer_toolbar_cont` في نفس الـlayout →
-///   `44dp` (`0x7f070d6e`)، وعرض تاب الأيقونة `40dp` (`0x7f0713ba`)
-///   بفاصل `6dp` (`0x7f071411`) بين التابات.
+/// - شريط التابات/الفوتر: `footer_toolbar_cont` في `res/ipb.xml` →
+///   `44dp`، والمورد `0x7f070d84`.
+///
+///   المصدر: مراجعة (٢٢٤) عن واتساب أندرويد **2.27.1.71 (270107149)**،
+///   منقولة عن صاحبها — **مش متحقق منها عندنا**: مفيش APK ولا ملفات
+///   layouts في الشجرة. المعرّفات اللي كانت مكتوبة هنا قبل كده
+///   (`0x7f070d6e` وغيره) بتشير لمورد 13dp وlayout تاني في الإصدار ده،
+///   فاتشالت.
 abstract final class StickerPanelMetrics {
   /// مساحة الملصقات في الـAPK: `emoji_view` = 230dp. بقت **الحد الأدنى**
   /// للوحة، لأن الهيدر بقى صفّين (عنوان + بحث) بدل صف واحد مزنوق.
   static const double panelHeight = 230;
-  static const double tabsBarHeight = 48;
+  /// شريط التابات: `footer_toolbar_cont` = 44dp (شوف المرجع فوق).
+  static const double tabsBarHeight = 44;
 
   /// الصف اللي فوق: كبسولة الوضع (ملصقات/إيموجي) وزرار البحث جنبها.
   static const double headerRowHeight = 44;
@@ -126,6 +135,9 @@ class StickerPickerSheet extends StatefulWidget {
     required this.store,
     this.importService,
     this.recentStore,
+    this.sink,
+    this.ownerId,
+    this.webOverride,
   });
 
   final StickerStore store;
@@ -135,6 +147,25 @@ class StickerPickerSheet extends StatefulWidget {
 
   /// اختياري برضه: الاختبارات بتعدّي مخزن محلي جاهز بدل SharedPreferences.
   final RecentStickersStore? recentStore;
+
+  /// اختياري: بتمرّر لمحرّر «إنشاء ملصق» ([StickerEditorScreen]).
+  ///
+  /// من غيرها المحرّر بيعمل `SupabaseStickerPackSink` بنفسه، فالحفظ من
+  /// داخل الشيت كان بيتطلّع للسيرفر الحقيقي ومفيش اختبار يقدر يمشي المسار
+  /// كامل. الافتراضي `null` = نفس سلوك الإنتاج بالظبط.
+  final StickerPackSink? sink;
+
+  /// صاحب الملصق اللي بيتحفظ (الـuid). زي [sink] بالظبط: `null` = الإنتاج.
+  final String? ownerId;
+
+  /// بديل `kIsWeb` للاختبارات بس.
+  ///
+  /// `kIsWeb` ثابت على الـVM، ففرع الويب ما بيتغطّاش في `flutter test` من
+  /// غيره. المعامل ده **على مستوى الشيت** مش علم ساكن في الكلاس: علم ساكن
+  /// بيتسرّب بين الاختبارات (اختبار بيسبه شغال يلوّث اللي بعده)، والقيمة
+  /// الافتراضية `null` بترجع لـ`kIsWeb` فكل نداءات الإنتاج زي ما هي.
+  @visibleForTesting
+  final bool? webOverride;
 
   @override
   State<StickerPickerSheet> createState() => _StickerPickerSheetState();
@@ -148,6 +179,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   List<StickerPack>? _packs;
   int _tab = 0;
   bool _importing = false;
+
+  /// «إنشاء ملصق» شغّال دلوقتي: بتمنع ضغطة تانية على البلاطة وقت منتقي
+  /// الصور أو وقت ما محرّر القص مفتوح.
+  bool _creating = false;
+
+  /// الشيت شغّال على الويب؟ المحرّر بيفتح ملف محلي (`File`)، فالمسار ده
+  /// ما بيشتغلش هناك — فالبلاطة مش بتظهر أصلاً بدل ما تظهر وتفشل.
+  bool get _web => widget.webOverride ?? kIsWeb;
 
   /// فشل قراءة الباكتات: بيتعرض سطر أحمر تحت الشبكة بدل شيت فاضي ساكت.
   String? _error;
@@ -359,6 +398,52 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       if (added) await _load();
     } finally {
       if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// «إنشاء ملصق» من صورة: نفس محرّر القص اللي بيطلع من عارض الصور، والحفظ
+  /// بيروح لـ«ملصقاتي».
+  ///
+  /// المسار ده كان مدفون في ورقة المرفقات («ملصق جديد») وفي عارض الصور، ومش
+  /// موجود في مكانه الطبيعي جوه لوحة الملصقات. بعد ما المحرّر يرجع بنتيجة
+  /// بنعيد قراءة الحزم عشان الملصق الجديد يبان في الشبكة على طول.
+  ///
+  /// [widget.sink] و[widget.ownerId] بيتنقلوا للمحرّر زي ما هم: في الإنتاج
+  /// الاتنين `null` فالمحرّر بيعمل sink السيرفر بنفسه، وفي الاختبار
+  /// بيدخلوا مخزن وهمي فالملصق بيتحفظ جوّا الاختبار بس.
+  Future<void> _createSticker() async {
+    if (_creating) return;
+    setState(() {
+      _creating = true;
+      _error = null;
+    });
+    try {
+      PickedMedia? picked;
+      try {
+        picked = await MediaService.instance.pickImage();
+      } catch (_) {
+        if (mounted) setState(() => _error = 'مش قادر أفتح المعرض');
+        return;
+      }
+      if (!mounted || picked == null) return;
+      final File? file = picked.localFile;
+      if (file == null) {
+        if (mounted) setState(() => _error = 'مش قادر أجهّز الصورة');
+        return;
+      }
+      final CreatedSticker? created = await Navigator.of(context)
+          .push<CreatedSticker>(AppPageRoute<CreatedSticker>(
+        builder: (_) => StickerEditorScreen(
+          image: file,
+          sink: widget.sink,
+          ownerId: widget.ownerId,
+          store: widget.store,
+        ),
+      ));
+      if (!mounted || created == null) return;
+      await _load();
+    } finally {
+      if (mounted) setState(() => _creating = false);
     }
   }
 
@@ -726,6 +811,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             onPressed: _importing ? null : _import,
             icon: const Icon(Icons.add_photo_alternate_outlined,
                 size: Sizes.iconSm),
+          ),
+        // مفيش حزمة خالص: مسار «إنشاء ملصق» بيقف هنا بدل الشبكة (شوف
+        // [_createInEmptyHeader]).
+        if (stickers && _createInEmptyHeader)
+          IconButton(
+            key: const ValueKey<String>('sticker_create_empty_action'),
+            tooltip: 'إنشاء ملصق من صورة',
+            visualDensity: VisualDensity.compact,
+            onPressed: _creating ? null : _createSticker,
+            icon: const Icon(Icons.add, size: Sizes.iconSm),
           ),
         IconButton(
           key: const ValueKey<String>('sticker_panel_close'),
@@ -1508,16 +1603,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                         : packs == null
                         ? const _StickerSkeletonGrid()
                         : packs.isEmpty
-                            ? AppEmptyState(
-                                icon: Icons.emoji_emotions_outlined,
-                                title: 'مفيش ملصقات لسه',
-                                description:
-                                    'من أي تطبيق ملصقات: اضغط «إضافة» هناك واختار '
-                                    '«Kokly» من القائمة. أو اضغط «استيراد» وهات '
-                                    'صور من جهازك. الملصقات اللي بتبعتها بتفضل معاك على كل أجهزتك.',
-                                actionLabel: 'استيراد ملصقات',
-                                onAction: _importing ? null : _import,
-                              )
+                            ? _emptyPackListBody()
                             : _buildPacksBody(packs),
                   ),
                 ],
@@ -1563,15 +1649,83 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
+  /// بلاطة «إنشاء»: أول مربّع في الشبكة قبل الملصقات.
+  ///
+  /// المرجع (هـ-١ و ب-١٥): مربّع بزوايا دايرة وعلامة `+` جواه، وخلفيته أفتح
+  /// شوية من اللوحة. الضغط عليه بيفتح منتقي صور والمحرّر بيعمل منه ملصق.
+  Widget _createTile() {
+    return InkWell(
+      key: const ValueKey<String>('sticker_create_tile'),
+      onTap: _creating ? null : _createSticker,
+      borderRadius: BorderRadius.circular(Radii.r12),
+      overlayColor: WidgetStatePropertyAll<Color>(
+        context.colors.pressedOverlay,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          // أفتح من خلفية اللوحة (`card`) زي المرجع. `hoverOverlay` طبقة
+          // محايدة (نص أساسي بشفافية) فوق اللوحة، فالمربع بيبان أفتح منها
+          // من غير ما ياخد لون الأكسنت — الأخضر محجوز للحالة المختارة.
+          color: context.colors.hoverOverlay,
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+        child: Center(
+          child: Icon(
+            Icons.add,
+            size: Sizes.iconMd,
+            color: context.colors.textSecondary,
+            semanticLabel: 'إنشاء ملصق',
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// «إنشاء» بيتاح في تاب حزمة حقيقي، على الموبايل، وبس.
+  ///
+  /// - الويب: المحرّر بيفتح ملف محلي، فالزرار هناك كان بيبقى بلا فعل.
+  /// - البحث: النتايج تفضل ملصقات بس؛ البلاطة مش نتيجة بحث.
+  /// - المفضلة/الأخيرة: عروض مفلترة مش مكان إضافة.
+  ///
+  /// ومش مشروط بوجود ملصقات: حزمة فاضية لازم تلاقي طريق تعمل منه أول ملصق.
+  bool get _showCreate =>
+      !_web && _query.trim().isEmpty && _currentPack() != null;
+
+  /// «إنشاء» من غير شبكة: الحالة اللي مفيش فيها ولا حزمة خالص.
+  ///
+  /// البلاطة مكانها في الشبكة، فلما الشبكة نفسها ما تبقاش موجودة (شاشة
+  /// «مفيش ملصقات») الزرار بيلاقي مكانه في الهيدر، جنب زرار الاستيراد.
+  ///
+  /// ليه مش زرار تاني تحت الحالة الفاضية؟ لأن ده اتقاس: زرار تحت التاني
+  /// بيدفع زرار «استيراد ملصقات» تحت حد الشاشة (اللوحة ٣٣٦ من ٩١٥)، وصف
+  /// فيه الزرارين جنب بعض بياكل من مساحة وصف الحالة الفاضية فيقصه. الهيدر
+  /// مش بياكل حاجة، وزرار الاستيراد بيفضل زي ما هو بالظبط.
+  bool get _createInEmptyHeader => !_web && (_packs?.isEmpty ?? false);
+
+  Widget _emptyPackListBody() {
+    return AppEmptyState(
+      icon: Icons.emoji_emotions_outlined,
+      title: 'مفيش ملصقات لسه',
+      description: 'من أي تطبيق ملصقات: اضغط «إضافة» هناك واختار '
+          '«Kokly» من القائمة. أو اضغط «استيراد» وهات '
+          'صور من جهازك. الملصقات اللي بتبعتها بتفضل معاك على كل أجهزتك.',
+      actionLabel: 'استيراد ملصقات',
+      onAction: _importing ? null : _import,
+    );
+  }
+
   Widget _buildPacksBody(List<StickerPack> packs) {
     final items = _itemsForTab(packs);
     final String? label = _packLabel(packs);
+    // بلاطة «إنشاء» أول الشبكة (شوف [_showCreate]).
+    final bool showCreate = _showCreate;
+    final int createCount = showCreate ? 1 : 0;
     return Column(
       children: <Widget>[
         if (label != null && _query.isEmpty) _packLabelRow(label),
         Expanded(
           child: ClipRect(
-            child: items.isEmpty
+            child: items.isEmpty && !showCreate
                 ? _emptyState()
                 : GridView.builder(
                     padding: const EdgeInsets.all(Space.u12),
@@ -1581,12 +1735,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       mainAxisSpacing: Space.u8,
                       crossAxisSpacing: Space.u8,
                     ),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) => _stickerTile(
-                      items[index],
-                      index: index,
-                      total: items.length,
-                    ),
+                    itemCount: items.length + createCount,
+                    itemBuilder: (context, index) {
+                      if (showCreate && index == 0) return _createTile();
+                      final int itemIndex = index - createCount;
+                      return _stickerTile(
+                        items[itemIndex],
+                        index: itemIndex,
+                        total: items.length,
+                      );
+                    },
                   ),
           ),
         ),
