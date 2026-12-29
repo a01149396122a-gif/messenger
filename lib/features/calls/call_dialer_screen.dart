@@ -333,11 +333,12 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   onLongPress: () => unawaited(_paste()),
                   behavior: HitTestBehavior.opaque,
                   child: SizedBox(
-                // حقل الرقم: 26% من ارتفاع الشاشة — نفس `Guideline`
-                // (0x7f0b1c65) في `res/idj.xml` عند واتساب، والرقم
-                // ملزوق تحت عشان اللوحة تبدأ عند الحد ده بالظبط.
-                height: MediaQuery.sizeOf(context).height *
-                    CallTokens.dialerKeypadTopFraction,
+                // حقل الرقم: 26% من ارتفاع الشاشة، محدود بين 96 و200dp
+                // عشان ما يزاحمش اللوحة في landscape أو على الشاشات الطويلة.
+                height: (MediaQuery.sizeOf(context).height *
+                        CallTokens.dialerKeypadTopFraction)
+                    .clamp(96.0, 200.0)
+                    .toDouble(),
                 width: double.infinity,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -402,15 +403,10 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                 ],
               ),
             Expanded(child: _pad(context)),
-            // صف الأزرار عند 90% من ارتفاع الشاشة (`Guideline` 0x7f0b1c5c)
-            // بدل ما يلزق في آخر الشاشة ويسيب الفراغ الميت فوقه.
-            Padding(
-              padding: EdgeInsetsDirectional.only(
-                bottom: MediaQuery.sizeOf(context).height *
-                    (1 - CallTokens.dialerActionsTopFraction),
-              ),
-              child: _actions(context),
-            ),
+                // سطر الأزرار يثبت على حافة الشاشة بهامش ثابت؛ النسبة
+                // القديمة كانت تسيبه عائمًا كل ما الشاشة طولت.
+                // المواصفة: حشوة أفقية sm–md (12) ورأسية u12.
+            _actions(context),
           ],
         ),
           ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings_store.dart';
 import '../../data/crash_reporting.dart';
+import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_kit.dart';
 import '../settings/settings_widgets.dart';
@@ -59,7 +60,7 @@ class _CallSettingsScreenState extends State<CallSettingsScreen> {
 
   Future<void> _openRingtone() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      AppPageRoute<void>(
         builder: (_) => CallRingtoneScreen(prefs: widget.soundPrefs),
       ),
     );
@@ -124,7 +125,7 @@ class _CallSettingsScreenState extends State<CallSettingsScreen> {
                       title: 'المفضلة',
                       subtitle: 'الناس اللي بتتصل بيهم بضغطة من لوحة الأرقام',
                       onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
+                        AppPageRoute<void>(
                           builder: (_) => const CallFavouritesScreen(),
                         ),
                       ),

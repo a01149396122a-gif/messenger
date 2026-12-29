@@ -11,6 +11,7 @@ import 'package:messenger/features/calls/call_history_screen.dart';
 import 'package:messenger/features/calls/call_models.dart';
 import 'package:messenger/features/calls/call_repository.dart';
 import 'package:messenger/features/calls/new_call_screen.dart';
+import 'package:messenger/features/contacts/contacts_screen.dart';
 import 'package:messenger/features/contacts/contacts_store.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,6 +88,18 @@ void main() {
     expect(_radioSelected(tester, 'c2'), isTrue);
     expect(_radioSelected(tester, 'c1'), isFalse);
     expect(_radioSelected(tester, 'c3'), isFalse);
+  });
+
+  testWidgets('جهات الاتصال لها مدخل واضح مباشر من الشاشة',
+      (WidgetTester tester) async {
+    await _pump(tester);
+
+    final Finder entry = find.byKey(const Key('open-contacts'));
+    expect(entry, findsOneWidget);
+    expect(find.text('جهات الاتصال'), findsOneWidget);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byType(ContactsScreen), findsOneWidget);
   });
 
   testWidgets('البحث بيصفّي بالاسم وبالرقم', (WidgetTester tester) async {

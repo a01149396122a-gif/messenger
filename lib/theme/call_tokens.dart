@@ -136,16 +136,14 @@ abstract final class CallTokens {
   //  • كتلة الرقم كلها فوقها **8dp** (0x7f070fe2).
   //  • `Guideline` (id 0x7f0b1c65) عند **26%** من ارتفاع الشاشة = أول صف
   //    في اللوحة، و`Guideline` تانية (id 0x7f0b1c5c) عند **90%** = صف الأزرار.
-  //  • صف الأزرار: 3 أزرار `WaImageButton` مقاس **48dp** (style 0x7f150220):
-  //    رسالة (`ic_action_dialer_chat`)، اتصال (`solid_green_circle`)،
-  //    مسح (`ic_action_dialer_clear`).
+  // صف الأزرار: 3 أزرار 48dp. رغم إن مرجع الـAPK فيه guideline عند 90%
+  // من الشاشة، التطبيق بيثبت الصف بهامش سفلي ثابت عشان ما يطفوش على الشاشات الطويلة.
   static const double dialerNumberSize = 36;
   static const double dialerNumberPadH = 16;
   static const double dialerHintSize = 12;
   static const double dialerHintTopGap = 24;
   static const double dialerNumberTopGap = 8;
   static const double dialerKeypadTopFraction = 0.26;
-  static const double dialerActionsTopFraction = 0.90;
   static const double dialerActionButton = 48;
 
   // ---------- شاشة «مكالمة جديدة» ----------

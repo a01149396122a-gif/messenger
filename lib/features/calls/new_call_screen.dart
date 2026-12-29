@@ -279,11 +279,13 @@ class _NewCallScreenState extends State<NewCallScreen> {
   /// صف إجراء زي واتساب: دايرة خضرا 34dp على حرف الشاشة والنص 16sp
   /// (RTL)، والصف ارتفاعه 60dp — مقاسات من لقطة الشاشة.
   Widget _actionRow({
+    Key? key,
     required IconData icon,
     required String label,
     required VoidCallback onTap,
   }) {
     return InkWell(
+      key: key,
       onTap: onTap,
       child: SizedBox(
         height: CallTokens.newCallRowHeight,
@@ -378,8 +380,9 @@ class _NewCallScreenState extends State<NewCallScreen> {
               onTap: _openDialer,
             ),
             _actionRow(
-              icon: Icons.person_add_alt_1_outlined,
-              label: 'جهة اتصال جديدة',
+              icon: Icons.contacts_outlined,
+              label: 'جهات الاتصال',
+              key: const Key('open-contacts'),
               onTap: _openContacts,
             ),
             if (_frequent.isNotEmpty) ...<Widget>[
