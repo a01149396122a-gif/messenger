@@ -2,9 +2,9 @@
 // للمستخدم (1080x2400) مش تخمين، والاختبار ده بيقفلها عشان ما ترجعش
 // تتغيّر بالغلط:
 //
-//   الخلفية والهيدر   #0B1014
-//   فقاعة الوارد      #1F272A
-//   فقاعة الصادر      #134D37
+//   الخلفية #0B1014   الهيدر #1F2C34
+//   فقاعة الوارد #242626   حقل الكتابة #222D33
+//   فقاعة الصادر      #134433
 //   اقتباس جوه الأخضر #134333  (شفافية ١٣٪ أسود فوق الصادر)
 //   الأكسنت           #21C063  (زرار المايك)
 //   شفافية النقشة     0.085    أبيض خالص، فوق بلاطة Lucide
@@ -20,19 +20,26 @@ void main() {
   group('باليت واتساب الداكن ٢٠٢٦', () {
     const AppPalette p = AppPalette.waDark;
 
-    test('خلفية الشات والهيدر #0B1014 (مش #0B141A القديم)', () {
+    test('خلفية الشات #0B1014 والهيدر #1F2C34', () {
       expect(p.bg, const Color(0xFF0B1014));
       expect(p.wallpaper, const Color(0xFF0B1014));
-      // الهيدر مندمج مع الخلفية: نفس اللون، مفيش فاصل حاد.
       expect(p.surface, const Color(0xFF0B1014));
+      expect(p.toChatColors().topBarBg, const Color(0xFF1F2C34));
     });
 
-    test('فقاعة الوارد #1F272A والصادر #134D37', () {
-      expect(p.bubbleIn, const Color(0xFF1F272A));
-      expect(p.bubbleOut, const Color(0xFF134D37));
+    test('فقاعة الوارد #242626 والصادر #134433', () {
+      expect(p.bubbleIn, const Color(0xFF242626));
+      expect(p.bubbleOut, const Color(0xFF134433));
       // الصادر أخضر فعلاً (G أعلى من R وB).
       expect(p.bubbleOut.g, greaterThan(p.bubbleOut.r));
       expect(p.bubbleOut.g, greaterThan(p.bubbleOut.b));
+    });
+
+    test('زر الكومبوزر وحقل الكتابة بالألوان المقاسة', () {
+      final chat = p.toChatColors();
+      expect(chat.sendBtnBg, const Color(0xFF4BA687));
+      expect(chat.sendBtnIcon, const Color(0xFFFFFFFF));
+      expect(chat.inputFieldBg, const Color(0xFF222D33));
     });
 
     test('الأكسنت #21C063 مش التركوازي القديم #00A884', () {

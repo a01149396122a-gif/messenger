@@ -101,6 +101,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     this.bubbleOutText,
     this.bar,
     this.field,
+    this.header,
+    this.sendButton,
+    this.sendButtonIcon,
     this.badge,
     this.link,
     this.wallpaper,
@@ -157,6 +160,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// حقل الكتابة جوه الكومبوزر. `null` = [elevated].
   final Color? field;
 
+  /// خلفية الهيدر. `null` = [surface] عند شفافية البار.
+  final Color? header;
+
+  /// لون زر الكومبوزر الواحد (مايك/إرسال). `null` = [accent].
+  final Color? sendButton;
+
+  /// لون أيقونة زر الكومبوزر. `null` = خلفية التطبيق.
+  final Color? sendButtonIcon;
+
   /// شارة العدّاد (رسايل غير مقروءة). `null` = [accent]، وده اللي واتساب
   /// بيعمله في أغلب الثيمات.
   final Color? badge;
@@ -195,7 +207,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     brightness: Brightness.dark,
     // الثيم الداكن الجديد لواتساب (٢٠٢٦): فحمي محايد، مش أخضر مسوّد.
     // الأرقام دي مقاسة من لقطتين للمستخدم على واتساب الحقيقي (1080x2400):
-    // الخلفية والهيدر #0B1014، الوارد #1F272A، الصادر #134D37.
+    // الخلفية #0B1014، الهيدر #1F2C34، الوارد #242626، حقل الكتابة #222D33.
     //
     // قبل كده كنا على #0B141A و#005C4B — وده كان صح على لقطة **قديمة**
     // (واتساب غيّر الباليت)، وده اللي كان بيخلّي الشكل «أخضر مسوّد» مش
@@ -220,7 +232,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: Color(0xFF0B1014),
     elevated: Color(0xFF1F272A),
     bubbleOut: Color(0xFF134433),
-    bubbleIn: Color(0xFF1F272A),
+    bubbleIn: Color(0xFF242626),
     // أخضر واتساب ٢٠٢٦: #21C063 (مقاس من زرار المايك في لقطة المستخدم).
     // كان #00A884 — تركوازي قديم.
     accent: Color(0xFF21C063),
@@ -248,13 +260,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     dateChip: Color(0xFF1D1F1F),
     dateChipText: Color(0x99FFFFFF),
 
-    // شريط الكتابة **شفاف**: في واتساب الشريط ده هو خلفية الشات نفسها
-    // (النقشة بتبان وراه)، والكبسولة لوحدها #1F272A. قبل كده كان شريط
-    // مصمت #202C33 + حقل أبيض ١٠٪ فكان بيطلع #374248.
+    // شريط الكتابة شفاف، مع حقل منفصل باللون المقاس.
     bar: Color(0x00000000),
-    // كبسولة الكتابة: نفس لون الشريط #1F272A بالظبط (مقاس من لقطته:
-    // الشريط والكبسولة الاتنين #1F272A). كانت أبيض ١٠٪ فوق الشريط.
-    field: Color(0xFF1F272A),
+    header: Color(0xFF1F2C34),
+    field: Color(0xFF222D33),
+    sendButton: Color(0xFF4BA687),
+    sendButtonIcon: Color(0xFFFFFFFF),
     badge: Color(0xFF21C063),
     link: Color(0xFF53BDEB),
     wallpaper: Color(0xFF0B1014),
@@ -444,14 +455,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
       // الهيدر مش شفاف زي الكومبوزر: في waDark الـ`bar` شفاف تمامًا
       // (بالقصد، عشان النقشة تبان ورا الكبسولة)، وتمريره للهيدر كان بيخلي
       // هيدر أي شاشة مش بتمرّر لون بيتسكرول تحته المحتوى ويعدّي من وراه.
-      topBarBg: (bar != null && bar!.a == 0) ? surface : (bar ?? surface),
+      topBarBg: header ??
+          ((bar != null && bar!.a == 0) ? surface : (bar ?? surface)),
       inputBarBg: bar ?? surface,
       barDivider: divider,
       inputFieldBg: field ?? elevated,
       inputFieldBorder: divider,
       inputIcon: textSecondary,
-      sendBtnBg: accent,
-      sendBtnIcon: bg,
+      sendBtnBg: sendButton ?? accent,
+      sendBtnIcon: sendButtonIcon ?? bg,
       topBarIcon: textPrimary,
       online: accent,
       // واتساب ماعندهوش ظل على الفقاعة: الفصل باللون بس.
@@ -499,6 +511,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? bubbleOutText,
     Color? bar,
     Color? field,
+    Color? header,
+    Color? sendButton,
+    Color? sendButtonIcon,
     Color? extra,
   }) =>
       AppPalette(
@@ -535,6 +550,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
         bubbleOutText: bubbleOutText ?? this.bubbleOutText,
         bar: bar ?? this.bar,
         field: field ?? this.field,
+        header: header ?? this.header,
+        sendButton: sendButton ?? this.sendButton,
+        sendButtonIcon: sendButtonIcon ?? this.sendButtonIcon,
         extra: extra ?? this.extra,
       );
 
@@ -576,6 +594,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
       bubbleOutText: Color.lerp(bubbleOutText, other.bubbleOutText, t),
       bar: Color.lerp(bar, other.bar, t),
       field: Color.lerp(field, other.field, t),
+      header: Color.lerp(header, other.header, t),
+      sendButton: Color.lerp(sendButton, other.sendButton, t),
+      sendButtonIcon: Color.lerp(sendButtonIcon, other.sendButtonIcon, t),
       extra: Color.lerp(extra ?? elevated, other.extra ?? other.elevated, t),
     );
   }

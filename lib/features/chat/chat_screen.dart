@@ -12858,7 +12858,7 @@ class _ChatScreenState extends State<ChatScreen>
               return AppHeader(
         // خلفية الهيدر = ورق الشات نفسه (من الـAPK: ?0x7f0409bc)، عشان
         // الشريط يبان جزء من الورق مش طبقة فوقه.
-        color: c.chatBackground,
+        color: c.topBarBg,
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
         // وضع التحديد من غير أي رسالة متحدة كان بيكتب «٠ محدد» — رقم

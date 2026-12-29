@@ -243,15 +243,8 @@ class ChatComposerBar extends StatelessWidget {
                   minHeight: _scaled(context, Space.u48, maxFactor: 1.2),
                 ),
                 decoration: BoxDecoration(
-                  // مفيش حد رفيع حوالين الكبسولة: الفرق بين inputFieldBg
-                  // وinputBarBg هو اللي بيرسمها، زي الفقاعات. التركيز
-                  // بيتشاف بسطح أفتح شوية، مش بخط.
-                  color: focused
-                      ? Color.alphaBlend(
-                          context.colors.accentGoldSubtle,
-                          c.inputFieldBg,
-                        )
-                      : c.inputFieldBg,
+                  // لون ثابت حتى مع التركيز: المؤشر يوضح الفوكس من غير صبغة خضراء على الحقل.
+                  color: c.inputFieldBg,
                   borderRadius: BorderRadius.circular(Corners.round),
                 ),
                 padding: EdgeInsets.zero,
@@ -564,7 +557,7 @@ class ChatComposerBar extends StatelessWidget {
             size: _composerButton,
             onPressed: onPressed,
             background: hasText || !voiceUnsupported
-                ? context.p.accent
+                ? c.sendBtnBg
                 : context.colors.card,
             border: !hasText && voiceUnsupported
                 ? BorderSide(
@@ -582,7 +575,7 @@ class ChatComposerBar extends StatelessWidget {
                     textDirection: TextDirection.ltr,
                     key: const ValueKey<String>('send'),
                     size: _scaled(context, 22, maxFactor: 1.2),
-                    color: context.colors.onAccentGold,
+                    color: c.sendBtnIcon,
                   )
                 : pending
                     ? SizedBox(
@@ -591,7 +584,7 @@ class ChatComposerBar extends StatelessWidget {
                         width: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: context.colors.onAccentGold,
+                          color: c.sendBtnIcon,
                         ),
                       )
                     : Icon(
@@ -957,7 +950,7 @@ class ChatComposerBar extends StatelessWidget {
                       size: _scaled(context, 22, maxFactor: 1.2),
                       // نفس سبب الأيقونة فوق: السهم مايتقلبش تحت RTL.
                       textDirection: TextDirection.ltr,
-                      color: context.colors.onAccentGold,
+                      color: c.sendBtnIcon,
                     ),
             ),
           ],
