@@ -96,7 +96,8 @@ void main() {
 
     final Finder entry = find.byKey(const Key('open-contacts'));
     expect(entry, findsOneWidget);
-    expect(find.text('جهات الاتصال'), findsOneWidget);
+    expect(find.byTooltip('جهات الاتصال'), findsOneWidget);
+    expect(find.text('جهة اتصال جديدة'), findsOneWidget);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.byType(ContactsScreen), findsOneWidget);
