@@ -1039,8 +1039,8 @@ class _ChatScreenState extends State<ChatScreen>
         required bool includeRead,
         required bool includeReactions,
       }) {
+        if (includeRead) unawaited(_flushRead());
         if (!mounted) return;
-        if (includeRead) _scheduleRead();
         unawaited(_refreshCeilings());
         if (includeReactions) unawaited(_loadReactions(onlyMissing: true));
       },
@@ -1511,7 +1511,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_userReceiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
-    _postSendHousekeeping.dispose();
+    _postSendHousekeeping.dispose(flushRead: true);
     unawaited(_pollSub?.cancel());
     _pollRefresh?.cancel();
     unawaited(_typing.dispose());
@@ -2488,6 +2488,29 @@ class _ChatScreenState extends State<ChatScreen>
     _readTimer = Timer(const Duration(milliseconds: 600), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_flushRead());
     });
+  }
+
+  Future<void> _flushSentReadAfterClose(int sentSeq) async {
+    _read.sentByMe(sentSeq);
+    final int target = _read.target;
+    if (target <= _lastReadSent) return;
+    _lastReadSent = target;
+    try {
+      final int applied = await widget.repository.markRead(
+        chatId: widget.chat.id,
+        seq: target,
+      );
+      _read.committed(applied > 0 ? applied : target);
+    } catch (error, stack) {
+      _lastReadSent = 0;
+      if (!isOfflineError(error)) {
+        CrashReporting.record(
+          error,
+          stack,
+          reason: 'chat.sendReadAfterClose',
+        );
+      }
+    }
   }
 
   Future<void> _flushRead() async {
@@ -5187,6 +5210,10 @@ class _ChatScreenState extends State<ChatScreen>
             replyTo: replyTo,
           )
           .timeout(_sendTimeout);
+      if (sent != null && !mounted) {
+        await _flushSentReadAfterClose(sent.seq);
+        return;
+      }
       if (!mounted) return;
       if (sent == null) {
         // السيرفر رد من غير صف (رد مش 2xx اتلغى في الطريق، أو رفض مش

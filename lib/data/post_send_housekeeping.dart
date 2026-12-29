@@ -17,8 +17,10 @@ class PostSendHousekeeping {
   Timer? _timer;
   bool _includeRead = false;
   bool _includeReactions = false;
+  bool _disposed = false;
 
   void schedule({bool includeRead = true, bool includeReactions = true}) {
+    if (_disposed) return;
     _includeRead = _includeRead || includeRead;
     _includeReactions = _includeReactions || includeReactions;
     _timer?.cancel();
@@ -34,10 +36,15 @@ class PostSendHousekeeping {
     onFlush(includeRead: includeRead, includeReactions: includeReactions);
   }
 
-  void dispose() {
+  void dispose({bool flushRead = false}) {
+    final bool readPending = flushRead && _includeRead;
     _timer?.cancel();
     _timer = null;
     _includeRead = false;
     _includeReactions = false;
+    _disposed = true;
+    if (readPending) {
+      onFlush(includeRead: true, includeReactions: false);
+    }
   }
 }
