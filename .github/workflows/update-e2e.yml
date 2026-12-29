@@ -89,7 +89,7 @@ jobs:
       - run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: python3 scripts/analyze_gate.py
 
       - name: Unit tests
         run: flutter test test/update_downloader_test.dart test/update_service_test.dart test/list_and_gate_test.dart

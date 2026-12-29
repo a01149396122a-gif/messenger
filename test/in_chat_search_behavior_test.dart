@@ -439,4 +439,50 @@ void main() {
           reason: 'نص مش صورة');
     });
   });
+
+  // CHAT-023 + BUILD-016.
+  //
+  // CHAT-023: سطر «البحث عن رسائل في الدردشة مع ...» والفقاعات كانوا
+  // مرسومين فوق بعض في شات مفيهوش شريط «الرسائل تختفي بعد ...». البند ده
+  // كان مخفي على 346 لأن الشريط المعتم كان بيغطي التراكب، فالتست ده بيفتح
+  // شات عادي (مفيش شريط اختفاء) ويواسي الهندسة: طبقة البحث معتمة وقايمة
+  // النتايج بتبدأ تحتها.
+  //
+  // BUILD-016: اللقطة اللي اسمها «نتايج البحث» كانت بتصور شاشة فاضية. هنا
+  // بنتأكد إن البحث بيرجّع نتيجة فعلية متظللة، مش شاشة فاضية.
+  testWidgets('نتايج البحث بتبدأ تحت شريط البحث ومن غير تراكب',
+      (WidgetTester tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+
+    expect(_counter(tester), isNot('none'),
+        reason: 'البحث لازم يرجّع عدّاد نتايج مش يفضل فاضي');
+    expect(_highlightedContains(tester, 'الشغل'), isTrue,
+        reason: 'البحث لازم يظلّل نتيجة فعلية (BUILD-016)');
+
+    final Finder chrome =
+        find.byKey(const ValueKey<String>('chat-search-chrome'));
+    expect(chrome, findsOneWidget, reason: 'طبقة البحث لازم تكون موجودة');
+    final Rect chromeRect = tester.getRect(chrome);
+    expect(chromeRect.height, greaterThan(0));
+
+    // سطر الحالة (لو ظاهر) جزء من الطبقة المعتمة مش طبقة شفافة فوق القايمة.
+    final Finder hint = find.byKey(const Key('chat-search-hint'));
+    if (hint.evaluate().isNotEmpty) {
+      final Rect hintRect = tester.getRect(hint);
+      expect(hintRect.top, greaterThanOrEqualTo(chromeRect.top - 0.5));
+      expect(hintRect.bottom, lessThanOrEqualTo(chromeRect.bottom + 0.5),
+          reason: 'سطر الحالة لازم يقع جوه الطبقة المعتمة');
+    }
+
+    // قايمة النتايج مقطوعة تحت الطبقة: أول صف مش بيقدر يطلع فوقها.
+    final Finder clip = find.byKey(const ValueKey<String>('chat-results-clip'));
+    expect(clip, findsOneWidget);
+    final Rect clipRect = tester.getRect(clip);
+    expect(clipRect.top, greaterThanOrEqualTo(chromeRect.bottom - 0.5),
+        reason: 'قايمة النتايج لازم تبدأ تحت شريط البحث بالظبط');
+
+    await _finish(tester);
+  });
 }

@@ -77,11 +77,25 @@ void main() {
     }
   }
 
+  Future<void> openSearch(WidgetTester tester) async {
+    // BUILD-013: نفس سبب `sticker_search_test`، الحقل بيتولد بعد فتح البحث.
+    final Finder field =
+        find.byKey(const ValueKey<String>('sticker_search_field'));
+    if (field.evaluate().isEmpty) {
+      await tester
+          .tap(find.byKey(const ValueKey<String>('sticker_search_open')));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+  }
+
   testWidgets('الكتابة في البحث بتفلتر على اسم الملصق', (WidgetTester tester) async {
     await openPanel(tester);
     // الشبكة ظاهرة قبل البحث.
     expect(find.byType(GridView), findsOneWidget);
 
+    await openSearch(tester);
     await tester.enterText(
       find.byKey(const ValueKey<String>('sticker_search_field')),
       'heart',
@@ -97,6 +111,7 @@ void main() {
 
   testWidgets('بحث مفيش عليه نتايج بيقول كده صريح', (WidgetTester tester) async {
     await openPanel(tester);
+    await openSearch(tester);
     await tester.enterText(
       find.byKey(const ValueKey<String>('sticker_search_field')),
       'zzz',

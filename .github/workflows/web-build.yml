@@ -18,7 +18,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: analyze (بوابة)
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: python3 scripts/analyze_gate.py
       - name: Build web
         run: flutter build web --release --base-href /messenger-web/
       - name: Stamps - نفس tool/deploy_web.sh، بصمة الباندل مش رقم البناء

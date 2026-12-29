@@ -104,7 +104,7 @@ jobs:
       # التحليل والاختبارات بوابات، مش زينة: `|| true` كان بيخلّي أي
       # انحدار يوصل للمستخدم وإحنا فاكرين إن البناء نجح.
       - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: python3 scripts/analyze_gate.py
 
       # تغطية الملصقات والحالة والمكالمات بس: دي اللي اتغيّرت واللي
       # هيتبني الـAPK عشانها. الفشل القديم في شات/جروب/إشعارات/design_lint
