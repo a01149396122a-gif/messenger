@@ -127,7 +127,10 @@ void main() {
 
   testWidgets('R3 «+» بيفتح شاشة القوائم', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.byKey(const Key('chat_lists_add_chip')));
+    // السلوك اتغيّر بالتصميم: الضغطة على «+» بتفتح قائمة «قوائم إضافية»،
+    // وشاشة القوائم بقت على الضغط المطوّل (`chat_list_screen.dart:2836`
+    // و`2845`). التست كان بيدوس دوسة عادية ويتوقع الشاشة.
+    await tester.longPress(find.byKey(const Key('chat_lists_add_chip')));
     await tester.pumpAndSettle();
     expect(find.byType(ListsSettingsScreen), findsOneWidget);
   });

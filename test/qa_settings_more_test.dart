@@ -94,9 +94,12 @@ void main() {
     await tester.pumpAndSettle();
     // القائمة أطول من الشاشة في التست (800×600)، والبند واقع تحت الحدود:
     // لازم نقرّبه الأول بدل ما الدوس يروح في الفراغ.
-    await tester.ensureVisible(find.text('إبلاغ عن المجموعة'));
+    // بند المحادثة اسمه «الإبلاغ» (`chat_screen.dart:12557`). «إبلاغ عن
+    // المجموعة» موجود في معلومات المجموعة بس (`group_info_screen.dart:1496`)،
+    // والتست بيدوّر عليه في قايمة المحادثة.
+    await tester.ensureVisible(find.text('الإبلاغ'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إبلاغ عن المجموعة'));
+    await tester.tap(find.text('الإبلاغ'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('سبب آخر'));
     await tester.pumpAndSettle();
