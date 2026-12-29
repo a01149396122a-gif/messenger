@@ -11,12 +11,16 @@ import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_field.dart';
+import '../../theme/call_tokens.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
+import '../contacts/contacts_screen.dart';
 import '../contacts/contacts_store.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart' show VoiceCall;
 import 'call_dialer_screen.dart';
+import 'call_models.dart';
+import 'call_repository.dart';
 
 /// منتقي «مكالمة جديدة» — الشكل من فريم واتساب `docs/wa-reference/wa_060.jpg`:
 /// خانة بحث فوق («الاسم أو الرقم أو @اسم المستخدم أو المجموعة»)، عنوان
@@ -60,6 +64,10 @@ class _NewCallScreenState extends State<NewCallScreen> {
 
   /// `null` = لسه بنقرا الدفتر؛ القايمة بتظهر بعد أول قراءة.
   List<AppContact>? _contacts;
+
+  /// سجل المكالمات لحساب «تواصل معهم باستمرار».
+  final CallRepository _history = CallRepository();
+  List<_FrequentPeer> _frequent = const <_FrequentPeer>[];
   String _query = '';
   String? _selectedId;
   bool _busy = false;
@@ -68,6 +76,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadFrequent());
   }
 
   @override
@@ -163,6 +172,159 @@ class _NewCallScreenState extends State<NewCallScreen> {
     );
   }
 
+  /// «تواصل معهم باستمرار»: من **سجل المكالمات الحقيقي** — الأكثر
+  /// مكالمات، ولو التعادل الأحدث. السجل فاضي أو مش مقروء = القسم مش
+  /// بيظهر خالص (مفيش قسم فاضي).
+  Future<void> _loadFrequent() async {
+    List<CallSession> sessions;
+    try {
+      sessions = await _history.recentCalls(limit: 50);
+    } catch (_) {
+      return;
+    }
+    final String mine = _history.myUid ?? '';
+    if (mine.isEmpty || sessions.isEmpty) return;
+    final Map<String, int> counts = <String, int>{};
+    final Map<String, DateTime> lastAt = <String, DateTime>{};
+    final Map<String, String> chatOf = <String, String>{};
+    for (final CallSession call in sessions) {
+      final String peer = call.peerOf(mine);
+      if (peer.isEmpty) continue;
+      counts[peer] = (counts[peer] ?? 0) + 1;
+      chatOf[peer] = call.chatId;
+      final DateTime at = call.startedAt;
+      if (lastAt[peer] == null || at.isAfter(lastAt[peer]!)) lastAt[peer] = at;
+    }
+    if (counts.isEmpty) return;
+    Map<String, String> names;
+    try {
+      names = await _history.namesFor(counts.keys);
+    } catch (_) {
+      names = const <String, String>{};
+    }
+    if (!mounted) return;
+    final List<String> peers = counts.keys.toList()
+      ..sort((String a, String b) {
+        final int byCount = counts[b]!.compareTo(counts[a]!);
+        if (byCount != 0) return byCount;
+        return lastAt[b]!.compareTo(lastAt[a]!);
+      });
+    setState(() => _frequent = peers
+        .take(5)
+        .map((String peer) => _FrequentPeer(
+              peerId: peer,
+              chatId: chatOf[peer] ?? '',
+              name: names[peer] ?? '',
+              calls: counts[peer]!,
+            ))
+        .toList());
+  }
+
+  Future<void> _callPeer(_FrequentPeer peer) async {
+    if (peer.chatId.isEmpty) return;
+    try {
+      await VoiceCall.launch(
+        context,
+        chatId: peer.chatId,
+        peerId: peer.peerId,
+        peerName: peer.name,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(AuthService.arabicError(e))),
+      );
+    }
+  }
+
+  /// صف «تواصل معهم باستمرار»: أفاتار 40dp + الاسم، بارتفاع صف واتساب.
+  Widget _frequentRow(_FrequentPeer peer) {
+    final String name = peer.name.isEmpty ? 'مستخدم' : peer.name;
+    return InkWell(
+      key: Key('frequent-${peer.peerId}'),
+      onTap: () => unawaited(_callPeer(peer)),
+      child: SizedBox(
+        height: CallTokens.newCallRowHeight,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: CallTokens.newCallPadH),
+          child: Row(
+            children: <Widget>[
+              UserAvatar(name: name, radius: CallTokens.newCallFrequentAvatar),
+              const SizedBox(width: Space.u12),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: CallTokens.newCallLabelSize,
+                    color: context.p.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openContacts() {
+    Navigator.of(context).push(
+      AppPageRoute<void>(builder: (_) => const ContactsScreen()),
+    );
+  }
+
+  /// صف إجراء زي واتساب: دايرة خضرا 34dp على حرف الشاشة والنص 16sp
+  /// (RTL)، والصف ارتفاعه 60dp — مقاسات من لقطة الشاشة.
+  Widget _actionRow({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      child: SizedBox(
+        height: CallTokens.newCallRowHeight,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: CallTokens.newCallPadH),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.start,
+                  style: TextStyle(
+                    fontSize: CallTokens.newCallLabelSize,
+                    color: context.p.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.u12),
+              Container(
+                width: CallTokens.newCallCircle,
+                height: CallTokens.newCallCircle,
+                decoration: const BoxDecoration(
+                  color: CallTokens.newCallCircleGreen,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
+                  size: CallTokens.newCallIcon,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _clearSearch() {
     setState(() {
       _search.clear();
@@ -176,18 +338,8 @@ class _NewCallScreenState extends State<NewCallScreen> {
     final List<AppContact> shown = _shown;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: SettingsAppBar(
-        'مكالمة جديدة',
-        actions: <Widget>[
-          // لوحة الأرقام على بعد ضغطة من هنا كمان: الشاشة دي بتتضاف،
-          // مش بتحل محل أي مسار.
-          IconButton(
-            tooltip: 'لوحة الأرقام',
-            icon: const Icon(Icons.dialpad_rounded),
-            onPressed: _openDialer,
-          ),
-        ],
-      ),
+      // شريط زي واتساب: رجوع + عنوان، مفيش أيقونات في أي حالة.
+      appBar: SettingsAppBar('مكالمة جديدة'),
       floatingActionButton: _callButton(context.p),
       // الفريم: الزرار تحت الشمال، وده آخر السطر في RTL.
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -207,6 +359,48 @@ class _NewCallScreenState extends State<NewCallScreen> {
                 onChanged: (String value) => setState(() => _query = value),
               ),
             ),
+            // تلميح واتساب تحت البحث، والفاصل تحته.
+            Text(
+              'يمكنك إضافة أشخاص يصل عددهم إلى ٣٣',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: CallTokens.newCallHintSize,
+                color: context.p.textMuted,
+              ),
+            ),
+            const SizedBox(height: Space.u8),
+            const Divider(
+              height: 1,
+              thickness: 1,
+              color: CallTokens.newCallDivider,
+            ),
+            _actionRow(
+              icon: Icons.dialpad_rounded,
+              label: 'الاتصال برقم',
+              onTap: _openDialer,
+            ),
+            _actionRow(
+              icon: Icons.contacts_outlined,
+              label: 'جهات الاتصال',
+              key: const Key('open-contacts'),
+              onTap: _openContacts,
+            ),
+            if (_frequent.isNotEmpty) ...<Widget>[
+              const SizedBox(height: Space.u8),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: CallTokens.newCallPadH),
+                child: Text(
+                  'تواصل معهم باستمرار',
+                  style: TextStyle(
+                    fontSize: CallTokens.newCallHintSize,
+                    color: context.p.textMuted,
+                  ),
+                ),
+              ),
+              for (final _FrequentPeer peer in _frequent) _frequentRow(peer),
+            ],
+            const SizedBox(height: Space.u8),
             Expanded(child: _content(contacts, shown)),
           ],
         ),
@@ -383,4 +577,19 @@ class CallPickRadio extends StatelessWidget {
       ),
     );
   }
+}
+
+/// طرف متكرر في سجل المكالمات — بيانات حقيقية من `CallRepository`.
+class _FrequentPeer {
+  const _FrequentPeer({
+    required this.peerId,
+    required this.chatId,
+    required this.name,
+    required this.calls,
+  });
+
+  final String peerId;
+  final String chatId;
+  final String name;
+  final int calls;
 }

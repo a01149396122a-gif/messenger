@@ -9,10 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// لوحة الأرقام: شاشة جديدة بالكامل — أرقامها من `layout/0x7f0e1941.xml`.
 Future<void> _pump(
   WidgetTester tester, {
+  Size size = const Size(412, 915),
   Future<DialerTarget?> Function(String)? resolve,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
-  tester.view.physicalSize = const Size(412, 915);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
@@ -43,6 +44,23 @@ void main() {
     expect(four.center.dy - one.center.dy, closeTo(88, 1), reason: 'صف تحت');
     // تلاتة في الصف: كل مفتاح تلت العرض.
     expect(one.width, closeTo(412 / 3, 2), reason: 'columnWeight=1');
+  });
+
+  testWidgets('الشاشة تفضل متوازنة من غير overflow على 720/812 وlandscape',
+      (WidgetTester tester) async {
+    for (final Size size in const <Size>[
+      Size(360, 720),
+      Size(360, 812),
+      Size(812, 360),
+    ]) {
+      await _pump(tester, size: size);
+      expect(tester.takeException(), isNull,
+          reason: 'overflow على ${size.width}×${size.height}');
+      final Rect call = tester.getRect(find.bySemanticsLabel('اتصل'));
+      expect(call.bottom, lessThanOrEqualTo(size.height),
+          reason: 'زر الاتصال خرج من الشاشة على ${size.height}');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('الضغط بيضيف، والمسح بيشيل', (WidgetTester tester) async {

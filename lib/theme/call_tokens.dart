@@ -93,6 +93,7 @@ abstract final class CallTokens {
   /// لون الفاصل: مشتق من [callTextDisabled] بشفافية (لون الـAPK مش مستخرج).
   static const Color callHeaderDividerColor = Color(0x33849994);
   static const double callFooterGap = 20;
+
   /// أيقونة أزرار المكالمة: الـAPK بيرسم `ic_voip_mute_filled_selector` /
   /// `ic_action_end_call_filled` / `ic_call_white` على **24dp**
   /// (`icons-f59f3296.md`)، جوه `WDSButton` مقاس large.
@@ -111,12 +112,59 @@ abstract final class CallTokens {
 
   /// لوحة الأرقام: رقم المفتاح وحروفه، والمسافة اللي بتوازن مفتاح الاتصال
   /// في الصف الأخير (٣ أعمدة: فراغ + اتصال + فراغ مساوي).
-  static const double dialerDigitSize = 30;
-  static const double dialerLettersSize = 11;
+  /// رقم المفتاح وحروفه في شاشة اللوحة: **34dp** و**10dp** — من
+  /// `DialpadKeyTextView` (style 0x7f15021e/0x7f15021f، dimen 0x7f07056b
+  /// و0x7f07056c) في APK واتساب 2.26.49.1. الـ30sp بتاعة لوحة المكالمة
+  /// (`res/lfj.xml`) مش شاشة اللوحة.
+  static const double dialerDigitSize = 34;
+  static const double dialerLettersSize = 10;
   static const double dialerBalanceGap = 64;
 
-  /// قطر دايرة مفتاح الاتصال الأخضر.
-  static const double dialerKeyCircle = 64;
+  /// قطر دايرة مفتاح الاتصال الأخضر: **48dp** — مقاس `WaImageButton`
+  /// في صف أزرار شاشة اللوحة (style 0x7f150220: width/height 48dp).
+  /// الدرج `solid_green_circle` بيرسم في المساحة دي، مش بيكبّرها.
+  static const double dialerKeyCircle = 48;
+
+  // ---------- شاشة لوحة الأرقام (`res/idj.xml` — DialerActivity) ----------
+  // مقاسات مقروءة من WhatsApp 2.26.49.1 نفسه (resources.arsc + res/idj.xml)،
+  // مش تقدير من صورة:
+  //  • `DialerNumberView` (id 0x7f0b1352): حجم الخط **36sp** (dimen 0x7f070562)،
+  //    محاذاة `center` (gravity=0x11)، حشو أفقي **16dp** (0x7f070fe0)،
+  //    والخط الثاني 18sp (0x7f070563).
+  //  • تلميح «الاسم أو الرقم» (id 0x7f0b1357): **12sp**، فوقه **24dp**
+  //    (0x7f070566)، وحشو أفقي 16dp.
+  //  • كتلة الرقم كلها فوقها **8dp** (0x7f070fe2).
+  //  • `Guideline` (id 0x7f0b1c65) عند **26%** من ارتفاع الشاشة = أول صف
+  //    في اللوحة، و`Guideline` تانية (id 0x7f0b1c5c) عند **90%** = صف الأزرار.
+  // صف الأزرار: 3 أزرار 48dp. رغم إن مرجع الـAPK فيه guideline عند 90%
+  // من الشاشة، التطبيق بيثبت الصف بهامش سفلي ثابت عشان ما يطفوش على الشاشات الطويلة.
+  static const double dialerNumberSize = 36;
+  static const double dialerNumberPadH = 16;
+  static const double dialerHintSize = 12;
+  static const double dialerHintTopGap = 24;
+  static const double dialerNumberTopGap = 8;
+  static const double dialerKeypadTopFraction = 0.26;
+  static const double dialerActionButton = 48;
+
+  // ---------- شاشة «مكالمة جديدة» ----------
+  // من لقطة عبدالله لواتساب (1080×2400 = 360×800dp بالظبط، يعني 3px = 1dp):
+  //  • حقل البحث: pill ارتفاعه **40dp**، هوامش أفقية **14dp**.
+  //  • التلميح «يمكنك إضافة أشخاص…» **12sp**، والفاصل تحته عند 129dp
+  //    بلون **#252a2e**.
+  //  • صفوف الإجراءات: المسافة بين صف وصف **59.5dp**، دايرة الأيقونة
+  //    **34dp** ومركزها **32dp** من حرف الشاشة (هامش 14dp + نصف القطر).
+  //  • أيقونة الصف **18dp** والنص **16sp**.
+  static const double newCallRowHeight = 60;
+  static const double newCallCircle = 34;
+  static const double newCallIcon = 18;
+  static const double newCallLabelSize = 16;
+  static const double newCallHintSize = 12;
+  static const double newCallPadH = 14;
+  /// نصف قطر أفاتار «تواصل معهم باستمرار» = 20 (دايرة 40dp).
+  static const double newCallFrequentAvatar = 20;
+  static const Color newCallDivider = Color(0xFF252A2E);
+  /// أخضر دوائر شاشة «مكالمة جديدة» (مقاس من نفس اللقطة).
+  static const Color newCallCircleGreen = Color(0xFF25D366);
 
   /// أيقونة «جهات الاتصال» في شريط الدايلر.
   static const double dialerContactIcon = 20;
@@ -134,12 +182,17 @@ abstract final class CallTokens {
 
   /// نصوص صف المكالمة: الاسم 17sp وسطر الوقت/النوع 15sp، من غير lineHeight
   /// (الـAPK بيحط `textSize` صريح ومفيش `lineHeight` في الصف).
-  static const TextStyle historyTitle =
-      TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
-  static const TextStyle historySubtitle =
-      TextStyle(fontSize: 15, fontWeight: FontWeight.w400);
+  static const TextStyle historyTitle = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+  );
+  static const TextStyle historySubtitle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+  );
   static const double historyDividerThickness = 0.8;
   static const double historyDividerIndent = 80;
+
   /// شفافية الزرار المعطّل (دايلر: زرار الاتصال والرقم فاضي) وشفافية
   /// أيقونته. 0.35/0.6 = القيم اللي اتقاست على لقطة واتساب.
   static const double disabledFillAlpha = 0.35;
@@ -163,6 +216,7 @@ abstract final class StatusSceneTokens {
   static const double textCardPadding = 24;
   static const double cornerSize = 14;
   static const double cornerStroke = 1.2;
+
   /// الفراغ فوق شريط التقدم في العارض. صفر: الشريط ملزوق في أول
   /// المحتوى تحت شريط الحالة مباشرةً — كان ١٠dp وده اللي كان بيبان
   /// كفراغ أعلى الشريط في العارض.
@@ -173,5 +227,4 @@ abstract final class StatusSceneTokens {
   static const double replyBarMinHeight = 64;
   static const double replyFieldMinHeight = 48;
   static const double replySendSize = 48;
-
 }
