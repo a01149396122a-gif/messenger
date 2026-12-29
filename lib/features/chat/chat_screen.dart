@@ -2830,11 +2830,11 @@ class _ChatScreenState extends State<ChatScreen>
               )
               .timeout(const Duration(seconds: 10));
         } catch (_) {
-          final int misses = (_reconcileFailures[id] ?? 0) + 1;
-          _reconcileFailures[id] = misses;
-          if (misses >= maxReconcileFailures && mounted) {
-            setState(() => _markOutgoing(id, MessageStatus.failed));
-          }
+          // خطأ شبكة أو مهلة مش إجابة: مصير الرسالة لسه **مجهول**. قبل كده
+          // كل خطأ شبكة كان بيزوّد عدّاد «المرات»، وبعد ٣ كانت الرسالة
+          // بتتعلّم «فشلت» نهائيًا — يعني عطل شبكة متكرر كان بيحوّل رسالة
+          // ممكن تكون وصلت لعلامة فشل كدابة (أو تتبعت تاني وتتكرر).
+          // العدّاد بقى للسيرفر لما يرد صريح «مش موجودة» بس.
           continue;
         }
         if (!mounted) return;
@@ -2847,6 +2847,12 @@ class _ChatScreenState extends State<ChatScreen>
           continue;
         }
         if (queued.contains(id)) continue;
+        // السيرفر رد صريح إنها مش موجودة، ومش في الطابور. بنستنى
+        // [maxReconcileFailures] إجابات صريحة زي دي قبل ما نعلّمها فاشلة،
+        // عشان سباق وصول متأخر ما يحرقهاش من أول مرة.
+        final int misses = (_reconcileFailures[id] ?? 0) + 1;
+        _reconcileFailures[id] = misses;
+        if (misses < maxReconcileFailures) continue;
         // ما وصلتش السيرفر ومش في الطابور: خلاص، مش هتتبعت لوحدها.
         setState(() => _markOutgoing(id, MessageStatus.failed));
       }
