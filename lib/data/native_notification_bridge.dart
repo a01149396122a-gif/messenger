@@ -302,6 +302,25 @@ class NativeNotificationBridge {
     }
   }
 
+  /// هل قناة إشعارات الرسايل مكتومة من إعدادات النظام؟
+  ///
+  /// `areNotificationsEnabled` بتحكي عن إذن **التطبيق** بس. المستخدم ممكن
+  /// يكتم قناة «الرسايل» لوحدها من شاشة النظام، وساعتها كل إشعار بيتسكّت
+  /// والشاشة لسه بتقول «مفعّل». `null` = مش عارفين (جسر مش متاح، أو
+  /// أندرويد أقل من 8، أو مفيش قنوات لسه).
+  Future<bool?> messageChannelMuted() async {
+    if (!_supported) return null;
+    try {
+      final Map<String, Object?>? state = await _channel
+          .invokeMapMethod<String, Object?>('messageChannelState')
+          .timeout(const Duration(seconds: 3)); // design-lint: ok (مهلة قراءة)
+      final muted = state?['muted'];
+      return muted is bool ? muted : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// بيحجز مفتاح الإشعار في سجل Kotlin (SQLite) قبل العرض.
   ///
   /// `status`: `acquired` (ومعاها `claimToken`) أو `already_posted` أو
