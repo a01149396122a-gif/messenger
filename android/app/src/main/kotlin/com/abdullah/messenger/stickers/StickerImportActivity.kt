@@ -474,10 +474,10 @@ class StickerImportActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setPadding(0, dp(6), 0, dp(6))
         })
-        // السبب التقني بالظبط: من غيره أي خطأ تاني محتاج دورة كاملة
-        // (لوج من الكمبيوتر) عشان نعرفه. النص قابل للتحديد عشان
-        // المستخدم ينسخه أو يصوّره.
-        if (err.techMessage.isNotBlank()) {
+        // Technical details help diagnose ordinary import failures, but a
+        // permission denial includes another app's provider/URI internals.
+        // Keep that detail in the error object for diagnostics, not on screen.
+        if (err.showTechnicalDetailsToUser && err.techMessage.isNotBlank()) {
             card.addView(TextView(this).apply {
                 text = err.techMessage
                 setTextColor(COLOR_TEXT_SECONDARY)
@@ -487,7 +487,7 @@ class StickerImportActivity : Activity() {
             })
         }
         val closeBtn = buildButton("إغلاق", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
-            cancelAndFinish("${err.code}: ${err.techMessage}")
+            cancelAndFinish(err.validationErrorForSender)
         }
         card.addView(
             closeBtn,

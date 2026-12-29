@@ -12,6 +12,12 @@ import java.util.zip.ZipInputStream
 
 /// سبب رفض حزمة، ومعاه الرسالة العربية اللي المستخدم بيشوفها.
 sealed class StickerImportError(val code: String, val userMessageAr: String, val techMessage: String) {
+    /// Some failures include provider internals that should not be shown to users.
+    open val showTechnicalDetailsToUser: Boolean get() = true
+
+    /// Keep provider-specific permission details out of result intents as well.
+    open val validationErrorForSender: String get() = "$code: $techMessage"
+
     class InvalidIntent(detail: String) : StickerImportError(
         "INVALID_INTENT",
         "بيانات حزمة الملصقات ناقصة أو مش سليمة.",
@@ -24,9 +30,12 @@ sealed class StickerImportError(val code: String, val userMessageAr: String, val
     )
     class SecurityBlocked(detail: String) : StickerImportError(
         "SECURITY_BLOCKED_BY_SOURCE",
-        "التطبيق ده بيسمح بالإضافة لواتساب الرسمي بس. لو فيه خيار مشاركة أو تصدير .wastickers ابعته لرسايل من هناك.",
+        "المصدر مانع قراءة الحزمة من تطبيق تاني. جرّب مشاركة الملصقات من التطبيق نفسه، أو تصديرها كملف .wastickers ثم ابعته لرسايل.",
         detail,
-    )
+    ) {
+        override val showTechnicalDetailsToUser: Boolean get() = false
+        override val validationErrorForSender: String get() = userMessageAr
+    }
     class PackNotFound(packId: String) : StickerImportError(
         "PACK_NOT_FOUND",
         "الحزمة دي مش موجودة في التطبيق اللي بيبعت.",
