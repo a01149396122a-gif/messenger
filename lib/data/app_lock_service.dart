@@ -224,6 +224,7 @@ class AppLockService {
 
   /// هل البصمة متاحة على الجهاز دلوقتي؟
   Future<bool> refreshBiometricAvailability() async {
+    _probeCancelled = false;
     if (kIsWeb) {
       biometricAvailable.value = false;
       return false;
@@ -266,9 +267,12 @@ class AppLockService {
   /// pending» في التستات، ومؤقت ميت في الإنتاج. هنا بنملكه وبنلغيه.
   Timer? _probeTimer;
   Completer<bool>? _probeCompleter;
+  /// الشاشة اتقفلت في نص الفحص: الفحص اللي لسه بادئ ما يعملش مؤقت جديد.
+  bool _probeCancelled = false;
 
   /// إلغاء أي مهلة فحص بصمة شغالة (الشاشة بتناديها في `dispose`).
   void cancelPendingProbe() {
+    _probeCancelled = true;
     _probeTimer?.cancel();
     _probeTimer = null;
     final Completer<bool>? pending = _probeCompleter;
@@ -278,6 +282,7 @@ class AppLockService {
 
   /// استدعاء بلجن البصمة بمهلة بإيدينا: بيرجع false لو ما ردّش في الوقت.
   Future<bool> _probe(Future<bool> Function() call) {
+    if (_probeCancelled) return Future<bool>.value(false);
     final Completer<bool> completer = Completer<bool>();
     _probeTimer?.cancel();
     _probeCompleter = completer;

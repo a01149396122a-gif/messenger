@@ -82,22 +82,26 @@ void main() {
     // بنقيس صف من **الصفحة الأولى** (١..٥٠): هو اللي المفروض يفضل مكانه لما
     // الصفحة التانية تتضاف تحته. النسخة الأولى قاست على «فريق 60» وهو من
     // الصفحة التانية، فمش موجود أصلًا وقت القياس وكان فشل تجهيز مش عيب.
-    String? anchorText;
-    for (final int i in <int>[50, 49, 48, 47, 46, 45]) {
-      if (find.text('فريق $i').evaluate().isNotEmpty) {
-        anchorText = 'فريق $i';
+    // بنقيس أي صف ظاهر بمفتاحه (`swipe-cN`) بدل ما نفترض إن صف معيّن هيبان:
+    // موضع السكرول بعد ٨ سحبات مش مضمون، والافتراض ده خلّى النسخة الأولى
+    // تفشل في التجهيز مش في القياس.
+    Key? anchorKey;
+    for (var i = 1; i <= 120; i++) {
+      final Key k = ValueKey<String>('swipe-c$i');
+      if (find.byKey(k).evaluate().isNotEmpty) {
+        anchorKey = k;
         break;
       }
     }
-    expect(anchorText, isNotNull,
-        reason: 'لازم يبقى فيه صف من الصفحة الأولى ظاهر عشان نقيس عليه');
-    final Offset before = tester.getTopLeft(find.text(anchorText!));
+    expect(anchorKey, isNotNull,
+        reason: 'لازم يبقى فيه صف ظاهر عشان نقيس عليه');
+    final Offset before = tester.getTopLeft(find.byKey(anchorKey!));
 
     // نخلّي طلب الصفحة التانية يخلص والـsetState يترسم.
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
 
-    final Offset after = tester.getTopLeft(find.text(anchorText));
+    final Offset after = tester.getTopLeft(find.byKey(anchorKey));
     expect((after.dy - before.dy).abs(), lessThan(1.0),
         reason: 'الصف اللي قدام المستخدم اتحرك '
             '${(after.dy - before.dy).abs()}px بعد تحميل الصفحة التانية '
