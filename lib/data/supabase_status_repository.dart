@@ -6,6 +6,9 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/errors/failure_kind.dart';
+import '../core/errors/safe_call.dart';
+import 'offline_error.dart';
 import 'chat_repository.dart' show newClientMessageId;
 import 'status_media.dart';
 import '../domain/models/privacy_settings.dart';
@@ -369,7 +372,20 @@ class SupabaseStatusRepository implements StatusRepository {
           names[row['id'] as String] = (row['display_name'] as String?) ?? '';
         }
       }
-    } catch (_) {}
+    } catch (error) {
+      // الأسماء ناقصة مش معناها إن المشاهدين من غير أسماء: خطأ RLS أو ترحيل
+      // لسه ما اتطبقش كان بيوصل لشاشة المشاهدين كقائمة أسماء فاضية.
+      // اللي بيتبعت للتشخيص تصنيف مغلق من `failureKindOf`: مفيش معرّف ولا
+      // اسم، ولا نص الاستثناء، ولا الـstack.
+      if (!isOfflineError(error)) {
+        recordOncePerSession(
+          failureKindOf(error),
+          null,
+          stage: 'status.viewerNames',
+          ignoreOffline: false,
+        );
+      }
+    }
 
     return <StatusViewer>[
       for (final id in ids)

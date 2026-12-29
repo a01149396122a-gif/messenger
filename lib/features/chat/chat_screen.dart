@@ -22,6 +22,7 @@ import '../../core/errors/app_failure.dart';
 import '../../core/errors/server_messages.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/errors/failure_kind.dart';
 import '../../core/errors/safe_call.dart';
 import '../../data/app_settings.dart';
 import '../../data/app_lock_service.dart';
@@ -2954,8 +2955,21 @@ class _ChatScreenState extends State<ChatScreen>
               // فلتر الوقت بيقصّ من برّه، فبنطلب أكتر.
               limit: _searchDays == null ? 50 : 200,
             );
-    } catch (_) {
-      // الخطأ مش مهم لو عندنا نتايج محلية.
+    } catch (error) {
+      // النتايج المحلية معروضة، فالشاشة مكمّلة — بس فشل السيرفر مش معناه
+      // «مفيش نتايج»: من غير السطر ده كان عطل حي (RLS، ترحيل لسه ما اتطبقش،
+      // TypeError) بيبان للمستخدم كأن البحث مالقاش حاجة.
+      // اللي بيتبعت للتشخيص تصنيف مغلق من `failureKindOf`: مفيش نص الاستثناء،
+      // ولا تفاصيله، ولا الـstack، ولا أي محتوى من الطلب. والنت المقطوع
+      // بيتصنّف هنا من الخطأ الخام قبل ما أي حاجة تتبعت.
+      if (!isOfflineError(error)) {
+        recordOncePerSession(
+          failureKindOf(error),
+          null,
+          stage: 'chat.searchRemote',
+          ignoreOffline: false,
+        );
+      }
     }
     if (!mounted) return;
     final Map<String, ChatMessage> byId = <String, ChatMessage>{

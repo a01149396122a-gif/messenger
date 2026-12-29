@@ -55,6 +55,11 @@ void recordOncePerSession(
 @visibleForTesting
 void resetOncePerSession() => _reportedOnce.clear();
 
+/// للاختبارات: هل التصنيف ده اتسجل في الجلسة دي؟ (بيسأل عن التصنيف بس —
+/// مفيش محتوى ولا معرّفات محفوظة هنا أصلًا).
+@visibleForTesting
+bool reportedThisSession(String stage) => _reportedOnce.contains(stage);
+
 /// نسخة متزامنة للعمليات اللي مش بترجع Future (فك ترميز، حساب).
 T? runBestEffortSync<T>(
   T Function() action, {
