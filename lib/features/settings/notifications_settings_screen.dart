@@ -9,6 +9,7 @@ import '../../data/app_settings.dart';
 import '../../data/notification_service.dart';
 import '../../data/native_notification_bridge.dart';
 import '../../data/permission_service.dart';
+import '../../data/push_service.dart';
 import 'notifications_troubleshoot_screen.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
@@ -59,6 +60,12 @@ class _NotificationsSettingsScreenState
   /// المستخدم مش عنده أي دليل إن فيه حاجة مقفولة.
   bool? _channelMuted;
 
+  /// آخر سبب فشل في تسجيل توكن الإشعارات على الجهاز (null = مفيش فشل).
+  ///
+  /// في release مفيش لوج بيطلع للسيرفر، فالسطر ده هو الدليل الوحيد اللي
+  /// المستخدم يقدر يبعته في صورة لما الإشعارات متشتغلش.
+  String? _regError;
+
   /// حالة زر «إرسال»: بيتقفل وهو بيبعت عشان الدوسة المتكررة ما تبعتش
   /// إشعارين ورا بعض.
   bool _sendingTest = false;
@@ -95,10 +102,12 @@ class _NotificationsSettingsScreenState
     final state =
         await PermissionService.instance.status(AppPermission.notifications);
     final muted = await NativeNotificationBridge.instance.messageChannelMuted();
+    final regError = await PushService.lastRegistrationError();
     if (mounted) {
       setState(() {
         _permission = state;
         _channelMuted = muted;
+        _regError = regError;
       });
     }
   }
@@ -261,6 +270,22 @@ class _NotificationsSettingsScreenState
                     ),
                 ],
               ),
+              if (_regError != null) ...<Widget>[
+                const SettingsKitLabel('تسجيل الإشعارات'),
+                SettingsKitCard(
+                  children: <Widget>[
+                    SettingsKitTile(
+                      icon: Icons.error_outline,
+                      title: 'آخر محاولة تسجيل فشلت',
+                      subtitle: _regError!,
+                      value: 'فشل',
+                      titleColor: c.warning,
+                      iconColor: c.warning,
+                      showChevron: false,
+                    ),
+                  ],
+                ),
+              ],
               const SettingsKitLabel('إشعار تجريبي'),
               SettingsKitCard(
                 children: <Widget>[
