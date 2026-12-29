@@ -793,23 +793,8 @@ class _ChatScreenState extends State<ChatScreen>
   /// لقياس ارتفاع الكومبوزر عشان الرسائل تظهر فوقه مش فوقه.
   final GlobalKey _composerKey = GlobalKey();
 
-  /// الزر العائم بيظهر بس لما تبعد عن آخر الشات مسافة كفاية.
-  ///
-  /// قبل كده كان بيظهر بمجرد ما pixels تعدّي 40، وفي الحالة دي آخر رسالة
-  /// بتكون لسه ظاهرة تحته (لقطة 320: الـFAB غطّى M198). البادنج السفلي
-  /// بيحمي آخر الشات بس لما تكون على أقصى سكرول، مش وأنت قريب منه.
-  /// ارتفاع شريط الرسالة المثبتة (المواصفة: pinnedBarMinHeight 48).
   static const double _pinnedBarMinHeight = 48;
 
-  static const double _fabHideWithin = 240;
-
-  /// المسافة اللي بنقصّر بيها القايمة من تحت وقت ما زر «النزول لآخر
-  /// المحادثة» ظاهر.
-  ///
-  /// الزر عائم فوق القايمة، فأي رسالة تحتيه بتتغطى — وده بيحصل في أي
-  /// مكان في القايمة مش عند آخرها بس. الرقم ده بيخلي القايمة تخلص فوق
-  /// الزر بالظبط (٤٨ طوله + ٨ مسافة + هامش).
-  static const double _fabBand = 64;
   /// شفافية بيّلة التاريخ في الهيدر: 0 = اسم المحادثة، 1 = البيّلة.
   /// بتتحرك مع السكرول من غير setState.
   final ValueNotifier<double> _scrollUpFade = ValueNotifier<double>(0);
@@ -825,21 +810,19 @@ class _ChatScreenState extends State<ChatScreen>
   /// قراءة مواضع فواصل الأيام مرة واحدة في الفريم مش مرة لكل حدث سكرول.
   bool _topDayScheduled = false;
 
-  /// فاصل كل يوم: مفتاحه (بمعرّف الرسالة اللي بيبدأ اليوم — فريد دايمًا)
-  /// ونص اليوم اللي بيظهر في البيّلة.
-  final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
-
-  /// سقف مفاتيح فواصل الأيام المحفوظة (تكفي شاشة كاملة وزيادة).
-  static const int maxDayKeys = 60;
-  final Map<String, String> _dayLabels = <String, String>{};
-
-  /// ظاهر/مخفي زر «انزل تحت». Notifier مش bool عشان تغيّره أثناء السكرول
-  /// ما يعيدش بناء الشاشة كلها — الأجزاء اللي بتعتمد عليه بس.
+  /// ظاهر/مخفي زر «انزل تحت». المسافة محسوبة من أحدث طرف بالقائمة المعكوسة.
   final ValueNotifier<bool> _farFromBottom = ValueNotifier<bool>(false);
 
-  /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
-  /// 72 (بُعده عن القاع) + 40 (FloatingActionButton.small) + 8 فاصل.
-  static const double _fabSpace = 128;
+  static const double _fabHideWithin = 240;
+
+  /// مفاتيح الصفوف المبنية حاليًا، لاختيار تاريخ أول رسالة ظاهرة في الهيدر.
+  final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
+  final Map<String, String> _messageDayLabels = <String, String>{};
+
+  /// مفاتيح فواصل الأيام المحتفظ بها بحد أقصى عملي.
+  static const int maxDayKeys = 60;
+  final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
+  final Map<String, String> _dayLabels = <String, String>{};
   /// ثواني التسجيل الجارية لشريط «بنسجل …» (المسار القديم، بيتفعّل بس لو
   /// `FeatureFlags.voiceLockAndPause` اتقفل). الستريم الحقيقي في الإنتاج هو
   /// `VoiceRecordController.elapsed`، والعدّاد ده بيتصفّر عند البدء وبس —
@@ -1666,34 +1649,39 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final atBottom = _scroll.position.pixels <= 40;
-    final far = _scroll.position.pixels > _fabHideWithin;
-    // مفيش setState في مسار السكرول: الحالة اللي بتغيّر الشكل بتتحط في
-    // ValueNotifier، والودجت اللي بتعتمد عليها بتبني نفسها لوحدها.
+  void _updateScrollState(ScrollMetrics metrics) {
+    final bool atBottom = metrics.extentBefore <= 40;
+    final bool far = metrics.extentBefore > _fabHideWithin;
     if (atBottom != _atBottom || far != _farFromBottom.value) {
       _atBottom = atBottom;
       _farFromBottom.value = far;
       if (atBottom) {
         _missedWhileAway = 0;
-        // رجع لتحت = مفيش رسالة قديمة معروضة، فالتقليم يقدر يشتغل
-        // تاني (وهو كان مستني ده وهو طالع فوق).
         _trimHeld();
-        // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
         _scheduleSeenRead();
       }
     }
-    // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
-    final position = _scroll.position;
+  }
+
+  bool _onScrollMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth != 0) return false;
+    _updateScrollState(notification.metrics);
+    if (notification.metrics.extentBefore > 0) _scheduleTopDay();
+    return false;
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final ScrollPosition position = _scroll.position;
+    _updateScrollState(position);
     if (position.pixels >= position.maxScrollExtent - 200) {
       _loadOlder();
     }
     // بيّلة التاريخ: شفافيتها متدرّجة مع مسافة السكرول (ValueNotifier،
     // مش setState)، واليوم بيتحدّث لما يتغيّر بس.
     _scrollUpFade.value =
-        (position.pixels / Layout.headerDatePillScroll).clamp(0.0, 1.0);
-    if (position.pixels > 0) {
+        (position.extentBefore / Layout.headerDatePillScroll).clamp(0.0, 1.0);
+    if (position.extentBefore > 0) {
       _scheduleTopDay();
       _holdDayPill();
     }
@@ -9445,6 +9433,25 @@ class _ChatScreenState extends State<ChatScreen>
     return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
+  GlobalKey _messageAnchor(ChatMessage message) {
+    final String id = message.id;
+    if (_messageKeys.length >= maxDayKeys * 2 && !_messageKeys.containsKey(id)) {
+      String? detached;
+      for (final String key in _messageKeys.keys) {
+        if (_messageKeys[key]?.currentContext == null) {
+          detached = key;
+          break;
+        }
+      }
+      if (detached != null) {
+        _messageKeys.remove(detached);
+        _messageDayLabels.remove(detached);
+      }
+    }
+    _messageDayLabels[id] = Ar.dayLabel(message.createdAt.toLocal());
+    return _messageKeys.putIfAbsent(id, () => GlobalKey());
+  }
+
   Widget _daySeparator(DateTime at, String rowId) {
     final local = at.toLocal();
     // «اليوم / أمس / اسم اليوم / ٢٠ ديسمبر ٢٠٢٦» من مكان واحد (Ar.dayLabel)،
@@ -9523,28 +9530,35 @@ class _ChatScreenState extends State<ChatScreen>
     });
   }
 
-  /// أحدث فاصل يوم عدّى فوق الهيدر = اليوم اللي في أعلى الشاشة.
-  ///
-  /// فواصل الأيام بس اللي ليها مفاتيح (مش كل رسالة)، فالتكلفة صغيرة
-  /// جدًا: بنقرا مكان كل فاصل مبني دلوقتي ونختار الأخير اللي فوق الخط.
+  /// تاريخ أول رسالة ظاهرة تحت الهيدر هو اللي يظهر في شريط التاريخ.
   void _updateTopDay() {
     final double line = MediaQuery.paddingOf(context).top +
         ChatHeaderMetrics.barHeight +
         Space.u8;
-    String? top;
-    double best = double.negativeInfinity;
-    for (final MapEntry<String, GlobalKey> entry in _dayKeys.entries) {
-      final RenderObject? box = entry.value.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.attached) continue;
-      final double dy = box.localToGlobal(Offset.zero).dy;
-      // أكبر dy اللي فوق الخط، مش آخر واحد في ترتيب الخريطة: الصفوف
-      // بتتضاف بترتيب التحميل مش بترتيب الشاشة (رسايل قديمة بتتحمّل فوق).
-      if (dy <= line && dy > best) {
-        best = dy;
-        top = _dayLabels[entry.key];
+    double viewportBottom = MediaQuery.sizeOf(context).height;
+    if (_scroll.hasClients) {
+      final RenderObject? viewport =
+          _scroll.position.context.storageContext.findRenderObject();
+      if (viewport is RenderBox && viewport.attached) {
+        viewportBottom =
+            viewport.localToGlobal(Offset.zero).dy + viewport.size.height;
       }
     }
-    if (top != null && top != _topDay.value) _topDay.value = top;
+    String? top;
+    double best = double.infinity;
+    for (final MapEntry<String, GlobalKey> entry in _messageKeys.entries) {
+      final RenderObject? object = entry.value.currentContext?.findRenderObject();
+      if (object is! RenderBox || !object.attached) continue;
+      final double dy = object.localToGlobal(Offset.zero).dy;
+      final double bottom = dy + object.size.height;
+      if (bottom < line || dy > viewportBottom) continue;
+      final double candidate = dy < line ? line : dy;
+      if (candidate < best) {
+        best = candidate;
+        top = _messageDayLabels[entry.key];
+      }
+    }
+    if (top != _topDay.value) _topDay.value = top ?? '';
   }
 
   /// علامة الحالة لرسايلي — نفس منطق واتساب بالترتيب:
@@ -13040,6 +13054,58 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  Widget _scrollDownButton() {
+    return TweenAnimationBuilder<double>(
+      key: const ValueKey<String>('scroll-down-in'),
+      tween: Tween<double>(begin: 0.8, end: 1),
+      duration: context.motion.fast,
+      curve: context.motion.emphasizedCurve,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.scale(scale: t, child: child),
+      ),
+      child: Container(
+        width: Sizes.touchTargetMin,
+        height: Sizes.touchTargetMin,
+        decoration: BoxDecoration(
+          color: context.colors.card,
+          shape: BoxShape.circle,
+          border: Border.all(color: context.colors.border),
+          boxShadow: context.shadows.floating,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              setState(() => _missedWhileAway = 0);
+              _scrollToLatest();
+            },
+            child: Center(
+              child: _missedWhileAway > 0
+                  ? Badge.count(
+                      count: _missedWhileAway,
+                      backgroundColor: context.colors.primary,
+                      textColor: context.colors.onPrimary,
+                      child: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: Sizes.iconMd,
+                      ),
+                    )
+                  : Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      semanticLabel: 'النزول لآخر الرسايل',
+                      size: Sizes.iconMd,
+                      color: context.colors.primary,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ChatScreen.debugBuildCount++;
@@ -13062,67 +13128,6 @@ class _ChatScreenState extends State<ChatScreen>
       child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
-      floatingActionButton: ValueListenableBuilder<bool>(
-        valueListenable: _farFromBottom,
-        builder: (BuildContext context, bool far, Widget? _) {
-          if (!far) return const SizedBox.shrink();
-          return Padding(
-              padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
-              // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
-              // ظهور الزر بحركة (صف ٢٨): من 0.8 لـ1 مع fade في 120ms.
-              child: TweenAnimationBuilder<double>(
-                key: const ValueKey<String>('scroll-down-in'),
-                tween: Tween<double>(begin: 0.8, end: 1),
-                duration: context.motion.fast,
-                curve: context.motion.emphasizedCurve,
-                builder: (context, t, child) => Opacity(
-                  opacity: t,
-                  child: Transform.scale(scale: t, child: child),
-                ),
-                // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
-                child: Container(
-                  width: Sizes.touchTargetMin,
-                  height: Sizes.touchTargetMin,
-                  decoration: BoxDecoration(
-                    color: context.colors.card,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: context.colors.border),
-                    boxShadow: context.shadows.floating,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () {
-                        setState(() => _missedWhileAway = 0);
-                        _scrollToLatest();
-                      },
-                      child: Center(
-                        child: _missedWhileAway > 0
-                            ? Badge.count(
-                                count: _missedWhileAway,
-                                backgroundColor: context.colors.primary,
-                                textColor: context.colors.onPrimary,
-                                child: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: Sizes.iconMd,
-                                ),
-                              )
-                            : Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                semanticLabel: 'النزول لآخر الرسايل',
-                                size: Sizes.iconMd,
-                                color: context.colors.primary,
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-            ),
-          );
-        },
-      ),
       appBar: _header(context),
       body: Column(
         children: [
@@ -13164,9 +13169,8 @@ class _ChatScreenState extends State<ChatScreen>
           _disappearingBar(),
           _blockedBar(),
           Expanded(
-            // الشات كله بيتأثر بحالتين بس من السكرول (زر «انزل تحت»
-            // وحشوته). البناء ده بيعيد بناء الجسم لما الحالة تتغيّر، مش
-            // الشاشة كلها مع كل إشارة سكرول.
+            // حالة زر النزول وحدها بتعيد بناء مساحة المحادثة عند تخطي العتبة،
+            // لكن السهم نفسه طبقة فوق القائمة ولا يغيّر هندستها.
             child: ValueListenableBuilder<bool>(
               valueListenable: _farFromBottom,
               builder: (BuildContext context, bool farFromBottom, Widget? _) =>
@@ -13224,14 +13228,10 @@ class _ChatScreenState extends State<ChatScreen>
                         wallpaper: _wallpaper,
                         store: _wallpapers,
                       ),
-                      // القايمة بتقصّر من تحت لما الزر يظهر: من غير كده
-                      // الزر بيقعد فوق نص رسايل في أي مكان في القايمة.
-                      AnimatedPadding(
-                        duration: context.motion.fast,
-                        curve: context.motion.emphasizedCurve,
-                        padding: EdgeInsets.only(
-                          bottom: farFromBottom ? _fabBand : 0,
-                        ),
+                      // القائمة تفضل على حشو u12؛ السهم طبقة فوق الرسائل
+                      // بدل ما نحجز له مساحة داخل هندسة السكرول.
+                      NotificationListener<ScrollMetricsNotification>(
+                        onNotification: _onScrollMetrics,
                         child: ListView.builder(
                         controller: _scroll,
                         reverse: true,
@@ -13250,13 +13250,11 @@ class _ChatScreenState extends State<ChatScreen>
                         // على الشاشات العريضة (1280) الرسايل كانت بتلزق في
                         // جنب وتسيب ~1050px فراغ. عمود المحادثة محصور في
                         // 800px ومتوسّط، والخلفية بتفضل بعرض الشاشة.
-                        // الـFAB بيقعد من 72 لـ112 من تحت؛ لما يبقى ظاهر
-                        // بنسيب مساحته كاملة (112 + 8) عشان ما يغطي آخر
-                        // رسالة. الرقم بيتحسب من مقاسه مش ثابت.
+                        // حشوة القائمة ثابتة عند u12؛ موضع السهم منفصل كـoverlay.
                         // المواصفة: حشوة أفقية sm–md (12) ورأسية u12.
                         padding: EdgeInsets.only(
                           top: Space.u12,
-                          bottom: Space.u12 + (farFromBottom ? _fabSpace : 0),
+                          bottom: Space.u12,
                           // هامش الفقاعة من حرف الشاشة: اللقطة 46px على
                           // كثافة 3x = 15.3dp. الفقاعة نفسها عندها 12dp
                           // هامش ناحية الشاشة، فالقايمة بتكمّل 3dp.
@@ -13321,10 +13319,12 @@ class _ChatScreenState extends State<ChatScreen>
                           // مفتاح العنصر اللي بيرجّعه itemBuilder، ومفتاح
                           // BubbleEnter جوه، فمن غير المفتاح ده أي
                           // findChildIndexCallback مستقبلي مش هيلاقي الصف.
-                          return Column(
+                          return KeyedSubtree(
                             key: ValueKey<String>('row-${message.id}'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
+                            child: Column(
+                              key: _messageAnchor(message),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                               if (showDay)
                                 _daySeparator(message.createdAt, message.id),
                               if (albumSecond)
@@ -13355,10 +13355,17 @@ class _ChatScreenState extends State<ChatScreen>
                               // مقروءة، يعني فوق أول رسالة جديدة.
                               if (showUnreadDivider) _unreadDivider(),
                             ],
+                            ),
                           );
                         },
                         ),
                       ),
+                      if (farFromBottom)
+                        PositionedDirectional(
+                          end: Space.u12,
+                          bottom: Space.u12,
+                          child: _scrollDownButton(),
+                        ),
                     ],
                   ),
             ),

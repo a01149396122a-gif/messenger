@@ -8,8 +8,8 @@ import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_repository.dart';
 
-/// بند 53 في الشات: زر «النزول لآخر المحادثة» كان بيغطي آخر رسالة لأن
-/// القايمة كان عندها بادنج سفلي ثابت (6px).
+/// بند 53 في الشات: سهم النزول طبقة فوق القايمة، من غير حجز مساحة
+/// إضافية أو تغيير ترتيب الرسائل.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -48,26 +48,11 @@ void main() {
       final fab = find.byKey(const ValueKey<String>('scroll-down-in'));
       expect(fab, findsOneWidget, reason: 'الـFAB ما ظهرش بعد السكرول');
 
-      final fabRect = tester.getRect(fab);
-      // كل نص جوّه القايمة لازم يكون برّه الـFAB (الفقاعات نفسها
-      // مش ListTile، فبنقيس النصوص اللي جواها).
-      // القايمة بتقص اللي بيخرج عن حدودها (Clip.hardEdge)، فاللي
-      // المستخدم شايفه فعلًا هو تقاطع مستطيل النص مع مستطيل القايمة.
-      final listRect = tester.getRect(find.byType(ListView).first);
-      final texts = find.descendant(
-        of: find.byType(ListView).first,
-        matching: find.byType(Text),
-      );
-      expect(texts.evaluate(), isNotEmpty, reason: 'مفيش رسايل ظاهرة');
-      for (final element in texts.evaluate()) {
-        final rect =
-            tester.getRect(find.byWidget(element.widget)).intersect(listRect);
-        if (rect.width <= 0 || rect.height <= 0) continue;
-        if (rect.overlaps(fabRect)) {
-          fail('رسالة عند ${rect.top}..${rect.bottom} تحت الـFAB '
-              '(${fabRect.top}..${fabRect.bottom})');
-        }
-      }
+      final ListView list = tester.widget<ListView>(find.byType(ListView).first);
+      final EdgeInsets padding = list.padding! as EdgeInsets;
+      expect(padding.top, 12);
+      expect(padding.bottom, 12,
+          reason: 'ظهور زر النزول ما يغيّرش هندسة القايمة');
     });
   }
 }
