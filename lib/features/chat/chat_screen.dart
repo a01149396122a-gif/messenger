@@ -66,6 +66,7 @@ import '../../data/typing_service.dart';
 import '../../data/user_realtime.dart';
 import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
+import '../../data/reconcile_policy.dart';
 import '../../data/network_status.dart';
 import '../../data/send_rate_limit.dart';
 import '../../data/saved_chat.dart';
@@ -2834,7 +2835,18 @@ class _ChatScreenState extends State<ChatScreen>
           // كل خطأ شبكة كان بيزوّد عدّاد «المرات»، وبعد ٣ كانت الرسالة
           // بتتعلّم «فشلت» نهائيًا — يعني عطل شبكة متكرر كان بيحوّل رسالة
           // ممكن تكون وصلت لعلامة فشل كدابة (أو تتبعت تاني وتتكرر).
-          // العدّاد بقى للسيرفر لما يرد صريح «مش موجودة» بس.
+          // العدّاد بقى للسيرفر لما يرد صريح «مش موجودة» بس، والقرار كله
+          // في `reconcileDecision` عشان يبقى له تست.
+          if (reconcileDecision(
+                error: true,
+                serverSaysMissing: false,
+                inOutbox: false,
+                previousMisses: _reconcileFailures[id] ?? 0,
+                maxMisses: maxReconcileFailures,
+              ) ==
+              ReconcileAction.markFailed) {
+            setState(() => _markOutgoing(id, MessageStatus.failed));
+          }
           continue;
         }
         if (!mounted) return;
@@ -2850,9 +2862,18 @@ class _ChatScreenState extends State<ChatScreen>
         // السيرفر رد صريح إنها مش موجودة، ومش في الطابور. بنستنى
         // [maxReconcileFailures] إجابات صريحة زي دي قبل ما نعلّمها فاشلة،
         // عشان سباق وصول متأخر ما يحرقهاش من أول مرة.
-        final int misses = (_reconcileFailures[id] ?? 0) + 1;
-        _reconcileFailures[id] = misses;
-        if (misses < maxReconcileFailures) continue;
+        final int previous = _reconcileFailures[id] ?? 0;
+        final ReconcileAction action = reconcileDecision(
+          error: false,
+          serverSaysMissing: true,
+          inOutbox: false,
+          previousMisses: previous,
+          maxMisses: maxReconcileFailures,
+        );
+        if (action == ReconcileAction.keepWaiting) {
+          _reconcileFailures[id] = previous + 1;
+          continue;
+        }
         // ما وصلتش السيرفر ومش في الطابور: خلاص، مش هتتبعت لوحدها.
         setState(() => _markOutgoing(id, MessageStatus.failed));
       }
