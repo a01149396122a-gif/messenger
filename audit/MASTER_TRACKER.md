@@ -64,6 +64,21 @@
 | H-PAGE-01 | تحميل صفحة تانية في قايمة المحادثات بيهزّ موضع المستخدم | `_loadMoreChats` (`chat_list_screen.dart:1997-2026`) بيضم الصفحة الجديدة ثم `_sortChats` على القايمة كلها جوه `setState`، والفوتر بيطلب الصفحة من `itemBuilder` (`4805-4810`) | **SOURCE_ONLY**. اتكتب تست `test/chat_list_pagination_scroll_test.dart` بيقيس إن الصف الظاهر مايتحركش أكتر من 1px. النتيجة من CI هي الحكم |
 | H-OFFLINE-01 | انقطاع الشبكة بيحوّل رسالة مصيرها مجهول لفشل نهائي | الكود بيفرّق: `serverRejection` = `PostgrestException` **ومن غير** `isTokenError` و`isOfflineError` (`outbox_flusher.dart:655-672`)، والتعليق بيسجل إن ده كان عيب واتصلح. انقطاع الشبكة بيروح لـ`postpone` بـbackoff مش `fail` | **SOURCE_ONLY، والكود بيقول إنه محلول**. فاضل تست بيثبت التصنيف |
 
+## و. بنود السجل اللي اتقفلت أو اتأكدت بعد مراجعة مصدر أعمق
+
+| ID | الحكم | الدليل |
+|---|---|---|
+| GROUPS-003 | **منفذ**: «مغادرة المجموعة» بقت في قايمة المحادثة نفسها. «حذف المجموعة» متعمّد عدم إضافته (مفيش API في `ChatRepository`؛ `deleteChat` بتحذف من عندي بس) | `lib/features/chat/chat_screen.dart:12546-12556` والتعليق فوق البند |
+| POLICY-001 | **مؤكد، الكود جاهز، مش منفذ**: شرط `chats.type='direct'` ناقص من `call_sessions_insert`. إشارات المكالمة محصورة بالفعل على المشاركين بـ`is_call_participant` | `supabase/patch_079_voice_calls.sql:116-130` مقابل `supabase/patch_180_call_direct_only.sql` (جاهز + `_ROLLBACK`) |
+| BUILD-014 | **مؤكد من ناحيتنا**: بيئة الشغل هنا مفيهاش Flutter/Dart، فأي إصلاح بيتحقق على CI بعد الدفع مش قبلها | `command -v flutter dart` فاضي |
+| H-OFFLINE-01 | **محلول في الكود**: `serverRejection` بيستثني `isOfflineError` و`isTokenError` | `lib/data/outbox_flusher.dart:655-672` |
+
+## ز. قواعد الريبو اللي لازم تتنفذ قبل أي دفع
+
+1. كل ملف `supabase/patch_*.sql` لازم يكون معاه `<name>_ROLLBACK.sql`، وإلا `agent-guard` بيفشل (`MISSING ROLLBACK`).
+2. `test.yml` بيشغّل السويت الكاملة على PR لـ`main` و`ui/**` و`audit/**` (اتوسّع في `9516c997`).
+3. `android-release.yml` بيبني APK بس لو نفس الـSHA عنده رن أخضر لـ`test.yml`.
+
 ---
 
 ## قيود البيئة (مؤكدة، بتغيّر شكل التنفيذ)
