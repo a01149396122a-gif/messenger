@@ -151,7 +151,9 @@ void main() {
     await _pump(tester);
     expect(find.text('المؤرشفة'), findsNothing, reason: 'مفيش مؤرشف لسه');
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('أرشفة'));
+    // الليبل في الكود «أرشفة الدردشة» (`chat_list_screen.dart:873`)؛ التست
+    // كان بيدوّر على «أرشفة» فبيفشل عند اللمسة قبل ما يوصل لصف الأرشيف.
+    await tester.tap(find.text('أرشفة الدردشة'));
     await tester.pumpAndSettle();
     expect(find.text('المؤرشفة'), findsOneWidget,
         reason: 'الصف ظهر بعد الأرشفة (مش مربوط بحالة وقت الفتح)');

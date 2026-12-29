@@ -12579,6 +12579,9 @@ class _ChatScreenState extends State<ChatScreen>
     bool submenu = false,
   }) =>
       PopupMenuItem<String>(
+        // مفتاح ثابت لكل بند: التستات كانت بتدوّر على النص العربي، وأي تغيير
+        // في صياغة الليبل كان بيكسرها من غير ما يكون فيه عيب منتج.
+        key: ValueKey<String>('chat_menu_$value'),
         value: value,
         height: 40, // design-lint: ok (ارتفاع بند قائمة واتساب)
         padding: const EdgeInsets.symmetric(horizontal: Space.u16),

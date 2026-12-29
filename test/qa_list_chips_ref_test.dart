@@ -184,7 +184,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('أضف للمفضلة'));
+    // الليبل في الكود «إضافة إلى المفضلة» (`chat_list_screen.dart:887`).
+    await tester.tap(find.text('إضافة إلى المفضلة'));
     await tester.pumpAndSettle();
     expect(ChatFavouritesStore.instance.contains('c1'), isTrue);
     // نقفل وضع التحديد ونفلتر على المفضلة.
