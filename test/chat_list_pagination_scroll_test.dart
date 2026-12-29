@@ -73,6 +73,12 @@ void main() {
     }
     await tester.pump();
 
+    // سكون كامل قبل أي قياس: الصفوف بتدخل بتدرّج (`StaggerIn`، تأخير لكل
+    // صف)، فالقياس قبل ما التدرّج يخلص بيقيس أنيميشن مش حركة قايمة. ده كان
+    // سبب 3.99px في أول تشغيل، مش عيب منتج.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+
     final List<String> calls = repo.calls
         .where((String c) => c.startsWith('loadChats:'))
         .toList();
