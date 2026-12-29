@@ -14,6 +14,9 @@
 | PERF-006 / CHAT-018 | قائمة الدردشات / الترقيم | أداء | P1 | B | `lib/data/supabase_chat_repository.dart:900-962` | الـkeyset مبني على `(last_message_at, id)` واللوج بيطبع `chat_list rows=… keyset=…` | Lead | VERIFIED_FIXED (كود)، محتاج قياس زمن |
 | STICKERS-014 | لوحة الملصقات | شكل | P2 | A | `lib/features/chat/sticker_picker_sheet.dart:86` `gridColumns = 5` + حساب عرض الخلية من `usable / gridColumns` | خمس أعمدة ثابتة في مركز واحد للمقاسات | Lead | VERIFIED_FIXED (كود) |
 | BUILD-013 / BUILD-016 | بوابات البناء | اختبارات | P2 | A | `test/sticker_search_test.dart`, `test/sticker_search_filter_test.dart`, `test/in_chat_search_behavior_test.dart`, `test/search_jump_test.dart` | التستات المطلوبة موجودة في الشجرة، فالادعاء بأنها ناقصة غلط | Lead | غلط في البروتوكول (البند مش عيب) |
+| OUTBOX-002 | الطابور / الإرسال | وظيفة داخلية | P1 | B | `lib/data/outbox.dart:118-142` (المفتاح `clientMsgId`) + `supabase/patch_002_hardening.sql:26-30` (فهرس فريد جزئي على `sender_id, client_msg_id`) | الحل موجود: كل رسالة ليها معرّف عميل والسيرفر بيرفض التكرار | Lead | VERIFIED_FIXED (كود + SQL) |
+| POLICY-002 | وسائط الحالة | أمان | P0 | A | `supabase/functions/media-read-url/index.ts:185-196` بينادي `can_see_status_for`، و`supabase/patch_100_status_media_auth.sql:29-75` بيطبّق الحظر في الاتجاهين + `is_allowed` + جمهور `everyone/contacts` + اشتراك محادثة | الحل موجود لجمهور `everyone` و`contacts`. **الفجوة الحقيقية أضيق من ادعاء البروتوكول:** مفيش معالجة لجمهور `only`/`except`، فلو التطبيق بيدعمهم النتيجة رفض مش تسريب | Lead | OPEN (نطاق أضيق) |
+| STICKERS-024 | الملصقات / القاعدة | بيانات | P2 | A | `supabase/patch_023_stickers.sql:89` فهرس `(pack_id, position)` **مش فريد**، و`patch_140_stickers_pack_and_edit.sql:177` بيحسب `max(position)+1` | رفع متزامن لحزمة واحدة ينتج نفس الترتيب. الترقيع: قيد فريد + `on conflict` | Lead | OPEN |
 
 ## ب. بنود مؤكدة مفتوحة (العيب موجود فعلًا)
 
