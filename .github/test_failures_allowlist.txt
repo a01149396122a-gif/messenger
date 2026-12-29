@@ -126,11 +126,9 @@ test/reactions_reply_test.dart :: ReplySnapshot الرسالة المحذوفة 
 test/golden_palette_shots_test.dart :: golden palette
 test/chat_menu_scroll_test.dart :: قائمة ⋮ على ٣٢٠ بتتسحب بالماوس وآخر بند بيوصل
 test/design_lint_test.dart :: مفيش قيم بصرية مثبتة بره ملفات الإعداد
-test/design_lint_test.dart :: مفيش أرقام مقاسات جديدة في الشاشات (ratchet)
 test/header_320_test.dart :: 320 × 1.3: أول ضغطة على ⋮ تفتح قائمتها
 test/header_320_test.dart :: 320 × 2.0: أول ضغطة على ⋮ تفتح قائمتها
 test/header_320_test.dart :: 320: «بحث في المحادثة» موجود في قائمة ⋮
-test/lists_settings_test.dart :: الترتيب: «المجموعات» تطلع فوق «غير مقروءة» وتتحفظ
 test/settings_functional_audit_test.dart :: كل صف في الشاشة الرئيسية بيفتح شاشته الحقيقية
 test/settings_functional_audit_test.dart :: قفل التطبيق: الضغط بيفتح خطوة تأكيد مش بيقفل من غير رقم
 test/settings_functional_audit_test.dart :: فترة السماح في قفل التطبيق بتتحفظ
@@ -190,8 +188,6 @@ test/voice_composer_shots_test.dart :: شريط جديد فاضي
 test/edit_message_test.dart :: تعديل رسالتي: الحوار بيفتح بالنص القديم والحفظ بيغيّر الفقاعة
 test/group_info_menu_shots_test.dart :: ⋮ مفتوح — 412
 test/group_info_menu_shots_test.dart :: شاشة تعديل الاسم — 412
-test/sticker_panel_audit_test.dart :: أرقام APK: اللوحة 230dp وشريط التابات 44dp
-test/sticker_panel_audit_test.dart :: زرار الاستيراد متوصّل فعلًا (مش زرار ميت)
 test/media_viewer_desktop_test.dart :: السحب بالماوس بيقلّب الصورة
 test/media_viewer_desktop_test.dart :: السحب باللمس لسه شغال
 test/media_viewer_desktop_test.dart :: سهم الكيبورد بيقلّب (شمال = التالي في RTL)
@@ -227,7 +223,6 @@ test/media_drag_dismiss_test.dart :: السحب مش بيمنع التنقّل �
 test/wa_call_screen_numbers_test.dart :: مفيش نص تحت أزرار المكالمة
 test/wa_call_screen_numbers_test.dart :: هوامش الصف ٨ والفاصل ٠٫٥ وحشو الهيدر ١٦
 test/motion_perf_test.dart :: لقطات الحركة
-test/image_send_compression_test.dart :: ملف أكبر من السقف: رسالة بالحجم والحد قبل الرفع
 test/qa_list_chips_ref_test.dart :: R3 «+» بيفتح شاشة القوائم
 test/qa_list_chips_ref_test.dart :: R7 «أضف للمفضلة» بتضيف والشريحة بتفلتر
 test/media_send_shots_test.dart :: شيت الصورة
@@ -297,7 +292,6 @@ test/profile_avatar_test.dart :: من غير صورة: أيقونة الشخص،
 test/settings_search_shots_test.dart :: بحث بنتيجة
 test/settings_search_shots_test.dart :: بحث بدون نتيجة
 test/sticker_long_press_test.dart :: الضغط المطوّل بيفتح شيت فيه الصفوف الحقيقية بس
-test/sticker_long_press_test.dart :: نقل إلى الأعلى بيحفظ الترتيب بالحزمة الأولى
 test/sign_in_field_shots_test.dart :: حقول الدخول 320 نهاري
 test/sign_in_field_shots_test.dart :: حقول الدخول 320 ليلي
 test/sign_in_field_shots_test.dart :: حقول الدخول 412 نهاري
@@ -305,7 +299,6 @@ test/sign_in_field_shots_test.dart :: حقول الدخول 412 ليلي
 test/manual_unread_cleared_test.dart :: الشاشة بتشيل العلامة في التلات حالات
 test/status_mute_failure_test.dart :: فشل الكتم بيقول للمستخدم بدل ما الاستثناء يطير
 test/user_avatar_test.dart :: الصورة الافتراضية جروب بلا صورة: أيقونة مجموعة رمادية زي واتساب
-test/sticker_import_test.dart :: الشيت شيت الملصقات بيعرض الحزمة المدمجة من غير أي باكت سيرفر
 test/group_parity_render_test.dart :: معلومات المجموعة — داكن 412
 test/group_parity_render_test.dart :: مجموعة جديدة — اختيار الأعضاء — داكن 412
 test/group_parity_render_test.dart :: مجموعة جديدة — الاسم — داكن 412
@@ -338,8 +331,8 @@ test/press_shots_test.dart :: chips_idle
 test/press_shots_test.dart :: chips_held
 test/press_shots_test.dart :: quick_held
 test/media_limits_table_parity_test.dart :: ترتيب المسار: تحويل قبل فحص حد الصورة
-test/media_storage_test.dart :: الملف الكبير = فشل دائم برسالة عربية
-test/permissions_files_test.dart :: الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠
-test/permissions_files_test.dart :: رسالة «الملف كبير» بتقول الحد الحقيقي مش ١٠ ميجا
-test/video_support_test.dart :: الصورة ٢٠٠ والفيديو ١٥٠
-test/video_support_test.dart :: فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح
+test/media_storage_test.dart :: تصنيف أخطاء الرفع الملف الكبير = فشل دائم برسالة عربية
+test/permissions_files_test.dart :: حد المرفق الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠
+test/permissions_files_test.dart :: حد المرفق رسالة «الملف كبير» بتقول الحد الحقيقي مش ١٠ ميجا
+test/video_support_test.dart :: حد الحجم الصورة ٢٠٠ والفيديو ١٥٠
+test/video_support_test.dart :: الطابور فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح
