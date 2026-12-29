@@ -24,28 +24,26 @@ jobs:
     if: github.head_ref == 'audit/prod-readiness'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: تنبيه لو السيكرت مش موجود
+        if: env.DB_URL == ''
+        run: |
+          echo "::warning::SUPABASE_DB_URL مش موجود في سيكرتس الريبو — الباتش ما اتطبقش والفحص ما اتعملش."
+
       - name: تطبيق الباتش وطباعة السياسة
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        if: env.DB_URL != ''
         run: |
           set -euo pipefail
-          if [ -z "${DB_URL:-}" ]; then
-            # السيكرت مش متظبط في الريبو، فمفيش أي طريقة تنفيذ من هنا.
-            # تحذير مش فشل: الفشل هنا بيبان كأنه فشل كود، وهو مش كود.
-            echo "::warning::SUPABASE_DB_URL مش موجود في سيكرتس الريبو — الباتش ما اتطبقش والفحص ما اتعملش."
-            echo "DB_VERIFY_SKIPPED_NO_SECRET"
-            exit 0
-          fi
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/patch_180_call_direct_only.sql
           echo "--- call_sessions_insert بعد الباتش ---"
           psql "$DB_URL" -Atc "select policyname || ' | ' || cmd || ' | ' || coalesce(with_check,'-') from pg_policies where schemaname='public' and tablename='call_sessions' and policyname='call_sessions_insert';"
 
       - name: تجربة إدخال في محادثة فردية (المفروض تنجح)
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        if: env.DB_URL != ''
         run: |
           set -euo pipefail
           row=$(psql "$DB_URL" -Atc "select c.id || ' ' || m1.user_id || ' ' || m2.user_id
@@ -68,8 +66,7 @@ jobs:
           echo "DIRECT_INSERT_ALLOWED"
 
       - name: تجربة إدخال في محادثة مجموعة (المفروض تترفض)
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        if: env.DB_URL != ''
         run: |
           set -uo pipefail
           row=$(psql "$DB_URL" -Atc "select c.id || ' ' || m1.user_id || ' ' || m2.user_id
