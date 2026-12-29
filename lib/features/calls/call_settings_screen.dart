@@ -7,6 +7,7 @@ import '../../data/crash_reporting.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_kit.dart';
 import '../settings/settings_widgets.dart';
+import 'call_favourites_screen.dart';
 import 'call_kit_service.dart';
 import 'call_ringtone_screen.dart';
 import 'call_sound_prefs.dart';
@@ -114,6 +115,19 @@ class _CallSettingsScreenState extends State<CallSettingsScreen> {
                       subtitle: 'بتسمعها قبل ما تختارها',
                       value: _ringtoneLabel,
                       onTap: _openRingtone,
+                    ),
+                    // المفضلة كانت بتتفتح من أيقونة النجمة في شريط لوحة
+                    // الأرقام، والشريط بقى زي واتساب (رجوع + عنوان) فالأيقونة
+                    // اتشالت. الصف ده بيسدّ الطريق الوحيد الباقي للشاشة.
+                    SettingsTile(
+                      icon: Icons.star_outline_rounded,
+                      title: 'المفضلة',
+                      subtitle: 'الناس اللي بتتصل بيهم بضغطة من لوحة الأرقام',
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CallFavouritesScreen(),
+                        ),
+                      ),
                     ),
                     ValueListenableBuilder<bool>(
                       valueListenable: settings.callVibrate,

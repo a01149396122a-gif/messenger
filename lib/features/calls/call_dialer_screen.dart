@@ -9,15 +9,11 @@ import '../../data/chat_repository.dart';
 import '../../design/app_design.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/supabase_chat_repository.dart';
-import '../../design/app_motion.dart';
 import '../../theme/call_tokens.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart' show VoiceCall;
-import 'call_favourites_screen.dart';
-import '../contacts/contacts_screen.dart';
 import '../contacts/contacts_store.dart';
-import 'call_ringtone_screen.dart';
 import 'favourites_store.dart';
 
 /// نتيجة البحث عن رقم: مين صاحبه وأي محادثة نبدأ منها المكالمة.
@@ -309,34 +305,10 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     final c = context.colors;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: SettingsAppBar(
-        'لوحة الأرقام',
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'جهات الاتصال',
-            icon: const Icon(Icons.contacts_outlined),
-            onPressed: () => Navigator.of(context).push(
-              AppPageRoute<void>(builder: (_) => const ContactsScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'المفضلة',
-            icon: const Icon(Icons.star_outline_rounded),
-            onPressed: () => Navigator.of(context).push(
-              AppPageRoute<void>(
-                builder: (_) => const CallFavouritesScreen(),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'نغمة الرنين',
-            icon: const Icon(Icons.music_note_outlined),
-            onPressed: () => Navigator.of(context).push(
-              AppPageRoute<void>(builder: (_) => const CallRingtoneScreen()),
-            ),
-          ),
-        ],
-      ),
+      // شريط زي واتساب بالظبط: رجوع + عنوان، مفيش أيقونات زيادة
+      // (`WDSToolbar` في `res/idj.xml`). جهات الاتصال ليها تاب، ونغمة
+      // الرنين في إعدادات المكالمات، والمفضلة من شريط المفضلة تحت الرقم.
+      appBar: SettingsAppBar('لوحة الأرقام'),
       // عمود بعرض أقصى ومتوسّط: على الشاشات العريضة لوحة الأرقام كانت
       // بتتفرد على العرض كله (٤ أعمدة متباعدة على ١٢٨٠). نفس سقف عمود
       // النماذج (`Layout.maxWidthForm`).
@@ -361,20 +333,44 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   onLongPress: () => unawaited(_paste()),
                   behavior: HitTestBehavior.opaque,
                   child: SizedBox(
+                // حقل الرقم: 26% من ارتفاع الشاشة — نفس `Guideline`
+                // (0x7f0b1c65) في `res/idj.xml` عند واتساب، والرقم
+                // ملزوق تحت عشان اللوحة تبدأ عند الحد ده بالظبط.
+                height: MediaQuery.sizeOf(context).height *
+                    CallTokens.dialerKeypadTopFraction,
                 width: double.infinity,
-                child: Text(
-                  _number.isEmpty ? '' : _number,
-                  key: const Key('dialpad-display'),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    fontSize: CallTokens.dialpadDisplaySize,
-                    fontWeight: FontWeight.w300,
-                    height: 1 + (CallTokens.dialpadDisplayLineSpacing / CallTokens.dialpadDisplaySize),
-                    color: c.textPrimary,
-                  ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    // `DialerNumberView`: 36sp وسط الشاشة (0x7f070562).
+                    Text(
+                      _number,
+                      key: const Key('dialpad-display'),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: CallTokens.dialerNumberSize,
+                        fontWeight: FontWeight.w400,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    // التلميح: 12sp وفوقه 24dp (0x7f070566).
+                    if (_number.isEmpty)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                            top: CallTokens.dialerHintTopGap),
+                        child: Text(
+                          'أدخل اسم جهة الاتصال أو رقمها',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: CallTokens.dialerHintSize,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                   ),
                 ),
@@ -406,7 +402,15 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                 ],
               ),
             Expanded(child: _pad(context)),
-            _actions(context),
+            // صف الأزرار عند 90% من ارتفاع الشاشة (`Guideline` 0x7f0b1c5c)
+            // بدل ما يلزق في آخر الشاشة ويسيب الفراغ الميت فوقه.
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                bottom: MediaQuery.sizeOf(context).height *
+                    (1 - CallTokens.dialerActionsTopFraction),
+              ),
+              child: _actions(context),
+            ),
           ],
         ),
           ),
@@ -478,14 +482,21 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     // الأرقام لازم تفضل 1-2-3 من الشمال لليمين مهما كانت لغة الواجهة:
     // الذاكرة العضلية للمستخدم مبنية على الترتيب ده، وفي RTL كان بيطلع
     // 3-2-1 وده بيكسر الاتصال من اللوحة.
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Column(
+    // الارتفاع المثالي 88dp، لكن لو الشاشة قصيرة (بعد حقل 26% وصف
+    // الأزرار 90%) الصفوف بتقصر بالتساوي بدل ما تعمل overflow.
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double rowHeight =
+            (constraints.maxHeight / CallTokens.dialpadRows)
+                .clamp(0.0, CallTokens.dialpadKeyHeight);
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         for (int row = 0; row < CallTokens.dialpadRows; row++)
           SizedBox(
-            height: CallTokens.dialpadKeyHeight,
+            height: rowHeight,
             child: Row(
               children: <Widget>[
                 for (int col = 0; col < CallTokens.dialpadCols; col++)
@@ -507,7 +518,9 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             ),
           ),
       ],
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -579,6 +592,11 @@ class _DialKey extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       customBorder: const CircleBorder(),
+      // الدايرة الرمادية اللي كانت بتفضل على ٨ و# هي `highlight` بتاعة
+      // الـInkWell اللي بتعلق بعد أول ضغطة. واتساب بيرسم موجة بتنتهي،
+      // مفيش خلفية ثابتة — فالتظليل بيتقفل والموجة بتفضل.
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
