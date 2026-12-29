@@ -79,19 +79,28 @@ void main() {
     expect(calls, contains('loadChats:50'),
         reason: 'الفوتر لازم يطلب الصفحة التانية بـoffset ٥٠');
 
-    // بنقيس صف ظاهر قبل ما الصفحة الجديدة تترسم.
-    final Finder anchor = find.text('فريق 60');
-    expect(anchor, findsOneWidget,
-        reason: 'صف من الصفحة الأولى لازم يكون ظاهر عشان نقيس عليه');
-    final Offset before = tester.getTopLeft(anchor);
+    // بنقيس صف من **الصفحة الأولى** (١..٥٠): هو اللي المفروض يفضل مكانه لما
+    // الصفحة التانية تتضاف تحته. النسخة الأولى قاست على «فريق 60» وهو من
+    // الصفحة التانية، فمش موجود أصلًا وقت القياس وكان فشل تجهيز مش عيب.
+    String? anchorText;
+    for (final int i in <int>[50, 49, 48, 47, 46, 45]) {
+      if (find.text('فريق $i').evaluate().isNotEmpty) {
+        anchorText = 'فريق $i';
+        break;
+      }
+    }
+    expect(anchorText, isNotNull,
+        reason: 'لازم يبقى فيه صف من الصفحة الأولى ظاهر عشان نقيس عليه');
+    final Offset before = tester.getTopLeft(find.text(anchorText!));
 
-    // نخلّي الطلب يخلص والـsetState يترسم.
+    // نخلّي طلب الصفحة التانية يخلص والـsetState يترسم.
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
 
-    final Offset after = tester.getTopLeft(anchor);
+    final Offset after = tester.getTopLeft(find.text(anchorText));
     expect((after.dy - before.dy).abs(), lessThan(1.0),
-        reason: 'الصف اللي قدام المستخدم اتحرك ${(after.dy - before.dy).abs()}px '
-            'بعد تحميل الصفحة التانية — القايمة بتتزحزح تحت إيده');
+        reason: 'الصف اللي قدام المستخدم اتحرك '
+            '${(after.dy - before.dy).abs()}px بعد تحميل الصفحة التانية '
+            '— القايمة بتتزحزح تحت إيده');
   });
 }
