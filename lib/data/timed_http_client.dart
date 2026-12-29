@@ -128,3 +128,58 @@ Future<void> warmUpSupabaseConnection(
     unawaited(PerfLog.record('net_warm_failed', watch.elapsedMilliseconds));
   }
 }
+
+/// يمسك عميل Supabase نفسه عشان أول تركيز على الكومبوزر يجهّز الاتصال
+/// قبل ما المستخدم يضغط إرسال. المحاولة غير حاجبة وفاشلة بأمان.
+abstract final class SupabaseConnectionWarmup {
+  static http.Client? _client;
+  static String? _baseUrl;
+  static Future<void>? _inFlight;
+  static bool _composerFocusUsed = false;
+
+  static void configure({
+    required http.Client client,
+    required String baseUrl,
+  }) {
+    _client = client;
+    _baseUrl = baseUrl;
+    _inFlight = null;
+    _composerFocusUsed = false;
+  }
+
+  static Future<void> warmAtBoot() => _start();
+
+  /// تشغيل مرة واحدة عند أول تركيز، باستخدام نفس بركة الاتصالات.
+  static Future<void> onFirstComposerFocus() {
+    if (_composerFocusUsed) return Future<void>.value();
+    _composerFocusUsed = true;
+    return _start();
+  }
+
+  static Future<void> _start() {
+    final http.Client? client = _client;
+    final String? baseUrl = _baseUrl;
+    if (client == null || baseUrl == null || baseUrl.isEmpty) {
+      return Future<void>.value();
+    }
+    final Future<void>? inFlight = _inFlight;
+    if (inFlight != null) return inFlight;
+    late final Future<void> tracked;
+    tracked = warmUpSupabaseConnection(
+      client,
+      baseUrl: baseUrl,
+    ).whenComplete(() {
+      if (identical(_inFlight, tracked)) _inFlight = null;
+    });
+    _inFlight = tracked;
+    return tracked;
+  }
+
+  @visibleForTesting
+  static void resetForTesting() {
+    _client = null;
+    _baseUrl = null;
+    _inFlight = null;
+    _composerFocusUsed = false;
+  }
+}

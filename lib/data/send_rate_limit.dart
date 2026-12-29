@@ -67,11 +67,11 @@ class SendRateLimit {
 
   static String? _raw(Object error) {
     if (error is PostgrestException) {
-      final details = error.details;
       final parts = <String>[
         error.code ?? '',
         error.message,
-        if (details != null) jsonEncode(details),
+        if (error.details != null) jsonEncode(error.details),
+        if (error.hint != null) error.hint!,
       ];
       return parts.join(' ');
     }
@@ -83,7 +83,8 @@ class SendRateLimit {
 
   static int? _secondsFrom(String raw) {
     // الشكل المتوقع: {"retry_after_seconds": 20} أو retry_after_seconds=20
-    final match = RegExp(r'retry_after_seconds"?\s*[:=]\s*(\d+)').firstMatch(raw);
+    final match =
+        RegExp(r'retry_after_seconds"?\s*[:=]\s*(\d+)').firstMatch(raw);
     if (match != null) return int.tryParse(match.group(1)!);
     return null;
   }

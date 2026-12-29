@@ -40,8 +40,9 @@ Widget _app(Widget home) => MaterialApp(
 
 /// بتبعت صورة من «المعرض» وبترجّع الرسالة اللي اتسجلت + الرفعات اللي حصلت.
 Future<({ChatMessage sent, List<PickedMedia> uploads})> _sendImage(
-  WidgetTester tester,
-) async {
+  WidgetTester tester, {
+  MediaUploadOverride? uploadOverride,
+}) async {
   final FakeRepository repo = FakeRepository(
     chats: <ChatSummary>[directChat()],
     messages: <String, List<ChatMessage>>{
@@ -58,14 +59,15 @@ Future<({ChatMessage sent, List<PickedMedia> uploads})> _sendImage(
         isImage: true,
         originalSize: 200 * 1024,
       );
-  MediaService.debugUpload = ({
-    required String chatId,
-    required String uid,
-    required PickedMedia media,
-  }) async {
-    uploads.add(media);
-    return 'chat-media/$chatId/$uid/${media.name}';
-  };
+  MediaService.debugUpload = uploadOverride ??
+      ({
+        required String chatId,
+        required String uid,
+        required PickedMedia media,
+      }) async {
+        uploads.add(media);
+        return 'chat-media/$chatId/$uid/${media.name}';
+      };
 
   tester.view.physicalSize = const Size(412, 915);
   tester.view.devicePixelRatio = 1;
@@ -143,6 +145,48 @@ void main() {
         reason: 'مسار المصغّرة في ميتاداتا الرسالة');
     expect(meta?['thumb'], isNot(meta?['path']),
         reason: 'الأصل والمصغّرة مسارين مختلفين: المعرض بينزّل المصغّرة بس');
+  });
+
+  testWidgets('رفع المصغّرة بيبدأ قبل اكتمال رفع الأصل', (tester) async {
+    ImageThumbnail.debugEncoder = ({
+      File? file,
+      Uint8List? bytes,
+      required String name,
+      required String mime,
+    }) async =>
+        CompressedImage(
+          bytes: Uint8List(1800),
+          name: ImageThumbnail.nameFor(name),
+          mime: 'image/webp',
+          size: 1800,
+          originalSize: 200 * 1024,
+        );
+
+    bool originalFinished = false;
+    bool thumbStartedBeforeOriginalFinished = false;
+    final result = await _sendImage(
+      tester,
+      uploadOverride: ({
+        required String chatId,
+        required String uid,
+        required PickedMedia media,
+      }) async {
+        if (media.name.endsWith('_thumb.webp')) {
+          thumbStartedBeforeOriginalFinished = !originalFinished;
+          return 'chat-media/$chatId/$uid/${media.name}';
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        originalFinished = true;
+        return 'chat-media/$chatId/$uid/${media.name}';
+      },
+    );
+
+    expect(result.sent.metadata?['thumb'], endsWith('_thumb.webp'));
+    expect(
+      thumbStartedBeforeOriginalFinished,
+      isTrue,
+      reason: 'رفع المصغّرة والأصل لازم يتداخلوا بدل انتظار الأصل أولًا',
+    );
   });
 
   testWidgets('فشل توليد المصغّرة مش بيمنع الإرسال', (tester) async {

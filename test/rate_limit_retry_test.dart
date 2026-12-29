@@ -54,12 +54,11 @@ void main() {
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
     );
-    // أول محاولة بترجع حد سرعة (ثانية واحدة، وهي أقل مدة بيقبلها
-    // SendRateLimit)، والتانية بتنجح.
+    // أول محاولة بتقرأ المهلة من hint: تلات ثواني، مش الافتراضي ٦٠.
     repo.sendErrors['استنى شوية'] = const PostgrestException(
       message: 'rate limited',
       code: '53400',
-      details: <String, dynamic>{'retry_after_seconds': 1},
+      hint: 'retry_after_seconds=3',
     );
 
     await tester.pumpWidget(chatApp(repo, directChat()));
@@ -79,13 +78,12 @@ void main() {
     expect(find.text('استنى شوية'), findsOneWidget,
         reason: 'الفقاعة لازم تفضل ظاهرة للمستخدم');
 
-    // التأجيل بيتقاس بساعة الحقيقة (DateTime.now)، بينما pump بيحرّك
-    // مؤقتات Flutter بس — فبنسيب ثانية حقيقية تعدي، وبعدها بنقدّم المؤقت
-    // الدوري (١٠ ثواني) عشان المحاولة تحصل لوحدها.
+    // المهلة ٣ ثواني حقيقية، وبعدها نحرّك مؤقت Flutter نفس المدة. لو
+    // رجعنا للافتراضي ٦٠ ثانية أو للمؤقت الدوري ١٠ ثواني الاختبار هيفشل.
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 1200)),
+      () => Future<void>.delayed(const Duration(milliseconds: 3200)),
     );
-    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(const Duration(milliseconds: 3200));
     await pumpFrames(tester, 40);
 
     expect(
@@ -97,8 +95,7 @@ void main() {
     expect(left, isEmpty, reason: 'بعد ما اتبعتت مش المفروض تفضل في الطابور');
   });
 
-  testWidgets('رسالة رفضها السيرفر: شريط «رفضها» بيظهر على طول',
-      (tester) async {
+  testWidgets('رفض السيرفر بيحفظ الرسالة فاشلة في الطابور', (tester) async {
     resetOutbox();
     final repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
@@ -118,8 +115,10 @@ void main() {
     await tester.tap(find.byIcon(Icons.send_rounded), warnIfMissed: false);
     await pumpFrames(tester, 60);
 
-    // المستخدم لازم يشوف إن فيه رسالة السيرفر رفضها من غير ما يعمل أي
-    // حاجة تانية (قبل كده الشريط كان بيستنى أول flush تاني).
-    expect(find.text('رسالة السيرفر رفضها'), findsOneWidget);
+    // الرسالة تفضل ظاهرة، وتتحفظ فاشلة بدل ما تتعاد تلقائيًا أو تضيع.
+    expect(find.text('هتفشل'), findsOneWidget);
+    final left = await Outbox.instance.forChat('chat-1');
+    expect(left, hasLength(1));
+    expect(left.single.failed, isTrue);
   });
 }

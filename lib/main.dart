@@ -154,16 +154,13 @@ Future<bool> _bootBeforeRunApp() async {
       // هو اللي النداءات الحقيقية بتلاقيه في البركة. عميل تاني معناه بركة
       // اتصالات تانية، والتحضير يبقى دفع تكلفة الاتصال مرتين.
       final http.Client supabaseClient = createSupabaseHttpClient();
-      // التحضير بيبدأ **قبل** `initialize` مش بعده: `initialize` نفسه
-      // بيعمل `recoverSession`، ولو التوكن منتهي بيروح `/auth/v1/token`
-      // قبل أول إطار — يعني أول نداء على السوكت البارد ممكن يكون هو مش
-      // اللقطة. بندي التحضير أولوية هنا، والاتنين على نفس البركة.
-      unawaited(
-        warmUpSupabaseConnection(
-          supabaseClient,
-          baseUrl: SupabaseConfig.supabaseUrl,
-        ),
+      SupabaseConnectionWarmup.configure(
+        client: supabaseClient,
+        baseUrl: SupabaseConfig.supabaseUrl,
       );
+      // التحضير بيبدأ قبل initialize وبنفس العميل اللي أول تركيز على
+      // الكومبوزر هيستخدمه مرة تانية قبل إرسال أول رسالة.
+      unawaited(SupabaseConnectionWarmup.warmAtBoot());
       await Supabase.initialize(
         url: SupabaseConfig.supabaseUrl,
         // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey

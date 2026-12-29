@@ -1147,6 +1147,9 @@ class MediaService {
     }
   }
 
+  /// حذف مصغّرة رُفعت لكن الرسالة الأصلية فشلت قبل ما تشير لها.
+  Future<void> deleteUploaded(String path) => activeMediaStorage.delete(path);
+
   /// نسخة من الصورة من غير ميتاداتا — أو null لو مفيش حاجة تتشال.
   ///
   /// PDF والفيديو وأي مستند مش صورة بيعدّوا زي ما هم: [supports] بيتأكد

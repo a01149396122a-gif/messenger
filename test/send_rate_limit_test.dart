@@ -3,6 +3,16 @@ import 'package:messenger/data/send_rate_limit.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  test('hint بتاعة السيرفر فيها ٣ ثواني لإعادة المحاولة', () {
+    final limit = SendRateLimit.from(const PostgrestException(
+      message: 'rate limited',
+      code: '53400',
+      hint: 'retry_after_seconds=3',
+    ));
+    expect(limit, isNotNull);
+    expect(limit!.retryAfter, const Duration(seconds: 3));
+  });
+
   test('53400 مع retry_after_seconds في التفاصيل', () {
     final limit = SendRateLimit.from(PostgrestException(
       message: 'rate limited',
@@ -11,7 +21,7 @@ void main() {
     ));
     expect(limit, isNotNull);
     expect(limit!.retryAfter, const Duration(seconds: 12));
-    expect(limit.message, 'استنى 12 ثانية وجرّب تاني');
+    expect(limit.message, 'استنى ١٢ ثانية وجرّب تاني');
   });
 
   test('53400 من غير رقم واضح = 60 ثانية (نافذة الحد دقيقة)', () {

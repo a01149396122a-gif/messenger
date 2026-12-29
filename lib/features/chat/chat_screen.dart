@@ -70,6 +70,7 @@ import '../../data/send_rate_limit.dart';
 import '../../data/saved_chat.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
+import '../../data/timed_http_client.dart';
 import '../../data/sticker_store.dart';
 import '../../data/stickers/local_sticker_upload.dart';
 import '../../data/sync_limits.dart';
@@ -948,9 +949,9 @@ class _ChatScreenState extends State<ChatScreen>
   final ValueNotifier<Set<String>> _liveOnline =
       ValueNotifier<Set<String>>(const <String>{});
 
-  /// مؤقت بيحاول يفرّغ الطابور كل 10 ثواني — بيشتغل بس لما يكون فيه
-  /// رسايل مستنية، عشان ما يفضلش يصحي الجهاز على الفاضي.
+  /// مؤقت إعادة المحاولة لأقرب موعد محفوظ في الطابور.
   Timer? _outboxRetry;
+  int _outboxRetryGeneration = 0;
   StreamSubscription<bool>? _networkSub;
 
   /// رجوع الاشتراك الحيّ (قناة المستخدم) بعد انقطاع.
@@ -1394,6 +1395,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// حد حقل الكتابة بيتحوّل ذهبي لما الحقل ياخد التركيز.
   void _onComposerFocusChanged() {
     if (!mounted || _composerFocused.value == _composerFocus.hasFocus) return;
+    if (_composerFocus.hasFocus) {
+      unawaited(SupabaseConnectionWarmup.onFirstComposerFocus());
+    }
     _composerFocused.value = _composerFocus.hasFocus;
   }
 
@@ -1464,6 +1468,7 @@ class _ChatScreenState extends State<ChatScreen>
     _readTimer?.cancel();
     _readRetry?.cancel();
     _outboxRetry?.cancel();
+    _outboxRetryGeneration++;
     unawaited(_networkSub?.cancel());
     unawaited(_webFiles?.cancel());
     unawaited(_reconnectSub?.cancel());
@@ -5449,19 +5454,40 @@ class _ChatScreenState extends State<ChatScreen>
     _syncOutboxRetryTimer();
   }
 
-  /// بيشغّل/بيقفل مؤقت المحاولة حسب وجود رسايل مستنية.
+  /// بيشغّل إعادة المحاولة عند أقرب موعد محفوظ في الطابور، بدل ما يسيب
+  /// حد السرعة ينتظر دورة المؤقت الدوري كل ١٠ ثواني.
   void _syncOutboxRetryTimer() {
-    final need = _outboxCount > 0 || _outboxFailed > 0;
-    if (need && _outboxRetry == null) {
-      _outboxRetry = Timer.periodic(const Duration(seconds: 10), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-        unawaited(_flushOutbox());
-        // الطابور فيه حاجة، فممكن يكون فيه فقاعة «بتتبعت» مستنية حسم.
-        unawaited(_reconcilePending());
-      });
-    } else if (!need && _outboxRetry != null) {
-      _outboxRetry!.cancel();
-      _outboxRetry = null;
-    }
+    final int generation = ++_outboxRetryGeneration;
+    _outboxRetry?.cancel();
+    _outboxRetry = null;
+    unawaited(() async {
+      final pending = await Outbox.instance.forChat(widget.chat.id);
+      if (!mounted || generation != _outboxRetryGeneration) return;
+      final DateTime now = widget.clock.now();
+      DateTime? nextAttempt;
+      for (final item in pending) {
+        if (item.failed || item.tooLarge || item.lostFile) continue;
+        final DateTime? dueAt = item.nextAttemptAt;
+        if (dueAt == null) continue;
+        if (nextAttempt == null || dueAt.isBefore(nextAttempt)) {
+          nextAttempt = dueAt;
+        }
+      }
+      if (nextAttempt == null) return;
+      final Duration delay = nextAttempt.difference(now);
+      final Duration wait = delay.isNegative
+          ? Duration.zero
+          : delay + const Duration(milliseconds: 5);
+      _outboxRetry = Timer(
+        wait,
+        () {
+          if (!mounted || generation != _outboxRetryGeneration) return;
+          _outboxRetry = null;
+          unawaited(_flushOutbox());
+          unawaited(_reconcilePending());
+        },
+      );
+    }());
   }
 
   /// إعادة محاولة رسالة فشلت — بنفس الـ client_msg_id عشان ما تتكررش.
@@ -9243,8 +9269,8 @@ class _ChatScreenState extends State<ChatScreen>
       label,
       () => _sendMedia(media, caption: caption, clientMsgId: clientId),
     );
-    // المصغّرة بتتولد بالتوازي مع رفع الأصل، والصور بس. أي فشل فيها بيرجّع
-    // null والإرسال بيكمل زي ما هو.
+    // المصغّرة بتتولد وتترفع بالتوازي مع الأصل. فشلها تحسين مفقود بس،
+    // مش فشل إرسال للصورة.
     final Future<CompressedImage?> thumbWork = media.isImage
         ? ImageThumbnail.generate(
             file: media.localFile,
@@ -9254,6 +9280,9 @@ class _ChatScreenState extends State<ChatScreen>
             originalSize: media.size,
           )
         : Future<CompressedImage?>.value();
+    final Future<String?> thumbUploadWork = media.isImage
+        ? _uploadImageThumb(thumbWork)
+        : Future<String?>.value();
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -9267,9 +9296,7 @@ class _ChatScreenState extends State<ChatScreen>
         },
         cancel: _pendingImages['local-$clientId']?.cancel,
       );
-      final String? thumbPath = media.isImage
-          ? await _uploadImageThumb(thumbWork)
-          : null;
+      final String? thumbPath = await thumbUploadWork;
       final typed = caption?.trim() ?? '';
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
@@ -9300,6 +9327,16 @@ class _ChatScreenState extends State<ChatScreen>
         await _discardTempAfterSend(media.localFile);
       }
     } catch (e) {
+      // لو الأصل فشل، المصغّرة ما تفضلش يتيمة في التخزين. التنضيف
+      // بيكمل في الخلفية عشان ما يزودش وقت إظهار فشل الرفع الأساسي.
+      unawaited(thumbUploadWork.then((String? thumbPath) async {
+        if (thumbPath == null) return;
+        try {
+          await MediaService.instance.deleteUploaded(thumbPath);
+        } catch (_) {
+          // فشل التنضيف ما يغيّرش نتيجة رفع الأصل.
+        }
+      }));
       if (!mounted) return;
       // المستخدم لغى بنفسه: الفقاعة بتتشال بهدوء، ومفيش رسالة فشل ولا
       // «إعادة محاولة» — الإلغاء قرار مش عطل.

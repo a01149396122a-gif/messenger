@@ -19,6 +19,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TimedHttpClient.debugFirstCallPath = null;
     TimedHttpClient.debugFirstCallMs = null;
+    SupabaseConnectionWarmup.resetForTesting();
   });
 
   test('التحضير بيبعت طلب واحد على /auth/v1/health', () async {
@@ -40,6 +41,32 @@ void main() {
       <String>['/auth/v1/health'],
       reason: 'التحضير لازم يبعت طلب واحد بس، وعلى أرخض مسار متاح',
     );
+  });
+
+  test('أول تركيز على الكومبوزر يعيد تسخين نفس العميل مرة واحدة', () async {
+    final List<String> paths = <String>[];
+    final http.Client mock = MockClient((http.Request request) async {
+      paths.add(request.url.path);
+      return http.Response('{"version":"test"}', 200);
+    });
+    // نمرر mock client نفسه اللي يمثل عميل Supabase المشترك.
+    SupabaseConnectionWarmup.configure(
+      client: mock,
+      baseUrl: 'https://demo.supabase.co',
+    );
+
+    await SupabaseConnectionWarmup.warmAtBoot();
+    await SupabaseConnectionWarmup.onFirstComposerFocus();
+    await SupabaseConnectionWarmup.onFirstComposerFocus();
+
+    expect(
+        paths,
+        <String>[
+          '/auth/v1/health',
+          '/auth/v1/health',
+        ],
+        reason: 'الإقلاع مرة، وأول تركيز مرة، والتركيز التالي لا يكرر الطلب');
+    mock.close();
   });
 
   test('رد فاشل من التحضير ما بيرميش', () async {
@@ -79,21 +106,32 @@ void main() {
     );
   });
 
-  test('main بيبدأ التحضير قبل Supabase.initialize وعلى نفس العميل', () {
-    final String source = File('lib/main.dart').readAsStringSync();
-    final int warm = source.indexOf('warmUpSupabaseConnection(');
-    final int init = source.indexOf('await Supabase.initialize(');
-    expect(warm, greaterThan(0), reason: 'التحضير اتشال من الإقلاع');
-    expect(init, greaterThan(0));
-    expect(
-      warm,
-      lessThan(init),
-      reason: 'التحضير لازم يبدأ قبل initialize — وإلا `recoverSession` بيسبق على السوكت البارد',
+  test('المحادثة بتسخّن الاتصال عند أول تركيز على الكومبوزر', () {
+    final String source =
+        File('lib/features/chat/chat_screen.dart').readAsStringSync();
+    final int focus = source.indexOf('void _onComposerFocusChanged()');
+    final int warm = source.indexOf(
+      'SupabaseConnectionWarmup.onFirstComposerFocus()',
+      focus,
     );
+    final int close = source.indexOf('\n  }', focus);
+    expect(focus, greaterThan(0));
+    expect(warm, greaterThan(focus));
+    expect(close, greaterThan(warm));
+  });
+
+  test('الإقلاع بيبدأ التحضير قبل Supabase.initialize على العميل المشترك', () {
+    final String source = File('lib/main.dart').readAsStringSync();
+    final int warm = source.indexOf('SupabaseConnectionWarmup.warmAtBoot()');
+    final int configure = source.indexOf('SupabaseConnectionWarmup.configure(');
+    final int init = source.indexOf('await Supabase.initialize(');
+    expect(configure, greaterThan(0));
+    expect(warm, greaterThan(configure));
+    expect(warm, lessThan(init));
     expect(
-      RegExp(r'warmUpSupabaseConnection\(\s*supabaseClient,').hasMatch(source),
+      RegExp(r'client:\s*supabaseClient').hasMatch(source),
       isTrue,
-      reason: 'التحضير لازم يمشي على نفس عميل Supabase، مش عميل تاني ببركة اتصالات تانية',
+      reason: 'الإقلاع والتركيز لازم يستخدموا عميل Supabase نفسه',
     );
   });
 }
