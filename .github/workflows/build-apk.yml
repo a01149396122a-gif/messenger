@@ -126,7 +126,9 @@ jobs:
 
       # نفس التغطية الكاملة، بس مش بوابة: الفشل القديم يفضل ظاهر في اللوج
       # من غير ما يمنع بناء الـAPK.
+      # Skip the non-blocking full suite on manual preview builds; test.yml preflight remains unchanged.
       - name: full suite (non-blocking)
+        if: github.event_name != 'workflow_dispatch'
         continue-on-error: true
         run: flutter test
 
