@@ -24,10 +24,13 @@ class VoiceRecordHost extends StatefulWidget {
   const VoiceRecordHost({
     super.key,
     required this.controller,
+    this.recordingEnabled = true,
     required this.child,
   });
 
   final VoiceRecordController controller;
+  /// Text is present: the stable action is send, not a recording target.
+  final bool recordingEnabled;
   final Widget child;
 
   @override
@@ -72,7 +75,10 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
               // الكومبوزر — بما فيهم خانة الكتابة — كان بيبدأ الإيماءة،
               // وبعد ١٣٠ms التسجيل بيبدأ والشريط بيتحوّل لشريط تسجيل،
               // فالمستخدم اللي كان عايز يكتب كان بيلاقي نفسه بيسجّل.
-              if (!recording && !_insideMic(event.position)) return;
+              if (!recording &&
+                  (!widget.recordingEnabled || !_insideMic(event.position))) {
+                return;
+              }
               _armed = true;
               widget.controller.onPointerDown(event.position);
             },

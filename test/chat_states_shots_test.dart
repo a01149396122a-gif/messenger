@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
@@ -117,6 +118,36 @@ FakeRepository _repo(String state) {
     msg('m6', 6, 'الساعة ٧ في القهوة', today.add(const Duration(minutes: 9))),
   ];
 
+  if (state == 'chips') {
+    messages
+      ..clear()
+      ..addAll(<ChatMessage>[
+        ChatMessage(
+          id: 'voice-1',
+          chatId: 'chat-1',
+          seq: 1,
+          senderId: 'friend',
+          content: '',
+          type: 'voice',
+          createdAt: yesterday,
+          metadata: <String, dynamic>{
+            'path': 'chat-1/friend/voice.m4a',
+            'duration': 8,
+            'waveform': <int>[for (int i = 0; i < 48; i++) 20 + ((i * 17) % 70)],
+          },
+        ),
+        ChatMessage(
+          id: 'system-1',
+          chatId: 'chat-1',
+          seq: 2,
+          senderId: 'friend',
+          content: 'تم تشغيل الرسائل المختفية',
+          type: 'system',
+          createdAt: today,
+        ),
+      ]);
+  }
+
   if (state == 'long') {
     messages
       ..clear()
@@ -191,7 +222,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'battery_exemption_prompt_v1': true,
     });
+    MediaCache.debugResolver = (String path, String? bucketId) async => null;
   });
+  tearDown(() => MediaCache.debugResolver = null);
 
   Future<void> shot(
     WidgetTester tester, {
@@ -199,10 +232,11 @@ void main() {
     required double scale,
     required String state,
     required String name,
+    double height = 900,
     Brightness brightness = Brightness.dark,
     bool settle = true,
   }) async {
-    tester.view.physicalSize = Size(width, 900);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -224,6 +258,19 @@ void main() {
       matchesGoldenFile('shots/$name.png'),
     );
   }
+
+  testWidgets('chat visual fixes 360', (WidgetTester tester) async {
+    await shot(
+      tester,
+      width: 360,
+      height: 800,
+      scale: 1.0,
+      state: 'chips',
+      name: 'chat_visual_fixes_360',
+    );
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.send_rounded), findsNothing);
+  });
 
   testWidgets('chat state empty', (WidgetTester tester) async {
     await shot(tester, width: 412, scale: 1.0, state: 'empty', name: 'state_empty_412');

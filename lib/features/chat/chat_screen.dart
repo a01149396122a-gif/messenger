@@ -9477,7 +9477,6 @@ class _ChatScreenState extends State<ChatScreen>
       margin: const EdgeInsets.symmetric(vertical: Space.u8),
       // (ي): شريحة اليوم ارتفاعها 24، استدارة 6، وحشو 4×12.
       constraints: const BoxConstraints(minHeight: WaDateChip.height),
-      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(
         horizontal: WaDateChip.paddingH,
         vertical: WaDateChip.paddingV,
@@ -13315,7 +13314,9 @@ class _ChatScreenState extends State<ChatScreen>
                               children: [
                               if (showDay)
                                 _daySeparator(message.createdAt, message.id),
-                              if (albumSecond)
+                              if (message.type == 'system')
+                                _systemBubble(message)
+                              else if (albumSecond)
                                 const SizedBox.shrink()
                               else if (albumFirst && newer != null)
                                 _albumRow(message, newer)

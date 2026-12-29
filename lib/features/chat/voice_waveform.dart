@@ -70,6 +70,12 @@ class VoiceWaveform extends StatefulWidget {
   static const int _minBars = 8;
   static const int _maxBars = 48;
 
+  /// Neutral placeholder bars when extraction is unavailable. These are not
+  /// audio-derived samples, but playback progress still moves across them.
+  static const List<double> _fallbackSamples = <double>[
+    0.28, 0.52, 0.34, 0.72, 0.44, 0.86, 0.38, 0.61,
+  ];
+
   /// عدد الأعمدة اللي بياخدها عرض معيّن.
   static int barsForWidth(double width) =>
       (width / _barStride).floor().clamp(_minBars, _maxBars);
@@ -168,12 +174,15 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
         path: path,
         noOfSamples: 48,
       );
-      if (epoch == VoiceWaveform._epoch) VoiceWaveform._remember(path, data);
-      if (mounted && path == widget.path) setState(() => _samples = data);
+      final List<double> samples = data.isEmpty ? VoiceWaveform._fallbackSamples : data;
+      if (epoch == VoiceWaveform._epoch && data.isNotEmpty) {
+        VoiceWaveform._remember(path, samples);
+      }
+      if (mounted && path == widget.path) setState(() => _samples = samples);
     } catch (_) {
-      // الملف تلف أو المنصة رفضت: منرسمش موجة كدابة، بنسيب الشريط بس.
+      // Web/unsupported decoders may fail even when playback works.
       if (mounted && path == widget.path) {
-        setState(() => _samples = const <double>[]);
+        setState(() => _samples = VoiceWaveform._fallbackSamples);
       }
     }
   }

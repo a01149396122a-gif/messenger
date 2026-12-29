@@ -17,7 +17,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('الزرار يفضل إرسال بعد الضغط، ويرجع مايك بعد ما يخلص',
+  testWidgets('الزرار يبقى مايك بعد الإرسال، ويرجع سهم مع كتابة جديدة',
       (tester) async {
     final repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
@@ -39,12 +39,12 @@ void main() {
     // بنمسك الإرسال مفتوح عشان نشوف الحالة وهو لسه شغال.
     repo.sendGate = Completer<void>();
     await tester.tap(find.byIcon(Icons.send_rounded));
-    // بعد الضغط وقبل ما الإرسال يخلص: لسه إرسال، مش مايك.
+    // النص بيتفضى عند بدء الإرسال، فالفعل يرجع لمايك واحد حتى لو السيرفر
+    // لسه ماسك الطلب. الزرار نفسه يفضل مقفول طول ما الإرسال شغال.
     await tester.pump();
-    // 200ms: أنيميشن التبديل (150ms) يخلص فمفيش أيقونة قديمة معلّقة.
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byIcon(Icons.send_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.mic_rounded), findsNothing);
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.send_rounded), findsNothing);
 
     repo.sendGate!.complete();
     await tester.pumpAndSettle();

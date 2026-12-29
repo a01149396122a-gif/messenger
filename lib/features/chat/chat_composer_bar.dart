@@ -147,8 +147,16 @@ class ChatComposerBar extends StatelessWidget {
     final Widget bar = _buildBar(context);
     final VoiceRecordController? voice = this.voice;
     if (voice == null) return bar;
-    // المستمع الثابت: نوعه ومفتاحه ما بيتغيّرش مهما اتغيّر اللي تحته.
-    return VoiceRecordHost(controller: voice, child: bar);
+    // The host stays mounted; only mic arming changes when text appears.
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (BuildContext context, TextEditingValue value, Widget? _) =>
+          VoiceRecordHost(
+        controller: voice,
+        recordingEnabled: value.text.trim().isEmpty,
+        child: bar,
+      ),
+    );
   }
 
   Widget _buildBar(BuildContext context) {
@@ -298,84 +306,87 @@ class ChatComposerBar extends StatelessWidget {
                                 final bool emoji = AppSettingsStore
                                     .instance.emojiReplacement.value;
                                 return TextField(
-                              // التدقيق الإملائي: مدقّق النظام (أندرويد)
-                              // على النص اللي بيتكتب. بنفعّله بس لو المنصة
-                              // عندها مدقّق فعلاً — Flutter بيرمي خطأ لو
-                              // طلبنا التدقيق ومنصة زي الويب أو سطح المكتب
-                              // ماعندهاش خدمة تدقيق.
-                              spellCheckConfiguration: spell &&
-                                      WidgetsBinding.instance
-                                          .platformDispatcher
-                                          .nativeSpellCheckServiceDefined
-                                  ? const SpellCheckConfiguration()
-                                  : null,
-                              // استبدال النص برمز تعبيري: بيحوّل الرموز
-                              // المكتوبة (`:)` `<3`) لإيموجي وقت الكتابة.
-                              inputFormatters: emoji
-                                  ? const <TextInputFormatter>[
-                                      EmojiTextReplacement()
-                                    ]
-                                  : const <TextInputFormatter>[],
-                              controller: controller,
-                              focusNode: focusNode,
-                              onChanged: onChanged,
-                              minLines: 1,
-                              // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
-                              // جوّه بدل ما الكومبوزر ياكل الشاشة.
-                              // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
-                              // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
-                              maxLines: 6,
-                              // السقف اللي السيرفر بيفرضه على طول النص
-                              // (`kMaxMessageChars`).
-                              maxLength: kMaxMessageChars,
-                              // الإدخال نفسه بيتوقف عند السقف: لصق ١٠٠٠٠ حرف
-                              // كان بيدخل كله ويقفل الإرسال، والمستخدم يلاقي
-                              // نفسه محبوس يمسح ٦٠٠٠ حرف بإيده. `enforced`
-                              // بيقصّ اللصق عند الحد بدل ما يرفضه كله.
-                              maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                              // العدّاد الافتراضي بيترسم تحت الحقل وبيكبّر
-                              // الشريط دايماً. عدّادنا فوق الحقل وقرب السقف بس.
-                              buildCounter: _noCounter,
-                              textAlign: TextAlign.start,
-                              textDirection: dir,
-                              // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
-                              // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
-                              textInputAction: enterSends
-                                  ? TextInputAction.done
-                                  : TextInputAction.newline,
-                              onSubmitted: enterSends ? (_) => onSend() : null,
-                              style: TextStyle(
-                                fontSize:
-                                    ChatTypography.messageSize, // design-lint: ok
-                                height: ChatTypography.messageHeight,
-                                color: c.incomingText,
-                              ),
-                              decoration: InputDecoration(
-                                // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
-                                // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف
-                                // من كلمة مقطوعة.
-                                hintText:
-                                    MediaQuery.textScalerOf(context).scale(1) >
-                                        Layout.textScaleCompactThreshold
-                                    ? null
-                                    : 'مراسلة',
-                                hintMaxLines: 1,
-                                hintStyle: TextStyle(
-                                  fontSize:
-                                      ChatTypography.messageSize +
-                                      1, // design-lint: ok
-                                  height: ChatTypography.messageHeight,
-                                  color: c.secondaryText,
-                                ),
-                                filled: false,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: Space.u13,
-                                ),
-                              ),);
+                                  // التدقيق الإملائي: مدقّق النظام (أندرويد)
+                                  // على النص اللي بيتكتب. بنفعّله بس لو المنصة
+                                  // عندها مدقّق فعلاً — Flutter بيرمي خطأ لو
+                                  // طلبنا التدقيق ومنصة زي الويب أو سطح المكتب
+                                  // ماعندهاش خدمة تدقيق.
+                                  spellCheckConfiguration: spell &&
+                                          WidgetsBinding
+                                              .instance
+                                              .platformDispatcher
+                                              .nativeSpellCheckServiceDefined
+                                      ? const SpellCheckConfiguration()
+                                      : null,
+                                  // استبدال النص برمز تعبيري: بيحوّل الرموز
+                                  // المكتوبة (`:)` `<3`) لإيموجي وقت الكتابة.
+                                  inputFormatters: emoji
+                                      ? const <TextInputFormatter>[
+                                          EmojiTextReplacement()
+                                        ]
+                                      : const <TextInputFormatter>[],
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  onChanged: onChanged,
+                                  minLines: 1,
+                                  // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
+                                  // جوّه بدل ما الكومبوزر ياكل الشاشة.
+                                  // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
+                                  // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
+                                  maxLines: 6,
+                                  // السقف اللي السيرفر بيفرضه على طول النص
+                                  // (`kMaxMessageChars`).
+                                  maxLength: kMaxMessageChars,
+                                  // الإدخال نفسه بيتوقف عند السقف: لصق ١٠٠٠٠ حرف
+                                  // كان بيدخل كله ويقفل الإرسال، والمستخدم يلاقي
+                                  // نفسه محبوس يمسح ٦٠٠٠ حرف بإيده. `enforced`
+                                  // بيقصّ اللصق عند الحد بدل ما يرفضه كله.
+                                  maxLengthEnforcement:
+                                      MaxLengthEnforcement.enforced,
+                                  // العدّاد الافتراضي بيترسم تحت الحقل وبيكبّر
+                                  // الشريط دايماً. عدّادنا فوق الحقل وقرب السقف بس.
+                                  buildCounter: _noCounter,
+                                  textAlign: TextAlign.start,
+                                  textDirection: dir,
+                                  // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
+                                  // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
+                                  textInputAction: enterSends
+                                      ? TextInputAction.done
+                                      : TextInputAction.newline,
+                                  onSubmitted:
+                                      enterSends ? (_) => onSend() : null,
+                                  style: TextStyle(
+                                    fontSize: ChatTypography
+                                        .messageSize, // design-lint: ok
+                                    height: ChatTypography.messageHeight,
+                                    color: c.incomingText,
+                                  ),
+                                  decoration: InputDecoration(
+                                    // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
+                                    // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف
+                                    // من كلمة مقطوعة.
+                                    hintText: MediaQuery.textScalerOf(context)
+                                                .scale(1) >
+                                            Layout.textScaleCompactThreshold
+                                        ? null
+                                        : 'مراسلة',
+                                    hintMaxLines: 1,
+                                    hintStyle: TextStyle(
+                                      fontSize: ChatTypography.messageSize +
+                                          1, // design-lint: ok
+                                      height: ChatTypography.messageHeight,
+                                      color: c.secondaryText,
+                                    ),
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: Space.u13,
+                                    ),
+                                  ),
+                                );
                               },
                             );
                             final int length = value.text.length;
@@ -415,7 +426,8 @@ class ChatComposerBar extends StatelessWidget {
                                       softWrap: false,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 11, // design-lint: ok (عدّاد صغير جوه المكوّن)
+                                        fontSize:
+                                            11, // design-lint: ok (عدّاد صغير جوه المكوّن)
                                         height: 1.2,
                                         color: over
                                             ? context.colors.danger
@@ -458,20 +470,15 @@ class ChatComposerBar extends StatelessWidget {
                       'كاميرا',
                       onOpenCamera,
                     ),
-                    // الإرسال جوه الكبسولة جنب الحقل: بيوفّر عرض الشريط
-                    // اللي كان الزرار واخده بره، والحقل بيكسبه.
-                    _sendAction(context, c),
+                    // زر واحد ثابت: مايك للحقل الفاضي وسهم إرسال بعد الكتابة.
                   ],
                 ),
               ),
             ),
             const SizedBox(width: 0),
-            // المايك زرار منفصل بره الكبسولة على الشمال. الإرسال بقى جوه
-            // الكبسولة جنب الحقل (شوف آخر الـRow اللي فوق).
-            //
-            // VoiceMicAnchor: إيماءة التسجيل بتبدأ من الزرار ده بس — مش من
-            // الكبسولة ولا من خانة الكتابة (شوف VoiceRecordHost).
-            VoiceMicAnchor(child: _micAction(context, c, voice)),
+            // نفس مساحة اللمس بتفضل ثابتة، وVoiceRecordHost بيمنع تسجيل الصوت
+            // لما السهم ظاهر.
+            _composerAction(context, voice),
           ],
         ),
       ),
@@ -532,92 +539,72 @@ class ChatComposerBar extends StatelessWidget {
     );
   }
 
-  /// سهم الإرسال: ظاهر دايمًا وإنت في الشات.
-  ///
-  /// الحقل فاضي = الدايرة باهتة ومعطّلة ([ChatCircleAction.onPressed] بـnull
-  /// فما بتردّش على اللمس)، وأول حرف بيلوّنها. مش بيختفي ومش بيتحوّل لمايك.
-  Widget _sendAction(BuildContext context, AppChatColors c) {
+  /// زر واحد ثابت: مايك والحقل فاضي، وسهم إرسال بعد أول حرف.
+  /// مساحة اللمس ونوع الزر ما بيتغيّروش في إيماءة واحدة.
+  Widget _composerAction(
+    BuildContext context,
+    VoiceRecordController? voice,
+  ) {
+    final AppChatColors c = AppChatColors.of(context);
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
-      builder: (context, value, _) {
-        final hasText = value.text.trim().isNotEmpty;
-        return ChatCircleAction(
-          key: const ValueKey<String>('composer-send'),
-          size: _composerButton,
-          onPressed: hasText ? onSend : null,
-          // معطّل = نفس الدايرة بلون أهدى وظل منزوع، مش اختفاء.
-          background: hasText
-              ? context.p.accent
-              : context.p.accent.withValues(alpha: Opacities.a60),
-          shadow: hasText ? context.shadows.goldGlow : context.shadows.none,
-          semanticLabel: 'إرسال',
-          child: Icon(
-            Icons.send_rounded,
-            // ltr مقصودة: الأيقونة دي سهم بيشاور ناحية الإرسال. تحت RTL
-            // فلاتر بيقلبها فتطلع شايرة للشمال، وده عكس اللي المستخدم
-            // متوقعه (زي واتساب). الاتجاه بيتحدد للأيقونة لوحدها.
-            textDirection: TextDirection.ltr,
-            // نفس المفتاح القديم: تستات بتلاقي الزرار بالـkey.
-            key: const ValueKey<String>('send'),
-            size: _scaled(context, 22, maxFactor: 1.2),
-            color: hasText
-                ? context.colors.onAccentGold
-                : context.colors.textDisabled,
+      builder: (BuildContext context, TextEditingValue value, Widget? _) {
+        final bool hasText = value.text.trim().isNotEmpty;
+        final bool pending = !hasText && startingRecording;
+        final bool blocked =
+            voice != null || sendingText || sendingVoice || pending;
+        final VoidCallback? onPressed = hasText
+            ? onSend
+            : blocked
+                ? null
+                : onStartRecording;
+        return VoiceMicAnchor(
+          child: ChatCircleAction(
+            key: const ValueKey<String>('composer-action'),
+            size: _composerButton,
+            onPressed: onPressed,
+            background: hasText || !voiceUnsupported
+                ? context.p.accent
+                : context.colors.card,
+            border: !hasText && voiceUnsupported
+                ? BorderSide(
+                    color: context.colors.border,
+                    width: Sizes.borderWidth,
+                  )
+                : null,
+            shadow: hasText || !voiceUnsupported
+                ? context.shadows.goldGlow
+                : context.shadows.none,
+            semanticLabel: hasText ? 'إرسال' : 'تسجيل صوتي',
+            child: hasText
+                ? Icon(
+                    Icons.send_rounded,
+                    textDirection: TextDirection.ltr,
+                    key: const ValueKey<String>('send'),
+                    size: _scaled(context, 22, maxFactor: 1.2),
+                    color: context.colors.onAccentGold,
+                  )
+                : pending
+                    ? SizedBox(
+                        key: const ValueKey<String>('mic-pending'),
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: context.colors.onAccentGold,
+                        ),
+                      )
+                    : Icon(
+                        Icons.mic_rounded,
+                        key: const ValueKey<String>('mic'),
+                        size: _scaled(context, 22, maxFactor: 1.2),
+                        color: voiceUnsupported
+                            ? context.colors.textDisabled
+                            : c.sendBtnIcon,
+                      ),
           ),
         );
       },
-    );
-  }
-
-  /// المايك: زرار منفصل جنب الإرسال، ظاهر دايمًا.
-  ///
-  /// لما الجهاز ما يدعمش التسجيل بيفضل ظاهر باهت (خلفية card وحد border
-  /// وأيقونة textDisabled) والضغط عليه بيشرح السبب — بدل ما يختفي فيبان
-  /// كأن التسجيل شغال وهو ميّت.
-  Widget _micAction(
-    BuildContext context,
-    AppChatColors c,
-    VoiceRecordController? voice,
-  ) {
-    // أثناء الإرسال المايك معطّل: النص بيتفضى فورًا عشان الرسالة تظهر، ولو
-    // بقى شغال في اللحظة دي أي ضغطة تانية بتسجّل صوت بدل ما تبعت.
-    final sending = sendingText;
-    // طلب الميك معلّق: الزرار بيفضل مقفول وبيعرض سبينر بدل المايك.
-    final pending = startingRecording;
-    final blocked = voice != null || sending || sendingVoice || pending;
-    return ChatCircleAction(
-      key: const ValueKey<String>('composer-mic'),
-      size: _composerButton,
-      onPressed: blocked ? null : onStartRecording,
-      background: voiceUnsupported ? context.colors.card : context.p.accent,
-      border: voiceUnsupported
-          ? BorderSide(
-              color: context.colors.border,
-              width: Sizes.borderWidth,
-            )
-          : null,
-      shadow:
-          voiceUnsupported ? context.shadows.none : context.shadows.goldGlow,
-      semanticLabel: 'تسجيل صوتي',
-      child: pending
-          ? SizedBox(
-              key: const ValueKey<String>('mic-pending'),
-              height: 18,
-              width: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
-                color: context.colors.onAccentGold,
-              ),
-            )
-          : Icon(
-              Icons.mic_rounded,
-              // نفس المفتاح القديم: test/qa_attach_chips_test.dart بيلاقيه بيه.
-              key: const ValueKey<String>('mic'),
-              size: _scaled(context, 22, maxFactor: 1.2),
-              color: voiceUnsupported
-                  ? context.colors.textDisabled
-                  : context.colors.onAccentGold,
-            ),
     );
   }
 
@@ -635,13 +622,11 @@ class ChatComposerBar extends StatelessWidget {
     final bool paused = state == VoiceRecordState.paused;
     final bool recording =
         state == VoiceRecordState.holding || state == VoiceRecordState.locked;
-    final bool canPause =
-        FeatureFlags.voiceLockAndPause &&
+    final bool canPause = FeatureFlags.voiceLockAndPause &&
         (state == VoiceRecordState.locked || paused);
     // سقف المدة: الشريط بيقول للمستخدم إيه اللي حصل، ويسيبه يختار.
     final bool atLimit = state == VoiceRecordState.limitReached;
-    final bool showWave =
-        FeatureFlags.liveEcgWaveform &&
+    final bool showWave = FeatureFlags.liveEcgWaveform &&
         !atLimit &&
         state != VoiceRecordState.finalizing &&
         state != VoiceRecordState.canceled;
@@ -748,15 +733,15 @@ class ChatComposerBar extends StatelessWidget {
                             .copyWith(color: context.colors.textSecondary),
                       )
                     : showWave
-                    ? SizedBox(
-                        height: 24, // design-lint: ok (داخل كبسولة 48)
-                        child: LiveEcgWaveform(
-                          samples: voice.waveform.liveSamples,
-                          color: danger,
-                          mutedColor: context.colors.textSecondary,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
+                        ? SizedBox(
+                            height: 24, // design-lint: ok (داخل كبسولة 48)
+                            child: LiveEcgWaveform(
+                              samples: voice.waveform.liveSamples,
+                              color: danger,
+                              mutedColor: context.colors.textSecondary,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
               ),
               if (state == VoiceRecordState.holding) ...<Widget>[
                 const SizedBox(width: Space.u4),
@@ -790,15 +775,15 @@ class ChatComposerBar extends StatelessWidget {
               circleButton(
                 background: danger,
                 label: 'إرسال التسجيل',
-                onTap: finalizing
-                    ? null
-                    : () => unawaited(voice.sendRecording()),
+                onTap:
+                    finalizing ? null : () => unawaited(voice.sendRecording()),
                 child: finalizing
                     ? SizedBox(
                         height: 18,
                         width: 18,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
+                          strokeWidth:
+                              2, // design-lint: ok (مؤشر صغير جوه الزر)
                           color: context.colors.onMedia,
                         ),
                       )
@@ -917,7 +902,8 @@ class ChatComposerBar extends StatelessWidget {
                     PulseDot(
                       child: Icon(
                         Icons.fiber_manual_record,
-                        size: 12, // design-lint: ok (نقل حرفي لنقطة التسجيل من الشات)
+                        size:
+                            12, // design-lint: ok (نقل حرفي لنقطة التسجيل من الشات)
                         color: context.colors.danger,
                       ),
                     ),
@@ -939,9 +925,9 @@ class ChatComposerBar extends StatelessWidget {
                         }
                         return ValueListenableBuilder<int>(
                           valueListenable: live,
-                          builder: (BuildContext context, int seconds,
-                                  Widget? _) =>
-                              Text(format(seconds), style: style),
+                          builder:
+                              (BuildContext context, int seconds, Widget? _) =>
+                                  Text(format(seconds), style: style),
                         );
                       },
                     ),
@@ -1002,8 +988,7 @@ TextDirection _typedDirection(String text, TextDirection fallback) {
   final Match? first = _firstStrongChar.firstMatch(text);
   if (first == null) return fallback;
   final int rune = first[0]!.runes.first;
-  final bool rtl =
-      (rune >= 0x0590 && rune <= 0x08FF) ||
+  final bool rtl = (rune >= 0x0590 && rune <= 0x08FF) ||
       (rune >= 0xFB1D && rune <= 0xFDFF) ||
       (rune >= 0xFE70 && rune <= 0xFEFF);
   return rtl ? TextDirection.rtl : TextDirection.ltr;

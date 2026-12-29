@@ -84,7 +84,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'رسالة');
     await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey<String>('composer-send')));
+    await tester.tap(find.byKey(const ValueKey<String>('composer-action')));
     await _settle(tester);
 
     expect(find.byKey(const ValueKey<String>('attach-document')), findsNothing,

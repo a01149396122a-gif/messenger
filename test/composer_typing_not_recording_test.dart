@@ -187,6 +187,24 @@ void main() {
     expect(adapter.starts, 0);
   });
 
+  testWidgets('الضغط المطوّل على سهم الإرسال ما يبدأش تسجيل',
+      (WidgetTester tester) async {
+    text.text = 'رسالة';
+    await pumpBar(tester);
+    final Finder send = find.byIcon(Icons.send_rounded);
+    expect(send, findsOneWidget);
+
+    final TestGesture gesture = await tester.startGesture(tester.getCenter(send));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(voice.state, VoiceRecordState.idle);
+    expect(adapter.starts, 0);
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(voice.state, VoiceRecordState.idle);
+    expect(adapter.starts, 0);
+  });
+
   testWidgets('الضغط الطويل على المايك بيبدأ تسجيل',
       (WidgetTester tester) async {
     await pumpBar(tester);

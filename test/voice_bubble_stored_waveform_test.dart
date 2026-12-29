@@ -41,6 +41,69 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('الصورة وشارة المايك والموجة موجودين في الفقاعة',
+      (WidgetTester tester) async {
+    final List<int> stored = <int>[
+      for (int i = 0; i < 48; i++) 35 + ((i * 19) % 55),
+    ];
+    final ValueNotifier<Duration> position = ValueNotifier<Duration>(Duration.zero);
+    addTearDown(position.dispose);
+    await tester.pumpWidget(wrap(
+      ChatVoiceBubble(
+        path: 'chat/voice/with-wave.m4a',
+        avatar: VoiceSenderAvatar(
+          child: const CircleAvatar(radius: 16),
+          badgeColor: Colors.blueGrey,
+          badgeIconColor: Colors.lightBlue,
+        ),
+        waveform: stored,
+        playing: false,
+        playingPath: null,
+        position: position,
+        seconds: 12,
+        total: const Duration(seconds: 12),
+        meta: const SizedBox.shrink(),
+        style: const TextStyle(fontSize: 15),
+        speed: 1,
+        onToggle: () {},
+        onSeek: (_) {},
+        onCycleSpeed: () {},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(VoiceSenderAvatar), findsOneWidget);
+    expect(find.byIcon(Icons.mic), findsOneWidget);
+    expect(find.byType(VoiceWaveform), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('فشل استخراج الموجة يسيب موجة باهتة بدل خط رفيع',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(wrap(
+      VoiceWaveform(
+        path: '',
+        position: Duration.zero,
+        total: const Duration(seconds: 12),
+        onSeek: (_) {},
+        width: 140,
+        height: 26,
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(
+      find.descendant(
+        of: find.byType(VoiceWaveform),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('فقاعة صوتية بموجة محفوظة ومن غير ملف بترسم الموجة', (WidgetTester tester) async {
     final List<int> stored = <int>[for (int i = 0; i < 48; i++) 40 + (i % 5) * 10];
     await tester.pumpWidget(wrap(
