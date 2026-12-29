@@ -308,6 +308,7 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     ok(true)
                 }
                 "getNotificationBackend" -> ok(flags(context).getBackend())
+                "messageChannelState" -> ok(messageChannelState(context))
                 "hasNotificationBackendChoice" -> ok(flags(context).hasBackendChoice())
                 "setNotificationBackend" -> {
                     val backend = call.argument<String>("backend").orEmpty()
@@ -519,6 +520,40 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 "reason" to (t.message ?: "notify_error"),
             )
         }
+    }
+
+    /// حالة قناة الرسايل على مستوى النظام: مكتومة ولا لأ.
+    ///
+    /// `areNotificationsEnabled` (اللي شاشة الإعدادات بتقراها) بتقول حالة
+    /// **إذن التطبيق** بس. المستخدم ممكن يكتم قناة «الرسايل» لوحدها من إعدادات
+    /// النظام، وساعتها [RasayelNotificationChannels.resolveAndEnsureMessageChannel]
+    /// بترجّع null وكل إشعار بيتسكّت — والشاشة لسه بتقول «مفعّل».
+    ///
+    /// `known` = false لما مفيش قنوات متسجلة لسه (تنصيب جديد قبل أول رسالة).
+    private fun messageChannelState(context: Context): Map<String, Any?> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return mapOf("muted" to false, "known" to false)
+        }
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return mapOf("muted" to false, "known" to false)
+        val legacy = nm.getNotificationChannel(RasayelNotificationChannels.LEGACY_CHANNEL_V2)
+        val variants = listOf(
+            CHANNEL_SOUND_VIBRATE,
+            CHANNEL_SOUND,
+            CHANNEL_VIBRATE,
+            CHANNEL_SILENT,
+            CHANNEL_QUIET,
+        ).mapNotNull { nm.getNotificationChannel(it) }
+        val known = legacy != null || variants.isNotEmpty()
+        val muted = when {
+            // القناة القديمة هي اللي الترحيل بيقرا منها الأهمية، فحالتها هي
+            // الحكم الأول (نفس منطق resolveAndEnsureMessageChannel).
+            legacy != null -> legacy.importance == NotificationManager.IMPORTANCE_NONE
+            variants.isNotEmpty() ->
+                variants.all { it.importance == NotificationManager.IMPORTANCE_NONE }
+            else -> false
+        }
+        return mapOf("muted" to muted, "known" to known)
     }
 
     /// مفتاح منع التكرار لرسالة واحدة.

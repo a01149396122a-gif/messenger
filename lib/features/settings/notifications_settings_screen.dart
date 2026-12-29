@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/settings/notification_alerts.dart';
 import '../../data/app_settings.dart';
 import '../../data/notification_service.dart';
+import '../../data/native_notification_bridge.dart';
 import '../../data/permission_service.dart';
 import 'notifications_troubleshoot_screen.dart';
 import 'settings_kit.dart';
@@ -51,6 +52,13 @@ class _NotificationsSettingsScreenState
   /// حالة إذن الإشعارات من النظام: بتحكم في الصف اللي فوق.
   PermissionState? _permission;
 
+  /// هل قناة «الرسايل» مكتومة من إعدادات النظام؟
+  ///
+  /// `null` = مش عارفين. إذن التطبيق ممكن يكون سليم والقناة مكتومة، وساعتها
+  /// مفيش إشعار بيوصل أبدًا والشاشة بتقول «مفعّل» — دي أسوأ حالة لأن
+  /// المستخدم مش عنده أي دليل إن فيه حاجة مقفولة.
+  bool? _channelMuted;
+
   /// حالة زر «إرسال»: بيتقفل وهو بيبعت عشان الدوسة المتكررة ما تبعتش
   /// إشعارين ورا بعض.
   bool _sendingTest = false;
@@ -72,7 +80,7 @@ class _NotificationsSettingsScreenState
     if (!shown) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
-              'الإشعار التجريبي ماظهرش — اتأكد من إذن الإشعارات، أو إن نوع الرسايل مش مقفول.')));
+              'الإشعار التجريبي ماظهرش — اتأكد من إذن الإشعارات، أو إن قناة «الرسايل» مش مكتومة، أو إن نوع الرسايل مش مقفول.')));
     }
   }
 
@@ -86,7 +94,13 @@ class _NotificationsSettingsScreenState
   Future<void> _loadPermission() async {
     final state =
         await PermissionService.instance.status(AppPermission.notifications);
-    if (mounted) setState(() => _permission = state);
+    final muted = await NativeNotificationBridge.instance.messageChannelMuted();
+    if (mounted) {
+      setState(() {
+        _permission = state;
+        _channelMuted = muted;
+      });
+    }
   }
 
   Future<void> _openSystemSettings() async {
@@ -118,6 +132,9 @@ class _NotificationsSettingsScreenState
     final c = context.colors;
     final permission = _permission;
     final granted = permission == PermissionState.granted;
+    // القناة مكتومة = مفيش إشعار بيوصل حتى لو الإذن مفتوح.
+    final channelMuted = granted && _channelMuted == true;
+    final alertsOff = !granted || channelMuted;
     return Scaffold(
       appBar: const SettingsAppBar('الإشعارات'),
       body: DesktopSettingsBody(
@@ -197,20 +214,24 @@ class _NotificationsSettingsScreenState
                   // حالة الإذن بتتقال بالكلام واللون مع بعض: أخضر لما مفعّل،
                   // تحذيري لما مقفول، ومعاه زرار إصلاح بيفتح إعدادات النظام.
                   SettingsKitTile(
-                    icon: granted
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_off_outlined,
+                    icon: alertsOff
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_active_outlined,
                     title: 'إشعارات النظام',
-                    subtitle: _systemSettingsHint(context),
+                    subtitle: channelMuted
+                        ? 'قناة «الرسايل» مكتومة من إعدادات أندرويد — افتحها عشان الإشعارات تظهر'
+                        : _systemSettingsHint(context),
                     value: permission == null
                         ? null
-                        : (granted ? 'مفعّل' : 'مقفول'),
-                    titleColor: granted ? null : c.warning,
-                    iconColor: granted ? c.success : c.warning,
+                        : (channelMuted
+                            ? 'القناة مقفولة'
+                            : (granted ? 'مفعّل' : 'مقفول')),
+                    titleColor: alertsOff ? c.warning : null,
+                    iconColor: alertsOff ? c.warning : c.success,
                     onTap: _openSystemSettings,
                     showChevron: false,
                   ),
-                  if (permission != null && !granted)
+                  if (permission != null && alertsOff)
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
                         Space.u16,

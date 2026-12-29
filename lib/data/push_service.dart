@@ -206,15 +206,46 @@ class PushService {
     }
   }
 
-  /// وقت تسجيل الخروج: بنشيل التوكن من الداتابيز عشان الجهاز ما يفضلش
-  /// بيستقبل إشعارات حساب خرج منه.
-  /// بيتنادى لما التطبيق يرجع للمقدمة: لو التسجيل فشل قبل كده بنعيده.
+  /// بيتنادى لما التطبيق يرجع للمقدمة.
+  ///
+  /// حالتين مختلفتين، مش حالة واحدة:
+  ///  * التسجيل ما كملش (`_started` = false): بنعيد `start` بالكامل.
+  ///  * التسجيل كمل: **بنعيد كتابة الصف** بس.
+  ///
+  /// ليه إعادة الكتابة ضرورية حتى بعد نجاح التسجيل؟ السيرفر بيمسح توكن
+  /// الجهاز لما FCM يقول إنه ميت (UNREGISTERED) — والتوكن نفسه بيفضل زي ما
+  /// هو على الجهاز، فـ`onTokenRefresh` مش هيتنادى، و`start()` بترجع فورًا
+  /// لأن `_started` اتظبطت. النتيجة قبل الإصلاح: الصف ممسوح على السيرفر
+  /// والجهاز صامت تمامًا (لا إشعارات ولا مكالمات) لحد ما العملية تتقفل
+  /// وتتفتح من جديد. الصف الواحد ده عند كل رجوع للمقدمة بيقفل الفجوة.
   Future<void> retryIfNeeded() async {
-    if (_started) return;
     final uid = _userId;
     final repo = _repository;
     if (uid == null || repo == null) return;
-    await start(uid, repo);
+    if (!_started) {
+      await start(uid, repo);
+      return;
+    }
+    await _reassert(uid, repo);
+  }
+
+  /// إعادة كتابة توكن الجهاز الحالي في `device_tokens` من غير ما نلمس
+  /// المستمعات ولا نعيد التهيئة.
+  ///
+  /// الرحلة نفسها اللي `start` بتعملها عند أول تسجيل (نفس الدالة `_save`)،
+  /// يعني السيرفر بيرجّع نفس الصف بدل ما يضيف واحد جديد.
+  Future<void> _reassert(String userId, ChatRepository repository) async {
+    if (!FirebaseConfig.isConfigured) return;
+    try {
+      // من غير تهيئة مننا: `start` هي المالك الوحيد لتهيئة Firebase.
+      if (Firebase.apps.isEmpty) return;
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) return;
+      _token = token;
+      await _save(userId, token, repository);
+    } catch (_) {
+      // نفس سياسة الملف: الإشعار تحسين، والفشل بيتعوّض في الرجوع الجاي.
+    }
   }
 
   Future<void> unregister(ChatRepository repository) async {
