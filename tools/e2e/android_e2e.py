@@ -236,8 +236,15 @@ def type_text(s):
     والفحص مالوش لازمة.
     """
     global _kb_open
-    escaped = s.replace(" ", "%s")
-    shell("input text " + shlex.quote(escaped))
+    # كلمة كلمة + `KEYCODE_SPACE` بينهم. `%s` مكانش بيوصل حاجة خالص على
+    # المحاكي (رن 52830748545: الحقل focused و`text=""` بعد الكتابة)،
+    # والمسافة الخام بتقسم الأمر على شل الجهاز. الاتنين اتجرّبوا ووقعوا.
+    parts = s.split(" ")
+    for i, part in enumerate(parts):
+        if part:
+            shell("input text " + shlex.quote(part))
+        if i < len(parts) - 1:
+            shell("input keyevent KEYCODE_SPACE")
     _kb_open = True
     time.sleep(0.6)
 
@@ -250,7 +257,8 @@ def type_and_verify(s, tries=3, tag="type"):
     """
     for i in range(tries):
         type_text(s)
-        if wait_for(s, timeout=4, tag="%s-typed%d" % (tag, i)):
+        time.sleep(1.5)
+        if wait_for(s, timeout=6, tag="%s-typed%d" % (tag, i)):
             return True
         log("type_and_verify: النص مش ظاهر (محاولة %d)" % (i + 1))
         clear_field()
