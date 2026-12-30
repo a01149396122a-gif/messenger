@@ -419,14 +419,14 @@ class CallView extends StatelessWidget {
                         ),
                       ),
                       if (!ended && state.micError.isNotEmpty)
-                        _WarningBar(
+                        CallWarningBar(
                           message: state.micError,
                           actionLabel:
                               onOpenSettings != null ? 'افتح الإعدادات' : null,
                           onAction: onOpenSettings,
                         ),
                       if (!ended && state.turnUnavailable)
-                        _WarningBar(
+                        CallWarningBar(
                           message: 'المكالمة ممكن تفشل على شبكات مقفولة',
                         ),
                       // الخيارين مش مربوطين بنجاح الاتصال: بيظهروا في أي مرحلة
@@ -725,8 +725,17 @@ class _Ring extends StatelessWidget {
 }
 
 /// شريط تنبيه (إذن المايك / شبكة مقفولة) فوق أزرار المكالمة.
-class _WarningBar extends StatelessWidget {
-  const _WarningBar({
+/// شريط تحذير في شاشة المكالمة: أيقونة + نص + إجراء اختياري.
+///
+/// كان `Row` واحد: النص `Expanded` والإجراء `TextButton` بعرضه الطبيعي.
+/// على ٣٦٠dp في RTL النص بيلفّ سطرين والإجراء أوسع من الباقي، فالزرار
+/// بيتقصّ عند حرف الشاشة («افتح الإعدادات» ظهر «افتح الإعدادا») والشريط
+/// بيرتفع لآخر الشاشة فبيبان بره الكارت اللي فوقه.
+///
+/// فالإجراء بقى على سطر لوحده محاذي للبداية، والنص بيلفّ في سطره.
+class CallWarningBar extends StatelessWidget {
+  const CallWarningBar({
+    super.key,
     required this.message,
     this.actionLabel,
     this.onAction,
@@ -741,22 +750,32 @@ class _WarningBar extends StatelessWidget {
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.u4),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Icon(Icons.mic_none_rounded, size: Sizes.iconMd, color: c.warning),
-          const SizedBox(width: Space.u8),
-          Expanded(
-            child: Text(
-              message,
-              style: context.typography.meta.copyWith(color: c.warning),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(Icons.mic_none_rounded, size: Sizes.iconMd, color: c.warning),
+              const SizedBox(width: Space.u8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: context.typography.meta.copyWith(color: c.warning),
+                ),
+              ),
+            ],
           ),
           if (actionLabel != null && onAction != null)
-            TextButton(
-              onPressed: onAction,
-              child: Text(
-                actionLabel!,
-                style: context.typography.button.copyWith(color: c.warning),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: onAction,
+                child: Text(
+                  actionLabel!,
+                  style: context.typography.button.copyWith(color: c.warning),
+                ),
               ),
             ),
         ],
