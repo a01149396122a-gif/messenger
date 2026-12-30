@@ -122,6 +122,35 @@ def main():
     before = tick_hash(b, "A-before-read")
     A.log("tick hash before:", before)
 
+    # ── S9: الإشعار والتطبيق مقفول (شكوى عبدالله الحقيقية) ────────────
+    #
+    # ده المسار اللي كان مكسور: `showFromPush` بيعرض الإشعار من الحمولة
+    # وماكانش بينادي `mark_delivered`، فالمرسل يفضل ✓ واحدة. التست اللي
+    # تحت بيقيس العلامة **قبل** ما B يفتح أي حاجة: لو اتغيّرت يبقى البلاغ
+    # وصل من مسار الإشعار نفسه مش من فتح الشات.
+    dev(DEV_B)
+    A.adb("shell am force-stop %s" % A.PKG, timeout=30)
+    time.sleep(2)
+    A.log("S9: التطبيق على B مقفول")
+    dev(DEV_A)
+    time.sleep(15)
+    A.screencap("A-after-notification")
+    b_n = bubble_of(text, "A-bubble-notif")
+    after_notif = tick_hash(b_n, "A-after-notification") if b_n else None
+    A.log("tick hash after notification:", after_notif)
+
+    # الإشعار نفسه ظهر على B؟
+    dev(DEV_B)
+    out = A.shell("dumpsys notification --noredact", timeout=60).stdout or ""
+    shown = ("%s" % A.PKG) in out
+    A.log("S9: إشعار ظاهر في الشريط:", shown)
+    if after_notif and before and after_notif != before:
+        A.ok("S9-notif-closed")
+    else:
+        A.fail("S9-notif-closed",
+               "العلامة ما اتغيّرتش من الإشعار (before=%s after=%s) — "
+               "mark_delivered مش بيتبعت من مسار الإشعار" % (before, after_notif))
+
     # ── B: يقرا ────────────────────────────────────────────────────────
     dev(DEV_B)
     A.launch()
