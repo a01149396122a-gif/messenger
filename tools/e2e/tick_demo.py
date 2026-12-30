@@ -41,7 +41,7 @@ def open_chat_with(user):
     A.tap("باسم المستخدم", timeout=12)
     if not A.wait_for("اسم المستخدم", timeout=15):
         return False
-    A.fill(0, user)
+    A.enter_new_chat_user(user)
     A.hide_kb()
     A.tap("افتح", timeout=10)
     return A.wait_for("اكتب رسالة", timeout=30)

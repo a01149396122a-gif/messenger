@@ -238,6 +238,22 @@ def fill(index, value, fields=None):
     return True
 
 
+def enter_new_chat_user(user, tag="newchat"):
+    """يكتب اسم المستخدم في شيت «إضافة شخص».
+
+    الحقل مش بيظهر كـ`EditText` في شجرة الـa11y: الشيت بيفتح والحقل واخد
+    الفوكس، واللي بيظهر عقدة `View` بنص الـhint («اكتب اسم المستخدم زي ما
+    هو، من غير @»). فـ`fill(0, ...)` كان بيلاقي **صفر حقول**، والدوسة على
+    «افتح» مش بتلاقيها لأن مفيش بحث اتعمل (رن 52802205551).
+    """
+    f = edit_fields(tag)
+    if f:
+        tap_xy(f[0]["x"], f[0]["y"], tag + "-field")
+        clear_field()
+    type_text(user)
+    time.sleep(1.5)
+
+
 def fill_all(values, tag=""):
     """Fill the visible EditTexts in order, re-reading the tree before each tap.
 
@@ -1323,7 +1339,7 @@ def sc2_messages():
         if not wait_for("اسم المستخدم", timeout=15):
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
-        fill(0, PEER_USER)
+        enter_new_chat_user(PEER_USER)
         hide_kb()
         tap("افتح", timeout=10, label="open")
         if not wait_for("اكتب رسالة", timeout=25):
@@ -1672,7 +1688,7 @@ def sc_voice():
         if not wait_for("اسم المستخدم", timeout=15):
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
-        fill(0, PEER_USER)
+        enter_new_chat_user(PEER_USER)
         hide_kb()
         tap("افتح", timeout=10, label="open")
         if not wait_for("اكتب رسالة", timeout=25):
