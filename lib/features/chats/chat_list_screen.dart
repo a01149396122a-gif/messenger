@@ -3991,7 +3991,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                             _showArchived = false;
                           })),
                       for (final ChatListChip chip in visibleChips) ...<Widget>[
-                        const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: _chipLabel(chip),
                             selected: !_showArchived &&
@@ -4005,7 +4004,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       // القوائم المخصصة: كل قائمة شريحة، ومحتواها الفلتر.
                       for (final ChatCustomList list
                           in ChatCustomListsStore.instance.lists.value) ...<Widget>[
-                        const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: list.name,
                             selected: !_showArchived && _customListId == list.id,
@@ -4021,7 +4019,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       // يرجّعها. الشريحة بتظهر لما يبقى فيه مؤرشفة أو لما
                       // تكون في وضع الأرشيف نفسه.
                       if (_showArchived || _archivedCount > 0) ...<Widget>[
-                        const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: 'الأرشيف',
                             selected: _showArchived,
@@ -4034,26 +4031,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   return Row(
                     children: <Widget>[
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (BuildContext context, BoxConstraints c) {
-                            // على عرض ضيّق (٣٢٠) الشرائح الأربعة مش بتدخل
-                            // سطر واحد، وكانت بتتقصّ عند الحرف فيبان نص حرف
-                            // من شريحة. هنا بتلفّ لسطر تاني — بياكل ٤٠px
-                            // زيادة، ومقابلها مفيش شريحة مقطوعة.
-                            if (c.maxWidth < 280) {
-                              return Wrap(
-                                spacing: Space.u8,
-                                runSpacing: Space.u8,
-                                children: chips,
-                              );
-                            }
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsetsDirectional.only(
-                                  end: Space.u4),
-                              child: Row(children: chips),
-                            );
-                          },
+                        // الشرائح بتلفّ بدل ما تتقصّ.
+                        //
+                        // قبل كده كان صف أفقي بيتسحب: آخر شريحة بتتقصّ عند
+                        // حرف الشاشة. على ٣٦٠dp «المجموعات» كانت بتظهر
+                        // ٢٣px بس من أصل عرضها — النص مقروء في شجرة الـa11y
+                        // ومقطوع للعين، والسحب مكانش بيبان كإن فيه حاجة
+                        // مستخبية. `Wrap` بيسيب كل شريحة بعرض نصها كامل،
+                        // ولو الأربعة مش داخلين سطر بينزلوا سطر تاني.
+                        // التست: test/chat_list_chip_width_test.dart.
+                        child: Wrap(
+                          spacing: Space.u8,
+                          runSpacing: Space.u8,
+                          children: chips,
                         ),
                       ),
                       const SizedBox(width: Space.u8),
