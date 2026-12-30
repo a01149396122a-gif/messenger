@@ -1095,6 +1095,47 @@ def redeem_invite():
     return at_chat_list()
 
 
+def complete_profile_setup(username, invite, tag):
+    """يخلّص شاشة «بروفايلك» اللي بتطلع بعد التسجيل قبل القائمة.
+
+    التسجيل بيعمل صف بروفايل بـ`onboarded = false` (`tg_handle_new_user` في
+    `supabase/000a_schema.sql`)، و`app.dart` بيفتح الشاشة دي لحد ما المستخدم
+    يختار اسم مستخدم — من غير الخطوة دي السيناريو بيفضل واقف عليها ومش
+    بيوصل للقائمة.
+
+    بترجّع: `None` لو الشاشة مش موجودة (الحساب مش جديد)، `True` لو
+    اتخلّصت، و`False` لو موجودة وفشلت.
+    """
+    if not wait_for("يلا نبدأ", timeout=8, tag=tag + "-profile"):
+        return None
+    screencap(tag + "-profile-setup")
+    f = edit_fields(tag + "-profile")
+    if len(f) < 2:
+        fail(tag, "حقول شاشة البروفايل %d — المفروض ٣" % len(f))
+        return False
+    tap_xy(f[0]["x"], f[0]["y"], tag + "-profile-username")
+    clear_field()
+    type_text(username)
+    if invite:
+        hide_kb()
+        time.sleep(0.6)
+        f = edit_fields_wait(tag + "-profile", tries=3)
+        if len(f) < 2:
+            fail(tag, "حقل كود الدعوة مش موجود في شاشة البروفايل")
+            return False
+        tap_xy(f[1]["x"], f[1]["y"], tag + "-profile-invite")
+        clear_field()
+        type_text(invite)
+    hide_kb()
+    time.sleep(0.6)
+    if not tap("يلا نبدأ", timeout=10, label=tag + "-profile-save"):
+        return False
+    time.sleep(8)
+    screencap(tag + "-after-profile")
+    dismiss_system_dialogs()
+    return True
+
+
 def login_or_signup(email, password, username, name, tag):
     if not wait_for("الإيميل", timeout=25, tag=tag + "-signin"):
         fail(tag, "شاشة الدخول مش ظاهرة")
@@ -1121,11 +1162,18 @@ def login_or_signup(email, password, username, name, tag):
     time.sleep(2)
     f = edit_fields()
     log("signup fields:", len(f))
-    if len(f) < 4:
-        fail(tag, f"حقول التسجيل {len(f)} مش 4")
+    # فورم التسجيل في التطبيق ٥ حقول: اسمك، اسم المستخدم، الإيميل، كلمة السر،
+    # وتأكيدها (`sign_in_screen.dart` — حقل «أكد كلمة السر» بيتحقق منه الفورم،
+    # وفاضي معناه «أكد كلمة السر» والزرار مش بيكمّل). السيناريو كان بيملّي ٤
+    # بس، فالتسجيل كان بيقف على الفاليديشن من غير ما يبعت أي طلب.
+    values = [name, username, email, password]
+    if len(f) >= 5:
+        values.append(password)
+    elif len(f) < 4:
+        fail(tag, f"حقول التسجيل {len(f)} — أقل من ٤")
         screencap(tag + "-signup-fields")
         return False
-    if not fill_all([name, username, email, password], tag + "-signup"):
+    if not fill_all(values, tag + "-signup"):
         fail(tag, "ملء حقول التسجيل فشل")
         return False
     screencap(tag + "-signup-filled")
@@ -1133,6 +1181,15 @@ def login_or_signup(email, password, username, name, tag):
     time.sleep(10)
     screencap(tag + "-after-signup")
     dismiss_system_dialogs()
+    # الحساب الجديد بيوصل شاشة «بروفايلك» الأول (onboarded = false)، مش
+    # القائمة. لازم تتخلّص قبل redeem_invite: الشاشة دي فيها حقل
+    # «كود الدعوة» كمان، فـredeem_invite لو سبقها بيكتب الكود في حقل اسم
+    # المستخدم.
+    profile = complete_profile_setup(username, INVITE, tag)
+    if profile is False:
+        fail(tag, "شاشة البروفايل ما اتخلّصتش: "
+             + summary(nodes(ui(tag + "-stuck"))))
+        return False
     if redeem_invite():
         return True
     if at_chat_list():

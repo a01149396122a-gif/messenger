@@ -57,6 +57,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # رقم النسخة مصدره الوحيد `version:` في pubspec.yaml، والتاج لازم يقول
+      # نفس الرقم. التاج كان بيتعمل بإيد والرقم بيتنسى: التاج وصل v0.3.349
+      # والتطبيق فضل بيقول 0.3.150+346، فكل بناء من ٣٤٧ لـ٣٤٩ بيقول نفس رقم
+      # البناء القديم — والتحديث بيتقارن برقم البناء، يعني التطبيق مش قادر
+      # يفرّق بينهم. الشكل المقبول: v<نسخة>.<بناء>، ومسموح لاحقة بعده
+      # (v0.3.150.344-preview).
+      - name: التاج مطابق لرقم النسخة في pubspec
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          V="$(sed -n 's/^version: *//p' pubspec.yaml | head -1)"
+          VER="${V%%+*}"
+          BUILD="${V##*+}"
+          TAG="${GITHUB_REF_NAME}"
+          echo "pubspec: ${VER}+${BUILD} — التاج: ${TAG}"
+          if [ "$TAG" != "v${VER}.${BUILD}" ] \
+            && [ "${TAG#"v${VER}.${BUILD}-"}" = "$TAG" ]; then
+            echo "::error::التاج ${TAG} مش مطابق لـpubspec (${VER}+${BUILD}). ارفع الرقم في pubspec.yaml الأول، وبعدين اعمل تاج بالشكل v${VER}.${BUILD}."
+            exit 1
+          fi
+          echo "التاج مطابق لـpubspec."
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
