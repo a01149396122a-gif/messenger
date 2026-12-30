@@ -25,12 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: تنبيه لو السيكرت مش موجود
+      - name: SUPABASE_DB_URL مطلوب
         if: env.DB_URL == ''
-        run: echo "::warning::SUPABASE_DB_URL مش موجود — مفيش تطبيق ولا فحص."
+        run: |
+          echo "::error::SUPABASE_DB_URL is not configured — this check did NOT run."
+          exit 1
 
       - name: مخطط الجداول (قراءة بس)
-        if: env.DB_URL != ''
         run: |
           set -euo pipefail
           for t in notification_outbox chat_members messages; do
@@ -41,7 +42,6 @@ jobs:
           psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"
 
       - name: تطبيق patch_183
-        if: env.DB_URL != ''
         run: |
           set -euo pipefail
           if [ -f supabase/patch_183_delivery_on_outbox.sql ]; then
