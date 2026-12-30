@@ -271,6 +271,16 @@ class StickerImportActivity : Activity() {
             val parsed = runCatching { Uri.parse(declared) }.getOrNull()
             if (parsed != null && (parsed.scheme == "content" || parsed.scheme == "file")) return parsed
         }
+        // الـclipData قناة تالتة للـgrant: التطبيقات اللي بتحط الملف في
+        // clip بدل EXTRA_STREAM بتدي grant على الـURI اللي جواه، وده كان
+        // الضايع علينا — كنا بنقرا data وEXTRA_STREAM وبس.
+        val clip = i.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                val itemUri = clip.getItemAt(index).uri ?: continue
+                if (itemUri.scheme == "content" || itemUri.scheme == "file") return itemUri
+            }
+        }
         val data = i.data ?: return null
         return if (data.scheme == "content" || data.scheme == "file") data else null
     }
