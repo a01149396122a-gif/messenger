@@ -35,17 +35,11 @@ abstract class _ChatBubbleCoreBase extends _ChatBootBase {
   /// التفاعلات لكل رسالة (الشيب اللي على حرف الفقاعة).
   Map<String, ReactionSummary> get _reactions;
 
-  /// الرسايل الجديدة ومدّة تأخير حركتها (BubbleEnter).
-  Map<String, Duration> get _fresh;
-
   /// الرسايل اللي بتنطوي (بعد ما تتبعت/تتشال).
   Set<String> get _collapsing;
 
   /// وضع التحديد المتعدد شغّال.
   bool get _selecting;
-
-  /// الرسالة المميّزة اللي وصلها الانتقال من البحث.
-  ValueNotifier<String?> get _highlightedMessageId;
 
   /// مفاتيح الفقاعات (قياس/انتقال/سكرول لرسالة معيّنة).
   Map<String, GlobalKey> get _bubbleKeys;
@@ -115,6 +109,12 @@ abstract class _ChatBubbleCoreBase extends _ChatBootBase {
       );
 
   /// الوقت وحالة التسليم/القراءة.
+  ///
+  /// `overlayOn` **بيتمرر فعلًا** من `chat_screen.dart:5853`
+  /// (`_meta(message, mine: mine, overlayOn: context.p.scrim)`). المحلّل
+  /// بيشتكي على الإعلان المجرّد لوحده (unused_element_parameter) لأنه مش
+  /// شايف النداء من هنا — تحذير كاذب، والـignore ضيّق عليه بس.
+  // ignore: unused_element_parameter
   Widget _meta(ChatMessage message, {required bool mine, Color? overlayOn});
 
   /// فقاعة الصوت.
