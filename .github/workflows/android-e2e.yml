@@ -223,6 +223,27 @@ jobs:
           for i in $(seq 1 150); do b=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "device2 booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
 
+      # الكيبورد لازم يكون متسجل قبل أي كتابة. `input text` بتمشي على الـIME،
+      # ولو `default_input_method` = null (بيحصل على صور المحاكي في CI) مفيش
+      # حرف بيوصل: الحقل يبقى focused و`text=""`. ده وقّع رن 52830748545 من
+      # غير أي علاقة بكود التطبيق.
+      - name: تسجيل الكيبورد (IME)
+        if: always()
+        run: |
+          set -x
+          for d in emulator-5554 emulator-5556; do
+            adb -s "$d" shell ime list -a -s || true
+            ime=$(adb -s "$d" shell ime list -a -s | tr -d '\r' | grep -m1 'inputmethod.latin' || true)
+            if [ -z "$ime" ]; then
+              ime=$(adb -s "$d" shell ime list -a -s | tr -d '\r' | head -1 || true)
+            fi
+            if [ -n "$ime" ]; then
+              adb -s "$d" shell ime enable "$ime" || true
+              adb -s "$d" shell ime set "$ime" || true
+            fi
+            echo "IME $d -> $(adb -s "$d" shell settings get secure default_input_method | tr -d '\r')"
+          done
+
       # سقف على الخطوة نفسها، مش على الـjob بس. الـjob كله ٦٠ دقيقة، ولو
       # السيناريو علّق بياكلهم كلهم ويموت الـjob قبل خطوات الـ`if: always()`
       # — فالـlogcat عمره ما بيتسحب والرن بيطلع `cancelled` من غير سبب.

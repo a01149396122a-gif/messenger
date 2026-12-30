@@ -439,11 +439,13 @@ def ensure_ime():
     log("IME current:", cur or "(فاضي)")
     if cur and cur != "null":
         return True
-    listing = (shell("ime list -s").stdout or "").strip().split()
+    listing = (shell("ime list -a -s").stdout or "").strip().split()
     if not listing:
         log("IME: مفيش كيبورد متسجل خالص")
         return False
-    ime = listing[0]
+    # LatinIME الأول: هو اللي بيدعم `input text` على كل الصور تقريبًا. أي
+    # IME تاني (زي voice أو clipboard) ممكن يتسجل وميكتبش حرف.
+    ime = next((i for i in listing if "inputmethod.latin" in i), listing[0])
     shell(f"ime enable {ime}")
     shell(f"ime set {ime}")
     time.sleep(1.5)
