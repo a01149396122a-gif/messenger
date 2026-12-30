@@ -1,0 +1,43 @@
+Not verified — do NOT put these in curated_flutter_tokens.dart until measured.
+
+1) Main text bubble corner radius (ours: 18 / Radii.r18).
+   WhatsApp's text-bubble background is a 9-patch drawable, so the radius is not a
+   value in resources.arsc. Only the event-bubble shape was measured: 8dp (dimen 0x7f070482).
+
+2) Bubble max width (ours: 0.78 of screen width, capped at 520 on wide screens).
+   WhatsApp computes this in code (DEX), not in the resource table.
+
+3) Conversation top bar (ours: not extracted yet).
+   Layout identified: res/hyu.xml (id conversation_toolbar_stub). Height/background not read yet.
+
+4) Sticker panel — VERIFIED now (see WaTokens): tile height 88dp (0x7f070672), container 78dp
+   (0x7f070670), image 72dp (0x7f07066e), vertical margin 2dp (0x7f071419), all from res/k9r.xml.
+   Still unknown: tile corner radius (comes from drawable selector_rounded_corner, a state list)
+   and the panel's grid column count / tab bar height.
+
+5) Attachment sheet (ours: not extracted yet).
+   res/hy8.xml (id attach_picker_row) is only an empty row container; no attach-item layout
+   exists in the resource table under any attach/attachment id (checked all 11 attachment ids).
+   WhatsApp builds those buttons in code, so the sizes are not in resources.arsc.
+
+6) New-chat FAB (ours: not extracted yet).
+   Candidate layouts: res/hb2.xml, res/hb3.xml, res/i2n.xml, res/i9x.xml, res/jtt.xml, res/lah.xml
+   (all contain id fab). Which one is the chat-list FAB is not established.
+
+7) Dark-mode colours for the 7 components.
+   colors.json has 2,511 colours with values-night separated, but WhatsApp takes most
+   component colours through styles and drawables, so the colour -> component link needs
+   following style chains. Only one is verified so far: composer input fill 0x26C2BDB8
+   (drawable 0x7f080d8b -> color 0x7f060631 -> 0x7f060903 / night 0x7f0609d6).
+
+8) Text sizes / typography of bubbles, list rows and the top bar.
+   Style resources are nameless bags in the table; the style -> component link is not proven.
+
+WHY the colour/style chain stops here (checked, not skipped):
+WhatsApp's layouts reference theme attributes (e.g. android:background="?0x7f0401b9",
+android:textAppearance="?0x7f04096f") instead of direct colour resources. The theme that
+resolves them is chosen at runtime per screen, so the value is not statically available from
+resources.arsc. Tracing one style chain that IS concrete (toolbar text style 0x7f1505ed)
+returned 39 attributes, of which only textColorHighlight #6680CBC4 and one app colour
+#FF5A595B were real values - the rest are theme references. So per-component dark colours
+need either the theme->screen mapping or the runtime values, not just the resource table.
