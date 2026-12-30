@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase_config.dart';
+import 'push_diagnostics.dart';
 
 /// بتبعت بلاغ التسليم من الـisolate الخلفي.
 class BackgroundDeliveryReporter {
@@ -42,16 +43,25 @@ class BackgroundDeliveryReporter {
       await send(chatId, seq).timeout(
         const Duration(seconds: 5), // design-lint: ok (مهلة نداء شبكة، مش حركة)
       );
+      unawaited(PushDiagnostics.instance.recordDelivery(ok: true));
       return true;
-    } catch (_) {
-      // مفيش نت أو الجلسة مش متاحة: مش بنوقف الإشعار ولا بنرمي.
+    } catch (error) {
+      // مفيش نت أو الجلسة مش متاحة: مش بنوقف الإشعار ولا بنرمي — بس
+      // بنعدّها. قبل كده `true` كانت بتترجع على no-op، والتستات بتعدّي
+      // على بلاغ ما اتبعتش.
+      unawaited(PushDiagnostics.instance.recordDelivery(
+        ok: false,
+        detail: error.runtimeType.toString(),
+      ));
       return false;
     }
   }
 
   static Future<Object?> _rpcMarkDelivered(String chatId, int seq) async {
     final SupabaseClient? client = await _ensureClient();
-    if (client == null) return null;
+    // null معناه «مفيش جلسة في الـisolate ده» — ده مش نجاح. زمان كانت
+    // بترجّع null بهدوء و`report` بتعتبرها نجاح.
+    if (client == null) throw StateError('no_session');
     return client.rpc(
       'mark_delivered',
       params: <String, dynamic>{'p_chat': chatId, 'p_seq': seq},

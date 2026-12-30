@@ -39,7 +39,11 @@
          مزوّد الحزمة هيسمح لرسايل بالقراءة؛ أندرويد بيفرض صلاحية المصدر،
          وفشلها له رسالة عربية ومسار بديل في شاشة الاستيراد. -->
     <uses-permission android:name="com.whatsapp.sticker.READ" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- `QUERY_ALL_PACKAGES` اتشالت: كانت اتضافت مع رؤية مزوّدات الملصقات،
+         وبعد ما اتأكد إن المزوّدين محجوبين بصلاحية signature بتاعة واتساب
+         (القراءة مستحيلة أصلًا)، الصلاحية بقت رؤية كل التطبيقات المثبتة
+         مقابل صفر فايدة. اللي محتاجينه فعلاً موجود في <queries> تحت:
+         مزوّدين الملصقات + SEND + ENABLE_STICKER_PACK + VIEW http/https. -->
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <!-- تحديث التطبيق من جوه نفسه: التطبيق مش على متجر، فلازم إذن
          التثبيت من بره المتجر عشان يقدر يسلّم الـAPK للمثبّت. -->

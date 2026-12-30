@@ -58,18 +58,33 @@ CASES: list[tuple[str, str, str, int]] = [
         0,
     ),
     (
-        "وايلدكارد بيمسك الملف",
+        "وايلدكارد ممنوع افتراضيًا",
+        "00:05 +10 -1: test/group_test.dart: أي حالة [E]\n" + SUMMARY,
+        "test/group_test.dart :: *\n",
+        1,
+    ),
+    (
+        "وايلدكارد مسموح لما يتطلب صريح",
         "00:05 +10 -1: test/group_test.dart: أي حالة [E]\n" + SUMMARY,
         "test/group_test.dart :: *\n",
         0,
+        ["--allow-wildcard"],
+    ),
+    (
+        "سطر النتيجة بيقول فشل واللوج مفيهوش [E]",
+        "00:05 +10 -3: Some tests failed.\n",
+        "",
+        1,
     ),
 ]
 
 
 def main() -> int:
     bad = 0
-    for title, log, allow, want in CASES:
-        code, out, _ = run(log, allow)
+    for case in CASES:
+        title, log, allow, want = case[0], case[1], case[2], case[3]
+        extra = case[4] if len(case) > 4 else None
+        code, out, _ = run(log, allow, extra)
         ok = code == want
         print(f"{'✅' if ok else '❌'} {title}: exit={code} (متوقع {want})")
         if not ok:

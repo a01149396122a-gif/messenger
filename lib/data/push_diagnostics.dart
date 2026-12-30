@@ -26,6 +26,29 @@ class PushDiagnostics {
   /// وقت آخر إشعار وصل (epoch ms).
   final ValueNotifier<int?> lastAtMs = ValueNotifier<int?>(null);
 
+  /// عدّاد بلاغات التسليم من الـisolate الخلفي.
+  ///
+  /// البلاغ best-effort، والفشل بيتبلع — فمن غير العدّاد ده مستحيل نعرف
+  /// إن الجلسة مش متاحة في الخلفية وإن العلامة بتفضل ✓ واحدة عند الناس.
+  static const String _deliveryOkKey = 'delivery_report_ok_v1';
+  static const String _deliveryFailKey = 'delivery_report_fail_v1';
+
+  final ValueNotifier<int> deliveryOk = ValueNotifier<int>(0);
+  final ValueNotifier<int> deliveryFail = ValueNotifier<int>(0);
+
+  Future<void> recordDelivery({required bool ok, String? detail}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = ok ? _deliveryOkKey : _deliveryFailKey;
+      final next = (prefs.getInt(key) ?? 0) + 1;
+      await prefs.setInt(key, next);
+      (ok ? deliveryOk : deliveryFail).value = next;
+      if (!ok) debugPrint('delivery_report_failed: ${detail ?? 'unknown'}');
+    } catch (_) {
+      // عدّاد تشخيصي: فشله مش فشل.
+    }
+  }
+
   /// بيتنادى من مسار FCM (في المقدمة أو من الـisolate الخلفي).
   Future<void> record(Map<String, dynamic> data) async {
     if (!AppSettings.instance.pushDiagnostics.value) return;
