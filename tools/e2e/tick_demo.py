@@ -50,6 +50,38 @@ def open_chat_with(user):
     return A.wait_chat_open(timeout=30)
 
 
+def sticker_send():
+    """يفتح لوحة الملصقات ويدوس أول ملصق — الرسالة بتتبعت لوحدها."""
+    f = A.composer_field()
+    if not f:
+        A.log("sticker: الكومبوزر مش موجود")
+        return False
+    w, _ = A.screen_size()
+    A.tap_xy(w - 60, f["y"], "sticker-btn")
+    time.sleep(2.5)
+    ns = A.nodes(A.ui("stickers"))
+    cands = [
+        n for n in ns
+        if "ملصق" in n["d"] and n["y"] < f["y"] - 200
+    ]
+    if not cands:
+        A.log("sticker: مفيش ملصقات في اللوحة")
+        return False
+    n = cands[0]
+    A.log("sticker: بدوس", n["d"][:40])
+    A.tap_xy(n["x"], n["y"], "sticker-1")
+    return True
+
+
+def sticker_bubble(tag):
+    """آخر فقاعة ملصق في الشجرة (اللي لسه اتبعتت)."""
+    ns = A.nodes(A.ui(tag))
+    cands = [n for n in ns if "ملصق" in n["d"]]
+    if not cands:
+        return None
+    return max(cands, key=lambda n: n["y2"])
+
+
 def bubble_of(text, tag):
     """الفقاعة اللي فيها نص الرسالة — عشان نعرف فين ركن العلامة."""
     for n in A.nodes(A.ui(tag)):
@@ -110,17 +142,29 @@ def main():
         A.fail(where, "الكومبوزر مش موجود")
         return
     A.tap_xy(f["x"], f["y"], "composer")
-    if not A.type_and_verify(text, tag="composer"):
-        A.fail(where, "النص مش وصل للكومبوزر")
-        return
-    A.tap_send()
-    if not A.wait_for(text, timeout=25):
-        A.fail(where, "الرسالة مش ظاهرة بعد الإرسال")
-        return
+    typed = A.type_and_verify(text, tag="composer")
+
+    if typed:
+        A.tap_send()
+        if not A.wait_for(text, timeout=25):
+            A.fail(where, "الرسالة مش ظاهرة بعد الإرسال")
+            return
+    else:
+        # مسار الملصق: من غير كيبورد ولا كتابة خالص.
+        #
+        # `input text` بيكتب في حقول تسجيل الدخول عادي، وبيرفض الكومبوزر
+        # (رن 52835433760: الحقل focused وtext="" مع IME مسجّل). الملصق
+        # بيمشي في نفس مسار الإرسال والعلامة، فبيثبت ✓✓ من غير ما نلمس
+        # الكيبورد.
+        A.log("الكتابة فشلت — بنجرب مسار الملصق")
+        if not sticker_send():
+            A.fail(where, "الكتابة ولا الملصق وصلوا")
+            return
+        time.sleep(6)
 
     # العلامة لازم تكون وصلت على الأقل «اتبعتت» قبل ما نقارن.
     time.sleep(8)
-    b = bubble_of(text, "A-bubble-before")
+    b = bubble_of(text, "A-bubble-before") if typed else sticker_bubble("A-sticker-before")
     if not b:
         A.fail(where, "مش لاقي الفقاعة في XML")
         return
