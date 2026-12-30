@@ -492,6 +492,7 @@ class _ChatScreenState extends _ChatBootBase
   /// والنداءات المتزامنة بتستنى نفس الـfuture بدل ما تكرره.
   Future<void>? _chatRowFetch;
 
+  @override
   Future<void> _refreshChatRow() =>
       _chatRowFetch ??= _fetchChatRow().whenComplete(() {
         _chatRowFetch = null;
@@ -813,6 +814,7 @@ class _ChatScreenState extends _ChatBootBase
   /// الشغل المؤجّل بيمشي لما الشرطين يتحققوا: أول فريم اترسم، واستعلام
   /// الرسايل طلع. الاتنين مش مضمون ترتيبهم: الاستعلام بيعتمد على الكاش
   /// (يعني ممكن يتأخر عن الفريم)، والفريم ممكن يتأخر لو الكاش كبير.
+  @override
   void _maybeStartDeferred() {
     if (_deferredStarted || !_firstFramePainted || !_messagesRequested) return;
     if (!mounted) return;
@@ -821,6 +823,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// الحفظ بيتم بعد ثانيتين من آخر تغيير، أو فورًا لما الشات يتقفل
   /// أو التطبيق يروح للخلفية.
+  @override
   void _scheduleCacheSave() {
     // بعد سحب الوصول مفيش حفظ خالص: مؤقت هنا معناه لقطة بتتكتب بعد
     // `purgeLeftChat` وبترجّع رسايل المجموعة للكاش.
@@ -832,6 +835,7 @@ class _ChatScreenState extends _ChatBootBase
     });
   }
 
+  @override
   Future<void> _flushCacheSave() async {
     final timer = _cacheSaveTimer;
     if (timer == null) return;
@@ -913,6 +917,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// حد حقل الكتابة بيتحوّل ذهبي لما الحقل ياخد التركيز.
+  @override
   void _onComposerFocusChanged() {
     if (!mounted || _composerFocused.value == _composerFocus.hasFocus) return;
     if (_composerFocus.hasFocus) {
@@ -925,6 +930,7 @@ class _ChatScreenState extends _ChatBootBase
   // (وبتجيب أي رسايل فاتت مع الفتح).
   /// رجوع للتطبيق: بنسحب أي رسالة بعد آخر seq عندنا. FCM مش مصدر
   /// وحيد — إشعار ممكن يضيع أو يتأخر، والرسالة نفسها لازم توصل.
+  @override
   Future<void> _syncAfterResume() async {
     // سحب متواصل مش صفحة واحدة: صفحة واحدة كانت بتسيب أي فجوة أكبر من
     // ١٠٠ رسالة ناقصة للأبد، لأن loadOlder بيسحب «قبل أقدم رسالة محمّلة»
@@ -938,6 +944,7 @@ class _ChatScreenState extends _ChatBootBase
   /// في دالة لوحدها عشان الإيقاف في الخلفية والرجوع للمقدمة يشغّلوها
   /// بنفس التعريف. تعريفها في `initState` لوحده كان معناه إن الرجوع
   /// للمقدمة ما بيرجّعهاش، وتكرارها في المكانين معناه نسختين تفرّقوا.
+  @override
   void _startLiveTimers() {
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها).
     // في الفردي مفيش سؤال دوري: القراءة بتوصل لحظيًا من إشارة القناة
@@ -1049,6 +1056,7 @@ class _ChatScreenState extends _ChatBootBase
     return false;
   }
 
+  @override
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final ScrollPosition position = _scroll.position;
@@ -1085,6 +1093,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بتفتح الشات؛ المحفوظات بتيجي مع الشغل المؤجّل بعد أول فريم.
+  @override
   Future<void> _bootAfterStarred() async {
     // النجمة كانت بتطلع هنا مع أول لحظة فتح، يعني نداء شبكة بيتنافس مع
     // قراءة الكاش واستعلام الرسايل على نفس الاتصال. هي مش محتاجة تقرر
@@ -1120,6 +1129,7 @@ class _ChatScreenState extends _ChatBootBase
   /// **كان ناقص في حلقة التكميل**: كانت بتفلتر `_hidden` بس، فأول ما الفك
   /// بقى على أكتر من فريم (ميزانية ٢ مللي) بقت رسايل ممسوحة/فوق السقف
   /// بترجع للشاشة في الفريم التاني — ظهر في `cleared_cache_filter_test`.
+  @override
   bool _keepCached(ChatMessage? m, DateTime now) {
     if (m == null) return false;
     if (_hidden.contains(m.id)) return false;
@@ -1140,6 +1150,7 @@ class _ChatScreenState extends _ChatBootBase
   /// والقايمة معكوسة (الأحدث تحت)، فإضافة الأقدم بتزيد فوق من غير ما
   /// موضع السكرول يتغيّر. أي فشل في جزء بيوقف الفك وبيسيب اللي اترسم —
   /// والمزامنة مع السيرفر بتكمّل الباقي زي ما كانت.
+  @override
   Future<void> _decodeRestOfCache(
     List<Object?> items,
     int end,
@@ -1211,6 +1222,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// من غير كده كل فقاعة كانت بتقع على «جرّب تاني» رغم إن الملف موجود —
   /// وده كان بيبان كأن الميديا مكسورة وهي سليمة.
+  @override
   void _repairMissingMedia(Iterable<ChatMessage> messages) {
     for (final m in messages) {
       if (!(m.isImage || m.isVideo || m.isFile || m.isVoice)) continue;
@@ -1248,6 +1260,7 @@ class _ChatScreenState extends _ChatBootBase
   /// شبكة الأمان الأخيرة: كل 5 دقايق نتأكد إن القناة subscribed فعلًا
   /// وإن السوكيت متصل. لو لأ: بنعيد الاشتراك، والاشتراك الجديد بيسحب
   /// اللي فات، وبننادي التعافي كمان احتياطي.
+  @override
   void _startChannelHealthCheck() {
     _healthTimer?.cancel();
     _healthTimer = Timer.periodic(const Duration(minutes: 5), (_) {
@@ -1276,6 +1289,7 @@ class _ChatScreenState extends _ChatBootBase
   // من غير إشارة)، والاعتماد عليها لوحدها كان معناه إن الفجوة مش هتتلم.
   // كل ٣٠ ثانية بنسأل سؤال واحد رخيص: «فيه رسالة بعد آخر seq عندي؟»
   // (صف واحد على فهرس (chat_id, seq)) — وبنصفح بس لما الرأس يتحرك.
+  @override
   void _startCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = Timer.periodic(
@@ -1362,6 +1376,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// بتسحب أي رسالة أحدث من آخر seq عندنا لحد ما السيرفر يبقى مالوش جديد
   /// (أو لحد السقف، وساعتها بنعيد الجدولة).
+  @override
   Future<void> _catchUp() async {
     if (_draining) return;
     _draining = true;
@@ -1516,6 +1531,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// بنبلّغ السيرفر إننا قرأنا لحد آخر رسالة. مجمّعة (debounce) عشان
   /// ما نعملش تحديث لكل رسالة بتوصل.
+  @override
   void _scheduleRead() {
     _readTimer?.cancel();
     _readTimer = Timer(const Duration(milliseconds: 600), () {
@@ -1524,6 +1540,7 @@ class _ChatScreenState extends _ChatBootBase
     });
   }
 
+  @override
   Future<void> _flushRead() async {
     _readTimer?.cancel();
     _readTimer = null;
@@ -1598,6 +1615,7 @@ class _ChatScreenState extends _ChatBootBase
   final ReadCursor _read = ReadCursor();
 
   /// المستخدم واقف في آخر الشات: اللي محمّل دلوقتي هو اللي شايفه.
+  @override
   void _scheduleSeenRead() {
     _read.sawUpTo(_latestSeq);
     _scheduleRead();
@@ -2196,6 +2214,7 @@ class _ChatScreenState extends _ChatBootBase
   /// تشغيل تلقائي صامت: بنختار الفيديو اللي باين أكتر في نص الشاشة ونطلب
   /// منه يشتغل من غير صوت. اللي خرج من الشاشة بيتوقف، ومفيش صوت بيشتغل
   /// لوحده — المستخدم هو اللي بيدوس عشان يسمع.
+  @override
   void _scheduleAutoplay() {
     if (_autoplayScheduled || !mounted) return;
     _autoplayScheduled = true;
@@ -2276,6 +2295,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// من غيرها: نتيجة بحث أو إشعار أو رد على رسالة قديمة كان بيقول
   /// "اسحب لفوق" — وده مش حل.
+  @override
   Future<void> _jumpToSeq({int? seq, String? messageId}) async {
     // المسار السريع مسموح بس لو الفقاعة **مبنية فعلًا**. وجود الرسالة في
     // `_bySeq` مش كفاية: القايمة lazy، والفقاعة البعيدة مش موجودة،
@@ -2393,6 +2413,7 @@ class _ChatScreenState extends _ChatBootBase
   /// [onlyMissing] بيستخدم لما توصل رسالة جديدة: بنسأل عن الرسايل الجديدة
   /// بس وبنضيف النتيجة على اللي عندنا، بدل ما نعيد سؤال الشاشة كلها مع كل
   /// رسالة.
+  @override
   Future<void> _loadReactions({bool onlyMissing = false}) async {
     final ids = _visible()
         .map((m) => m.id)
@@ -2439,6 +2460,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// أول فتح للمحادثة بيجيب الرسايل بعد [_boot]، فلازم نعيد السؤال لما
   /// تظهر رسايل جديدة — وإلا الشيبس مش بتظهر غير لما تبعت رسالة.
+  @override
   void _loadReactionsSoon() {
     if (_visible().every((m) => _reactionsLoaded.contains(m.id))) return;
     _reactionRefresh?.cancel();
@@ -2453,6 +2475,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// [onlyIds] بيستخدم لما يوصل تغيير صوت على استطلاع واحد: بنقرا ده بس،
   /// مش الشاشة كلها. [onlyMissing] بيستخدم مع كل دفعة رسايل جديدة.
+  @override
   Future<void> _loadPolls(
       {bool onlyMissing = false, List<String>? onlyIds}) async {
     final List<String> ids = onlyIds ??
@@ -2482,6 +2505,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// استطلاعات الرسايل اللي لسه ما سألناش عنها (بعد أي دفعة رسايل جديدة).
+  @override
   void _loadPollsSoon() {
     final bool missing = _visible()
         .any((ChatMessage m) => m.isPoll && !_pollsLoaded.contains(m.id));
@@ -2684,6 +2708,7 @@ class _ChatScreenState extends _ChatBootBase
     return ReactionSummary(counts: counts, mine: emoji, reactors: reactors);
   }
 
+  @override
   Future<void> _loadStarred() async {
     try {
       final starred = await widget.repository.myStarredMessages();
@@ -2803,6 +2828,7 @@ class _ChatScreenState extends _ChatBootBase
   /// والسيرفر بيقول آخر رسالة ١٧ (رسايل اتمسحت)، وممكن يبقى فيه رسايل
   /// تحت `cleared_seq` (المسح حصل من جهاز تاني). الاتنين بيتفلتروا وقت
   /// القراءة، والكاش على القرص بيتنضّف بعدها.
+  @override
   Future<void> _applyServerClearState() async {
     int cleared;
     int serverSeq;
@@ -2919,6 +2945,7 @@ class _ChatScreenState extends _ChatBootBase
     await _commitClearChat(seq, restore: snapshot);
   }
 
+  @override
   Future<void> _loadFlags() async {
     try {
       final flags = await widget.repository.loadChatFlags();
@@ -3253,6 +3280,7 @@ class _ChatScreenState extends _ChatBootBase
     });
   }
 
+  @override
   Future<void> _loadPinned() async {
     try {
       final pinned = await widget.repository.pinnedMessages(widget.chat.id);
@@ -3472,6 +3500,7 @@ class _ChatScreenState extends _ChatBootBase
   /// السيرفر بيخفيها بـRLS في نفس اللحظة، بس الشات المفتوح عنده الصف في
   /// الذاكرة، فمن غير المؤقت ده البابل بتفضل ظاهرة لحد ما الشات يتعاد
   /// تحميله — وده بالظبط اللي المفروض ما يحصلش.
+  @override
   void _pruneExpired() {
     if (!mounted) return;
     // قبل ما نعرف المحفوظات مفيش شيل: الرسالة المحفوظة ما تتبلاش بالغلط.
@@ -3770,6 +3799,7 @@ class _ChatScreenState extends _ChatBootBase
     );
   }
 
+  @override
   Future<void> _loadBlocked() async {
     try {
       final ids = await widget.repository.myBlockedIds();
@@ -3873,6 +3903,7 @@ class _ChatScreenState extends _ChatBootBase
     }
   }
 
+  @override
   Future<void> _restoreDraft() async {
     final draft = await _drafts.load(widget.chat.id);
     if (!mounted || draft.isEmpty || _input.text.isNotEmpty) return;
@@ -3893,6 +3924,7 @@ class _ChatScreenState extends _ChatBootBase
     });
   }
 
+  @override
   Future<void> _loadWallpaper() async {
     final wallpaper = await _wallpapers.get(widget.chat.id);
     if (!mounted) return;
@@ -3925,6 +3957,7 @@ class _ChatScreenState extends _ChatBootBase
   /// بترفع السقفين للأمام بس. مصدرهم ثلاث طرق (أول تحميل، إشارة realtime،
   /// ودورة تأمين)، وأي واحدة ممكن توصل متأخرة — فمن غير القاعدة دي كان
   /// ممكن المستخدم يشوف ✓✓ أزرق بيرجع رمادي.
+  @override
   void _applyCeilings({int? delivered, int? read}) {
     final next = _ceilings.value.advancedBy(delivered: delivered, read: read);
     if (next == _ceilings.value || !mounted) return;
@@ -3966,6 +3999,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// بيقرا السقفين مرة واحدة. النداءات المتزاحمة بتتصفّ ورا بعضها
   /// بدل ما تبقى طلبات متوازية على نفس الحاجة.
+  @override
   Future<void> _refreshCeilings() async {
     final DateTime now = DateTime.now();
     final Duration since = now.difference(_ceilingsAt);
@@ -4020,6 +4054,7 @@ class _ChatScreenState extends _ChatBootBase
   /// اللي هي اللي قدامه بالظبط — فالقايمة تنط من مكانها والرسالة اللي
   /// بيقراها تختفي. بنقف عند أقدم فقاعة **مبنية** دلوقتي، والباقي
   /// بيتشال لما يرجع لتحت.
+  @override
   void _trimHeld() {
     if (_bySeq.length <= _maxHeld) return;
     final keys = _bySeq.keys.toList()..sort();
@@ -4051,6 +4086,7 @@ class _ChatScreenState extends _ChatBootBase
     _cacheSaveTimer = null;
   }
 
+  @override
   void _handleRemoved() {
     if (!mounted) return;
     // الصلاحية اتشالت: بنوقف الحفظ المؤجل قبل أي حاجة، وبنمسح الكاش
@@ -4073,6 +4109,7 @@ class _ChatScreenState extends _ChatBootBase
   /// كل مسار بيجيب رسايل من السيرفر بيمر من هنا (الصفحة الأولى، السحب،
   /// الفتحات، الأقدم، التحريك). سياسة القراءة بتستثني المخفي، بس أي مسار
   /// تاني ممكن يرجّعه، والرسالة المخفية ممنوع ترجع للشاشة.
+  @override
   void _put(ChatMessage message) {
     if (_hidden.contains(message.id)) return;
     // تحت cleared_seq = اتمسحت من عندي. الفلتر على القراءة مش على الكتابة:
@@ -4796,6 +4833,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// حذف صامت وقت الخروج: الشاشة بتتقفل، فمفيش رسالة ولا setState ولا
   /// خطأ بيطلع لمستمع مفيش موجود.
+  @override
   Future<void> _commitDeleteSilently(ChatMessage message) async {
     try {
       await widget.repository.deleteMessage(
@@ -4812,6 +4850,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// نفس فكرة [_commitDeleteSilently] لكن للحذف من عندي أنا بس.
+  @override
   Future<void> _commitDeleteForMeSilently(ChatMessage message) async {
     try {
       final count =
@@ -4847,6 +4886,7 @@ class _ChatScreenState extends _ChatBootBase
   /// الجاية؛ ولو السيرفر رد (حتى بصفر) بنسجّلها مخفية ونشيلها من المستني —
   /// المستخدم طلب إخفاها، وإعادة المحاولة على رسالة السيرفر رافضها أو
   /// مش لاقيها مش هتنجح.
+  @override
   Future<void> _settlePendingHides(Set<String> ids) async {
     if (ids.isEmpty) return;
     final list = ids.toList();
@@ -5105,6 +5145,7 @@ class _ChatScreenState extends _ChatBootBase
       };
 
   /// Escape والشرائح مفتوحة = اقفلها.
+  @override
   bool _handleEscape(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (event.logicalKey != LogicalKeyboardKey.escape) return false;
@@ -7185,6 +7226,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// كل ملفات المشاركة الواحدة: كل ملف بياخد معاينته وتعليقه، والمستخدم
   /// هو اللي بيأكد كل واحد — مفيش إرسال تلقائي.
+  @override
   Future<void> _stageIncomingShares(List<PickedMedia> media) async {
     for (final item in media) {
       if (!mounted) return;
@@ -7194,6 +7236,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// ملف جاي من «شارك مع Kokly»: نفس مسار الاختيار من الجهاز — معاينة،
   /// تعليق، وبعدها إرسال. المستخدم هو اللي بيأكد، مفيش إرسال تلقائي.
+  @override
   Future<void> _stageIncomingShare(PickedMedia media) async {
     if (!widget.chat.canWrite) {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
@@ -8051,6 +8094,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
+  @override
   Future<void> _refreshPresence() async {
     final uid = _otherUid;
     if (uid == null || uid.isEmpty) return;
@@ -9159,6 +9203,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بتجهّز ماكينة التسجيل مرة واحدة للشاشة.
+  @override
   void _initVoiceRecorder() {
     if (!FeatureFlags.voiceLockAndPause) return;
     // على الويب مسجلنا: نوع التسجيل بيتأكد ببناء `MediaRecorder` نفسه،
@@ -9654,6 +9699,7 @@ class _ChatScreenState extends _ChatBootBase
   /// `isPlaying`، وده ما كانش بيشتغل: just_audio بيسيب `playing = true`
   /// بعد نهاية المقطع (الحالة بتبقى `completed`)، فالزرار والمؤشر بيفضلوا
   /// «شغّال» للأبد على آخر رقم.
+  @override
   void _onVoiceState(PlayerState state) {
     final bool wasPlaying = _voicePlaying;
     _voicePlaying = state.playing;
@@ -10002,6 +10048,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بعد رجوع الشبكة: تصفير الباك أوف ثم محاولة فورية.
+  @override
   Future<void> _flushAfterReconnect() async {
     await Outbox.instance.makeDue(widget.chat.id);
     if (!mounted) return;
@@ -10211,6 +10258,7 @@ class _ChatScreenState extends _ChatBootBase
   /// ومحدش بيخليه true غير `onQuickTapHint` (نقرة سريعة على المايك)،
   /// والدالة دي كانت بتقفل بس. يعني اللي بيدخل الشات أول مرة ومش بيدوس
   /// مايك كان عمره ما يشوف التلميح.
+  @override
   Future<void> _loadVoiceHintSeen() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -10568,6 +10616,7 @@ class _ChatScreenState extends _ChatBootBase
   /// جهاز تاني — والاعتماد على نتيجة `pop(true)` وحدها كان بيخلّي الكومبوزر
   /// شغال لما المسار يختلف (شاشة معلومات جوه مسار تاني، أو خروج من جهاز
   /// تاني). السؤال بيتبني على `chat_members` نفسها، مش على نتيجة تنقّل.
+  @override
   Future<void> _verifyMembership() async {
     if (_leftGroup || !widget.chat.isGroup) return;
     bool member;
@@ -11794,6 +11843,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بيمسح اللينكات اللي فاتت صلاحيتها بس (المستخدم مش شايفها خلاص).
+  @override
   void _pruneSignedUrls() {
     final DateTime now = DateTime.now();
     _signedUrls.removeWhere((_, media) => !media.expiresAt.isAfter(now));
