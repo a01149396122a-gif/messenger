@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/design_tokens/voice_tokens.dart';
@@ -66,7 +67,24 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
         builder: (BuildContext context, Widget? child) {
           final bool recording =
               widget.controller.state != VoiceRecordState.idle;
-          return Listener(
+          return RawGestureDetector(
+            // ماسك السحب الرأسي لازم يشارك في الـgesture arena **من لحظة
+            // النزول**، مش لما التسجيل يبدأ: الإيماءة بتبدأ على المايك قبل ما
+            // الحالة تبقى holding، وأي ماسك بيتضاف بعد كده ما بيلحقش الـarena
+            // فيبقى الـListView بيسكرول مع السحب (VOICE-002: ٩٨px).
+            // المسجّل ده بيتنافس بس لما الإيماءة مسلّحة (`_armed`)، فالسحب
+            // العادي على الكومبوزر بيفضل بيسكرول الليست زي ما هو.
+            // مكانه **بره** الـListener: التوصيل بيبدأ من الأعمق، فالـListener
+            // بتاعنا بيظبط `_armed` قبل ما المسجّل ده يشوف الحدث ويقرر ينافس.
+            behavior: HitTestBehavior.translucent,
+            gestures: <Type, GestureRecognizerFactory>{
+              _ArmedVerticalDrag:
+                  GestureRecognizerFactoryWithHandlers<_ArmedVerticalDrag>(
+                () => _ArmedVerticalDrag(isArmed: () => _armed),
+                (_ArmedVerticalDrag instance) {},
+              ),
+            },
+            child: Listener(
             // الشفافية: بنشوف النزول اللي بيحصل على المايك (واللي بيحصل
             // في الشريط وقت التسجيل)، من غير ما ناكل أي حدث.
             behavior: HitTestBehavior.translucent,
@@ -97,23 +115,37 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
               _armed = false;
               widget.controller.onPointerCancel();
             },
-            // ماسك السحب الرأسي (سحب لفوق للقفل) وقت التسجيل بس: في وضع
-            // الكتابة مالوش لازمة، ووجوده كان بينافس سحب الحقل نفسه
-            // (تحديد النص والسكرول جوه حقل متعدد السطور).
-            child: recording
-                ? GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onVerticalDragStart: (_) {},
-                    onVerticalDragUpdate: (_) {},
-                    onVerticalDragEnd: (_) {},
-                    child: child,
-                  )
-                : child,
+            child: child,
+            ),
           );
         },
         child: widget.child,
       ),
     );
+  }
+}
+
+/// مسجّل سحب رأسي بينافس على الإيماءة **بس** لو النزول كان على المايك.
+///
+/// من غيره ماسك الليست بيكسب الـarena، فالسحب لأعلى على المايك بيلغي أو يقفل
+/// التسجيل **وبيسكرول القايمة معاه** — نفس الإيماءة بتعمل حاجتين.
+class _ArmedVerticalDrag extends VerticalDragGestureRecognizer {
+  _ArmedVerticalDrag({required this.isArmed});
+
+  final bool Function() isArmed;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (!isArmed()) return;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    // أول حركة على المايك بتحسم الـarena لصالحنا: الحركة دي للتسجيل، مش
+    // تمرير للقايمة.
+    if (event is PointerMoveEvent) resolve(GestureDisposition.accepted);
+    super.handleEvent(event);
   }
 }
 
