@@ -56,8 +56,8 @@ void main() {
         lastSenderId: me,
         type: ChatType.group,
       );
-      // الصيغة العربية الصح للمثنى «عضوين»، والجمع «أعضاء» من ٣ لفوق.
-      expect(subtitle(chat), anyOf(contains('عضوين'), contains('أعضاء')));
+      // المثنى مرفوع «عضوان» لأنه ليبل مستقل، والجمع «أعضاء» من ٣ لفوق.
+      expect(subtitle(chat), anyOf(contains('عضوان'), contains('أعضاء')));
       expect(subtitle(chat), isNot(contains('أنت:')));
     });
 
