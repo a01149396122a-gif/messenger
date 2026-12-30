@@ -253,31 +253,28 @@ def fill(index, value, fields=None):
 
 
 def enter_new_chat_user(user, tag="newchat"):
-    """يكتب اسم المستخدم في شيت «إضافة شخص».
+    """يكتب اسم المستخدم في شيت «إضافة شخص» وبيتأكد إن النص وصل.
 
-    الحقل مش بيظهر كـ`EditText` في شجرة الـa11y: الشيت بيفتح والحقل واخد
-    الفوكس، واللي بيظهر عقدة `View` بنص الـhint («اكتب اسم المستخدم زي ما
-    هو، من غير @»). فـ`fill(0, ...)` كان بيلاقي **صفر حقول**، والدوسة على
-    «افتح» مش بتلاقيها لأن مفيش بحث اتعمل (رن 52802205551).
+    الحقل مش دايماً بيظهر كـ`EditText`، و`input text` بيتوه لو الكيبورد
+    لسه ما اتصلش أو لو حوار نظام («مش دلوقتي») سرق الفوكس. الكتابة كانت
+    بتنجح في رن وتفشل في التاني (52810242270 نجحت، 52813836239 فشلت).
+
+    فبنعيد المحاولة لحد ٤ مرات، وبنقرا الشجرة قبل كل محاولة، وبنقفل حوارات
+    النظام الأول، وبنستنى الفوكس. الحكم: النص ظهر في الشجرة ولا لأ.
     """
-    # الحقل بيفتح **واخد الفوكس** أصلًا (focused=true في الـxml). الدوسة
-    # عليه + ٦٠ DEL من `clear_field` كانوا بيسيبوه فاضي والنص مش بيوصل
-    # (رن 52805910722: الحقل [42,1286][1038,1433] focused=true وفاضي بعد
-    # الكتابة). فلو فيه حقل واخد الفوكس، بنكتب عليه على طول.
-    f = edit_fields(tag)
-    target = next((n for n in f if n.get("focused")), None)
-    if target is None and f:
-        tap_xy(f[0]["x"], f[0]["y"], tag + "-field")
-        clear_field()
-    type_text(user)
-    time.sleep(2.0)
-    if not wait_for(user, timeout=8, tag=tag + "-typed"):
-        # محاولة تانية: دوسة صريحة على الحقل وبعدها كتابة.
-        f = edit_fields(tag + "-retry")
-        if f:
-            tap_xy(f[0]["x"], f[0]["y"], tag + "-field2")
+    for attempt in range(4):
+        dismiss_system_dialogs()
+        f = edit_fields("%s-%d" % (tag, attempt))
+        target = next((n for n in f if n.get("focused")), None)
+        if target is None and f:
+            tap_xy(f[0]["x"], f[0]["y"], "%s-field%d" % (tag, attempt))
+            time.sleep(1.2)
+        time.sleep(1.5)
         type_text(user)
         time.sleep(2.0)
+        if wait_for(user, timeout=6, tag="%s-typed%d" % (tag, attempt)):
+            return
+        log("enter_new_chat_user: النص مش ظاهر (محاولة %d)" % (attempt + 1))
 
 
 def fill_all(values, tag=""):
