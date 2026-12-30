@@ -45,8 +45,37 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
   /// الإيماءة بدأت من المايك (مش من أي حتة تانية في الشريط).
   bool _armed = false;
 
+  /// توكن إيقاف تمرير الأب أثناء إيماءة التسجيل.
+  ///
+  /// السحب لأعلى على المايك بيقفل التسجيل، ولو الأب `ListView` بيسكرول مع
+  /// نفس الحركة (VOICE-002: ٩٨px). `position.hold` هو الطريق الرسمي لمنع
+  /// تمرير الأب في وسط إيماءة مخصّصة، ومن غير ما نتنافس في الـgesture arena.
+  Object? _scrollHoldToken;
+
   /// تساهل بسيط حوالين الزرار: صباع بيعدي بـ٨dp بره الدايرة لسه بيقصد الزرار.
   static const double _hitSlop = 8;
+
+  void _holdParentScroll() {
+    if (_scrollHoldToken != null) return;
+    final ScrollableState? scrollable = Scrollable.maybeOf(context);
+    if (scrollable == null) return;
+    final Object token = Object();
+    scrollable.position.hold(token);
+    _scrollHoldToken = token;
+  }
+
+  void _releaseParentScroll() {
+    final Object? token = _scrollHoldToken;
+    if (token == null) return;
+    _scrollHoldToken = null;
+    Scrollable.maybeOf(context)?.position.release(token);
+  }
+
+  @override
+  void dispose() {
+    _releaseParentScroll();
+    super.dispose();
+  }
 
   bool _insideMic(Offset global) {
     final RenderObject? object = _micKey.currentContext?.findRenderObject();
@@ -98,6 +127,7 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
                 return;
               }
               _armed = true;
+              _holdParentScroll();
               widget.controller.onPointerDown(event.position);
             },
             onPointerMove: (PointerMoveEvent event) {
@@ -108,11 +138,13 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
             onPointerUp: (_) {
               if (!_armed) return;
               _armed = false;
+              _releaseParentScroll();
               widget.controller.onPointerUp();
             },
             onPointerCancel: (_) {
               if (!_armed) return;
               _armed = false;
+              _releaseParentScroll();
               widget.controller.onPointerCancel();
             },
             child: child,
