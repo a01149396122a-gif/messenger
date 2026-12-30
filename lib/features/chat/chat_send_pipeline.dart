@@ -295,18 +295,17 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
         _bySeq[sent.seq] = sent;
       });
-      if (sent != null) {
-        unawaited(PerfLog.record(
-          'send_ack',
-          DateTime.now().difference(optimistic.createdAt).inMilliseconds,
-        ));
-        // بعت رسالة ⟹ قريت لحد رسالتي أنا بس. «لحد آخر رقم في الشات»
-        // كانت بتعلّم رسالة الطرف التاني اللي نزلت في نفس اللحظة (وصلت
-        // وانت أوفلاين) مقروءة وانت ما شفتهاش.
-        _read.sentByMe(sent.seq);
-        // قراءة السقف وردود الفعل تتأجل وتتجمع بدل ما تزاحم الإرسال التالي.
-        _schedulePostSendHousekeeping();
-      }
+      // `sent` مش nullable هنا (لو كان null كنا رجعنا فوق)، فمفيش شرط.
+      unawaited(PerfLog.record(
+        'send_ack',
+        DateTime.now().difference(optimistic.createdAt).inMilliseconds,
+      ));
+      // بعت رسالة ⟹ قريت لحد رسالتي أنا بس. «لحد آخر رقم في الشات»
+      // كانت بتعلّم رسالة الطرف التاني اللي نزلت في نفس اللحظة (وصلت
+      // وانت أوفلاين) مقروءة وانت ما شفتهاش.
+      _read.sentByMe(sent.seq);
+      // قراءة السقف وردود الفعل تتأجل وتتجمع بدل ما تزاحم الإرسال التالي.
+      _schedulePostSendHousekeeping();
     } catch (e) {
       // **الحفظ قبل أي شرط على الشاشة.** كان هنا `if (!mounted) return;`
       // قبل ما الرسالة تدخل الطابور: لو المستخدم خرج من المحادثة والطلب
