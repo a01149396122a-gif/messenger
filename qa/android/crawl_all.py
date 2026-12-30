@@ -46,6 +46,26 @@ SETTLE = 1.2          # ثانية بعد كل ضغطة قبل ما نقرا ا�
 SETTLE_LONG = 2.5     # للمكالمات والشيتس اللي بتفتح ببطء
 
 
+# ---------- استثناءات معروفة (مش عيوب منتج) ----------
+#
+# من غير القوايم دي التقرير بيطلع ١٣ «عيب» منهم ١١ ضوضاء، وأي حد يقراه
+# بيفقد الثقة في التقرير كله. كل سطر هنا له سبب، والسبب مش «مزعج».
+IGNORE_DEAD_CONTROL = (
+    # الدوس على خانة كتابة مش المفروض يغيّر الشاشة — بيفتح الكيبورد بس.
+    "android.widget.EditText",
+    # سحب قايمة مش بيغيّر شجرة الـUI لما المحتوى نفسه ميتحركش.
+    "android.widget.ScrollView",
+    # إظهار/إخفاء كلمة السر بيغيّر حروف الحقل، والـsignature مبني على
+    # النص والأوصاف مش على نوع الحقل — فبيبان «مفيش تغيير» وهو غلط.
+    "إظهار كلمة السر",
+    "إخفاء كلمة السر",
+)
+IGNORE_LEFT_APP = (
+    # الدخول بجوجل بيفتح خدمات جوجل بلاي — ده السلوك الصح مش خروج من التطبيق.
+    "الدخول بجوجل",
+)
+
+
 class Crawler:
     def __init__(self, out: str, max_screens: int = 40):
         self.out = out
@@ -179,12 +199,19 @@ class Crawler:
 
                 changed = sig_after != sig_b or (before_png and after_png and
                                                  open(before_png, "rb").read() != open(after_png, "rb").read())
-                if not changed:
+                if not changed and any(k in label for k in IGNORE_DEAD_CONTROL):
+                    # استثناء معروف: بنسجّله في الخطوات، مش في العيوب.
+                    pass
+                elif not changed:
                     self.defect("dead-control", label, name,
                                 f"الضغط على «{label}» ({node.action}) ما غيّرش الشاشة ولا رسم",
                                 before_png, after_png)
                 elif not self.in_app():
                     # خرج من التطبيق (متصفح، متجر، لوحة مفاتيح…) — ده سلوك مشروع، بنسجله ونرجع
+                    if any(k in label for k in IGNORE_LEFT_APP):
+                        q.back()
+                        time.sleep(1.5)
+                        continue
                     self.defect("left-app", label, name,
                                 f"«{label}» فتح تطبيق تاني ({q.foreground_package()})", before_png, after_png)
                     q.back()
@@ -260,6 +287,40 @@ class Crawler:
         return report
 
 
+def probe_signup_tab(c: "Crawler") -> None:
+    """تاب «إنشاء حساب» في شاشة الدخول: لازم يبدّل الفورم لتسجيل (٥ حقول).
+
+    العيب اللي بنتحقق منه: الدوس عليه ما غيّرش ولا بكسل على ٣٥٠. لو الفورم
+    فعلاً مش بيتبدل، ده P0 — زرار أساسي في شاشة الدخول ميّت. ولو بيتبدل،
+    يبقى الزحف كان بيصوّر بسرعة أو داس على مكان غلط، والمشكلة في الهارنس.
+    """
+    _, nodes, sig = c.read()
+    target = next((n for n in nodes if "إنشاء حساب" in n.label and n.center), None)
+    if target is None:
+        print("SIGNUP|skip|مفيش تاب «إنشاء حساب» على الشاشة", flush=True)
+        return
+    before = c.shot("signup-tab-before")
+    x, y = target.center  # type: ignore[misc]
+    q.tap(x, y)
+    # ٢ ثانية قبل الحكم: التبديل ممكن يكون بعد فريم أو اتنين.
+    time.sleep(2.0)
+    _, nodes2, sig2 = c.read()
+    after = c.shot("signup-tab-after")
+    fields = sum(1 for n in nodes2 if n.cls.endswith("EditText"))
+    changed = bool(
+        sig2 != sig
+        or (before and after and open(before, "rb").read() != open(after, "rb").read())
+    )
+    verdict = "OK" if (changed and fields >= 5) else "FAIL"
+    print(f"SIGNUP|{verdict}|changed={changed}|fields={fields}", flush=True)
+    if verdict == "FAIL":
+        c.defect(
+            "dead-signup-tab", "إنشاء حساب", "login",
+            f"تاب «إنشاء حساب» ما بدّلش الفورم (changed={changed}، حقول={fields} بدل ٥)",
+            before, after,
+        )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="qa-report")
@@ -276,7 +337,11 @@ def main() -> int:
     if not c.recover():
         c.defect("not-running", "-", "startup", "التطبيق مش بيشتغل أصلًا على المحطة دي")
     else:
-        c.explore()
+        probe_signup_tab(c)
+        if not c.recover():
+            c.defect("not-running", "-", "after-signup-probe", "التطبيق مش رجع بعد فحص تاب التسجيل")
+        else:
+            c.explore()
     report = c.write_report()
     print(json.dumps(report["counts"], ensure_ascii=False))
 
