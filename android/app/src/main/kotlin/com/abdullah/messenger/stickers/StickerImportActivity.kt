@@ -534,6 +534,16 @@ class StickerImportActivity : Activity() {
                 setTextIsSelectable(true)
             })
         }
+        // المستخدم بيعيد المحاولة بنفس الحزمة وهو مش عارف إن المتحرك مش مدعوم.
+        // سطر واحد يوقفه قبل ما يضيّع وقته تاني.
+        if (err is StickerImportError.SecurityBlocked) {
+            card.addView(TextView(this).apply {
+                text = "الملصقات المتحركة مش مدعومة بعد."
+                setTextColor(COLOR_TEXT_SECONDARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
         // رفض الصلاحية مش بنعرض تفاصيله على الشاشة (فيها مسارات provider
         // تابع لتطبيق تاني)، بس لازم نقدر نوصلها للتشخيص. زرار نسخ صريح
         // بدل ما التفاصيل تفضل حبيسة اللوج — من غيرها أي رفض بيتحوّل لتخمين.
