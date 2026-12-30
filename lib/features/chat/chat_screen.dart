@@ -4725,6 +4725,7 @@ class _ChatScreenState extends _ChatBootBase
   /// ولا «عندي بس». من غيرها كان الخروج من الشات جوه المهلة بيحوّل
   /// «حذف عندي» لحذف للجميع، فالطرف التاني يشوف «تم حذف هذه الرسالة» في
   /// حاجة المستخدم قصد يشيلها من عنده هو بس.
+  @override
   final Map<String, ({ChatMessage message, bool forEveryone})> _pendingDeletes =
       <String, ({ChatMessage message, bool forEveryone})>{};
 

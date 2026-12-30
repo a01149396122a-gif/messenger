@@ -16,7 +16,7 @@ fi
 
 echo "== حجم chat_screen =="
 lines=$(wc -l < lib/features/chat/chat_screen.dart)
-cap=12682   # 12632 + 50 سطر @override لازمة للمحلّل — التفكيك الجاي ينزّلها
+cap=12683   # 12632 + 51 سطر @override لازمة للمحلّل
 if [ "$lines" -gt "$cap" ]; then
   echo "chat_screen.dart كبر: $lines سطر (السقف $cap). مسموح يصغر بس."
   exit 1
