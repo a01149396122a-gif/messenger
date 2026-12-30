@@ -279,4 +279,15 @@ void main() {
     expect(bridgeCalls, isEmpty, reason: 'The consumer decides when it is ready to peek');
   });
 
+
+  group('صورة المرسل على كارت الإشعار (NOTIF-AVATAR-001)', () {
+    test('مرسل مش معروف: بترجع null من غير ما ترمي', () async {
+      // المسار الحقيقي محتاج متجر الأفاتار والشبكة؛ اللي بنقيسه هنا إن
+      // الفشل **بهدوء**: صورة ناقصة مش سبب يفشل الإشعار.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      expect(await NotificationService.senderAvatarBytes(null), isNull);
+      expect(await NotificationService.senderAvatarBytes(''), isNull);
+      expect(await NotificationService.senderAvatarBytes('no-such-user'), isNull);
+    });
+  });
 }

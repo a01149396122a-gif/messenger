@@ -310,6 +310,21 @@ class MediaCache {
     return _fetch(path, bucketId);
   }
 
+  /// نفس [get] بس بيرجّع البايتات جاهزة.
+  ///
+  /// الإشعارات بتحتاج bytes مش مسار ملف، و`notification_service` لازم يفضل
+  /// ويب-آمن (مفيش `dart:io` فيه)، فالتعامل مع الملف بيتقفل هنا.
+  Future<Uint8List?> bytesFor(String path, {String? bucketId}) async {
+    final File? file = await get(path, bucketId: bucketId);
+    if (file == null) return null;
+    try {
+      final Uint8List bytes = await file.readAsBytes();
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// التنزيل نفسه (من غير بحث): بحث واحد قبلها كفاية.
   ///
   /// [getWithSource] كانت بتعمل بحثين على التوالي (واحد فيها وواحد جوه

@@ -15,7 +15,9 @@ import 'package:notification_privacy/notification_privacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'avatar_store.dart';
 import 'delivery_marker.dart';
+import 'media_cache.dart';
 import 'message_limits.dart';
 import 'user_realtime.dart';
 import 'chat_repository.dart';
@@ -838,6 +840,44 @@ class NotificationService with WidgetsBindingObserver {
   @visibleForTesting
   void debugSetUid(String? uid) => _uid = uid;
 
+  /// آخر صور مرسلين اتنزّلت للإشعار.
+  ///
+  /// نفس المرسل بيبعت رسايل كتير؛ من غير الكاش كنا هننزّل صورته مع كل
+  /// إشعار. الحد صغير عن قصد (٢٤) عشان الذاكرة تفضل محسوبة.
+  static final Map<String, Uint8List> _notifAvatars = <String, Uint8List>{};
+
+  /// صورة المرسل اللي بتتحط على كارت الإشعار.
+  ///
+  /// قبل كده `avatarBytes` كان بيتبعت `null` دايمًا، فالكارت كان بيقع على
+  /// أيقونة التطبيق بدل صورة اللي بعت. الصورة هنا **تحسين** مش شرط: أي
+  /// فشل (مسار مش معروف، مفيش نت، ملف بايظ) بيرجّع null والكارت بيتعرض
+  /// عادي بالأيقونة.
+  ///
+  /// المصدر هو نفس مصدر الواجهة: [AvatarStore] بيحل مسار الصورة،
+  /// و[MediaCache] بيقراها من الكاش المحلي (بينزّلها مرة واحدة بس).
+  @visibleForTesting
+  static Future<Uint8List?> senderAvatarBytes(String? senderId) async {
+    if (senderId == null || senderId.isEmpty) return null;
+    final Uint8List? cached = _notifAvatars[senderId];
+    if (cached != null) return cached;
+    try {
+      final String? path = await AvatarStore.instance.resolveUser(senderId);
+      if (path == null || path.isEmpty) return null;
+      final Uint8List? bytes = await MediaCache.instance
+          .bytesFor(path)
+          .timeout(const Duration(seconds: 3)); // design-lint: ok (مهلة شبكة)
+      if (bytes == null) return null;
+      if (_notifAvatars.length >= 24) {
+        _notifAvatars.remove(_notifAvatars.keys.first);
+      }
+      _notifAvatars[senderId] = bytes;
+      return bytes;
+    } catch (_) {
+      // الصورة مش شرط لعرض الإشعار — نفشل بهدوء.
+      return null;
+    }
+  }
+
   /// بيعرض إشعار الرسالة من نص جاهز، ويرجّع الحجز لو العرض نفسه فشل.
   Future<void> _showSignalNotification({
     required String chatId,
@@ -1126,6 +1166,8 @@ class NotificationService with WidgetsBindingObserver {
         ownerId: _uid,
         unreadCount: unread,
         silent: silent,
+        // صورة اللي بعت على الكارت — بترجع null بهدوء لو مش متاحة.
+        avatarBytes: await senderAvatarBytes(senderId),
       ),
     );
     // «مكتوم على مستوى النظام» و«اتعرض قبل كده» مش فشل: مفيش حاجة نعملها،
