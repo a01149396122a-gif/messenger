@@ -564,7 +564,7 @@ class VoiceRecordController extends ChangeNotifier {
   }
 
   Future<void> _listenToPlatform(int session) async {
-    await _cancelPlatformListeners();
+    _cancelPlatformListeners();
     _platformStateSub = _recorder.stateChanges.listen(
       (AudioCaptureState state) {
         if (_disposed || _session != session) return;
