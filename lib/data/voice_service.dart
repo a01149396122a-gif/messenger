@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, kIsWeb, visibleForTesting;
+    show debugPrint, kIsWeb, kReleaseMode, visibleForTesting;
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -74,7 +74,23 @@ class VoiceService {
   static final VoiceService instance = VoiceService._();
 
   AudioRecorder _recorder = AudioRecorder();
-  final AudioPlayer _player = AudioPlayer();
+
+  AudioPlayer? _playerCache;
+
+  /// المشغّل — واحد بس لكل التطبيق، وده اللي بيضمن إن صوت واحد بيشتغل.
+  /// بيتبني أول مرة يُستخدم (مش وقت إنشاء الـsingleton) عشان الاختبار
+  /// يقدر يحقن بديل قبل أول تشغيل.
+  AudioPlayer get _player => _playerCache ??= _buildPlayer();
+
+  /// استبدال للاختبارات بس. مقفول في نسخة الإصدار: `kReleaseMode` ثابت
+  /// وقت الترجمة، فالفرع بيتشال بالكامل من الـrelease.
+  @visibleForTesting
+  static AudioPlayer Function()? debugPlayerFactory;
+
+  static AudioPlayer _buildPlayer() =>
+      (!kReleaseMode && debugPlayerFactory != null)
+          ? debugPlayerFactory!()
+          : AudioPlayer();
 
   /// مسجّل الويب (MediaRecorder) — شغال بس على المتصفح.
   final VoiceRecorderWeb _web = VoiceRecorderWeb();
