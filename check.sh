@@ -23,5 +23,17 @@ if [ "$lines" -gt "$cap" ]; then
 fi
 echo "chat_screen.dart: $lines سطر (السقف $cap)"
 
+echo "== عهد النشر في AGENTS.md =="
+# قاعدة اللي مش متفرضة بتختفي. لو حد شال السطر ده، البوابة تفشل.
+if ! grep -q "مفيش نسخة توصل عبدالله غير لما البوابة تعدّي" AGENTS.md; then
+  echo "قاعدة النشر اتشالت من AGENTS.md — رجّعها."
+  exit 1
+fi
+if ! grep -q "عبدالله مش أرض تجارب" AGENTS.md; then
+  echo "قاعدة «مش أرض تجارب» اتشالت من AGENTS.md — رجّعها."
+  exit 1
+fi
+echo "عهد النشر موجود ✓"
+
 echo "== flutter test (بدون golden وquarantine) =="
 flutter test --exclude-tags golden,quarantine
