@@ -13225,14 +13225,34 @@ class _ChatScreenState extends State<ChatScreen>
     }
     // مفتاح الصف ← ترتيبه في القايمة. findChildIndexCallback بيدور
     // على الصف بمفتاحه في O(1) بدل ما يلف على القايمة كلها.
-    final Map<String, int> indexByKey = <String, int>{
-      for (int i = 0; i < reversed.length; i++) 'row-${reversed[i].id}': i,
-    };
+    //
+    // المفتاح **مش** `id`: الرسالة المتفائلة بتتعمل بـ`id: 'local-$clientMsgId'`
+    // (شوف `_showPendingUpload`)، فلحظة تأكيدها الـid بيتغيّر لـUUID السيرفر
+    // ⟹ المفتاح يتغيّر ⟹ Flutter يرمي الـElement والـState ويعيد بناء الصف.
+    // ده كان بيوقّف مؤشر الصوت ويقفّز الشريط مع وصول أي رسالة جديدة.
+    // `clientMsgId` ثابت من أول لحظة للتأكيد، فهو الهوية الصح للصف.
+    //
+    // الحماية: لو الرسالة المتفائلة والنسخة المؤكدة موجودين مع بعض في نفس
+    // اللحظة، المفتاح هيتكرر — والـListView بيرمي «Duplicate keys». فبنسجّل
+    // التكرار ونرجع لـ`id` الفريد في الحالة دي بس.
+    final Map<String, int> indexByKey = <String, int>{};
+    final Map<String, String> rowKeyById = <String, String>{};
+    final Set<String> usedRowKeys = <String>{};
+    for (int i = 0; i < reversed.length; i++) {
+      final ChatMessage m = reversed[i];
+      final String preferred = m.clientMsgId ?? m.id;
+      final String rowKey =
+          usedRowKeys.add('row-$preferred') ? 'row-$preferred' : 'row-${m.id}';
+      usedRowKeys.add(rowKey);
+      rowKeyById[m.id] = rowKey;
+      indexByKey[rowKey] = i;
+    }
     return _ChatDisplay(
       rows: reversed,
       albumLeaders: albumLeaders,
       albumPartnerOf: albumPartnerOf,
       indexByKey: indexByKey,
+      rowKeyById: rowKeyById,
     );
   }
 
@@ -13503,7 +13523,8 @@ class _ChatScreenState extends State<ChatScreen>
                                         // findChildIndexCallback مستقبلي مش هيلاقي الصف.
                                         return KeyedSubtree(
                                           key: ValueKey<String>(
-                                              'row-${message.id}'),
+                                              display.rowKeyById[message.id] ??
+                                                  'row-${message.id}'),
                                           child: Column(
                                             key: _messageAnchor(message),
                                             mainAxisSize: MainAxisSize.min,
@@ -13726,12 +13747,16 @@ class _ChatDisplay {
     required this.albumLeaders,
     required this.albumPartnerOf,
     required this.indexByKey,
+    required this.rowKeyById,
   });
 
   final List<ChatMessage> rows;
   final Set<String> albumLeaders;
   final Map<String, String> albumPartnerOf;
   final Map<String, int> indexByKey;
+
+  /// مفتاح صف القايمة لكل رسالة — ثابت عبر تأكيد الإرسال (شوف `_buildDisplay`).
+  final Map<String, String> rowKeyById;
 }
 
 /// عدّ + اسم بصيغة عربية صح: ١ «يوم واحد»، ٢ «يومين»، ٣–١٠ «٤ أيام»،
