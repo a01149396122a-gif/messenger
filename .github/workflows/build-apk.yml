@@ -47,6 +47,36 @@ jobs:
             echo "::error::مفيش رن أخضر لـtest.yml على الكوميت ${SHA}. مفيش APK من كوميت مش متفحص — شغّل test.yml عليه واستنى ينجح."
             exit 1
           fi
+
+      # البوابة التانية: المحاكي الحقيقي. test.yml بيثبت إن التستات خضرا،
+      # لكن مش بيثبت إن التطبيق بيفتح وبيتبعت منه رسالة. عبدالله شاف عيوب
+      # (زرار مش بيشتغل، شاشة بتقع) عدّت من التستات، فالبوابة بقت اتنتين.
+      #
+      # البوابة دي بتفشل مقفولة لو مفيش رن أصلاً — والمخرج الموثق هو
+      # تشغيل android-e2e.yml يدويًا على نفس الـSHA (فيه workflow_dispatch).
+      - name: الكوميت ده عدّى android-e2e.yml؟
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          url="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/android-e2e.yml/runs?head_sha=${SHA}&per_page=100"
+          code=$(curl -sS -o /tmp/e2e.json -w '%{http_code}' \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "Accept: application/vnd.github+json" "$url")
+          if [ "$code" != "200" ]; then
+            echo "::error::مش قادر أقرأ رنّات android-e2e.yml (HTTP ${code}). البوابة بتفشل مقفولة."
+            head -c 400 /tmp/e2e.json || true
+            exit 1
+          fi
+          total=$(jq -r '.total_count' /tmp/e2e.json)
+          ok=$(jq -r '[.workflow_runs[] | select(.conclusion == "success")] | length' /tmp/e2e.json)
+          echo "android-e2e.yml على ${SHA}: إجمالي ${total} — ناجح ${ok}"
+          jq -r '.workflow_runs[] | "  \(.id)  \(.status)  \(.conclusion // "-")  \(.event)"' /tmp/e2e.json || true
+          if [ "$ok" -eq 0 ]; then
+            echo "::error::مفيش رن أخضر لـandroid-e2e.yml على ${SHA}. مفيش APK من غير ما المحاكي يمشي على التطبيق — شغّل android-e2e.yml على نفس الكوميت واستنى ينجح."
+            exit 1
+          fi
   build:
     needs: preflight
     runs-on: ubuntu-latest
