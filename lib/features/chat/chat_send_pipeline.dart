@@ -125,6 +125,44 @@ mixin _ChatSendPipeline on State<ChatScreen> {
 
 
 
+  /// فقاعة مؤقتة للصوت والفيديو **قبل** الرفع، زي الصور بالظبط.
+  ///
+  /// الرسالة بتتحط في `_outgoing` في نفس اللحظة، والملف المحلي بيتسجّل في
+  /// `_pendingImages` عشان الفقاعة تعرضه ونسبة رفعه. لما الرفع يخلص،
+  /// الرسالة الحقيقية بتحل مكانها بنفس `clientMsgId` (نفس مسار الصور).
+  ///
+  /// الميتاداتا هنا هي **نفس** اللي هتروح للسيرفر بعد الرفع: المدة
+  /// والموجة والنوع والحجم، فالمقاسات ما بتقفزش لما الفقاعة تتبدّل.
+  void _showPendingMedia({
+    required String clientMsgId,
+    required String type,
+    required Map<String, dynamic> metadata,
+    String content = '',
+    String? path,
+    Uint8List? bytes,
+    PickedMedia? media,
+  }) {
+    final ChatMessage optimistic = ChatMessage(
+      id: 'local-$clientMsgId',
+      chatId: widget.chat.id,
+      seq: _localSeq(),
+      senderId: widget.me.id,
+      content: content,
+      type: type,
+      createdAt: DateTime.now(),
+      metadata: metadata,
+      clientMsgId: clientMsgId,
+      localStatus: MessageStatus.sending,
+    );
+    _pendingImages[optimistic.id] = _PendingImage(
+      bytes: bytes,
+      path: path,
+      media: media,
+    );
+    setState(() => _outgoing.insert(0, optimistic));
+    _scrollToLatest();
+  }
+
   // ===== الثابتين اللي الدوال دي بس بتستخدمهم =====
 
   /// علامات لوحدها مش محتوى: «.» أو «…» أو سطور فاضية. نفس فلتر المعاينة
@@ -589,6 +627,22 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         clientMsgId: clientId,
       ),
     );
+    // الفقاعة قبل الرفع: كانت بتظهر بعد رفع الفيديو كله (ومعه المصغرة)،
+    // والمستخدم يقعد يتفرج على شريط فوق الكومبوزر.
+    _showPendingMedia(
+      clientMsgId: clientId,
+      type: 'file',
+      metadata: <String, dynamic>{
+        ...media.toMetadata(''),
+        if (duration != null) ...<String, dynamic>{
+          'duration': duration.inMilliseconds / 1000,
+          'duration_ms': duration.inMilliseconds,
+        },
+      },
+      path: (original ?? compressed)?.path,
+      bytes: media.bytes,
+      media: media,
+    );
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
     //
     // الموبايل: المصغرة والمدة من بلجن الفيديو. الويب: البلجن مش موجود
@@ -656,6 +710,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       if (!mounted) return;
       _endUpload();
       setState(() {
+        _clearPendingImage(clientId, rebuild: false);
         if (sent != null) _bySeq[sent.seq] = sent;
         // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
         // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
@@ -663,6 +718,9 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      // الفقاعة المؤقتة بتتشال مع أي فشل، وشريط الرفع بيعرض السبب
+      // وزرار إعادة المحاولة — مفيش فقاعة تفضل معلّقة.
+      _clearPendingImage(clientId);
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
       if (MediaService.isTooLargeError(e)) {
         _dismissUpload();
@@ -894,6 +952,23 @@ mixin _ChatSendPipeline on State<ChatScreen> {
             mime: clip.mime,
             size: clip.size,
           );
+    final Map<String, dynamic> pendingMeta = <String, dynamic>{
+      ...media.toMetadata(''),
+      // المدة بكسر عشري + بالملي، زي الرسالة الحقيقية بالحرف.
+      'duration': clip.duration.inMilliseconds / 1000,
+      'duration_ms': clip.duration.inMilliseconds,
+      if (clip.waveform != null) 'waveform': clip.waveform,
+    };
+    // الفقاعة قبل الرفع: قبل كده كان المستخدم يسجّل فويس ويستنى الرفع
+    // كله (ثواني على شبكة ضعيفة) قبل ما يشوف أي حاجة في الشات.
+    _showPendingMedia(
+      clientMsgId: clientId,
+      type: 'voice',
+      metadata: pendingMeta,
+      path: file?.path,
+      bytes: bytes,
+      media: media,
+    );
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -920,6 +995,9 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       if (!mounted) return;
       _endUpload();
       setState(() {
+        // الفقاعة المؤقتة بتتشال في نفس اللحظة اللي الرسالة الحقيقية بتحل
+        // فيها، فمفيش فقاعة من غير مسار تفضل في القايمة.
+        _clearPendingImage(clientId, rebuild: false);
         if (sent != null) _bySeq[sent.seq] = sent;
         // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
         // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
@@ -934,6 +1012,9 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       }
     } catch (e) {
       if (!mounted) return;
+      // الفقاعة المؤقتة بتتشال مع أي فشل: شريط الرفع فوق الكومبوزر هو
+      // اللي بيقول إيه حصل، وفيه زرار إعادة محاولة — مش فقاعة معلّقة.
+      _clearPendingImage(clientId);
       if (MediaService.isPermanentUploadError(e)) {
         _dismissUpload();
         _toast(MediaService.permanentUploadMessage(e));

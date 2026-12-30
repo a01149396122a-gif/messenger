@@ -148,6 +148,18 @@ abstract class _ChatBubbleCoreBase extends _ChatBootBase {
 /// الجسم منقول حرفيًا من [_ChatScreenState._bubbleCore] — الفرق الوحيد
 /// `_ChatScreenState._reactionHang` (الـstatic مش بيتورّث في الـmixin).
 mixin _ChatBubbleCore on _ChatBubbleCoreBase {
+  /// مدة المقطع اللي لسه بيترفع: من الميتاداتا نفسها اللي هتروح للسيرفر.
+  ///
+  /// `duration_ms` أولًا لأن الثواني الصحيحة كانت بتقص الكسر (٥.٧٨ ث من
+  /// مقطع ٥.٧٨ كانت بتتعرض ٥)، وبعدها `duration` بالثواني.
+  int _pendingSeconds(ChatMessage message) {
+    final Object? ms = message.metadata?['duration_ms'];
+    if (ms is num && ms > 0) return (ms / 1000).round();
+    final Object? seconds = message.metadata?['duration'];
+    if (seconds is num && seconds > 0) return seconds.round();
+    return 0;
+  }
+
   Widget _bubbleCore(
     ChatMessage message, {
     bool firstInGroup = true,
@@ -502,7 +514,21 @@ mixin _ChatBubbleCore on _ChatBubbleCoreBase {
                                               ),
                                             // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
                                             // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
-                                            if (message.isVideo)
+                                            // فيديو لسه بيترفع: فقاعة مؤقتة بنفس مقاس
+                                            // الفقاعة، مش فراغ لحد ما الرفع يخلص (زي الصور).
+                                            if (message.isVideo &&
+                                                _pendingImages
+                                                    .containsKey(message.id))
+                                              PendingMediaBubble(
+                                                kind: PendingMediaKind.video,
+                                                mine: mine,
+                                                seconds: _pendingSeconds(message),
+                                                progress: _pendingImages[message.id]!
+                                                    .progress,
+                                              ),
+                                            if (message.isVideo &&
+                                                !_pendingImages
+                                                    .containsKey(message.id))
                                               // التحديد المتعدد: المشغّل جواه onTap خاص بيه، فبنلفّه
                                               // عشان الدوس يحدد بدل ما يشغّل الفيديو.
                                               _SelectableMedia(
@@ -534,7 +560,21 @@ mixin _ChatBubbleCore on _ChatBubbleCoreBase {
                                                               mine: mine)
                                                           : null,
                                                     ),
-                                            if (message.isVoice)
+                                            // صوت لسه بيترفع: فقاعة بالمدة والموجة ونسبة
+                                            // الرفع فورًا، بدل ما المستخدم يستنى الرفع كله.
+                                            if (message.isVoice &&
+                                                _pendingImages
+                                                    .containsKey(message.id))
+                                              PendingMediaBubble(
+                                                kind: PendingMediaKind.voice,
+                                                mine: mine,
+                                                seconds: _pendingSeconds(message),
+                                                progress: _pendingImages[message.id]!
+                                                    .progress,
+                                              ),
+                                            if (message.isVoice &&
+                                                !_pendingImages
+                                                    .containsKey(message.id))
                                               _voiceBubble(message, mine: mine),
                                             // استطلاع رأي: السؤال والخيارات والنسب في فقاعة واحدة،
                                             // والوقت والتكات في سطرها الأخير. المحذوف بيقع على مسار
@@ -614,6 +654,89 @@ mixin _ChatBubbleCore on _ChatBubbleCoreBase {
                         )),
                   ),
                 ))),
+      ),
+    );
+  }
+}
+
+
+/// نوع الميديا اللي لسه بتترفع.
+enum PendingMediaKind { voice, video }
+
+/// فقاعة مؤقتة للصوت والفيديو **قبل** ما الرفع يخلص.
+///
+/// ليه: الصورة كان ليها فقاعة مؤقتة من زمان (`_showPendingUpload`)، لكن
+/// الصوت والفيديو كانوا بيسيبوا الشات فاضي لحد ما الرفع كله يخلص —
+/// المستخدم يسجّل فويس ويستنى ثواني قبل ما يشوف أي حاجة. واتساب بيحط
+/// الفقاعة في نفس اللحظة، والرفع بيكمل تحتها.
+///
+/// الفقاعة دي عرض بس: النسبة بتيجي من `_PendingImage.progress` بتاع
+/// الرسالة نفسها، فلما الرفع يخلص الرسالة الحقيقية بتحل مكانها.
+class PendingMediaBubble extends StatelessWidget {
+  const PendingMediaBubble({
+    super.key,
+    required this.kind,
+    required this.mine,
+    required this.seconds,
+    required this.progress,
+  });
+
+  final PendingMediaKind kind;
+  final bool mine;
+
+  /// مدة المقطع بالثواني (٠ لو مش معروفة).
+  final int seconds;
+
+  /// نسبة الرفع ٠..١ — نفس الرقم اللي على شريط الرفع فوق الكومبوزر.
+  final ValueListenable<double> progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppChatColors c = AppChatColors.of(context);
+    final Color bubble = mine ? c.outgoingBubble : c.incomingBubble;
+    final Color on = mine ? c.outgoingText : c.incomingText;
+    final bool voice = kind == PendingMediaKind.voice;
+    final TextStyle style = context.typography.meta.copyWith(color: on);
+    return Container(
+      // مقاس واتساب: فقاعة الصوت عرضها ثابت، والفيديو ٢٢٠.
+      constraints: BoxConstraints(
+        maxWidth: voice ? Sizes.voiceBubbleWidth : 220, // design-lint: ok (عرض فقاعة فيديو زي واتساب)
+      ),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: Space.u8,
+        vertical: Space.u8,
+      ),
+      decoration: BoxDecoration(
+        color: bubble,
+        borderRadius: BorderRadiusDirectional.circular(Corners.medium),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            voice ? Icons.mic_rounded : Icons.videocam_rounded,
+            size: Sizes.tickIconState,
+            color: on,
+          ),
+          const SizedBox(width: Space.u6),
+          if (seconds > 0)
+            Text(
+              Ar.duration(Duration(seconds: seconds)),
+              style: style,
+            ),
+          if (seconds > 0) const SizedBox(width: Space.u6),
+          ValueListenableBuilder<double>(
+            valueListenable: progress,
+            builder: (BuildContext context, double value, Widget? _) {
+              final bool known = value > 0;
+              final int percent = (value * 100).clamp(0, 100).round();
+              return Text(
+                known ? '${Ar.number(percent)}٪' : 'بيترفع…',
+                style: style,
+              );
+            },
+          ),
+        ],
       ),
     );
   }
