@@ -1,7 +1,7 @@
 {
-  "total": 1918,
+  "total": null,
   "errors": 0,
   "warnings": 95,
-  "infos": 1823,
-  "note": "1918 = 1917 + info واحد من test/chat_list_refresh_keeps_loaded_pages_test.dart، و1917 كان + info واحد من test/audit3/display_clock_and_search_failure_test.dart. الاتنين deprecated_member_use لـpackage:flutter/material.dart — نفس التشخيص اللي شايله كل ملف تست بيستخدم MaterialApp في الريبو. القاعدة: كل ملف تست جديد بيستورد material بيزود ١، وده دين BUILD-021 (ترحيل material_ui) مش كود غلط. أي زيادة تانية غير دي لازم تتصلح مش تتسجل."
+  "infos": null,
+  "note": "إعادة معايرة: من ٣٠ ديسمبر البوابة بتستبعد deprecated_member_use على package:flutter/material.dart في ملفات test/** بس، وبتطبعهم في سطر material-deprecation منفصل (دين BUILD-021). الرقم المسجّل هنا هو العدّاد بعد الاستبعاد ده. الرقم القديم 1918 كان بيعدّهم، و557 ملف تست بيستورد material، فالمتوقع ينزل بالفرق ده. الرقم اللي يتكتب هو اللي CI طبعه، مش حساب بالورقة."
 }

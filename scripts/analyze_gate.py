@@ -27,6 +27,17 @@ _TOTAL = re.compile(r"(\d+)\s+issues?\s+found")
 _CLEAN = re.compile(r"No issues found", re.IGNORECASE)
 _SEV = re.compile(r"^\s*(error|warning|info)\s+•", re.MULTILINE)
 
+# دين BUILD-021: Flutter 3.50 بيهلك `package:flutter/material.dart` لصالح
+# `package:material_ui/material_ui.dart`. كل ملف تست بيستخدم `MaterialApp`
+# بيضيف info واحد، فالعدّاد كان بيزيد ١ مع كل ملف تست جديد من غير أي عيب في
+# الكود. بنحسبهم لوحدهم هنا وبنطبعهم في سطر مستقل — **ملفات `test/**` بس**،
+# ومش بنلمس أي تشخيص تاني ولا أي عدّاد تاني.
+_MATERIAL_DEP = re.compile(
+    r"^\s*info\s+•\s+'package:flutter/material\.dart' is deprecated[^\n]*"
+    r"•\s+(test/[^\s:•]+\.dart):\d+:\d+\s+•\s+deprecated_member_use\s*$",
+    re.MULTILINE,
+)
+
 
 def run_analyze() -> str:
     proc = subprocess.run(
@@ -52,13 +63,17 @@ def counts(output: str) -> tuple[int, dict[str, int]]:
     sev = {"error": 0, "warning": 0, "info": 0}
     for name in _SEV.findall(output):
         sev[name] += 1
-    return total, sev
+    material = _MATERIAL_DEP.findall(output)
+    # التشخيصات دي بتتشال من العدّاد (وبس) وتتطبع في سطرها.
+    total -= len(material)
+    sev["info"] -= len(material)
+    return total, sev, material
 
 
 def main() -> int:
     write = "--write-baseline" in sys.argv
     output = run_analyze()
-    total, sev = counts(output)
+    total, sev, material = counts(output)
 
     base = {"total": None, "errors": 0, "warnings": None, "infos": None}
     if BASELINE.exists():
@@ -70,10 +85,14 @@ def main() -> int:
         f"| baseline total={base.get('total')} errors={base.get('errors')}"
     )
     print(line)
+    mat_line = (
+        f"material-deprecation: {len(material)} ملف (دين BUILD-021)"
+    )
+    print(mat_line)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
-            fh.write(f"\n```\n{line}\n```\n")
+            fh.write(f"\n```\n{line}\n{mat_line}\n```\n")
 
     if write:
         BASELINE.write_text(
