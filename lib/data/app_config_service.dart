@@ -102,13 +102,21 @@ class AppConfigService {
     SupabaseClient? client,
     http.Client? httpClient,
     Future<String> Function()? feedLoader,
+    bool Function()? hasSession,
   })  : _client = client,
         _http = httpClient ?? http.Client(),
-        _feedLoader = feedLoader;
+        _feedLoader = feedLoader,
+        _hasSession = hasSession;
 
   final SupabaseClient? _client;
   final http.Client _http;
   final Future<String> Function()? _feedLoader;
+
+  /// هل فيه جلسة مسجّلة دلوقتي؟ (قابل للحقن عشان التست.)
+  final bool Function()? _hasSession;
+
+  bool get _session =>
+      _hasSession != null ? _hasSession() : client.auth.currentSession != null;
 
   SupabaseClient get client => _client ?? Supabase.instance.client;
 
@@ -149,12 +157,23 @@ class AppConfigService {
   /// صف الإعدادات من الداتابيز — بيرجع null لو الجدول مش موجود أو النت
   /// واقف، ومنمنعش التطبيق من الشغل.
   Future<AppConfig?> _loadFromDb() async {
+    // الطلب قبل ما الجلسة تترجع بيطلع بمفتاح anon، والسياسة على `app_config`
+    // للـ`authenticated` بس — فالسيرفر بيرد 42501 permission denied، والكود
+    // كان بيبلعها ويرجع null بصمت. النتيجة: الصف ما بيتقراش خالص، وأي إعداد
+    // فيه (نسخة مفروضة، حجم، بصمة) مالوش أي أثر. بنمنع الطلب أصلًا من غير
+    // جلسة، وبنرجّع null عشان الـfeed يكمّل لوحده.
+    if (!_session) {
+      debugPrint('app_config: مفيش جلسة — مش بنبعت الطلب (كان هيرجع 401)');
+      return null;
+    }
     try {
       final row =
           await client.from('app_config').select().eq('id', 1).maybeSingle();
       if (row == null) return null;
       return AppConfig.fromJson(row);
-    } catch (_) {
+    } catch (e) {
+      // الجلسة موجودة والطلب فشل — ده مش متوقع، فبيتسجّل بدل ما يتبلع.
+      debugPrint('app_config: القراءة فشلت والجلسة موجودة: $e');
       return null;
     }
   }

@@ -41,6 +41,12 @@ class AccountStateService {
 
   /// آخر قراءة نجحت (أو فشلت) — الشاشة بتستخدمها في زرار «حدّث».
   Future<AccountState> refresh() async {
+    // قبل الجلسة الطلب بيطلع بمفتاح anon و`my_account_state` ممنوحة
+    // لـ`authenticated` بس، فبيرجع 42501 والحالة تفضل active للأبد —
+    // يعني شاشة «الحساب موقوف» ما كانتش بتظهر أبدًا.
+    if (Supabase.instance.client.auth.currentSession == null) {
+      return state.value;
+    }
     try {
       final Object? result = await Supabase.instance.client
           .rpc('my_account_state')
@@ -48,9 +54,10 @@ class AccountStateService {
       final AccountState next = AccountState.fromWire(result);
       state.value = next;
       return next;
-    } catch (_) {
-      // الدالة مش منشورة، أو مفيش جلسة، أو مفيش نت: مش بنقفل التطبيق
-      // على المستخدم بسبب فحص إداري فشل.
+    } catch (e) {
+      // الدالة مش منشورة أو مفيش نت: مش بنقفل التطبيق على المستخدم بسبب
+      // فحص إداري فشل — بس بنسجّل السبب بدل ما نبلعه.
+      debugPrint('my_account_state: القراءة فشلت: $e');
       return state.value;
     }
   }
