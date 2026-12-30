@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/contact_match_service.dart';
+import '../../data/crash_reporting.dart';
 import '../../design/app_motion.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../theme/tokens.dart';
@@ -37,6 +38,7 @@ class _DeviceContactSheet extends StatefulWidget {
 
 class _DeviceContactSheetState extends State<_DeviceContactSheet> {
   List<DeviceContact>? _contacts;
+  bool _failed = false;
   String _query = '';
   final TextEditingController _search = TextEditingController();
 
@@ -56,10 +58,14 @@ class _DeviceContactSheetState extends State<_DeviceContactSheet> {
     DeviceContactsResult result;
     try {
       result = await ContactMatchService.instance.readDeviceContacts();
-    } catch (_) {
+    } catch (error, stack) {
+      // فشل القراءة مش «دفتر فاضي». بنسجّله عشان يتشخّص، وبنعرض رسالة
+      // تخصه بدل ما نقول للمستخدم إن مفيش جهات اتصال وهي موجودة.
+      CrashReporting.record(error, stack, reason: 'contacts_read_failed');
       result = const DeviceContactsResult(
         contacts: <DeviceContact>[],
         denied: false,
+        failed: true,
       );
     }
     if (!mounted) return;
@@ -70,7 +76,10 @@ class _DeviceContactSheetState extends State<_DeviceContactSheet> {
     }
     final List<DeviceContact> sorted = <DeviceContact>[...result.contacts]
       ..sort((DeviceContact a, DeviceContact b) => a.name.compareTo(b.name));
-    setState(() => _contacts = sorted);
+    setState(() {
+      _contacts = sorted;
+      _failed = result.failed;
+    });
   }
 
   @override
@@ -129,7 +138,13 @@ class _DeviceContactSheetState extends State<_DeviceContactSheet> {
                     padding: EdgeInsets.all(Space.u32),
                     child: Center(child: CircularProgressIndicator()),
                   )
-                : shown.isEmpty
+                : _failed
+                    ? const AppEmptyState(
+                        icon: Icons.error_outline,
+                        title: 'مش قادر أقرا جهات الاتصال',
+                        description: 'جرّب تاني.',
+                      )
+                    : shown.isEmpty
                     ? AppEmptyState(
                         icon: Icons.person_search,
                         title: query.isEmpty

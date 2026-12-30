@@ -338,8 +338,18 @@ class DeviceContact {
 
 /// نتيجة قراءة دفتر الجهاز: القايمة أو إن الإذن مرفوض.
 class DeviceContactsResult {
-  const DeviceContactsResult({required this.contacts, required this.denied});
+  const DeviceContactsResult({
+    required this.contacts,
+    required this.denied,
+    this.failed = false,
+  });
 
   final List<DeviceContact> contacts;
   final bool denied;
+
+  /// القراءة نفسها فشلت (مش رفض إذن، ومش دفتر فاضي).
+  ///
+  /// الفرق مهم للمستخدم: «مفيش جهات اتصال على الجهاز» لما تكون موجودة
+  /// بتخلّيه يفتكر إن دفتر تليفونه ضاع. الفشل ليه رسالته.
+  final bool failed;
 }
