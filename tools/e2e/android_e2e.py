@@ -1177,6 +1177,12 @@ def login_or_signup(email, password, username, name, tag):
         fail(tag, "ملء حقول التسجيل فشل")
         return False
     screencap(tag + "-signup-filled")
+    # الكيبورد لازم يقفل قبل الدوس: بعد ملء ٥ حقول الكيبورد مفتوح وبيغطي
+    # زرار «إنشاء حساب»، والـtap بيروح على الكيبورد مش على الزرار —
+    # فيبان إن الزرار ميّت والتسجيل بايظ، وهو مش بايظ.
+    # (مسار الدخول فوق كان بيعمل hide_kb؛ مسار التسجيل كان ناسيه.)
+    hide_kb()
+    time.sleep(1)
     tap("إنشاء حساب", timeout=10, label=tag + "-create")
     time.sleep(10)
     screencap(tag + "-after-signup")
