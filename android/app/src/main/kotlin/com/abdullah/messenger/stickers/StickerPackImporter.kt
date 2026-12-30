@@ -1,8 +1,11 @@
 package com.abdullah.messenger.stickers
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.pm.PathPermission
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -130,8 +133,7 @@ class StickerPackImporter(private val appContext: Context) {
         } catch (e: SecurityException) {
             return FetchResult.Err(
                 StickerImportError.SecurityBlocked(
-                    "metadata blocked: content://$cleanAuthority/metadata/$cleanId" +
-                        " :: ${e.message ?: "SecurityException"}",
+                    "metadata blocked: ${describeRefusal(cleanAuthority, "metadata", e)}",
                 ),
             )
         } catch (e: IllegalArgumentException) {
@@ -145,8 +147,7 @@ class StickerPackImporter(private val appContext: Context) {
         } catch (e: SecurityException) {
             return FetchResult.Err(
                 StickerImportError.SecurityBlocked(
-                    "stickers blocked: content://$cleanAuthority/stickers/$cleanId" +
-                        " :: ${e.message ?: "SecurityException"}",
+                    "stickers blocked: ${describeRefusal(cleanAuthority, "stickers", e)}",
                 ),
             )
         } catch (e: Throwable) {
@@ -184,8 +185,8 @@ class StickerPackImporter(private val appContext: Context) {
                 return FetchResult.Err(
                     StickerImportError.SecurityBlocked(
                         "asset probe blocked: " +
-                            "${buildAssetUri(cleanAuthority, cleanId, probeEntry)}" +
-                            " :: ${e.message ?: "SecurityException"}",
+                            "${buildAssetUri(cleanAuthority, cleanId, probeEntry)} :: " +
+                            describeRefusal(cleanAuthority, "stickers_asset", e),
                     ),
                 )
             } catch (_: Throwable) {
@@ -314,7 +315,12 @@ class StickerPackImporter(private val appContext: Context) {
             return FetchResult.Ok(pack)
         } catch (e: SecurityException) {
             tempDir.deleteRecursively()
-            return FetchResult.Err(StickerImportError.SecurityBlocked(e.message ?: "SecurityException"))
+            return FetchResult.Err(
+                StickerImportError.SecurityBlocked(
+                    "asset read blocked during save: " +
+                        describeRefusal(preview.sourceAuthority, "stickers_asset", e),
+                ),
+            )
         } catch (e: SizeExceededException) {
             tempDir.deleteRecursively()
             return FetchResult.Err(StickerImportError.TooLarge(e.message ?: "Size limit exceeded"))
@@ -557,6 +563,67 @@ class StickerPackImporter(private val appContext: Context) {
     private fun buildAssetUri(authority: String, packId: String, fileName: String): Uri =
         Uri.Builder().scheme("content").authority(authority)
             .appendPath("stickers_asset").appendPath(packId).appendPath(fileName).build()
+
+    /// تصنيف رفض المصدر — بـ`PackageManager`، **مش** بالـstack trace.
+    ///
+    /// أندرويد بيعيد بناء `SecurityException(message)` محليًا عند المستدعي
+    /// (`Parcel.createExceptionOrNull`)، فالـstack **عمره** ما هيبان فيه كلاس
+    /// التطبيق التاني. أي تشخيص مبني على الـstack بيطلع غلط دايمًا.
+    ///
+    /// الأنواع:
+    ///  - `PROVIDER_NOT_VISIBLE`: الـauthority مش موجود/مش مرئي ليّا.
+    ///  - `PROVIDER_NOT_EXPORTED`: التطبيق مانع أي حد يقرب — مفيش أي صلاحية
+    ///    تفتحه، المسار الوحيد مشاركة الملف.
+    ///  - `MANIFEST_READ_OR_PATH_PERMISSION`: `readPermission` أو
+    ///    `<path-permission>` مش ممنوحة ليّا.
+    ///  - `PROVIDER_CODE_WHITELIST`: البروفايدر مسموح ومفيش صلاحية ناقصة،
+    ///    والفشل لسه بيحصل ⟹ الفلترة جوه كود التطبيق التاني (واتساب بس).
+    private fun describeRefusal(authority: String, firstSegment: String, error: SecurityException): String {
+        val message = error.message.orEmpty()
+        val info = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.resolveContentProvider(
+                    authority,
+                    PackageManager.ComponentInfoFlags.of(0),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.resolveContentProvider(authority, 0)
+            }
+        } catch (_: Throwable) {
+            null
+        } ?: return "PROVIDER_NOT_VISIBLE: $authority :: $message"
+
+        if (!info.exported) {
+            return "PROVIDER_NOT_EXPORTED: ${info.packageName}/$authority :: $message"
+        }
+
+        val wanted = "/$firstSegment"
+        var required: String? = null
+        val pathPermissions = info.pathPermissions
+        if (pathPermissions != null) {
+            for (permission in pathPermissions) {
+                if (permission.type != PathPermission.READ) continue
+                val prefix = permission.path.orEmpty().trimEnd('*')
+                if (wanted.startsWith(prefix) || prefix.startsWith(wanted)) {
+                    required = permission.readPermission
+                }
+            }
+        }
+        if (required == null) required = info.readPermission
+
+        val granted = required == null ||
+            appContext.checkCallingOrSelfPermission(required) == PackageManager.PERMISSION_GRANTED
+        return when {
+            !granted ->
+                "MANIFEST_READ_OR_PATH_PERMISSION(required=$required, granted=false): $message"
+            message.contains("Permission Denial") && message.contains("requires") ->
+                "MANIFEST_PERMISSION: $message"
+            else ->
+                "PROVIDER_CODE_WHITELIST(package=${info.packageName}, exported=true, " +
+                    "required=$required): $message"
+        }
+    }
 
     // --- حفظ ذري ---
 

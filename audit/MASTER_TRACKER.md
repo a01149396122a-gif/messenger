@@ -317,3 +317,11 @@
 - `test/settings_states_test.dart` — ١: قفل التطبيق ٣٢٠ × ١.٣ من غير overflow
 
 القايمتين الكاملتين (٣٥١ و٣١٢) محفوظتين عندي كملفات، وأي اسم منها يتطلب مقارنة أعمق أنا جاهز أطلعه.
+
+### تحديث ٣٠ ديسمبر ٩:٠٨ص — تصنيف رفض المصدر بـPackageManager (مش بالـstack) + مسار الـpending pack
+
+| ID | الحكم | الدليل |
+|---|---|---|
+| STICKER-IMPORT-003 | **تصحيح تشخيصي مهم:** تصنيف الرفض بـ«وجود فريم من حزمة تانية في الـstack» **غلط**. أندرويد بيعيد بناء `SecurityException(message)` محليًا عند المستدعي (`Parcel.createExceptionOrNull`)، فالـstack **عمره** ما بيبان فيه كلاس التطبيق التاني. أي تشخيص مبني عليه بيطلع غلط دايمًا | سلوك `Parcel.createExceptionOrNull` في إطار أندرويد |
+| STICKER-IMPORT-003 | **التصنيف الصح اتنفّذ** في `describeRefusal()` بـ`PackageManager.resolveContentProvider` (بـ`ComponentInfoFlags` على Tiramisu+): `PROVIDER_NOT_VISIBLE` · `PROVIDER_NOT_EXPORTED` (لو `!exported`) · `MANIFEST_READ_OR_PATH_PERMISSION` (بعد مطابقة `pathPermissions` لمسار `/stickers_asset` وإلا `readPermission` العام، مع `checkCallingOrSelfPermission`) · احتياطي على نص `Permission Denial`+`requires` · وإلا `PROVIDER_CODE_WHITELIST`. النوع والنص بيتحطوا في `techMessage` ويطلعوا بزرار «انسخ تفاصيل الرفض» | `StickerPackImporter.kt:describeRefusal` + أربع مواضع الاستخدام (metadata / stickers / probe / save) |
+| STICKER-IMPORT-004 | **مفتوحة — المسار الوحيد لو الرفض manifest/whitelist.** مفيش أي API يخلي تطبيق يمنح نفسه `path-permission` تطبيق تاني؛ المنح الوحيد من المالك عبر `FLAG_GRANT_READ_URI_PERMISSION` أو `grantUriPermission` — وده اللي بيحصل بالظبط لما الملف ييجي بـ`ACTION_SEND_MULTIPLE`. التصميم: زرار في كارت الخطأ يفتح التطبيق الوسيط، وأول ملف يرجع بـ`ACTION_SEND_MULTIPLE` خلال دقيقتين يتربط بالحزمة المعلّقة ويستورد باسمها. **تتنفّذ لما نوع الرفض يتأكد من جهاز** | `StickerImportActivity` (كارت الخطأ) + `StickerPackOffer` (الربط) |
