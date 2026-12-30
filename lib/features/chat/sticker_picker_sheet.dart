@@ -25,6 +25,7 @@ import 'cached_media_image.dart';
 import 'gif_panel.dart';
 import 'sticker_editor_screen.dart';
 import 'sticker_import_sheet.dart';
+import 'sticker_folder_import_screen.dart';
 import 'emoji_panel.dart';
 import 'sticker_keywords.dart';
 import 'sticker_long_press_sheet.dart';
@@ -380,6 +381,26 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       );
       if (!mounted) return;
       if (added) await _load();
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// استيراد حزم من مجلد واتساب (SAF).
+  ///
+  /// مسار مختلف عن [StickerFileAccess]: مفيش إذن تخزين وقت تشغيل هنا —
+  /// المستخدم بيختار المجلد بنفسه مرة واحدة، والصلاحية بتفضل محفوظة.
+  Future<void> _importFolder() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final added = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => const StickerFolderImportScreen(),
+        ),
+      );
+      if (!mounted) return;
+      if (added == true) await _load();
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -1124,6 +1145,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       unawaited(_importWastickers());
                     },
                     icon: const Icon(Icons.folder_zip_outlined,
+                        size: Sizes.iconSm),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  IconButton(
+                    key: const ValueKey<String>('sticker_folder_import_button'),
+                    tooltip: 'استيراد من مجلد واتساب',
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_importFolder());
+                    },
+                    icon: const Icon(Icons.folder_special_outlined,
                         size: Sizes.iconSm),
                     visualDensity: VisualDensity.compact,
                   ),

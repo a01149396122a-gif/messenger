@@ -272,6 +272,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- أندرويد ١١+: من غير السطرين دول `getPackageInfo("com.whatsapp")`
+             بيرمي، ومنعرفش نبدأ منتقي مجلد الملصقات على مجلد واتساب الصح.
+             الإعلان هنا للرؤية بس — مفيش أي وصول لبياناتهم. -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <!-- Provider visibility for the source authorities observed in sticker
              share/import flows. Visibility does not grant access when a source
              provider protects its data with com.whatsapp.sticker.READ. -->

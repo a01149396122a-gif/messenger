@@ -72,7 +72,6 @@ enum WastickersProblem {
   noTray,
   noStickers,
   tooManyStickers,
-  animated,
   stickerInvalid,
 }
 
@@ -99,8 +98,6 @@ extension WastickersProblemText on WastickersProblem {
         WastickersProblem.noStickers => 'الحزمة مفيهاش ملصقات.',
         WastickersProblem.tooManyStickers =>
           'الحزمة فيها ملصقات أكتر من المسموح.',
-        WastickersProblem.animated =>
-          'الحزم المتحركة مش مدعومة لحد دلوقتي.',
         WastickersProblem.stickerInvalid => 'فيه ملصق في الحزمة مرفوض.',
       };
 }
@@ -388,11 +385,12 @@ Object? _pick(Map<String, Object?> map, List<String> keys) {
 
 String _text(Object? value) => value?.toString().trim() ?? '';
 
-bool _truthy(Object? value) {
-  if (value is bool) return value;
-  final text = _text(value).toLowerCase();
-  return text == 'true' || text == '1' || text == 'yes';
-}
+/// نص من ملف جوه الحزمة: من غير BOM.
+///
+/// بعض الأدوات بتكتب `title.txt` بـUTF-8 BOM، و`trim()` مش بتشيله — فاسم
+/// الحزمة كان بيطلع فيه حرف خفي في أوله.
+String _archiveText(Uint8List bytes) =>
+    _text(utf8.decode(bytes, allowMalformed: true).replaceFirst('\uFEFF', ''));
 
 WastickersPack _fromJsonManifest({
   required Uint8List manifest,
@@ -446,9 +444,9 @@ WastickersPack _fromJsonManifest({
   if (publisher.isEmpty) {
     throw const WastickersException(WastickersProblem.emptyAuthor);
   }
-  if (_truthy(_pick(pack, <String>['animated_sticker_pack', 'animated']))) {
-    throw const WastickersException(WastickersProblem.animated);
-  }
+  // الحزم المتحركة بقت مقبولة: واتساب بيسمح للملصق المتحرك لحد ٥٠٠
+  // كيلوبايت، والحد الثابت (١٠٠) بيتطبق على الثابت بس. الرفض هنا كان
+  // بيرمي كل حزمة متحركة قبل حتى ما تتقرا ملصقاتها.
 
   final trayName = _text(_pick(
     pack,
@@ -523,11 +521,11 @@ WastickersPack _fromTextManifest({
   if (title == null || author == null) {
     throw const WastickersException(WastickersProblem.noManifest);
   }
-  final name = _text(utf8.decode(read(title), allowMalformed: true));
+  final name = _archiveText(read(title));
   if (name.isEmpty) {
     throw const WastickersException(WastickersProblem.emptyName);
   }
-  final publisher = _text(utf8.decode(read(author), allowMalformed: true));
+  final publisher = _archiveText(read(author));
   if (publisher.isEmpty) {
     throw const WastickersException(WastickersProblem.emptyAuthor);
   }
@@ -551,6 +549,10 @@ WastickersPack _fromTextManifest({
       break;
     }
   }
+  // مفيش ملف اسمه tray: بنعرف الأيقونة بأبعادها (٩٦×٩٦، أو صغيرة أوي
+  // مقارنة بالملصق ٥١٢). من غير ده حزمة سليمة كان بيترفض اسمها «مفيش
+  // أيقونة» لمجرد إن الأيقونة اسمها `icon.png`.
+  tray ??= _trayBySize(images, read);
   if (tray == null) {
     throw const WastickersException(WastickersProblem.noTray);
   }
@@ -628,4 +630,52 @@ WastickersSticker _sticker(String name, Uint8List bytes, List<String> emojis) {
     WastickersProblem.stickerInvalid,
     detail: '$name — ${StickerRejectReason.notWebp.arabic}',
   );
+}
+
+/// أقصى بعد للأيقونة لما نعرفها من المقاس مش من الاسم (زي أيقونات
+/// الأدوات: ٩٦ أو ١٠٢ أو ١٩٢).
+const int _trayMaxSide = 256;
+
+/// أول صورة أبعادها ٩٦×٩٦، وإلا أصغر صورة بعدها ≤ [_trayMaxSide].
+ArchiveFile? _trayBySize(
+  List<ArchiveFile> images,
+  Uint8List Function(ArchiveFile file) read,
+) {
+  ArchiveFile? smallest;
+  var smallestSide = 1 << 30;
+  for (final file in images) {
+    final bytes = read(file);
+    final size = _imageSide(bytes);
+    if (size == null) continue;
+    if (size == stickerTrayRequiredSide) return file;
+    if (size <= _trayMaxSide && size < smallestSide) {
+      smallest = file;
+      smallestSide = size;
+    }
+  }
+  return smallest;
+}
+
+/// الضلع الأكبر للصورة من هيدرها (WebP أو PNG)، من غير فك ترميز.
+int? _imageSide(Uint8List bytes) {
+  final webp = parseWebpHeader(bytes);
+  if (webp != null) {
+    return webp.width > webp.height ? webp.width : webp.height;
+  }
+  // PNG: توقيع ٨ بايت + طول + "IHDR" + العرض والطول (big-endian).
+  if (bytes.length >= 24 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47 &&
+      bytes[12] == 0x49 &&
+      bytes[13] == 0x48 &&
+      bytes[14] == 0x44 &&
+      bytes[15] == 0x52) {
+    final width = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+    final height = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+    final side = width > height ? width : height;
+    return side > 0 ? side : null;
+  }
+  return null;
 }

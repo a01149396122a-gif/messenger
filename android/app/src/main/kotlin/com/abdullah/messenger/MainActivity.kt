@@ -22,6 +22,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import com.abdullah.messenger.notifications.RasayelNotificationBridge
 import com.abdullah.messenger.stickers.StickerBridgeChannel
+import com.abdullah.messenger.stickers.StickerSafChannel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -197,6 +198,13 @@ class MainActivity : FlutterFragmentActivity() {
         // قاعدة البيانات المحلية اللي StickerImportActivity بيكتب فيها.
         StickerBridgeChannel.attach(
             applicationContext,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
+        // استيراد حزم الملصقات من مجلد واتساب عبر SAF. القناة دي محتاجة
+        // الـActivity نفسها (مش الـapplicationContext) لأن منتقي المجلد
+        // بيتفتح بـregisterForActivityResult.
+        StickerSafChannel.attach(
+            this,
             flutterEngine.dartExecutor.binaryMessenger,
         )
         // قناة الاستيراد من الموبايل: فضلت موجودة زي ما هي عشان الشيت
