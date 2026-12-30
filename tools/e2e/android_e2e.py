@@ -295,6 +295,9 @@ def relaunch_app():
     time.sleep(3.0)
 
 
+_last_kb_hide = 0.0
+
+
 def hide_kb():
     """يقفل الكيبورد من غير ما يقفل التطبيق.
 
@@ -305,8 +308,19 @@ def hide_kb():
 
     فبعد كل BACK بنتأكد مين في المقدمة، ولو التطبيق مش هو، بنرجّعه.
     """
+    # BACK تاني في نفس اللحظة = كارثة: `fill_all` بينادي hide_kb في آخرها،
+    # وأي كود بعدها بيناديها تاني. المرة التانية الكيبورد مقفول فعلًا
+    # و`kb_shown` لسه بيقول true (بيتأخر عن الأنيميشن) → BACK بيروح
+    # للتطبيق → الهوم → relaunch بفورم فاضي. ده اللي ضيّع التسجيل في
+    # 52782103919 و52786115215: «hide_kb: التطبيق اتحرك بره (nexuslauncher)»
+    # بعد الملء مباشرة.
+    global _last_kb_hide
+    now = time.time()
+    if now - _last_kb_hide < 2.5:
+        return
     if not kb_shown():
         return
+    _last_kb_hide = now
     shell("input keyevent 4")
     time.sleep(1.0)
     fg = foreground_package()
