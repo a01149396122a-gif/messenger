@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/design_tokens/voice_tokens.dart';
@@ -45,37 +44,8 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
   /// الإيماءة بدأت من المايك (مش من أي حتة تانية في الشريط).
   bool _armed = false;
 
-  /// توكن إيقاف تمرير الأب أثناء إيماءة التسجيل.
-  ///
-  /// السحب لأعلى على المايك بيقفل التسجيل، ولو الأب `ListView` بيسكرول مع
-  /// نفس الحركة (VOICE-002: ٩٨px). `position.hold` هو الطريق الرسمي لمنع
-  /// تمرير الأب في وسط إيماءة مخصّصة، ومن غير ما نتنافس في الـgesture arena.
-  Object? _scrollHoldToken;
-
   /// تساهل بسيط حوالين الزرار: صباع بيعدي بـ٨dp بره الدايرة لسه بيقصد الزرار.
   static const double _hitSlop = 8;
-
-  void _holdParentScroll() {
-    if (_scrollHoldToken != null) return;
-    final ScrollableState? scrollable = Scrollable.maybeOf(context);
-    if (scrollable == null) return;
-    final Object token = Object();
-    scrollable.position.hold(token);
-    _scrollHoldToken = token;
-  }
-
-  void _releaseParentScroll() {
-    final Object? token = _scrollHoldToken;
-    if (token == null) return;
-    _scrollHoldToken = null;
-    Scrollable.maybeOf(context)?.position.release(token);
-  }
-
-  @override
-  void dispose() {
-    _releaseParentScroll();
-    super.dispose();
-  }
 
   bool _insideMic(Offset global) {
     final RenderObject? object = _micKey.currentContext?.findRenderObject();
@@ -96,23 +66,17 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
         builder: (BuildContext context, Widget? child) {
           final bool recording =
               widget.controller.state != VoiceRecordState.idle;
-          return RawGestureDetector(
-            // ماسك السحب الرأسي لازم يشارك في الـgesture arena **من لحظة
-            // النزول**، مش لما التسجيل يبدأ: الإيماءة بتبدأ على المايك قبل ما
-            // الحالة تبقى holding، وأي ماسك بيتضاف بعد كده ما بيلحقش الـarena
-            // فيبقى الـListView بيسكرول مع السحب (VOICE-002: ٩٨px).
-            // المسجّل ده بيتنافس بس لما الإيماءة مسلّحة (`_armed`)، فالسحب
-            // العادي على الكومبوزر بيفضل بيسكرول الليست زي ما هو.
-            // مكانه **بره** الـListener: التوصيل بيبدأ من الأعمق، فالـListener
-            // بتاعنا بيظبط `_armed` قبل ما المسجّل ده يشوف الحدث ويقرر ينافس.
+          return GestureDetector(
+            // ماسك السحب الرأسي **دايم موجود**، مش بيظهر وقت التسجيل بس:
+            // الإيماءة بتبدأ على المايك قبل ما الحالة تبقى holding، وأي ماسك
+            // بيتضاف بعد النزول ما بيلحقش الـgesture arena، فيبقى الـListView
+            // بيسكرول مع نفس الحركة (VOICE-002: ٩٨px). وجوده بره الـListener
+            // بيخليه أعمق من ماسك الـScrollable فيكسب الـarena لإيماءة تبدأ
+            // من المايك، والـListener جواه بيفضل مسؤول عن التنفيذ.
             behavior: HitTestBehavior.translucent,
-            gestures: <Type, GestureRecognizerFactory>{
-              _ArmedVerticalDrag:
-                  GestureRecognizerFactoryWithHandlers<_ArmedVerticalDrag>(
-                () => _ArmedVerticalDrag(isArmed: () => _armed),
-                (_ArmedVerticalDrag instance) {},
-              ),
-            },
+            onVerticalDragStart: (_) {},
+            onVerticalDragUpdate: (_) {},
+            onVerticalDragEnd: (_) {},
             child: Listener(
             // الشفافية: بنشوف النزول اللي بيحصل على المايك (واللي بيحصل
             // في الشريط وقت التسجيل)، من غير ما ناكل أي حدث.
@@ -127,7 +91,6 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
                 return;
               }
               _armed = true;
-              _holdParentScroll();
               widget.controller.onPointerDown(event.position);
             },
             onPointerMove: (PointerMoveEvent event) {
@@ -138,13 +101,11 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
             onPointerUp: (_) {
               if (!_armed) return;
               _armed = false;
-              _releaseParentScroll();
               widget.controller.onPointerUp();
             },
             onPointerCancel: (_) {
               if (!_armed) return;
               _armed = false;
-              _releaseParentScroll();
               widget.controller.onPointerCancel();
             },
             child: child,
@@ -154,30 +115,6 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
         child: widget.child,
       ),
     );
-  }
-}
-
-/// مسجّل سحب رأسي بينافس على الإيماءة **بس** لو النزول كان على المايك.
-///
-/// من غيره ماسك الليست بيكسب الـarena، فالسحب لأعلى على المايك بيلغي أو يقفل
-/// التسجيل **وبيسكرول القايمة معاه** — نفس الإيماءة بتعمل حاجتين.
-class _ArmedVerticalDrag extends VerticalDragGestureRecognizer {
-  _ArmedVerticalDrag({required this.isArmed});
-
-  final bool Function() isArmed;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    if (!isArmed()) return;
-    super.addAllowedPointer(event);
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    // أول حركة على المايك بتحسم الـarena لصالحنا: الحركة دي للتسجيل، مش
-    // تمرير للقايمة.
-    if (event is PointerMoveEvent) resolve(GestureDisposition.accepted);
-    super.handleEvent(event);
   }
 }
 
