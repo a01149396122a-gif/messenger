@@ -178,6 +178,8 @@ def tap(needle, timeout=25, label=""):
         if n:
             shell(f"input tap {n['x']} {n['y']}")
             log(f'TAP "{needle}" @ {n["x"]},{n["y"]}')
+            global _kb_open
+            _kb_open = False
             time.sleep(1.5)
             return True
         time.sleep(1.5)
@@ -193,7 +195,9 @@ def tap_xy(x, y, why=""):
 
 
 def type_text(s):
+    global _kb_open
     shell("input text " + shlex.quote(s))
+    _kb_open = True
     time.sleep(0.6)
 
 
@@ -295,7 +299,7 @@ def relaunch_app():
     time.sleep(3.0)
 
 
-_last_kb_hide = 0.0
+_kb_open = False
 
 
 def hide_kb():
@@ -308,20 +312,19 @@ def hide_kb():
 
     فبعد كل BACK بنتأكد مين في المقدمة، ولو التطبيق مش هو، بنرجّعه.
     """
-    # BACK تاني في نفس اللحظة = كارثة: `fill_all` بينادي hide_kb في آخرها،
-    # وأي كود بعدها بيناديها تاني. المرة التانية الكيبورد مقفول فعلًا
-    # و`kb_shown` لسه بيقول true (بيتأخر عن الأنيميشن) → BACK بيروح
-    # للتطبيق → الهوم → relaunch بفورم فاضي. ده اللي ضيّع التسجيل في
-    # 52782103919 و52786115215: «hide_kb: التطبيق اتحرك بره (nexuslauncher)»
-    # بعد الملء مباشرة.
-    global _last_kb_hide
-    now = time.time()
-    if now - _last_kb_hide < 2.5:
+    # كل الاعتماد على `dumpsys` فشل: `mInputShown` و`mImeWindowVis` الاتنين
+    # بيفضلوا true بعد ما الكيبورد يقفل، فـBACK بيروح للتطبيق → الهوم →
+    # relaunch بفورم فاضي. حصل تلات مرات (52782103919 · 52786115215 ·
+    # 52790044600) واللوج ساعتها: «hide_kb: التطبيق اتحرك بره
+    # (nexuslauncher)» بعد الملء مباشرة.
+    #
+    # فبنتبع الحالة بنفسنا: الكيبورد مفتوح بس بعد كتابة فعلية. أي
+    # hide_kb من غير كتابة قبلها مش بتبعت حاجة.
+    global _kb_open
+    if not _kb_open:
         return
-    if not kb_shown():
-        return
-    _last_kb_hide = now
     shell("input keyevent 4")
+    _kb_open = False
     time.sleep(1.0)
     fg = foreground_package()
     if fg != APP_ID:
@@ -1216,17 +1219,12 @@ def login_or_signup(email, password, username, name, tag):
     # زرار «إنشاء حساب»، والـtap بيروح على الكيبورد مش على الزرار —
     # فيبان إن الزرار ميّت والتسجيل بايظ، وهو مش بايظ.
     # (مسار الدخول فوق كان بيعمل hide_kb؛ مسار التسجيل كان ناسيه.)
-    hide_kb()
-    time.sleep(1)
-    # لو الكيبورد أخفى التطبيق ورجّعه للهوم، الفورم بيرجع فاضي — نملاه تاني
-    # بدل ما ندوس على تاب فاضي ونقول «التسجيل بايظ».
-    if not any(n["t"] == email for n in nodes(ui(tag + "-postkb"))):
-        log("hide_kb: الفورم فضي بعد إخفاء الكيبورد — إعادة ملء")
-        if not fill_all(values, tag + "-signup2"):
-            fail(tag, "إعادة ملء حقول التسجيل فشلت")
-            return False
-        hide_kb()
-        time.sleep(1)
+    # `fill_all` قفلت الكيبورد في آخرها؛ أي hide_kb زيادة هنا بتبعت BACK
+    # على تطبيق مش محتاجه وترجّعه للهوم. بنتحقق بس إن الفورم لسه متملّي.
+    if not any(n["t"] == email for n in nodes(ui(tag + "-precreate"))):
+        fail(tag, "الفورم فضي قبل الدوس على «إنشاء حساب»")
+        screencap(tag + "-empty-form")
+        return False
     tap("إنشاء حساب", timeout=10, label=tag + "-create")
     time.sleep(10)
     screencap(tag + "-after-signup")
