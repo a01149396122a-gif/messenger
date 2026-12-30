@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -224,7 +225,26 @@ class ContactMatchService {
 
   /// بيقرا دفتر الجهاز بأرقامه (مش بالبصمات) عشان دفتر جهات التطبيق
   /// يستوردها. الأرقام بتتحوّل E.164 هنا، واللي مش بيتحوّل بيتخطّى.
+  /// سقف قراءة دفتر الجهاز.
+  ///
+  /// نفس سبب المهلة في `permission_service`: قناة المنصة لو ما ردّتش خالص،
+  /// القراءة بتفضل معلّقة للأبد والشيت بيفضل على سبينر — والمستخدم يقول
+  /// «الزرار بيعلق». بعد السقف بنرجع `failed` اللي ليه رسالته.
+  static const Duration contactsReadTimeout = Duration(seconds: 10);
+
   Future<DeviceContactsResult> readDeviceContacts() async {
+    try {
+      return await _readDeviceContacts().timeout(contactsReadTimeout);
+    } on TimeoutException {
+      return const DeviceContactsResult(
+        contacts: <DeviceContact>[],
+        denied: false,
+        failed: true,
+      );
+    }
+  }
+
+  Future<DeviceContactsResult> _readDeviceContacts() async {
     final granted = await FlutterContacts.requestPermission(readonly: true);
     if (!granted) {
       return const DeviceContactsResult(contacts: <DeviceContact>[], denied: true);
