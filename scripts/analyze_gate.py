@@ -123,6 +123,14 @@ def main() -> int:
         problems.append(f"إجمالي {total} > {base['total']}")
     if problems:
         print("::error::بوابة المحلّل: " + " · ".join(problems))
+        # ناتج المحلّل مرتّب أبجديًا، فآخر ٨٠٠٠ حرف دايمًا `test/**` — وملفات
+        # `lib/**` اللي فيها السبب بتتقص. الرن اللي فشل بـ+1 info كان مستحيل
+        # يتشخّص من اللوج لهذا السبب بالظبط. فبنطبع lib/** كله لوحده.
+        lib_lines = [l for l in output.splitlines() if "lib/" in l and "•" in l]
+        if lib_lines:
+            print("--- lib/** ---")
+            print("\n".join(lib_lines))
+        print("--- آخر الناتج ---")
         print(output[-8000:])
         return 1
 
