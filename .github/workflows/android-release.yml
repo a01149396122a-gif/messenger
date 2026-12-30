@@ -52,7 +52,9 @@ jobs:
   # ============================================================
   preflight:
     needs: e2e
-    # لو الـe2e اتجاوز، الجوب ده بيشتغل برضه (needs على جوب اتجاهل = skipped).
+    # لو الـe2e اتجاوز، الجوب ده بيشتغل برضه — البوابة الحقيقية (test.yml
+    # أخضر على نفس الكوميت) لازم تتفحص مهما حصل.
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,7 +85,8 @@ jobs:
             exit 1
           fi
   apk:
-    needs: preflight
+    needs: [e2e, preflight]
+    if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
