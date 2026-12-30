@@ -174,6 +174,9 @@ void _verdict(String behavior, String token, String detail) {
   print('A3V|$behavior|$token|$detail');
 }
 
+/// مفتاح زرار المايك الوهمي جوه الشريط — الإيماءة لازم تبدأ منه.
+const Key _micButtonKey = ValueKey<String>('probe-mic');
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -385,9 +388,26 @@ void main() {
           body: ListView(
             controller: scroll,
             children: <Widget>[
+              // المايك بس هو اللي بيبدأ التسجيل (`VoiceRecordHost.onPointerDown`
+              // بيتأكد إن النزول جوه `VoiceMicAnchor`). النسخة الأولى من التست
+              // كانت بتدوس في وسط الشريط من غير مايك أصلًا، فماكانش فيه أي
+              // مسار يبدأ التسجيل — فشل تجهيز مش عيب في الإيماءات.
               VoiceRecordHost(
                 controller: h.controller,
-                child: const SizedBox(height: 80, width: double.infinity),
+                child: SizedBox(
+                  height: 80,
+                  width: double.infinity,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: VoiceMicAnchor(
+                      child: SizedBox(
+                        key: _micButtonKey,
+                        width: 56,
+                        height: 56,
+                      ),
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(height: 2000),
             ],
@@ -397,7 +417,7 @@ void main() {
     ));
     await tester.pump();
 
-    final Offset bar = tester.getCenter(find.byType(VoiceRecordHost));
+    final Offset bar = tester.getCenter(find.byKey(_micButtonKey));
     final TestGesture gesture = await tester.startGesture(bar);
     await tester.pump(const Duration(milliseconds: VoiceTokens.armingDelayMs));
     await tester.pump();
