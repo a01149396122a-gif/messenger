@@ -3203,7 +3203,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // بالحشو القديم (`spacing.sm` + حشو الـChoiceChip الافتراضي) كانوا
           // بيعدّوا العرض فيلفّوا سطرين، والسهم يفضل معلّق لوحده (شوف
           // test/chat_list_chip_width_test.dart). واتساب بيفضّل سطر واحد.
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           labelPadding: const EdgeInsets.symmetric(horizontal: 2),
           selected: selected,
       // التبديل بين الفلاتر: نقرة خفيفة (selectionClick)، مش نبضة.
@@ -4046,7 +4046,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                         // ولو الأربعة مش داخلين سطر بينزلوا سطر تاني.
                         // التست: test/chat_list_chip_width_test.dart.
                         child: Wrap(
-                          spacing: Space.u8,
+                          // ٦ مش ٨: الفرق ٦px على ٣٦٠dp هو اللي بينزل
+                          // «المجموعات» سطر تاني (القياس: ٢٨٣ مقابل ٢٨٤
+                          // متاح).
+                          spacing: Space.u6,
                           runSpacing: Space.u8,
                           children: chips,
                         ),
