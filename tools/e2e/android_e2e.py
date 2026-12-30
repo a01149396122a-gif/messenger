@@ -227,10 +227,34 @@ def tap_xy(x, y, why=""):
 
 
 def type_text(s):
+    """كتابة نص في الحقل اللي عليه الفوكس.
+
+    **المسافات لازم تتحول لـ`%s`.** `adb shell input text 'tick e2e 123'`
+    بيتحوّل على الجهاز لـ`input text tick e2e 123`، و`input` بياخد أول
+    كلمة بس كـtext — فالنص اللي بيوصل «tick» (أو حرف واحد) والباقي يضيع.
+    ده اللي وقّع رن 52827996396: التطبيق استقبل «t» بدل «tick e2e …»
+    والفحص مالوش لازمة.
+    """
     global _kb_open
-    shell("input text " + shlex.quote(s))
+    escaped = s.replace(" ", "%s")
+    shell("input text " + shlex.quote(escaped))
     _kb_open = True
     time.sleep(0.6)
+
+
+def type_and_verify(s, tries=3, tag="type"):
+    """بيكتب ويتأكد إن النص ظهر فعلًا قبل ما نكمل.
+
+    الكتابة من غير تحقق بتخلي الفحص يكمل على حقل فاضي أو نص ناقص، والفشل
+    بيظهر بعدين في مكان تاني خالص.
+    """
+    for i in range(tries):
+        type_text(s)
+        if wait_for(s, timeout=4, tag="%s-typed%d" % (tag, i)):
+            return True
+        log("type_and_verify: النص مش ظاهر (محاولة %d)" % (i + 1))
+        clear_field()
+    return False
 
 
 def clear_field():

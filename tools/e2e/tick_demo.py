@@ -110,7 +110,9 @@ def main():
         A.fail(where, "الكومبوزر مش موجود")
         return
     A.tap_xy(f["x"], f["y"], "composer")
-    A.type_text(text)
+    if not A.type_and_verify(text, tag="composer"):
+        A.fail(where, "النص مش وصل للكومبوزر")
+        return
     A.tap_send()
     if not A.wait_for(text, timeout=25):
         A.fail(where, "الرسالة مش ظاهرة بعد الإرسال")
