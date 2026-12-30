@@ -14,7 +14,11 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' show DartPluginRegistrant;
 
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase_config.dart';
@@ -68,24 +72,83 @@ class BackgroundDeliveryReporter {
     );
   }
 
-  /// الـisolate الخلفي بيبدأ من غير Supabase؛ بنعمله تهيئة مرة واحدة
-  /// (الجلسة بتترجع من التخزين، فالتوكن موجود).
-  static Future<SupabaseClient?> _ensureClient() async {
+  /// توكن التحديث من الجلسة المحفوظة.
+  ///
+  /// supabase_flutter بيحفظ الجلسة كـJSON تحت `supabase.auth.token`، وجوّاه
+  /// `currentSession.refresh_token`. لو الشكل اتغيّر أو المفتاح مش موجود،
+  /// بنرجّع null — والنداء اللي بعدها بيسجّل «مفيش جلسة» بدل ما يبعت rpc
+  /// بجلسة فاضية ويفشل بصمت.
+  @visibleForTesting
+  static String? refreshTokenFromStored(String? stored) {
+    if (stored == null || stored.isEmpty) return null;
     try {
-      return Supabase.instance.client;
+      final Object? decoded = jsonDecode(stored);
+      if (decoded is Map) {
+        final Object? current = decoded['currentSession'];
+        final Object? refresh = current is Map ? current['refresh_token'] : null;
+        if (refresh is String && refresh.isNotEmpty) return refresh;
+      }
+    } catch (_) {
+      // JSON تالف أو شكل قديم.
+    }
+    return null;
+  }
+
+  /// الـisolate الخلفي بيبدأ من غير Supabase؛ بنعمله تهيئة مرة واحدة.
+  ///
+  /// `Supabase.initialize` لوحده مش كفاية: استرجاع الجلسة بيعتمد على
+  /// تخزين محلي (shared_preferences) وبلَجِنز مسجّلة، والـisolate الخلفي
+  /// بيقوم من غيرهم. فكان ممكن يقوم بجلسة فاضية → `no_session` → البلاغ
+  /// ما بيتبعتش والتيك يفضل ✓ واحدة بالظبط زي قبل الإصلاح، والتستات
+  /// (كلها `debugSend` mock) ما كانتش هتكشف ده.
+  ///
+  /// فبعد التهيئة بنتأكد من الجلسة، ولو مش موجودة بنسترجعها من التوكن
+  /// المحفوظ. لو لسه مفيش جلسة بنرجّع null عشان الفشل يبان مش يتبلع.
+  static Future<SupabaseClient?> _ensureClient() async {
+    SupabaseClient? client;
+    try {
+      client = Supabase.instance.client;
     } catch (_) {
       // لسه ما اتهيأش في الـisolate ده.
     }
+    if (client == null) {
+      try {
+        // بلَجِنز (shared_preferences) لازم تتسجّل في الـisolate ده قبل
+        // أي قراءة من التخزين.
+        DartPluginRegistrant.ensureInitialized();
+      } catch (_) {
+        // مش منصّة موبايل (تست) — بنكمّل.
+      }
+      try {
+        await Supabase.initialize(
+          url: SupabaseConfig.supabaseUrl,
+          // نفس اللي main.dart بيستخدمه: anonKey بقى deprecated في
+          // supabase_flutter، والبوابة بتحسب أي تشخيص جديد.
+          publishableKey: SupabaseConfig.supabaseAnonKey,
+        );
+        client = Supabase.instance.client;
+      } catch (error) {
+        debugPrint('background delivery: تهيئة Supabase فشلت: $error');
+        return null;
+      }
+    }
+    if (client.auth.currentSession != null) return client;
+
+    // مفيش جلسة في الذاكرة: بنسترجعها من التوكن المحفوظ.
     try {
-      await Supabase.initialize(
-        url: SupabaseConfig.supabaseUrl,
-        // نفس اللي main.dart بيستخدمه: anonKey بقى deprecated في
-        // supabase_flutter، والبوابة بتحسب أي تشخيص جديد.
-        publishableKey: SupabaseConfig.supabaseAnonKey,
-      );
-      return Supabase.instance.client;
-    } catch (_) {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? refresh =
+          refreshTokenFromStored(prefs.getString('supabase.auth.token'));
+      if (refresh != null) {
+        await client.auth.recoverSession(refresh);
+      }
+    } catch (error) {
+      debugPrint('background delivery: استرجاع الجلسة فشل: $error');
+    }
+    if (client.auth.currentSession == null) {
+      debugPrint('background delivery: مفيش جلسة في الـisolate — البلاغ مش هيتبعت');
       return null;
     }
+    return client;
   }
 }
