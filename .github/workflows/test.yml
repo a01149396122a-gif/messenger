@@ -133,9 +133,16 @@ jobs:
 
       - name: اختيار التستات من الـdiff
         id: pick
+        # نفس منطق وظيفة select بالحرف: TEST_BASE الأول، وبعده before.
+        # قبل كده كانت بتتجاهل TEST_BASE وتستخدم before — وbefore في الـ
+        # workflow_dispatch فاضي، فبترجع لـHEAD~1. النتيجة: select بيختار
+        # ٣٠٩ تست، وfast بيعيد الاختيار بـbase تاني فيطلع صفر ويكتب
+        # «مفيش كود متغيّر — مفيش تست» ويعتبر نفسه ناجح.
+        env:
+          TEST_BASE: ${{ inputs.test_base }}
         run: |
           set -euo pipefail
-          BASE="${{ github.event.before }}"
+          BASE="${TEST_BASE:-${{ github.event.before }}}"
           if [ -z "$BASE" ] \
             || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
             || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
