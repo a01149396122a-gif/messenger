@@ -344,7 +344,7 @@ def ensure_thread(target=80):
         if E.wait_for("اسم المستخدم", timeout=15):
             E.fill(0, E.PEER_USER)
             E.hide_kb()
-            E.tap("افتح", timeout=10, label="open")
+            E.tap_start_chat(label="open")
             E.wait_for("اكتب رسالة", timeout=25)
     else:
         E.tap_xy(rows[0]["x"], rows[0]["y"], "open-for-seed")

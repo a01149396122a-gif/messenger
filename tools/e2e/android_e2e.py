@@ -189,6 +189,19 @@ def tap(needle, timeout=25, label=""):
     return False
 
 
+def tap_start_chat(timeout=10, label="open"):
+    """زر بدء المحادثة بعد اختيار الشخص.
+
+    الاسم في التطبيق **«ابدأ المحادثة»** (21-newchat-typed.xml في رن
+    52810242270)، والهارنس كان بيدوّر على «افتح» — فالسيناريو كان بيقول
+    «مش لاقي الزرار» والمحادثة كانت جاهزة للفتح. «افتح» سايبة كاحتياط
+    لو الاسم رجع لشكله القديم.
+    """
+    if tap("ابدأ المحادثة", timeout=timeout, label=label):
+        return True
+    return tap("افتح", timeout=5, label=label)
+
+
 def tap_xy(x, y, why=""):
     shell(f"input tap {x} {y}")
     log(f"TAP_XY {x},{y} {why}")
@@ -1354,7 +1367,7 @@ def sc2_messages():
             return
         enter_new_chat_user(PEER_USER)
         hide_kb()
-        tap("افتح", timeout=10, label="open")
+        tap_start_chat(label="open")
         if not wait_for("اكتب رسالة", timeout=25):
             fail(where, "المحادثة مش فتحت")
             return
@@ -1703,7 +1716,7 @@ def sc_voice():
             return
         enter_new_chat_user(PEER_USER)
         hide_kb()
-        tap("افتح", timeout=10, label="open")
+        tap_start_chat(label="open")
         if not wait_for("اكتب رسالة", timeout=25):
             fail(where, "المحادثة مش فتحت")
             return
