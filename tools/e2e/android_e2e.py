@@ -1456,6 +1456,101 @@ def stop_record(p):
         log("ffmpeg rc", r.returncode, (r.stderr or "")[-300:])
 
 
+def voice_times(tag):
+    """أوقات فقاعات الصوت الظاهرة على الشاشة (0:05 مثلاً).
+
+    مش بناخد أي `HH:MM` عشان توقيت الرسالة نفسه بيطابق النمط ده كمان —
+    بناخد الشكل اللي بيخص مدة صوتية تحت الدقيقة، وده اللي بيظهر على
+    فقاعة الرسالة الصوتية.
+    """
+    out = []
+    for n in nodes(ui(tag)):
+        blob = (n.get("t") or "") + " " + (n.get("d") or "")
+        out.extend(re.findall(r"\b0:0\d\b", blob))
+    return out
+
+
+def sc_voice():
+    """S7: إرسال رسالة صوتية، تشغيلها، والتأكد إن المؤشر بيتحرك.
+
+    عبدالله شكا إن مؤشر الصوت بيقف. التست مش بيبص على لقطة — بيقرا الوقت
+    الظاهر على الفقاعة مرتين بفارق ثانيتين وبيتأكد إنه اتغيّر. **الوقت هو
+    الدليل الوحيد إن التشغيل ماشي فعلًا**؛ لقطة الشاشة بتوريك فقاعة ساكنة
+    في الحالتين.
+    """
+    where = "S7-voice"
+    try:
+        if not back_to_chat_list():
+            fail(where, "مش راجع لقائمة المحادثات")
+            return
+        if not tap_fab():
+            fail(where, "زر المحادثة الجديدة مش موجود")
+            return
+        tap("محادثة جديدة", timeout=12, label="newchat")
+        if not wait_for("اسم المستخدم", timeout=15):
+            fail(where, "شيت المحادثة الجديدة مش فتح")
+            return
+        fill(0, PEER_USER)
+        hide_kb()
+        tap("افتح", timeout=10, label="open")
+        if not wait_for("اكتب رسالة", timeout=25):
+            fail(where, "المحادثة مش فتحت")
+            return
+        screencap("voice-chat-open")
+
+        # ١) تسجيل: الضغط المطوّل على المايك بيسجّل، ورفع الإصبع بيبعت.
+        recorded = long_press("تسجيل", ms=5000)
+        if not recorded:
+            # مسار بديل: شيت المرفقات.
+            if tap_attach():
+                recorded = bool(tap_any(
+                    ["تسجيل صوتي", "مقطع صوتي", "صوت"], timeout=6, label="voice-option"))
+                if recorded:
+                    time.sleep(4)
+                    if not tap_any(["إرسال", "وقف", "إنهاء"], timeout=6, label="voice-stop"):
+                        recorded = False
+        screencap("voice-after-record")
+        if not recorded:
+            fail(where, "مش عارف أبدأ التسجيل — شوف XML في e2e-artifacts")
+            return
+        time.sleep(4)
+        screencap("voice-sent")
+
+        # ٢) الفقاعة ظهرت؟
+        before = voice_times("voice-bubble")
+        if not before:
+            fail(where, "مفيش فقاعة صوتية بأي مدة ظاهرة بعد التسجيل")
+            return
+        ok(where + "/bubble")
+
+        # ٣) التشغيل: دوس على الفقاعة واقرا الوقت مرتين.
+        ns = nodes(ui("voice-tap"))
+        bubble = None
+        for n in ns:
+            blob = (n.get("t") or "") + " " + (n.get("d") or "")
+            if re.search(r"\b0:0\d\b", blob):
+                bubble = n
+                break
+        if not bubble:
+            fail(where, "مش لاقي الفقاعة أدوس عليها")
+            return
+        tap_xy(bubble["x"], bubble["y"], "voice-play")
+        time.sleep(1.2)
+        first = voice_times("voice-playing-1")
+        screencap("voice-playing-1")
+        time.sleep(2.5)
+        second = voice_times("voice-playing-2")
+        screencap("voice-playing-2")
+        log("voice times: first=%s second=%s" % (first, second))
+        if first == second:
+            fail(where, "المؤشر واقف: الوقت مااتغيّرش بين قراءتين بفارق ٢.٥ ثانية (%s)" % first)
+        else:
+            ok(where + "/playing")
+    except Exception as e:  # noqa: BLE001
+        fail(where, "استثناء: %s" % e)
+        screencap("s7-exception")
+
+
 def main():
     log("=== start", time.strftime("%F %T"), "mode", MODE, "invite", bool(INVITE))
     adb("wait-for-device", timeout=300)
@@ -1473,6 +1568,14 @@ def main():
     screencap("launch")
     rec = start_record()
     try:
+        if MODE == "voice":
+            # سيناريو الصوت لوحده: أسرع من الـdemo، فالتشغيل في الـCI يبقى
+            # دقايق مش ساعة، والبند اللي عبدالله شكا منه يبقى متحقق كل مرة.
+            if login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "voiceA"):
+                sc_voice()
+            else:
+                fail("VOICE", "login failed")
+            return
         if MODE == "demo":
             if login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "demoA"):
                 sc_demo()
