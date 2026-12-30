@@ -340,8 +340,17 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                     .clamp(96.0, 200.0)
                     .toDouble(),
                 width: double.infinity,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                // `SingleChildScrollView(reverse: true)` بدل `Column` عريانة:
+                // الصندوق ده ارتفاعه ثابت (26% من الشاشة، 96–200dp)، ومحتواه
+                // بيتغيّر (تلميح بيتشال، سطر حالة، أرقام بتطول). أول ما
+                // المحتوى يزيد عن الارتفاع الثابت، العمود بيفيض — وده اللي
+                // بيفشّل 13 تست في `call_dialer_test.dart` بـ39 و23 و5 بكسل.
+                // `reverse: true` بيخلّي المحتوى ملزوق في القاع زي ما كان
+                // (`mainAxisAlignment.end`)، وبيسمح بالتمرير بدل الفيض.
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     // `DialerNumberView`: 36sp وسط الشاشة (0x7f070562).
                     Text(
@@ -372,6 +381,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                         ),
                       ),
                   ],
+                  ),
                 ),
                   ),
                 ),
