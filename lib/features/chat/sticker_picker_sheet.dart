@@ -25,6 +25,7 @@ import 'cached_media_image.dart';
 import 'gif_panel.dart';
 import 'sticker_editor_screen.dart';
 import 'sticker_import_sheet.dart';
+import 'telegram_import_flow.dart';
 import 'emoji_panel.dart';
 import 'sticker_keywords.dart';
 import 'sticker_long_press_sheet.dart';
@@ -378,6 +379,22 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         context,
         service: widget.importService,
       );
+      if (!mounted) return;
+      if (added) await _load();
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// استيراد حزمة من تيليجرام باللينك.
+  ///
+  /// التنزيل والحفظ بره الشيت؛ هنا الحالة بس: نمنع ضغطتين متتاليتين،
+  /// وبعد النجاح نعيد قراءة التبويبات.
+  Future<void> _importTelegram() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final added = await startTelegramImport(context);
       if (!mounted) return;
       if (added) await _load();
     } finally {
@@ -1125,6 +1142,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     },
                     icon: const Icon(Icons.folder_zip_outlined,
                         size: Sizes.iconSm),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  IconButton(
+                    key: const ValueKey<String>('sticker_telegram_button'),
+                    tooltip: 'حزمة من تيليجرام',
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_importTelegram());
+                    },
+                    icon: const Icon(Icons.send_outlined, size: Sizes.iconSm),
                     visualDensity: VisualDensity.compact,
                   ),
                 ],
