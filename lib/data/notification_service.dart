@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'avatar_store.dart';
+import 'background_delivery_reporter.dart';
 import 'delivery_marker.dart';
 import 'media_cache.dart';
 import 'message_limits.dart';
@@ -1594,6 +1595,13 @@ class NotificationService with WidgetsBindingObserver {
       chatTitle: '${data['chat_title'] ?? ''}',
       isGroup: '${data['is_group'] ?? ''}' == '1',
     );
-    if (!shown) await NotifiedLog.instance.releaseAll(keys);
+    if (!shown) {
+      await NotifiedLog.instance.releaseAll(keys);
+      return;
+    }
+    // الجهاز استلم فعلًا: الإشعار اتبنى من الحمولة نفسها. قبل كده كنا
+    // بنعرض الإشعار ونسكت، والسيرفر يفضل فاكر إن الرسالة ما وصلتش —
+    // والمُرسل يشوف ✓ واحدة. البلاغ هنا best-effort ومش بيأثر على العرض.
+    unawaited(BackgroundDeliveryReporter.instance.report(chatId, seq));
   }
 }
