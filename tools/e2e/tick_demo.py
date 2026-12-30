@@ -42,8 +42,11 @@ def open_chat_with(user):
     if not A.wait_for("اسم المستخدم", timeout=15):
         return False
     A.enter_new_chat_user(user)
-    A.hide_kb()
-    A.tap_start_chat()
+    # الكيبورد بيفضل مفتوح: زر «ابدأ المحادثة» فوقه (y≈1400، والكيبورد
+    # بيبدأ ~1500). و`hide_kb` (BACK) كان بيقفل الكيبورد فنتيجة البحث
+    # تختفي والشيت يرجع فاضي — الرن 52810242270 التقط النتيجة **قبل**
+    # hide_kb، والرن 52817162663 بعدها ملقاش الزرار.
+    A.tap_start_chat(timeout=15)
     return A.wait_for("اكتب رسالة", timeout=30)
 
 

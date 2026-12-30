@@ -1363,7 +1363,7 @@ def sc2_messages():
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
         enter_new_chat_user(PEER_USER)
-        hide_kb()
+        # من غير hide_kb: الزر فوق الكيبورد، وBACK بيخلي نتيجة البحث تختفي.
         tap_start_chat(label="open")
         if not wait_for("اكتب رسالة", timeout=25):
             fail(where, "المحادثة مش فتحت")
@@ -1712,7 +1712,7 @@ def sc_voice():
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
         enter_new_chat_user(PEER_USER)
-        hide_kb()
+        # من غير hide_kb: الزر فوق الكيبورد، وBACK بيخلي نتيجة البحث تختفي.
         tap_start_chat(label="open")
         if not wait_for("اكتب رسالة", timeout=25):
             fail(where, "المحادثة مش فتحت")
