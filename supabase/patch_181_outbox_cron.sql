@@ -26,7 +26,9 @@ create or replace function public.run_notification_outbox()
 returns integer
 language plpgsql
 security definer
-set search_path = public
+-- `''` مش `public`: مع search_path ثابت على public أي كائن مش موجود
+-- بيتحل من مخطط المستخدم، وده اللي البوابة بتمنعه.
+set search_path = ''
 as $$
 declare
   sent integer;

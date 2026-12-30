@@ -67,5 +67,4 @@ $$;
 comment on function public.mark_delivered_server(uuid, uuid, bigint) is
   'بلاغ تسليم من السيرفر بعد قبول FCM — للمستخدم المحدد صراحة، بلا auth.uid. للـservice role بس.';
 
-revoke all on function public.mark_delivered_server(uuid, uuid, bigint)
-  from public, anon, authenticated;
+revoke all on function public.mark_delivered_server(uuid, uuid, bigint) from public, anon, authenticated;
