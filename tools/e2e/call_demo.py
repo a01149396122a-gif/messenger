@@ -27,7 +27,7 @@ def open_chat_with(user):
     A.fill(0, user)
     A.hide_kb()
     A.tap_start_chat()
-    return A.wait_for("اكتب رسالة", timeout=30)
+    return A.wait_chat_open(timeout=30)
 
 
 def grant(serial):

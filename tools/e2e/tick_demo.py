@@ -47,7 +47,7 @@ def open_chat_with(user):
     # تختفي والشيت يرجع فاضي — الرن 52810242270 التقط النتيجة **قبل**
     # hide_kb، والرن 52817162663 بعدها ملقاش الزرار.
     A.tap_start_chat(timeout=15)
-    return A.wait_for("اكتب رسالة", timeout=30)
+    return A.wait_chat_open(timeout=30)
 
 
 def bubble_of(text, tag):

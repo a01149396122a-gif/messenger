@@ -189,6 +189,24 @@ def tap(needle, timeout=25, label=""):
     return False
 
 
+def wait_chat_open(timeout=30, tag="atchat"):
+    """واقفين جوه محادثة؟
+
+    الهارنس كان بيدوّر على «اكتب رسالة» — وهو نص الـhint القديم للكومبوزر.
+    الشجرة الحالية بتعرض «خيارات المحادثة» و«تسجيل صوتي» و«مرفقات»،
+    والـhint مش موجود خالص (رن 52820636348: المحادثة فتحت فعلًا بعد الدوس
+    على «ابدأ المحادثة» والدالة قالت مش فاتحة).
+    """
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui(tag))
+        for want in ("اكتب رسالة", "خيارات المحادثة", "تسجيل صوتي", "مرفقات"):
+            if find(ns, want) is not None:
+                return True
+        time.sleep(1.5)
+    return False
+
+
 def tap_start_chat(timeout=10, label="open"):
     """زر بدء المحادثة بعد اختيار الشخص.
 
@@ -1365,7 +1383,7 @@ def sc2_messages():
         enter_new_chat_user(PEER_USER)
         # من غير hide_kb: الزر فوق الكيبورد، وBACK بيخلي نتيجة البحث تختفي.
         tap_start_chat(label="open")
-        if not wait_for("اكتب رسالة", timeout=25):
+        if not wait_chat_open(timeout=25):
             fail(where, "المحادثة مش فتحت")
             return
         screencap("chat-open")
@@ -1401,7 +1419,7 @@ def sc2_messages():
         hide_kb()
         screencap("group-filled")
         tap("أنشئ", timeout=10, label="creategroup")
-        if not wait_for("اكتب رسالة", timeout=25):
+        if not wait_chat_open(timeout=25):
             fail(where, "الجروب مش فتح")
             return
         screencap("group-open")
@@ -1714,7 +1732,7 @@ def sc_voice():
         enter_new_chat_user(PEER_USER)
         # من غير hide_kb: الزر فوق الكيبورد، وBACK بيخلي نتيجة البحث تختفي.
         tap_start_chat(label="open")
-        if not wait_for("اكتب رسالة", timeout=25):
+        if not wait_chat_open(timeout=25):
             fail(where, "المحادثة مش فتحت")
             return
         screencap("voice-chat-open")
