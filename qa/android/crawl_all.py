@@ -50,6 +50,14 @@ SETTLE_LONG = 2.5     # للمكالمات والشيتس اللي بتفتح ب
 #
 # من غير القوايم دي التقرير بيطلع ١٣ «عيب» منهم ١١ ضوضاء، وأي حد يقراه
 # بيفقد الثقة في التقرير كله. كل سطر هنا له سبب، والسبب مش «مزعج».
+# قيم تُكتب في الحقول قبل الحكم على أي زرار.
+# السبب: «ابعت الكود» و«إنشاء حساب» بيرفضوا بهدوء لو الحقول فاضية، فالزاحف
+# كان بيحسبهم أزرار ميتة. الحكم على زرار معتمد على مدخلات لازم يكون بعد
+# ما المدخلات تتكتب.
+FILL_VALUES = (
+    "qa.test@example.com", "QaPass!2026", "qatester", "QA Test", "123456",
+)
+
 IGNORE_DEAD_CONTROL = (
     # الدوس على خانة كتابة مش المفروض يغيّر الشاشة — بيفتح الكيبورد بس.
     "android.widget.EditText",
@@ -146,6 +154,21 @@ class Crawler:
                 return True
         return False
 
+    def fill_fields(self, nodes: list[q.Node]) -> int:
+        """يكتب قيمة في كل حقل نصي ظاهر، عشان الأزرار اللي بتعتمد على مدخلات
+        تتحكم على سلوكها الحقيقي مش على رفض «الحقل فاضي»."""
+        fields = [n for n in nodes if n.cls.endswith("EditText") and n.center]
+        for i, f in enumerate(fields):
+            val = FILL_VALUES[min(i, len(FILL_VALUES) - 1)]
+            x, y = f.center  # type: ignore[misc]
+            q.tap(x, y)
+            time.sleep(0.6)
+            q.adb("shell", f"input text '{val}'", timeout=30)
+            time.sleep(0.3)
+            q.back()
+            time.sleep(0.4)
+        return len(fields)
+
     # ---------- الاستكشاف ----------
     def explore(self) -> None:
         xml, nodes, sig = self.read()
@@ -165,6 +188,18 @@ class Crawler:
             targets = targets[:MAX_STEPS_PER_SCREEN]
             print(f"== {name} ({sig}) targets={len(targets)}", flush=True)
             self.shot(f"{name}-enter")
+
+            # الحقول الأول: زرار «ابعت الكود»/«إنشاء حساب» مش هيبان ميّت لمجرد
+            # إن الحقل فاضي. بنكتب بعدين بنقرا الشجرة من جديد.
+            if any(n.cls.endswith("EditText") for n in nodes):
+                filled = self.fill_fields(nodes)
+                if filled:
+                    xml, nodes, sig_f = self.read()
+                    self.shot(f"{name}-filled")
+                    targets = [n for n in nodes if n.action != "none" and n.center]
+                    targets = [n for n in targets if n.bounds and n.bounds[1] > 40]
+                    targets = targets[:MAX_STEPS_PER_SCREEN]
+                    print(f"   filled {filled} fields -> targets={len(targets)}", flush=True)
 
             for node in targets:
                 self.step_no += 1
