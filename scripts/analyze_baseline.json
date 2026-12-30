@@ -1,7 +1,7 @@
 {
-  "total": null,
+  "total": 1402,
   "errors": 0,
   "warnings": 95,
-  "infos": null,
-  "note": "إعادة معايرة: من ٣٠ ديسمبر البوابة بتستبعد deprecated_member_use على package:flutter/material.dart في ملفات test/** بس، وبتطبعهم في سطر material-deprecation منفصل (دين BUILD-021). الرقم المسجّل هنا هو العدّاد بعد الاستبعاد ده. الرقم القديم 1918 كان بيعدّهم، و557 ملف تست بيستورد material، فالمتوقع ينزل بالفرق ده. الرقم اللي يتكتب هو اللي CI طبعه، مش حساب بالورقة."
+  "infos": 1307,
+  "note": "من ٣٠ ديسمبر البوابة بتستبعد deprecated_member_use على package:flutter/material.dart في ملفات test/** بس (BUILD-021)، وبتطبعهم في سطر مستقل: material-deprecation: N ملف. الرقم المسجّل هنا (1402) هو العدّاد بعد الاستبعاد، والـN وقت التسجيل = 516. الرقمين الاتنين مطبوعين في كل رن، فأي زيادة في أي واحد فيهم بتبان. الزيادة دي مش عيب كود: Flutter 3.50 بيهلك material.dart لصالح material_ui، والترحيل تذكرة لوحده. أي تشخيص تاني — في lib/** أو test/** — بيتحسب عادي وبيفشل البوابة. سجل التسجيل: رن 52648683703 طبع analyze: total=1402 errors=0 warnings=95 infos=1307 | material-deprecation: 516."
 }
