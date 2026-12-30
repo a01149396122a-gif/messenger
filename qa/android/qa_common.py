@@ -128,7 +128,11 @@ def screencap(path: str, serial: str | None = None) -> str | None:
     """لقطة PNG. بترجع md5 للملف، أو None لو فشلت."""
     try:
         r = subprocess.run(
-            ["adb"] + (["-s", serial] if (serial or SERIAL) else []) + ["exec-out", "screencap", "-p"],
+            # `serial or SERIAL` في الشرط وفي القيمة الاتنين: الشرط كان
+            # بيتحقق من SERIAL وبيحط `serial` (None) في الأمر، فـPopen
+            # بيرمي TypeError ويوقف الزحف كله عند أول لقطة.
+            ["adb"] + (["-s", serial or SERIAL] if (serial or SERIAL) else [])
+            + ["exec-out", "screencap", "-p"],
             capture_output=True, timeout=90,
         )
     except subprocess.TimeoutExpired:
