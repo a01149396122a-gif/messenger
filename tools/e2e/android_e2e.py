@@ -422,11 +422,16 @@ def composer_field():
 
 
 def tap_send():
+    """زر الإرسال/المايك في RTL على **الشمال**، مش اليمين.
+
+    كان بيدوس على `w - 60` — وفي RTL ده مكان زر الملصقات، فبدل ما يبعت
+    الرسالة كان بيفتح لوحة الملصقات (رن 52824921043: الشاشة الأخيرة كلها
+    «ملصق ١ من ١٦٠»).
+    """
     f = composer_field()
-    w, _ = screen_size()
     if not f:
         return False
-    tap_xy(w - 60, f["y"], "send")
+    tap_xy(60, f["y"], "send")
     time.sleep(1.5)
     return True
 
