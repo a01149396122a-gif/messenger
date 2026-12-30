@@ -2,7 +2,6 @@ package com.abdullah.messenger.stickers
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.content.pm.PathPermission
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
@@ -603,10 +602,13 @@ class StickerPackImporter(private val appContext: Context) {
         val pathPermissions = info.pathPermissions
         if (pathPermissions != null) {
             for (permission in pathPermissions) {
-                if (permission.type != PathPermission.READ) continue
+                // `PathPermission` مفيهاش ثابت READ/WRITE: نوعها هو نوع مطابقة
+                // النمط، والقراءة والكتابة بيتحددوا من الحقلين نفسهم. فبناخد
+                // `readPermission` لو مش null.
                 val prefix = permission.path.orEmpty().trimEnd('*')
                 if (wanted.startsWith(prefix) || prefix.startsWith(wanted)) {
-                    required = permission.readPermission
+                    val read = permission.readPermission
+                    if (read != null) required = read
                 }
             }
         }
