@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
     show debugPrint, kIsWeb, visibleForTesting;
+import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -85,6 +86,33 @@ class VoiceService {
   /// الرابط الشغال دلوقتي — بنحتفظ بيه بنفسنا لأن AudioPlayer ملهاش
   /// getter بيرجّع الـ url اللي اتحمّل.
   String? _playingUrl;
+
+  bool _audioSessionReady = false;
+  StreamSubscription<void>? _noisySub;
+
+  /// جلسة صوت واحدة للتطبيق كله.
+  ///
+  /// `speech()` هي الفئة الصح لرسالة صوتية: من غيرها أي مكالمة أو فيديو
+  /// في تطبيق تاني بيوقف المشغّل من غير ما الواجهة تعرف — والزرار بيفضل
+  /// «شغّال» والصوت ساكت، وده بيقرأ عند المستخدم كـ«الزرار بيعلّق».
+  ///
+  /// الإعداد بيتم مرة واحدة، وأي فشل بيتبلع: في التستات مفيش plugin أصلاً،
+  /// والإعداد مش شرط لتشغيل الصوت.
+  Future<void> _ensureAudioSession() async {
+    if (_audioSessionReady) return;
+    _audioSessionReady = true;
+    try {
+      final AudioSession session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.speech());
+      _noisySub = session.becomingNoisyEventStream.listen((_) {
+        // سحب السماعة بيوقف التشغيل زي واتساب، بدل ما الصوت يفضل طالع
+        // من سماعة الموبايل والناس حوالين المستخدم تسمعه.
+        if (_player.playing) unawaited(_player.pause());
+      });
+    } catch (error) {
+      debugPrint('audio session setup skipped: $error');
+    }
+  }
   bool _recording = false;
 
   bool get isRecording => _recording;
@@ -516,6 +544,7 @@ class VoiceService {
     // بيفضل معلّق على الخدمة، والشات بيعتمد على إنه `null` عشان يرجّع
     // الزرار من «شغّال» لـ«شغّل» — فكان بيفضل شغّال للأبد بعد أول فشل.
     _lastPlaybackError = null;
+    await _ensureAudioSession();
     try {
       if (_player.playing && _playingUrl == path) {
         await _player.pause();
@@ -552,6 +581,7 @@ class VoiceService {
   Future<bool> play(String url) async {
     // نفس السبب: الخطأ مالوش لازمة بعد ما محاولة جديدة تبدأ.
     _lastPlaybackError = null;
+    await _ensureAudioSession();
     try {
       if (_player.playing && _playingUrl == url) {
         await _player.pause();
