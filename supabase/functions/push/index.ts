@@ -149,35 +149,40 @@ async function sendFcm(
   inlineReply: boolean,
 ): Promise<{ token: string; ok: boolean; dead: boolean }> {
   const accessToken = await googleAccessToken();
-  // جهاز بيدعم الردّ من الإشعار: data-only. مفيش notification object خالص،
-  // فالنظام مش بيرسم حاجة لوحده والتطبيق هو اللي بيرسم الإشعار من الحمولة
-  // دي — من غير أي طلب شبكة في الخلفية، يعني مفيش تأخير ومفيش فقدان.
+  // **notification + data دايمًا، بـHIGH.** قبل كده كان data-only للأجهزة
+  // اللي بتدعم الردّ من الإشعار.
   //
-  // جهاز قديم (مش محدّث): نفس شكل اليوم بالحرف — notification + data —
-  // عشان النسخ المتسطبة تفضل تستقبل إشعارات عادية.
-  const message: Record<string, unknown> = inlineReply
-    ? {
-        token,
-        data,
-        android: { priority: "HIGH", ttl: "3600s" },
-      }
-    : {
-        token,
-        // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل في الإشعار نفسه.
-        notification: { title: "رسالة جديدة", body: "افتح التطبيق عشان تشوف الرسالة" },
-        data,
-        android: {
-          priority: "HIGH",
-          ttl: "3600s",
-          notification: {
-            // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
-            // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
-            channel_id: "messages_channel_v2",
-            // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
-            tag: "chat_" + (data.chat_id ?? ""),
-          },
-        },
-      };
+  // السبب: على أندرويد، data-only معناها إن النظام لازم يصحّي عمليتنا
+  // ويشغّل محرك Flutter عشان يرسم الإشعار. على XOS/Transsion (وأندرويد ١٥)
+  // العملية بتتجمّد أو تتقتل قبل ما المحرك يخلّص تهيئة — فالإشعار يضيع
+  // خالص. أما `notification + data` فـGoogle Play Services هي اللي بترسمه
+  // حتى لو تطبيقنا مجمّد.
+  //
+  // والأخطر: data-only بـHIGH من غير إشعار ظاهر بيخلّي جوجل تنزّل أولوية
+  // كل رسايلنا بعدها لـnormal — يعني المشكلة بتسوء لوحدها.
+  //
+  // العنوان = اسم المرسل (خصوصية: مفيش نص الرسالة على شاشة القفل).
+  // الردّ من الإشعار لسه شغال عبر `supports_inline_reply` في الـdata.
+  const senderLabel = String(data.sender_name ?? "").trim();
+  const message: Record<string, unknown> = {
+    token,
+    notification: {
+      title: senderLabel.length > 0 ? senderLabel : "رسالة جديدة",
+      body: "افتح التطبيق عشان تشوف الرسالة",
+    },
+    data,
+    android: {
+      priority: "HIGH",
+      ttl: "3600s",
+      notification: {
+        // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في شانل
+        // عام من غير صوت. الاسم متطابق مع MainActivity.
+        channel_id: "messages_channel_v2",
+        // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
+        tag: "chat_" + (data.chat_id ?? ""),
+      },
+    },
+  };
 
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
@@ -360,6 +365,34 @@ async function sendIncomingCall(callId: string): Promise<Response> {
     await admin.from("device_tokens").delete().in("token", dead);
   }
 
+  // **التسليم من رد FCM، مش من بلاغ العميل.**
+  //
+  // على أندرويد، جهاز المستقبل ممكن يكون مجمّد (XOS/أندرويد ١٥) فمحرك
+  // Flutter ما بيقومش يبعت `mark_delivered` — والمرسل يفضل شايف ✓ واحدة
+  // لحد ما المستقبل يفتح التطبيق. ورد FCM الناجح معناه إن الرسالة وصلت
+  // لجهاز المستقبل فعلًا، فده تعريف «اتسلّمت» زي واتساب بالظبط.
+  //
+  // بلاغ العميل (`mark_delivered` من التطبيق) بيفضل شغال ومش بيتأثر —
+  // بيكمّل لنفس الرقم أو أعلى.
+  const deliveredUsers = [
+    ...new Set(
+      targets
+        .filter((_t, i) => results[i]?.ok === true)
+        .map((t) => t.userId),
+    ),
+  ];
+  for (const uid of deliveredUsers) {
+    try {
+      await admin.rpc("mark_delivered_server", {
+        p_chat: message.chat_id,
+        p_user: uid,
+        p_seq: message.seq,
+      });
+    } catch (_) {
+      // best-effort: فشل البلاغ ما يمنعش الإرسال ولا يرجّع خطأ للسيرفر.
+    }
+  }
+
   return json({
     sent: results.filter((r) => r.ok).length,
     dead: dead.length,
@@ -509,8 +542,9 @@ Deno.serve(async (req) => {
   }
   if (byDevice.size === 0) return json({ sent: 0 });
 
+  const targets = [...byDevice.values()].slice(0, MAX_TOKENS);
   const results = await Promise.all(
-    [...byDevice.values()].slice(0, MAX_TOKENS).map((t) =>
+    targets.map((t) =>
       sendFcm(
         t.token,
         {
