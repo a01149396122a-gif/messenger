@@ -90,7 +90,7 @@ class _CallScreenState extends State<CallScreen> {
       CallPhase.incoming,
       CallPhase.outgoing,
       CallPhase.connecting,
-      CallPhase.connected,
+      CallPhase.active,
     };
     if (live.contains(_state.phase)) {
       unawaited(CallService.instance.hangUp());
