@@ -625,7 +625,7 @@ class StickerPackImporter(private val appContext: Context) {
     /// الفاشلة مع كل ملصق في نفس الحزمة.
     private val openModeByAuthority = mutableMapOf<String, OpenMode>()
 
-    private enum class OpenMode { ASSET, FILE, TYPED_ASSET, STREAM }
+    private enum class OpenMode { ASSET, TYPED_ASSET, PROVIDER_FILE, STREAM }
 
     private fun openStream(uri: Uri): InputStream? {
         val authority = uri.authority.orEmpty()
@@ -640,9 +640,21 @@ class StickerPackImporter(private val appContext: Context) {
             val stream = try {
                 when (mode) {
                     OpenMode.ASSET -> resolver.openAssetFileDescriptor(uri, "r")?.createInputStream()
-                    OpenMode.FILE -> resolver.openFileDescriptor(uri, "r")?.createInputStream()
                     OpenMode.TYPED_ASSET ->
                         resolver.openTypedAssetFileDescriptor(uri, "*/*", null)?.createInputStream()
+                    // `openFileDescriptor` مش مسار مختلف فعليًا: ContentResolver
+                    // بيوصّل لـ`openAssetFile` زي الأول. المسار الوحيد اللي بينادي
+                    // `ContentProvider.openFile` على طول هو الـclient المباشر —
+                    // وده اللي بيفرق مع provider بيفشّل `openAssetFile` وبيسيب
+                    // `openFile` شغال.
+                    OpenMode.PROVIDER_FILE -> {
+                        val client = resolver.acquireUnstableContentProviderClient(uri)
+                        try {
+                            client?.openFile(uri, "r")?.createInputStream()
+                        } finally {
+                            client?.release()
+                        }
+                    }
                     OpenMode.STREAM -> resolver.openInputStream(uri)
                 }
             } catch (e: Throwable) {
