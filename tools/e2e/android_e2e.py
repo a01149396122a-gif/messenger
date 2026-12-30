@@ -117,6 +117,8 @@ def nodes(path):
                 "x1": x1,
                 "x2": x2,
                 "y2": y2,
+                "clickable": (n.get("clickable") or "") == "true",
+                "area": max(0, x2 - x1) * max(0, y2 - y1),
             }
         )
     return out
@@ -127,10 +129,19 @@ def find(ns, needle):
 
     "دخول" is a substring of "الدخول بجوجل", and picking the Google button by
     substring is how the sign-in flow ended up on a Google Accounts page.
+
+    وبين أكتر من عنصر بنفس الاسم بنختار **الزرار الحقيقي**: الأولوية
+    للعناصر القابلة للدوس، وبعدها الأكبر مساحة. شاشة الدخول فيها تاب
+    «إنشاء حساب» / «دخول» فوق وزرار «إنشاء حساب» / «دخول» تحت بنفس
+    الاسم بالحرف، و«أول تطابق» كان بيختار التاب — فالدوسة كانت بتبدّل
+    التاب بدل ما تبعت الفورم (رن 52782103919: التاب [118,568][530,694]
+    اتاختار بدل الزرار [108,1817][972,1943]).
     """
-    for n in ns:
-        if n["t"] == needle or n["d"] == needle:
-            return n
+    exact = [n for n in ns if n["t"] == needle or n["d"] == needle]
+    if exact:
+        clickable = [n for n in exact if n.get("clickable")]
+        pool = clickable or exact
+        return sorted(pool, key=lambda n: -n.get("area", 0))[0]
     for n in ns:
         if needle in n["t"] or needle in n["d"]:
             return n
@@ -250,7 +261,17 @@ def fill_all(values, tag=""):
 
 
 def kb_shown():
+    """الكيبورد ظاهر فعلًا؟
+
+    `mInputShown` بيتأخر عن الأنيميشن وبيفضل true بعد ما الكيبورد يقفل،
+    فـhide_kb كان بيبعت BACK والتطبيق مش محتاجه → الهوم → relaunch
+    بفورم فاضي (رن 52782103919). `mImeWindowVis` بيتحدّث مع نافذة الـIME
+    نفسها: البت 0x1 = ظاهرة.
+    """
     out = shell("dumpsys input_method").stdout or ""
+    m = re.search(r"mImeWindowVis=0x([0-9a-fA-F]+)", out)
+    if m:
+        return bool(int(m.group(1), 16) & 0x1)
     return ("mInputShown=true" in out) or ("mIsInputViewShown=true" in out)
 
 
@@ -1183,6 +1204,15 @@ def login_or_signup(email, password, username, name, tag):
     # (مسار الدخول فوق كان بيعمل hide_kb؛ مسار التسجيل كان ناسيه.)
     hide_kb()
     time.sleep(1)
+    # لو الكيبورد أخفى التطبيق ورجّعه للهوم، الفورم بيرجع فاضي — نملاه تاني
+    # بدل ما ندوس على تاب فاضي ونقول «التسجيل بايظ».
+    if not any(n["t"] == email for n in nodes(ui(tag + "-postkb"))):
+        log("hide_kb: الفورم فضي بعد إخفاء الكيبورد — إعادة ملء")
+        if not fill_all(values, tag + "-signup2"):
+            fail(tag, "إعادة ملء حقول التسجيل فشلت")
+            return False
+        hide_kb()
+        time.sleep(1)
     tap("إنشاء حساب", timeout=10, label=tag + "-create")
     time.sleep(10)
     screencap(tag + "-after-signup")
