@@ -235,11 +235,19 @@ class _NotificationsSettingsScreenState
                     subtitle: channelMuted
                         ? 'قناة «الرسايل» مكتومة من إعدادات أندرويد — افتحها عشان الإشعارات تظهر'
                         : _systemSettingsHint(context),
+                    // `channelMuted == null` معناه «مش عارفين». قبل كده
+                    // الحالة دي كانت بتتقال «مفعّل»، وده كذب: إذن التطبيق
+                    // ممكن يكون سليم والقناة مكتومة، فمفيش إشعار بيوصل
+                    // والشاشة بتقول مفعّل. «مش معروف» أصدق من «مفعّل».
                     value: permission == null
                         ? null
-                        : (channelMuted
+                        : (channelMuted == true
                             ? 'القناة مقفولة'
-                            : (granted ? 'مفعّل' : 'مقفول')),
+                            : (!granted
+                                ? 'مقفول'
+                                : (channelMuted == false
+                                    ? 'مفعّل'
+                                    : 'مش معروف'))),
                     titleColor: alertsOff ? c.warning : null,
                     iconColor: alertsOff ? c.warning : c.success,
                     onTap: _openSystemSettings,
