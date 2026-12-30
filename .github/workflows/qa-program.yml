@@ -137,6 +137,10 @@ jobs:
 
       - name: Install APK
         run: |
+          # كل خطوة بتاخد shell جديد: الـPATH اللي اتصدّر في خطوة الإقلاع
+          # مش واصل هنا. من غير السطر ده: `adb: command not found` (exit 127)
+          # والرن بيفشل بعد ما المحاكي قلع فعلًا.
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           adb shell am start -n com.abdullah.messenger/.MainActivity
           sleep 12
