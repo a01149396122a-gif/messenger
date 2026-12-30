@@ -113,6 +113,12 @@ class AvatarStore {
     _userPaths[uid] = path;
     _persist();
     _bump();
+    // اللينك الموقّع بيتجاب دلوقتي مش وقت أول رسم: المسار لسه واصل من
+    // الشبكة/الريل تايم، فبنستغل الفرصة ونملأ الكاش قبل ما الودجت يسأل.
+    // `unawaited` مقصودة — مسار فتح الشات ما بيستناش حاجة هنا.
+    if (path != null && path.isNotEmpty) {
+      unawaited(SignedUrlCache.instance.get(path));
+    }
   }
 
   void setChat(String chatId, String? path) {

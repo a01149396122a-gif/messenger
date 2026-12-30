@@ -80,6 +80,21 @@ class _CallScreenState extends State<CallScreen> {
   void dispose() {
     _sub?.cancel();
     _closeTimer?.cancel();
+    // الشاشة بتتفك ومفيش واجهة تاني: لو المكالمة لسه شغالة لازم تتقفل.
+    //
+    // من غير كده أي خروج من الشاشة من غير دوسة «إنهاء» (زر الرجوع، تنقّل،
+    // استبدال الـroute) بيسيب المكالمة شغالة والمايك مفتوح من غير أي طريقة
+    // للمستخدم يقفله. `hangUp` آمنة تتكرر (`_endGuard`)، فلو الزرار كان
+    // اتداس قبلها مش بيحصل حاجة.
+    const Set<CallPhase> live = <CallPhase>{
+      CallPhase.incoming,
+      CallPhase.outgoing,
+      CallPhase.connecting,
+      CallPhase.connected,
+    };
+    if (live.contains(_state.phase)) {
+      unawaited(CallService.instance.hangUp());
+    }
     super.dispose();
   }
 

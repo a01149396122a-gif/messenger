@@ -1,3 +1,4 @@
+import 'package:audio_session/audio_session.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -3452,6 +3453,15 @@ class CallService {
       } catch (error) {
       debugPrint('[call] $error');
     }
+    }
+    // جلسة الصوت ترجع لوضعها الطبيعي. من غير كده مسار الصوت بيفضل في وضع
+    // المكالمة (communication) بعد ما الشاشة تقفل، والمايك يبان شغال
+    // والتطبيقات التانية ما تقدرش تسجّل.
+    try {
+      final AudioSession session = await AudioSession.instance;
+      await session.setActive(false);
+    } catch (error) {
+      debugPrint('[call] $error');
     }
   }
 
