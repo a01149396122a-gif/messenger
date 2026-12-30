@@ -9,16 +9,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
 
-/// شرائح فلتر قايمة المحادثات لازم تبان كاملة على ٣٦٠dp.
+/// شرائح فلتر قايمة المحادثات على ٣٦٠dp: **سطر واحد**، كل شريحة بعرض نصها،
+/// والكل جوه الشاشة، والسهم ▾ محاذي للصف.
 ///
-/// القياس اللي جه من الشاشة الحقيقية على ٣٦٠dp: «الكل» ٥٩px، «غير مقروءة»
-/// ٩٦px، «المفضلة» ٨٢px، و«المجموعات» ٢٣px بس. الأربعة الأولانيين
-/// مقاسهم طبيعي والتالت مقطوع: كانوا في صف أفقي بيتسحب، وآخر شريحة
-/// بتتقصّ عند حرف الشاشة. الشجرة (a11y) بتقول النص كامل، والصورة
-/// بتقول مقطوع — فالتست بيقيس الاتنين: عرض الشريحة في الشجرة، وعرض
-/// النص المطلوب فعليًا من غير أي ضغط.
+/// القياس اللي جه من الشاشة الحقيقية: «المجموعات» كانت ٢٣px بس من أصل
+/// عرضها — آخر شريحة بتتقصّ عند حرف الشاشة. أول إصلاح لفّهم سطرين، وده
+/// أسوأ: الشاشة الأولى بقت سطرين والسهم معلّق في الفراغ لوحده.
+/// اللي واتساب بيعمله: سطر واحد، أربع شرائح كاملة، بحشو أقل.
 ///
-/// الشرط: عرض كل شريحة ≥ عرض نصها، وكل شريحة جوه حدود الشاشة.
+/// فالتست بيسأل السؤال الصح: **كل الشرائح على نفس السطر**، مش بس «أوسع من
+/// نصها».
 Widget _wrap(Widget child) => MaterialApp(
       theme: AppTheme.dark(),
       builder: (BuildContext context, Widget? inner) => Directionality(
@@ -36,11 +36,9 @@ void main() {
     await ChatListsPrefs.instance.reset();
   });
 
-  // ٣٦٠dp هو العرض اللي القياس اتاخد عليه، و٤١٢dp هو عرض التليفون
-  // الشائع اللي الصف المسحوب كان بيتفعّل عنده (maxWidth ≥ 280) فآخر
-  // شريحة كانت تطلع بره الشاشة. الحالتين لازم يعدّوا.
   for (final double screenW in <double>[360, 412]) {
-    testWidgets('كل شريحة فلتر بعرض نصها الكامل على ${screenW.toInt()}dp',
+    testWidgets(
+        'شرائح الفلتر سطر واحد كامل على ${screenW.toInt()}dp',
         (tester) async {
       tester.view.physicalSize = Size(screenW, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -54,8 +52,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // الشرائح الافتراضية. النص ممكن يبقى فيه عدّاد («غير مقروءة ٣»)،
-      // فبنطابق بالاحتواء ونقيس النص اللي اتعرض فعلًا.
+      final List<Rect> rects = <Rect>[];
       for (final String label in <String>[
         'الكل',
         'غير مقروءة',
@@ -67,8 +64,6 @@ void main() {
 
         final Finder chipF =
             find.ancestor(of: textF, matching: find.byType(ChoiceChip)).first;
-        expect(chipF, findsOneWidget, reason: '«$label» مش جوه شريحة');
-
         final Text textWidget = tester.widget<Text>(textF);
         final String shown = textWidget.data ?? label;
         final TextPainter tp = TextPainter(
@@ -79,30 +74,39 @@ void main() {
         final double need = tp.width;
         tp.dispose();
 
-        final Size chipSize = tester.getSize(chipF);
         final Rect chipRect = tester.getRect(chipF);
-        final double textW = tester.getSize(textF).width;
+        rects.add(chipRect);
 
         expect(
-          chipSize.width,
+          chipRect.width,
           greaterThanOrEqualTo(need - 0.5),
-          reason: 'شريحة «$shown» عرضها ${chipSize.width} والنص محتاج $need',
+          reason: 'شريحة «$shown» عرضها ${chipRect.width} والنص محتاج $need',
         );
         expect(
-          textW,
+          tester.getSize(textF).width,
           greaterThanOrEqualTo(need - 0.5),
-          reason: 'نص «$shown» اتقصّ: معروض $textW من $need',
+          reason: 'نص «$shown» اتقصّ',
         );
         expect(
           chipRect.right,
           lessThanOrEqualTo(screenW + 0.5),
-          reason: 'شريحة «$shown» طالعة بره الشاشة: '
-              'يمينها ${chipRect.right} من أصل $screenW',
+          reason: 'شريحة «$shown» طالعة بره الشاشة (يمين ${chipRect.right})',
         );
         expect(
           chipRect.left,
           greaterThanOrEqualTo(-0.5),
-          reason: 'شريحة «$shown» طالعة شمال الشاشة: ${chipRect.left}',
+          reason: 'شريحة «$shown» طالعة شمال الشاشة (${chipRect.left})',
+        );
+      }
+
+      // سطر واحد: كل الشرائح بنفس أعلى الحدود (بفارق بكسل واحد للتقريب).
+      final double top = rects.first.top;
+      for (int i = 1; i < rects.length; i++) {
+        expect(
+          (rects[i].top - top).abs(),
+          lessThanOrEqualTo(1.0),
+          reason: 'الشرائح على أكتر من سطر: الأولى top=$top والتانية '
+              'top=${rects[i].top} — واتساب سطر واحد',
         );
       }
     });

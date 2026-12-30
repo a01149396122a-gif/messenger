@@ -3199,7 +3199,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               fontWeight: FontWeight.w400,
             ),
           ),
-          labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+          // حشو مضبوط عشان الأربع شرائح يدخلوا **سطر واحد** على ٣٦٠dp:
+          // بالحشو القديم (`spacing.sm` + حشو الـChoiceChip الافتراضي) كانوا
+          // بيعدّوا العرض فيلفّوا سطرين، والسهم يفضل معلّق لوحده (شوف
+          // test/chat_list_chip_width_test.dart). واتساب بيفضّل سطر واحد.
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
           selected: selected,
       // التبديل بين الفلاتر: نقرة خفيفة (selectionClick)، مش نبضة.
           onSelected: (_) {
