@@ -242,7 +242,55 @@ class StickerImportActivity : Activity() {
                         currentPreview = res.value
                         guardUi { showPreview(res.value) }
                     }
-                    is FetchResult.Err -> guardUi { showErrorAndFinishOption(res.error) }
+                    is FetchResult.Err -> {
+                        val fallback = payloadUri(i)
+                        if (fallback != null && res.error is StickerImportError.SecurityBlocked) {
+                            // المصدر رفض القراءة، بس مع الـIntent نفسه فيه ملف
+                            // مقروء: نستورده بدل ما نرفض حزمة المستخدم بعتها بنفسه.
+                            importPayloadFallback(fallback, res.error)
+                        } else {
+                            guardUi { showErrorAndFinishOption(res.error) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// ملف جاي مع نفس الـIntent.
+    ///
+    /// بعض التطبيقات بتبعت الحزمة كملف مع grant قراءة بدل ما تسيبنا نقرا
+    /// من الـprovider بتاعها. قبل كده كنا بنتجاهل الملف ونروح للـprovider
+    /// على طول، فلما الـprovider يرفض كنا نقول للمستخدم «صدّرها
+    /// `.wastickers` وابعتها» — وهو أصلاً بعتها.
+    private fun payloadUri(i: Intent): Uri? {
+        val stream = i.compatParcelableUri(Intent.EXTRA_STREAM)
+        if (stream != null) return stream
+        val declared = stringExtra(i, "sticker_pack_uri")?.trim().orEmpty()
+        if (declared.isNotEmpty()) {
+            val parsed = runCatching { Uri.parse(declared) }.getOrNull()
+            if (parsed != null && (parsed.scheme == "content" || parsed.scheme == "file")) return parsed
+        }
+        val data = i.data ?: return null
+        return if (data.scheme == "content" || data.scheme == "file") data else null
+    }
+
+    /// يحاول يستورد الملف اللي جاي مع العرض. لو فشل، بيرجّع خطأ المصدر
+    /// الأصلي — مش خطأ الملف — عشان الرسالة تفضل عن السبب الحقيقي.
+    private fun importPayloadFallback(uri: Uri, original: StickerImportError) {
+        showLoading("بستورد ملف الحزمة…")
+        ioExecutor.execute {
+            val res = try {
+                importer.importFromWastickersZip(uri, uri.lastPathSegment)
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker payload fallback failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                when (res) {
+                    is FetchResult.Ok -> handleCommitResult(res)
+                    is FetchResult.Err -> guardUi { showErrorAndFinishOption(original) }
                 }
             }
         }
@@ -485,6 +533,20 @@ class StickerImportActivity : Activity() {
                 setPadding(0, 0, 0, dp(14))
                 setTextIsSelectable(true)
             })
+        }
+        // رفض الصلاحية مش بنعرض تفاصيله على الشاشة (فيها مسارات provider
+        // تابع لتطبيق تاني)، بس لازم نقدر نوصلها للتشخيص. زرار نسخ صريح
+        // بدل ما التفاصيل تفضل حبيسة اللوج — من غيرها أي رفض بيتحوّل لتخمين.
+        if (!err.showTechnicalDetailsToUser && err.techMessage.isNotBlank()) {
+            card.addView(
+                buildButton("انسخ تفاصيل الرفض", COLOR_TRACK_BG, COLOR_TEXT_SECONDARY, COLOR_BORDER) {
+                    copyErrorToClipboard("${err.code}: ${err.techMessage}")
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(8)
+                },
+            )
         }
         val closeBtn = buildButton("إغلاق", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
             cancelAndFinish(err.validationErrorForSender)
