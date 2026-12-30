@@ -67,7 +67,9 @@ class BackgroundDeliveryReporter {
     try {
       await Supabase.initialize(
         url: SupabaseConfig.supabaseUrl,
-        anonKey: SupabaseConfig.supabaseAnonKey,
+        // نفس اللي main.dart بيستخدمه: anonKey بقى deprecated في
+        // supabase_flutter، والبوابة بتحسب أي تشخيص جديد.
+        publishableKey: SupabaseConfig.supabaseAnonKey,
       );
       return Supabase.instance.client;
     } catch (_) {
