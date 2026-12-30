@@ -143,7 +143,7 @@ void main() {
         const ValueKey<String>('send_permission_admins')));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('الأدمن بس اللي يقدر يعمل ده.'), findsOneWidget);
+    expect(find.text('المشرفين بس اللي يقدروا يعملوا ده.'), findsOneWidget);
     // الصف نفسه لسه على القيمة القديمة (الشيت اللي اتقفل كان بيعرض
     // الاختيارين، فبنقيس على الصف مش على الشاشة كلها).
     expect(

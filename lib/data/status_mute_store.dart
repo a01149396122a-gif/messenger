@@ -93,7 +93,9 @@ class StatusMuteStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(_scopedKey, _cache!.toList());
-    } catch (_) {}
+    } catch (_) {
+      // نفس سبب toggle: مفيش تخزين (بيئة اختبار) — كاش الذاكرة كفاية.
+    }
   }
 
   Future<Set<String>> toggle(String userId) async {

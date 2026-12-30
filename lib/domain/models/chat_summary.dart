@@ -24,7 +24,9 @@ String roleToArabic(ChatRole role) {
     case ChatRole.owner:
       return 'مالك';
     case ChatRole.admin:
-      return 'أدمن';
+      // «مشرف» هو المصطلح الموحّد (manage_members_screen:263،
+      // admin_remote_config_tab:293). «أدمن» كانت بتظهر للمستخدم هنا بس.
+      return 'مشرف';
     case ChatRole.member:
       return 'عضو';
     case ChatRole.reader:

@@ -141,7 +141,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('add_permission_all')));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('الأدمن بس اللي يقدر يعمل ده.'), findsOneWidget);
+    expect(find.text('المشرفين بس اللي يقدروا يعملوا ده.'), findsOneWidget);
     expect(
         find.descendant(of: find.byKey(_rowKey), matching: find.text('المشرفين فقط')),
         findsOneWidget);

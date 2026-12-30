@@ -45,7 +45,7 @@ void main() {
     test('admins only', () {
       expect(
         AuthService.arabicError(_err('admins only')),
-        'الأدمن بس اللي يقدر يعمل ده.',
+        'المشرفين بس اللي يقدروا يعملوا ده.',
       );
     });
 
