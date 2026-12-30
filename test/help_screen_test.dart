@@ -142,9 +142,9 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.textContaining('افتح المحادثة واسحب لتحت'), findsNothing);
+    expect(find.textContaining('افتح الدردشة واسحب لتحت'), findsNothing);
     await tester.tap(find.text('مش لاقي رسالة وصلتني'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('افتح المحادثة واسحب لتحت'), findsOneWidget);
+    expect(find.textContaining('افتح الدردشة واسحب لتحت'), findsOneWidget);
   });
 }

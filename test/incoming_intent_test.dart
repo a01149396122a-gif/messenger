@@ -29,7 +29,7 @@ void main() {
       expect(intent.mime, 'image/jpeg');
     });
 
-    test('لينك محادثة', () {
+    test('لينك دردشة', () {
       final intent = IncomingIntent.fromMap(<String, Object?>{
         'kind': 'link',
         'url': 'messenger://chat/c-123',
@@ -64,7 +64,7 @@ void main() {
     });
   });
 
-  group('استخراج المحادثة من اللينك', () {
+  group('استخراج الدردشة من اللينك', () {
     IncomingIntent link(String url) =>
         IncomingIntent(kind: IncomingIntent.linkKind, url: url);
 
@@ -80,7 +80,7 @@ void main() {
       expect(link('https://example.com/chat/abc').chatId, isNull);
     });
 
-    test('لينك من غير محادثة = null', () {
+    test('لينك من غير دردشة = null', () {
       expect(link('messenger://chat').chatId, isNull);
       expect(link('messenger://').chatId, isNull);
       expect(link('messenger://profile/abc').chatId, isNull);

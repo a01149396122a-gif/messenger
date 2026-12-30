@@ -37,7 +37,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  group('هيدر المحادثة', () {
+  group('هيدر الدردشة', () {
     testWidgets('فيه رجوع وصورة واسم وحالة وبحث وقائمة بالترتيب RTL',
         (tester) async {
       final repo = FakeRepository(

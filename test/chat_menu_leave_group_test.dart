@@ -64,7 +64,7 @@ void main() {
   }
 
   Future<void> openMenu(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('خيارات المحادثة').first);
+    await tester.tap(find.byTooltip('خيارات الدردشة').first);
     await _settle(tester);
   }
 
@@ -87,7 +87,7 @@ void main() {
         reason: 'نداء واحد بس بعد التأكيد');
   });
 
-  testWidgets('محادثة فردية: مفيش «مغادرة المجموعة»', (tester) async {
+  testWidgets('دردشة فردية: مفيش «مغادرة المجموعة»', (tester) async {
     await open(tester, directChat());
     await openMenu(tester);
     expect(find.text('مغادرة المجموعة'), findsNothing);

@@ -87,7 +87,7 @@ void main() {
     mock.close();
   });
 
-  test('المحادثة تسخّن عند الفتح والرجوع من الخلفية', () {
+  test('الدردشة تسخّن عند الفتح والرجوع من الخلفية', () {
     final String source =
         File('lib/features/chat/chat_screen.dart').readAsStringSync();
     final int init = source.indexOf('void initState()');
@@ -141,7 +141,7 @@ void main() {
     );
   });
 
-  test('المحادثة بتسخّن الاتصال عند أول تركيز على الكومبوزر', () {
+  test('الدردشة بتسخّن الاتصال عند أول تركيز على الكومبوزر', () {
     final String source =
         File('lib/features/chat/chat_screen.dart').readAsStringSync();
     final int focus = source.indexOf('void _onComposerFocusChanged()');

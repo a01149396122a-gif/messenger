@@ -136,7 +136,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(repo.olderCalls, greaterThan(0),
-        reason: 'الوصول لأول المحادثة لازم يطلب الأقدم');
+        reason: 'الوصول لأول الدردشة لازم يطلب الأقدم');
 
     // بعد ما الأقدم اتضاف، بنرجع لآخر المدى تاني: أقدم رسالة في الدفعة
     // الجديدة لازم تبقى معروضة (القايمة lazy، اللي برّه الشاشة مش مبني).

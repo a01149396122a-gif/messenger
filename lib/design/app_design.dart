@@ -145,7 +145,7 @@ const String appIconAsset = 'assets/brand/app_icon.png';
 /// الهوية الافتراضية للتطبيق.
 const AppBranding appBranding = AppBranding(
   appName: 'Kokly',
-  tagline: 'محادثة بينك وبين أصحابك',
+  tagline: 'دردشة بينك وبين أصحابك',
   logoAsset: 'assets/brand/logo.png',
   logoIcon: Icons.chat_bubble_rounded,
 );

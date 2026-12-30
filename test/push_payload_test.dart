@@ -103,7 +103,7 @@ void main() {
       );
     });
 
-    test('لو الـ message_id اتأخر، مفتاح محادثة+seq بيمنع التكرار', () async {
+    test('لو الـ message_id اتأخر، مفتاح دردشة+seq بيمنع التكرار', () async {
       expect(
         await NotifiedLog.instance
             .claim(NotifiedLog.keyFor(chatId: 'c', seq: 4)),

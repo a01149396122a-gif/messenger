@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('«احمد» بيلاقي «أحمد» جوه المحادثة', (tester) async {
+  testWidgets('«احمد» بيلاقي «أحمد» جوه الدردشة', (tester) async {
     await pumpSheet(tester, <ChatMessage>[
       message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'أحمد جاي بكرة'),
       message(id: 'm2', chatId: 'chat-1', seq: 2, content: 'محمد جاي بكرة'),
@@ -129,7 +129,7 @@ void main() {
         reason: 'النتيجة ظهرت من غير تظليل — المستخدم بيفتكرها نتيجة غلط');
   });
 
-  testWidgets('قايمة المحادثات: «ساره» بيلاقي «سارة»', (tester) async {
+  testWidgets('قايمة الدردشات: «ساره» بيلاقي «سارة»', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(390, 800);
     tester.view.devicePixelRatio = 1.0;

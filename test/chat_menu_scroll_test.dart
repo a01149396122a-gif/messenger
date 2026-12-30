@@ -22,10 +22,10 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 800));
 
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pump(const Duration(milliseconds: 400));
 
-    final Finder last = find.text('انسخ رابط المحادثة');
+    final Finder last = find.text('انسخ رابط الدردشة');
     expect(last, findsOneWidget);
     final double before = tester.getRect(last).top;
     // البند الأخير لازم يبقى بره الشاشة قبل السحب — ده اللي كان بيحصل.

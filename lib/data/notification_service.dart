@@ -1403,10 +1403,10 @@ class NotificationService with WidgetsBindingObserver {
   static String summaryText({required int chats, required int messages}) {
     final chatsText = arabicPlural(
       chats,
-      one: 'محادثة واحدة',
-      two: 'محادثتين',
-      few: 'محادثات',
-      many: 'محادثة',
+      one: 'دردشة واحدة',
+      two: 'دردشتين',
+      few: 'دردشات',
+      many: 'دردشة',
     );
     final messagesText = arabicPlural(
       messages,

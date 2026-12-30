@@ -5,7 +5,7 @@ import 'package:messenger/data/bulk_mark_read.dart';
 
 /// «قراءة الكل»: نداء دفعة واحد، والفشل الجماعي بيرجع للوب التدريجي.
 void main() {
-  test('نداء واحد لكل المحادثات: مفيش لوب', () async {
+  test('نداء واحد لكل الدردشات: مفيش لوب', () async {
     final calls = <List<String>>[];
     final singles = <String>[];
     final done = await bulkMarkRead(
@@ -65,7 +65,7 @@ void main() {
     expect(done, 1);
   });
 
-  test('محادثة فشلت في اللوب ما توقفش الباقي', () async {
+  test('دردشة فشلت في اللوب ما توقفش الباقي', () async {
     final done = await bulkMarkRead(
       chatIds: <String>['a', 'b', 'c'],
       seqs: <int>[1, 2, 3],

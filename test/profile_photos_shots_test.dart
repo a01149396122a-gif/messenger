@@ -388,7 +388,7 @@ void main() {
   for (final dark in <bool>[false, true]) {
     final suffix = dark ? 'dark' : 'light';
 
-    testWidgets('قايمة المحادثات $suffix', skip: !_fontsReady, (tester) async {
+    testWidgets('قايمة الدردشات $suffix', skip: !_fontsReady, (tester) async {
       await shoot(
         tester,
         'chats_$suffix',
@@ -402,7 +402,7 @@ void main() {
       );
     });
 
-    testWidgets('هيدر المحادثة $suffix', skip: !_fontsReady, (tester) async {
+    testWidgets('هيدر الدردشة $suffix', skip: !_fontsReady, (tester) async {
       await shoot(
         tester,
         'header_$suffix',

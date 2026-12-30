@@ -336,8 +336,8 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
         ),
         content: Text(
           count == 1
-              ? 'هيتشال من عندك وعند كل اللي في المحادثة. مفيش تراجع.'
-              : 'هيتشالوا من عندك وعند كل اللي في المحادثة. مفيش تراجع.',
+              ? 'هيتشال من عندك وعند كل اللي في الدردشة. مفيش تراجع.'
+              : 'هيتشالوا من عندك وعند كل اللي في الدردشة. مفيش تراجع.',
         ),
         actions: <Widget>[
           TextButton(
@@ -1379,12 +1379,12 @@ class _EmptyGallery extends StatelessWidget {
     final text = failed
         ? 'مش قادر أجيب العناصر'
         : switch (kind) {
-            GalleryKind.image => 'مفيش صور في المحادثة دي',
-            GalleryKind.video => 'مفيش فيديو في المحادثة دي',
-            GalleryKind.file => 'مفيش ملفات في المحادثة دي',
-            GalleryKind.link => 'مفيش روابط في المحادثة دي',
-            GalleryKind.voice => 'مفيش رسايل صوتية في المحادثة دي',
-            GalleryKind.sticker => 'مفيش ملصقات في المحادثة دي',
+            GalleryKind.image => 'مفيش صور في الدردشة دي',
+            GalleryKind.video => 'مفيش فيديو في الدردشة دي',
+            GalleryKind.file => 'مفيش ملفات في الدردشة دي',
+            GalleryKind.link => 'مفيش روابط في الدردشة دي',
+            GalleryKind.voice => 'مفيش رسايل صوتية في الدردشة دي',
+            GalleryKind.sticker => 'مفيش ملصقات في الدردشة دي',
           };
     final icon = failed
         ? Icons.cloud_off_rounded
@@ -1400,7 +1400,7 @@ class _EmptyGallery extends StatelessWidget {
       title: text,
       description: failed
           ? 'اتأكد من الاتصال وجرّب تاني.'
-          : 'أي حاجة تتبعت في المحادثة دي هتظهر هنا.',
+          : 'أي حاجة تتبعت في الدردشة دي هتظهر هنا.',
       actionLabel: failed ? 'جرّب تاني' : null,
       onAction: failed ? onRetry : null,
       isError: failed,

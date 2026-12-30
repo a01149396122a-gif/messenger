@@ -142,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // البحث بقى في قائمة ⋮ زي واتساب.
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث'));
     await tester.pumpAndSettle();
@@ -162,7 +162,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('مسح المحادثة بينادي clear_chat وبيعلّم مقروء', (tester) async {
+  testWidgets('مسح الدردشة بينادي clear_chat وبيعلّم مقروء', (tester) async {
     // قائمة المحادثة بقت ١٠ بنود، وأطول من سطح الاختبار الافتراضي (٨٠٠×٦٠٠)،
     // فآخر بند («مسح الدردشة») بيتزحلق تحت الشاشة. بنكبّر السطح زي
     // تليفون طويل بدل ما نفترض إن كل البنود ظاهرة.
@@ -274,7 +274,7 @@ void main() {
     expect(repo.left.contains('group-1'), isFalse);
   });
 
-  testWidgets('تحويل رسالة بينادي الإرسال في محادثة تانية', (tester) async {
+  testWidgets('تحويل رسالة بينادي الإرسال في دردشة تانية', (tester) async {
     final repo = FakeRepository(
       chats: [directChat(), directChat(id: 'chat-2')],
       messages: {'chat-1': [message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'حوّلني')]},

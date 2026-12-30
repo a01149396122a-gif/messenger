@@ -54,7 +54,7 @@ void main() {
         home: ChatMediaGalleryScreen(
           repository: repo,
           chatId: 'chat-1',
-          chatTitle: 'محادثة',
+          chatTitle: 'دردشة',
         ),
       ),
     );

@@ -37,7 +37,7 @@ class InviteLockBanner extends StatelessWidget {
               SizedBox(width: context.spacing.sm),
               Expanded(
                 child: Text(
-                  'لحد ما تفعّل كود الدعوة، مش هتقدر تبدأ محادثة أو تعمل مجموعة.',
+                  'لحد ما تفعّل كود الدعوة، مش هتقدر تبدأ دردشة أو تعمل مجموعة.',
                   style: context.texts.bodySmall?.copyWith(
                     color: context.colors.textPrimary,
                   ),

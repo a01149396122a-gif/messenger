@@ -195,7 +195,7 @@ class _FakeAdmin implements AdminRepository {
         title: 'الشلة',
         members: 3,
         lastActivity: DateTime(2026, 12, 24, 8),
-        reason: 'اسم المحادثة',
+        reason: 'اسم الدردشة',
       ),
     ];
   }
@@ -212,7 +212,7 @@ class _FakeAdmin implements AdminRepository {
         id: 'm1',
         senderId: 'u1',
         senderName: 'عبدالله',
-        body: 'كلام في المحادثة',
+        body: 'كلام في الدردشة',
         createdAt: DateTime(2026, 12, 24, 8, 30),
       ),
     ];
@@ -293,7 +293,7 @@ void main() {
     expect(find.text('المستخدمين'), findsOneWidget);
     expect(find.text('البلاغات'), findsOneWidget);
     expect(find.text('إعدادات عن بعد'), findsOneWidget);
-    expect(find.text('المحادثات'), findsOneWidget);
+    expect(find.text('الدردشات'), findsOneWidget);
     expect(find.text('إحصاءات'), findsOneWidget);
 
     // المستخدمين: القايمة وصلت من `searchUsers`.
@@ -302,9 +302,9 @@ void main() {
     expect(find.text('عبدالله واحد'), findsWidgets,
         reason: 'المستخدم مش ظاهر في التاب');
 
-    await _openTab(tester, 'المحادثات');
+    await _openTab(tester, 'الدردشات');
     expect(repo.calls.contains('searchChats:'), isTrue,
-        reason: 'تاب المحادثات ماقرأش');
+        reason: 'تاب الدردشات ماقرأش');
 
     await _openTab(tester, 'إحصاءات');
     expect(repo.calls.contains('stats'), isTrue, reason: 'تاب الإحصاءات ماقرأش');
@@ -320,7 +320,7 @@ void main() {
     for (final String tab in <String>[
       'البلاغات',
       'إعدادات عن بعد',
-      'المحادثات',
+      'الدردشات',
       'إحصاءات',
       'المستخدمين',
     ]) {
@@ -420,7 +420,7 @@ void main() {
         'التبديل محلي، والحفظ هو اللي بيكتب (مرة واحدة)');
   });
 
-  testWidgets('تاب المحادثات: بحث + عارض + سجل الوصول', (tester) async {
+  testWidgets('تاب الدردشات: بحث + عارض + سجل الوصول', (tester) async {
     final repo = _FakeAdmin();
     tester.view.physicalSize = const Size(412, 1400);
     tester.view.devicePixelRatio = 1;
@@ -440,7 +440,7 @@ void main() {
     }
     expect(repo.calls.any((String c) => c.startsWith('searchChats:الشلة')),
         isTrue,
-        reason: 'بحث المحادثات ماناداش searchChats');
+        reason: 'بحث الدردشات ماناداش searchChats');
 
     // ignore: avoid_print
 
@@ -457,6 +457,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('chatMessages:')), isTrue,
         reason: 'فتح العارض ماناداش chatMessages');
-    _verdict('تاب المحادثات', 'شغال', 'بحث + عارض + سجل وصول');
+    _verdict('تاب الدردشات', 'شغال', 'بحث + عارض + سجل وصول');
   });
 }

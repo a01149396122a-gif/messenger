@@ -226,7 +226,7 @@ void main() {
     await shootBoth(tester, 'appearance', (repo) => const AppearanceScreen());
   });
 
-  testWidgets('المحادثات', (tester) async {
+  testWidgets('الدردشات', (tester) async {
     await shootBoth(
       tester,
       'chats',

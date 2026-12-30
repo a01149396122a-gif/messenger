@@ -186,12 +186,12 @@ class _LaggingFeed extends FakeStatusRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('شريط الحالات موصول بقايمة المحادثات وبيرسم حالات الناس',
+  testWidgets('شريط الحالات موصول بقايمة الدردشات وبيرسم حالات الناس',
       (WidgetTester tester) async {
     await _pumpChatList(tester, FakeStatusRepository(feed: _feed()));
 
     expect(find.byType(StatusTray), findsOneWidget,
-        reason: 'شريط الحالات مش موجود فوق قايمة المحادثات');
+        reason: 'شريط الحالات مش موجود فوق قايمة الدردشات');
     expect(find.text('باسم'), findsOneWidget,
         reason: 'حالة باسم مش في الشريط');
     expect(find.text('كريم'), findsOneWidget,

@@ -162,7 +162,7 @@ void main() {
     expect(find.byType(ListsSettingsScreen), findsOneWidget);
   });
 
-  testWidgets('P6 الإطفاء من شاشة القوائم بيوصل لقايمة المحادثات',
+  testWidgets('P6 الإطفاء من شاشة القوائم بيوصل لقايمة الدردشات',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(412, 915);

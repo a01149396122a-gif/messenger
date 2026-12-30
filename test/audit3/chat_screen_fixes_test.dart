@@ -183,7 +183,7 @@ void main() {
   testWidgets('هيدر التحديد من غير اختيار: «اختر رسايل» ومفيش صورة',
       (tester) async {
     await pumpChat(tester);
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تحديد رسايل'));
     await tester.pumpAndSettle();
@@ -196,9 +196,9 @@ void main() {
 
   testWidgets('البحث من غير كتابة: مفيش «مفيش نتايج»', (tester) async {
     await pumpChat(tester);
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بحث في المحادثة'));
+    await tester.tap(find.text('بحث في الدردشة'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('مفيش نتايج'), findsNothing);

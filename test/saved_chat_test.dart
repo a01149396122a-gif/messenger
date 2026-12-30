@@ -52,7 +52,7 @@ void main() {
     expect(SavedChat.isSaved(chat, 'me'), isFalse);
   });
 
-  test('محادثة فردية بنفس العنوان مش محفوظات', () {
+  test('دردشة فردية بنفس العنوان مش محفوظات', () {
     final chat = _chat(
       id: 'c3',
       type: ChatType.direct,

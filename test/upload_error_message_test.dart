@@ -12,7 +12,7 @@ import 'package:messenger/data/media_storage.dart';
 void main() {
   test('نوع مرفوض: رسالته الحقيقية، ومفيش أي رقم حجم', () {
     const MediaUploadRejected rejected =
-        MediaUploadRejected('النوع ده مش مسموح في المحادثة. جرّب صورة أو ملف تاني.');
+        MediaUploadRejected('النوع ده مش مسموح في الدردشة. جرّب صورة أو ملف تاني.');
     final String text = MediaService.permanentUploadMessage(rejected);
     expect(text, contains('النوع'));
     expect(text.contains('ميجا'), isFalse);

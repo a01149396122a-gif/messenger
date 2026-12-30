@@ -11,7 +11,7 @@ import 'fake_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('هيدر المحادثة على 320 ما بيقصّش الاسم', (tester) async {
+  testWidgets('هيدر الدردشة على 320 ما بيقصّش الاسم', (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(320, 700);
     addTearDown(tester.view.reset);
@@ -38,6 +38,6 @@ void main() {
 
     // الأزرار الثانوية اختفت من الهيدر (بقت في القائمة).
     expect(find.byTooltip('دوّر في الشات'), findsNothing);
-    expect(find.byTooltip('خيارات المحادثة'), findsOneWidget);
+    expect(find.byTooltip('خيارات الدردشة'), findsOneWidget);
   });
 }

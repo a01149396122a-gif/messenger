@@ -45,7 +45,7 @@ void main() {
   setUp(mockRecordChannel);
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('mark_read مابيتبعتش برقم أكبر من آخر رسالة في المحادثة',
+  testWidgets('mark_read مابيتبعتش برقم أكبر من آخر رسالة في الدردشة',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(390, 844);
@@ -92,7 +92,7 @@ void main() {
     expect(readCalls, isNotEmpty, reason: 'مفيش أي mark_read اتبعت');
     for (final int seq in readCalls) {
       expect(seq, lessThanOrEqualTo(chatSeq),
-          reason: 'mark_read اتبعت برقم $seq والمحادثة عند $chatSeq — '
+          reason: 'mark_read اتبعت برقم $seq والدردشة عند $chatSeq — '
               'قراءة لرسايل ماجتش');
     }
     await tester.pump(const Duration(minutes: 2));

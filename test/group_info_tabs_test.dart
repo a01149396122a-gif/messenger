@@ -148,7 +148,7 @@ void main() {
     expect(find.text('وسائط وروابط ومستندات'), findsNothing);
   });
 
-  testWidgets('تاب الوسائط: شبكة مصغرات من رسايل المحادثة', (tester) async {
+  testWidgets('تاب الوسائط: شبكة مصغرات من رسايل الدردشة', (tester) async {
     final chat = _group();
     final images = <ChatMessage>[
       for (var i = 0; i < 5; i++)
@@ -255,14 +255,14 @@ void main() {
 
     await tester.tap(find.text('مسح محتوى الدردشة'));
     await tester.pumpAndSettle();
-    expect(find.text('تمسح المحادثة؟'), findsOneWidget);
+    expect(find.text('تمسح الدردشة؟'), findsOneWidget);
 
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();
     expect(repo.calls.where((c) => c.startsWith('clearChat')), isNotEmpty);
   });
 
-  testWidgets('إعدادات: مدة اختفاء الرسايل بتتحفظ على المحادثة', (tester) async {
+  testWidgets('إعدادات: مدة اختفاء الرسايل بتتحفظ على الدردشة', (tester) async {
     final repo = await open(tester);
     await openTab(tester, 'الإعدادات');
 

@@ -242,7 +242,7 @@ class _ReportScreenState extends State<ReportScreen> {
           padding: const EdgeInsetsDirectional.fromSTEB(
               Space.u24, 0, Space.u24, Space.u12),
           child: Text(
-            'البلاغ بيوصل لفريق المراجعة، ومحدش في المحادثة بيعرف إنك بلّغت.',
+            'البلاغ بيوصل لفريق المراجعة، ومحدش في الدردشة بيعرف إنك بلّغت.',
             style: context.texts.bodySmall?.copyWith(
               color: context.colors.textSecondary,
               height: 1.5,

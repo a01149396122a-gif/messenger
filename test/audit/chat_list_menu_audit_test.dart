@@ -55,7 +55,7 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  testWidgets('شيت خيارات المحادثة', (tester) async {
+  testWidgets('شيت خيارات الدردشة', (tester) async {
     var repo = await _open(tester);
     await tester.longPress(find.text('سارة'));
     await _settle(tester);

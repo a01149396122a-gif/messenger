@@ -62,8 +62,8 @@ void main() {
   // نفس القاعدة على الإشعارات: المحادثة المفتوحة بتسكت الإشعار طول ما
   // المستخدم شايفها. والقفل معناه إنه مش شايفها — فالسكوت كان بيخلي
   // الرسالة توصل من غير أي تنبيه لحد ما يفتح التطبيق بنفسه.
-  group('سكوت إشعار المحادثة المفتوحة', () {
-    test('مفتوح على المحادثة: مفيش إشعار', () {
+  group('سكوت إشعار الدردشة المفتوحة', () {
+    test('مفتوح على الدردشة: مفيش إشعار', () {
       expect(
         NotificationService.suppressForActiveChat(
           isActiveChat: true,
@@ -73,7 +73,7 @@ void main() {
       );
     });
 
-    test('مقفول على المحادثة: الإشعار بيوصل', () {
+    test('مقفول على الدردشة: الإشعار بيوصل', () {
       expect(
         NotificationService.suppressForActiveChat(
           isActiveChat: true,
@@ -83,7 +83,7 @@ void main() {
       );
     });
 
-    test('محادثة تانية: الإشعار بيوصل في الحالتين', () {
+    test('دردشة تانية: الإشعار بيوصل في الحالتين', () {
       expect(
         NotificationService.suppressForActiveChat(
           isActiveChat: false,

@@ -575,7 +575,7 @@ void main() {
         'شريط التسجيل بيفتح؛ الإرسال مش مقيس في تست الواجهة');
   });
 
-  testWidgets('توجيه من العارض: قائمة المحادثات وتتبعت للاختيار',
+  testWidgets('توجيه من العارض: قائمة الدردشات وتتبعت للاختيار',
       (tester) async {
     final ChatSummary chat = directChat();
     final FakeRepository repo = FakeRepository(
@@ -610,7 +610,7 @@ void main() {
     await _idle(tester, frames: 10);
 
     expect(find.text('تحويل لـ'), findsOneWidget,
-        reason: 'قائمة اختيار المحادثة مافتحتش من العارض');
+        reason: 'قائمة اختيار الدردشة مافتحتش من العارض');
     await tester.tap(find.widgetWithText(CheckboxListTile, 'سارة'));
     await _idle(tester, frames: 6);
     await tester.tap(find.text('حوّل (١)'));

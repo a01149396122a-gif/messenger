@@ -141,7 +141,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
         title: const Text('تشيل جهة الاتصال؟'),
         content: Text(
           '${contact.displayName} هتشال من قايمة جهات الاتصال. '
-          'مش هيتمسح حساب ولا محادثة، وتقدر تضيفه تاني في أي وقت.',
+          'مش هيتمسح حساب ولا دردشة، وتقدر تضيفه تاني في أي وقت.',
         ),
         actions: <Widget>[
           TextButton(

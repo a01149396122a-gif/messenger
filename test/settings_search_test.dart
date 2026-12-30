@@ -137,9 +137,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         find.descendant(
-            of: find.byType(SettingsTile), matching: find.text('المحادثات')),
+            of: find.byType(SettingsTile), matching: find.text('الدردشات')),
         findsOneWidget,
-        reason: '«الخلفية وحجم الخط» شرح صف المحادثات');
+        reason: '«الخلفية وحجم الخط» شرح صف الدردشات');
   });
 
   testWidgets('مفيش نتايج: رسالة واضحة بدل قايمة فاضية', (tester) async {

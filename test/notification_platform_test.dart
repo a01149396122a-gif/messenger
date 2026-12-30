@@ -125,7 +125,7 @@ void main() {
     expect((call.arguments as Map)['permission'], 'notifications');
   });
 
-  test('لينك فتح الإشعار: بنقبل معرّف المحادثة بس', () {
+  test('لينك فتح الإشعار: بنقبل معرّف الدردشة بس', () {
     const id = '7b1f7c2e-8f0a-4b7c-9d3e-1a2b3c4d5e6f';
     expect(chatIdFromUri(Uri.parse('https://app.example/?chat=$id')), id);
     expect(chatIdFromUri(Uri.parse('https://app.example/')), isNull);
@@ -133,7 +133,7 @@ void main() {
     expect(
       chatIdFromUri(Uri.parse('https://app.example/?chat=<script>')),
       isNull,
-      reason: 'أي قيمة مش معرّف محادثة مش بتفتح حاجة',
+      reason: 'أي قيمة مش معرّف دردشة مش بتفتح حاجة',
     );
   });
 

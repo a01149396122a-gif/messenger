@@ -51,9 +51,9 @@ void main() {
     expect(position.pixels, 0, reason: 'المفروض الشات يفتح على آخر رسالة');
 
     // على 390 البحث في قايمة ⋮ (الأيقونة المباشرة للشاشات العريضة).
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بحث في المحادثة').last);
+    await tester.tap(find.text('بحث في الدردشة').last);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(

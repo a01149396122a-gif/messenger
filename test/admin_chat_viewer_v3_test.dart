@@ -156,13 +156,13 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
 }
 
 void main() {
-  group('عارض المحادثة', () {
+  group('عارض الدردشة', () {
     testWidgets('شريط المراجعة + الرسايل + مفيش حقل كتابة',
         (WidgetTester tester) async {
       final _ViewerAdmin admin = _ViewerAdmin();
       await _pump(
         tester,
-        AdminChatViewerScreen(admin: admin, chatId: 'chat-1', title: 'محادثة'),
+        AdminChatViewerScreen(admin: admin, chatId: 'chat-1', title: 'دردشة'),
       );
       expect(find.text('وضع المراجعة — قراءة فقط، والوصول متسجّل'),
           findsOneWidget);
@@ -209,7 +209,7 @@ void main() {
         tester,
         AdminChatViewerScreen(admin: _BrokenAdmin(), chatId: 'chat-1'),
       );
-      expect(find.text('مش قادر أفتح المحادثة'), findsOneWidget);
+      expect(find.text('مش قادر أفتح الدردشة'), findsOneWidget);
     });
   });
 
@@ -278,7 +278,7 @@ void main() {
     });
   });
 
-  group('تاب المحادثات', () {
+  group('تاب الدردشات', () {
     testWidgets('البحث بيروح للسيرفر وبيفتح العارض',
         (WidgetTester tester) async {
       final _ViewerAdmin admin = _ViewerAdmin();
@@ -312,7 +312,7 @@ void main() {
       await tester.tap(find.byTooltip('سجل الوصول'));
       await tester.pumpAndSettle();
       expect(admin.calls, contains('log'));
-      expect(find.textContaining('فتح محادثة'), findsOneWidget);
+      expect(find.textContaining('فتح دردشة'), findsOneWidget);
     });
   });
 }

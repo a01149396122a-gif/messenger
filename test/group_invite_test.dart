@@ -201,7 +201,7 @@ void main() {
           ),
         );
 
-    testWidgets('كود صح: بينضم وبيفتح المحادثة', (tester) async {
+    testWidgets('كود صح: بينضم وبيفتح الدردشة', (tester) async {
       final repo = FakeRepository(chats: <ChatSummary>[_group()]);
       repo.inviteChats['abc'] = 'group-1';
       await tester.pumpWidget(host(repo, code: 'abc'));
@@ -215,7 +215,7 @@ void main() {
       expect(find.byType(ChatScreen), findsOneWidget);
     });
 
-    testWidgets('كود ملغي: رسالة مفهومة ومفيش محادثة', (tester) async {
+    testWidgets('كود ملغي: رسالة مفهومة ومفيش دردشة', (tester) async {
       final repo = FakeRepository(chats: <ChatSummary>[_group()]);
       await tester.pumpWidget(host(repo, code: 'dead'));
 
@@ -228,7 +228,7 @@ void main() {
       expect(find.byType(ChatScreen), findsNothing);
     });
 
-    testWidgets('فشل السيرفر: رسالة عامة ومفيش محادثة', (tester) async {
+    testWidgets('فشل السيرفر: رسالة عامة ومفيش دردشة', (tester) async {
       final repo = FakeRepository(chats: <ChatSummary>[_group()]);
       repo.inviteFailure = () =>
           PostgrestException(message: 'too many attempts', code: 'P0001');

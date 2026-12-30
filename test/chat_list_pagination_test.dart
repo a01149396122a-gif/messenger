@@ -27,7 +27,7 @@ void main() {
           ChatSummary(
             id: 'chat-$i',
             type: ChatType.direct,
-            title: 'محادثة $i',
+            title: 'دردشة $i',
             myRole: ChatRole.owner,
             seq: 3,
             members: const <ChatMemberInfo>[
@@ -88,7 +88,7 @@ void main() {
     expect(repo.calls, contains('loadChats:10'),
         reason: 'الصفحة التانية بتكمّل من آخر ما اللقطة وقفت عنده');
     expect(repo.calls, contains('loadChats:110'),
-        reason: 'لازم نوصل لآخر محادثة في الحساب (١٢٠)');
+        reason: 'لازم نوصل لآخر دردشة في الحساب (١٢٠)');
     await tester.pump(const Duration(seconds: 91));
   });
 }

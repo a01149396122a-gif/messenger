@@ -100,18 +100,18 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: AppLockGate(
-        child: const Scaffold(body: Center(child: Text('محتوى المحادثات'))),
+        child: const Scaffold(body: Center(child: Text('محتوى الدردشات'))),
       ),
     ));
     await tester.pumpAndSettle();
 
     expect(find.text('Kokly مقفول'), findsOneWidget);
-    expect(find.text('محتوى المحادثات'), findsOneWidget,
+    expect(find.text('محتوى الدردشات'), findsOneWidget,
         reason: 'المحتوى بيفضل في الشجرة (حالته محفوظة) بس متغطي');
 
     await lock.unlockWithPin('4821');
     await tester.pumpAndSettle();
     expect(find.text('Kokly مقفول'), findsNothing);
-    expect(find.text('محتوى المحادثات'), findsOneWidget);
+    expect(find.text('محتوى الدردشات'), findsOneWidget);
   });
 }

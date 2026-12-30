@@ -13,7 +13,7 @@ import 'fake_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('الرجوع لآخر الشات ما يسيبش «أمس» في هيدر المحادثة',
+  testWidgets('الرجوع لآخر الشات ما يسيبش «أمس» في هيدر الدردشة',
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(360, 740);

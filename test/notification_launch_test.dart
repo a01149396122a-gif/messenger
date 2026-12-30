@@ -50,7 +50,7 @@ void main() {
         .setMockMethodCallHandler(notifications, null);
   });
 
-  test('الإقلاع من إشعار بيسلّم المحادثة للمسار اللي بيفتحها', () async {
+  test('الإقلاع من إشعار بيسلّم الدردشة للمسار اللي بيفتحها', () async {
     final opened = <String>[];
     NotificationService.instance.onOpenChat = opened.add;
     launchDetails = <String, Object?>{
@@ -91,7 +91,7 @@ void main() {
     expect(opened, isEmpty);
 
     NotificationService.instance.onOpenChat = opened.add;
-    expect(opened, <String>['chat-early'], reason: 'المحادثة المستنية اتسلّمت');
+    expect(opened, <String>['chat-early'], reason: 'الدردشة المستنية اتسلّمت');
   });
 
   test('إشعار فتح التطبيق بيتسلّم مرة واحدة بس', () {
@@ -105,7 +105,7 @@ void main() {
     expect(opened, <String>['chat-once', 'chat-once']);
   });
 
-  test('مفيش إشعار فتح التطبيق: مفيش فتح محادثة ولا كراش', () async {
+  test('مفيش إشعار فتح التطبيق: مفيش فتح دردشة ولا كراش', () async {
     final opened = <String>[];
     NotificationService.instance.onOpenChat = opened.add;
     launchDetails = <String, Object?>{'notificationLaunchedApp': false};

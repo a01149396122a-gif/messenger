@@ -716,7 +716,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (!mounted) return;
     }
     if (chat == null) {
-      _toast('المحادثة دي مش موجودة');
+      _toast('الدردشة دي مش موجودة');
       return;
     }
     await ChatFontLoader.readyForChat();
@@ -866,7 +866,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.r8),
       ),
-      semanticLabel: 'خيارات المحادثة',
+      semanticLabel: 'خيارات الدردشة',
       items: <PopupMenuEntry<String>>[
         _rowMenuItem(
           'archive',
@@ -1067,7 +1067,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: Text('حظر ' + chat.titleFor(widget.me.id) + '؟'),
-        content: const Text('مش هتقدر تبعت له رسايل، ومحادثته هتختفي من القايمة.'),
+        content: const Text('مش هتقدر تبعت له رسايل، ودردشته هتختفي من القايمة.'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1086,7 +1086,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       await widget.repository.blockUser(other);
       if (!mounted) return;
       setState(() => _blocked = <String>{..._blocked, other});
-      _toast('اتحظر — المحادثة اتشالت من القايمة');
+      _toast('اتحظر — الدردشة اتشالت من القايمة');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -1106,7 +1106,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           _listFilter = ChatListFilter.all;
           _showArchived = false;
         });
-        _toast('اتعملت «' + created.name + '» وضفت لها المحادثة');
+        _toast('اتعملت «' + created.name + '» وضفت لها الدردشة');
       }
       return;
     }
@@ -1187,7 +1187,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: Text(
-                        '«' + listName + '» — اختار المحادثات',
+                        '«' + listName + '» — اختار الدردشات',
                         style: context.texts.titleMedium,
                       ),
                     ),
@@ -1396,7 +1396,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تمسح المحادثة؟'),
+        title: const Text('تمسح الدردشة؟'),
         content: const Text(
             'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
         actions: <Widget>[
@@ -1626,7 +1626,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (intent.kind == IncomingIntent.linkKind) {
       final chatId = intent.chatId;
       if (chatId == null || chatId.isEmpty) {
-        _toast('اللينك ده مش لينك محادثة');
+        _toast('اللينك ده مش لينك دردشة');
         return;
       }
       await _openChatLink(chatId);
@@ -1644,7 +1644,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       chats = _chats;
     }
     if (chats == null || chats.isEmpty) {
-      _toast('مش لاقي محادثات — افتح التطبيق وجرّب تاني');
+      _toast('مش لاقي دردشات — افتح التطبيق وجرّب تاني');
       return;
     }
     // القايمة كلها مش المفلترة: بحث المستخدم في القايمة مش المفروض يخبّي
@@ -1701,7 +1701,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     if (!mounted) return;
     if (chat == null) {
-      _toast('المحادثة دي مش موجودة أو مش من محادثاتك');
+      _toast('الدردشة دي مش موجودة أو مش من دردشاتك');
       return;
     }
     await _open(chat);
@@ -1757,7 +1757,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     await _load(silent: true);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('اتفعّل — تقدر تبدأ محادثات دلوقتي')),
+      const SnackBar(content: Text('اتفعّل — تقدر تبدأ دردشات دلوقتي')),
     );
   }
 
@@ -2612,7 +2612,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.r8),
       ),
-      semanticLabel: 'خيارات المحادثات',
+      semanticLabel: 'خيارات الدردشات',
       items: <PopupMenuEntry<String>>[
         for (int i = 0; i < _listMenuLabels.length; i++) ...<PopupMenuEntry<String>>[
           PopupMenuItem<String>(
@@ -2717,7 +2717,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       scrollBody: false,
       builder: (sheetContext) {
         return RsBottomSheetFrame(
-          title: 'محادثة جديدة',
+          title: 'دردشة جديدة',
           // الشيت بيتسكرول من جوّه الإطار لو الشاشة قصيرة.
           child: SingleChildScrollView(
             child: RsSection(
@@ -2726,7 +2726,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               children: <Widget>[
                 RsListTile(
                   leading: const _SheetRowIcon(icon: Icons.person_add_alt_1),
-                  title: 'محادثة جديدة',
+                  title: 'دردشة جديدة',
                   subtitle: 'باسم المستخدم',
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -3091,14 +3091,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           leading: ExcludeSemantics(
             child: RsAvatar.child(
               size: RsAvatarSize.list,
-              name: name.isEmpty ? 'محادثة' : name,
+              name: name.isEmpty ? 'دردشة' : name,
               customChild: UserAvatar(
                 uid: chat != null && !chat.isGroup
                     ? chat.otherUid(widget.me.id)
                     : null,
                 chatId: chat != null && chat.isGroup ? chat.id : null,
                 isGroup: chat?.isGroup ?? false,
-                name: name.isEmpty ? 'محادثة' : name,
+                name: name.isEmpty ? 'دردشة' : name,
                 path: chat == null
                     ? null
                     : (chat.isGroup
@@ -3109,7 +3109,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ),
           ),
           title: Text(
-            name.isEmpty ? 'محادثة' : name,
+            name.isEmpty ? 'دردشة' : name,
             style: texts.titleMedium,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -3267,7 +3267,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         if (chats.length == 1)
           AppHeaderAction(
             icon: Icons.more_vert,
-            tooltip: 'خيارات المحادثة',
+            tooltip: 'خيارات الدردشة',
             onPressed: () => unawaited(_showChatActions(chats.first)),
           ),
       ],
@@ -3332,8 +3332,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الشكل اتغيّر في السطر خلاص (الرايات اتحدّثت)، فمفيش إعادة تحميل
     // بترجّع الصفوف تاني.
     _toast(target
-        ? '${Ar.number(chats.length)} محادثة اتأرشفت'
-        : '${Ar.number(chats.length)} محادثة رجعت للقايمة');
+        ? '${Ar.number(chats.length)} دردشة اتأرشفت'
+        : '${Ar.number(chats.length)} دردشة رجعت للقايمة');
   }
 
   /// كتم جماعي: ٨ ساعات — نفس مدة السحب، و«دائماً» لسه من شيت المحادثة.
@@ -3344,7 +3344,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     if (!mounted) return;
     _clearSelection();
-    _toast('${Ar.number(chats.length)} محادثة اتكتمت');
+    _toast('${Ar.number(chats.length)} دردشة اتكتمت');
   }
 
   /// حذف جماعي: تأكيد واحد للكل، وبعدين مسح عندي لكل محادثة.
@@ -3353,8 +3353,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(chats.length == 1
-            ? 'تمسح المحادثة؟'
-            : 'تمسح ${Ar.number(chats.length)} محادثات؟'),
+            ? 'تمسح الدردشة؟'
+            : 'تمسح ${Ar.number(chats.length)} دردشات؟'),
         content: const Text(
             'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
         actions: <Widget>[
@@ -3809,7 +3809,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ? AppHeaderSearch(
                 controller: _searchQuery,
                 onClose: _toggleSearch,
-                hintText: 'دوّر على محادثة أو رسالة',
+                hintText: 'دوّر على دردشة أو رسالة',
                 onChanged: (String value) {
                   _searchText.value = value;
                   _scheduleSearch();
@@ -3834,7 +3834,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           if (_tab == 0 && _tight && !_selecting)
             AppHeaderAction(
               icon: Icons.chat_rounded,
-              tooltip: 'محادثة جديدة',
+              tooltip: 'دردشة جديدة',
               onPressed: () {
                 if (!_busy) _showNewChatSheet();
               },
@@ -3875,7 +3875,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       floatingActionButton: (_tab != 0 || _selecting || _tight)
           ? null
           : AppFab(
-              label: 'محادثة جديدة',
+              label: 'دردشة جديدة',
               icon: Icons.chat_rounded,
               innerKey: const Key('new_chat_fab'),
               onPressed: _busy ? null : _showNewChatSheet,
@@ -4127,7 +4127,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ),
         title: Text(
-          _showLocked ? 'اخفاء المحادثات المقفولة' : 'المحادثات المقفولة',
+          _showLocked ? 'اخفاء الدردشات المقفولة' : 'الدردشات المقفولة',
           style: context.texts.titleMedium?.copyWith(
             color: context.colors.textPrimary,
           ),
@@ -4164,7 +4164,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
           content: Text(
-              'القفل بيخفي المحادثة بس. فعّل قفل التطبيق برقم سري من الإعدادات.'),
+              'القفل بيخفي الدردشة بس. فعّل قفل التطبيق برقم سري من الإعدادات.'),
         ),
       );
       return;
@@ -4380,7 +4380,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   String _staleReason(Object e) {
     final String raw = _reasonOf(e).toLowerCase();
     if (raw.contains('permission denied') || raw.contains('403')) {
-      return 'مش مسموح بقراءة قايمة المحادثات — القايمة مش بتتحدّث';
+      return 'مش قادر أقرا قايمة الدردشات — القايمة مش بتتحدّث';
     }
     return AuthService.arabicError(e);
   }
@@ -4512,12 +4512,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ),
               ),
               SizedBox(height: context.spacing.sm),
-              Text('مفيش محادثات لسه', style: texts.titleLarge),
+              Text('مفيش دردشات لسه', style: texts.titleLarge),
               SizedBox(height: context.spacing.sm),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: 280),
                 child: Text(
-                  'دوس على الزرار تحت وابدأ محادثة باسم صاحبك.',
+                  'دوس على الزرار تحت وابدأ دردشة باسم صاحبك.',
                   textAlign: TextAlign.center,
                   style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
                 ),
@@ -4556,7 +4556,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               Icon(Icons.search_off_rounded,
                   size: Sizes.iconXxl, color: context.colors.textDisabled),
               SizedBox(height: context.spacing.sm),
-              Text('مفيش محادثة بالاسم ده', style: texts.titleMedium),
+              Text('مفيش دردشة بالاسم ده', style: texts.titleMedium),
               SizedBox(height: context.spacing.sm),
               Text(
                 'جرّب حرف أقل، أو امسح البحث وارجع للقايمة.',
@@ -4591,10 +4591,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               Icon(Icons.archive_outlined,
                   size: Sizes.iconXxl, color: scheme.primary),
               SizedBox(height: context.spacing.sm),
-              Text('كل محادثاتك في الأرشيف', style: texts.titleLarge),
+              Text('كل دردشاتك في الأرشيف', style: texts.titleLarge),
               SizedBox(height: context.spacing.sm),
               Text(
-                'مفيش محادثة في القايمة دلوقتي. اللي أرشفته موجود في '
+                'مفيش دردشة في القايمة دلوقتي. اللي أرشفته موجود في '
                 'الأرشيف ورسايله زي ما هي.',
                 textAlign: TextAlign.center,
                 style: texts.bodyMedium
@@ -4620,10 +4620,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               Icon(Icons.archive_outlined,
                   size: Sizes.iconXxl, color: scheme.primary),
               SizedBox(height: context.spacing.sm),
-              Text('مفيش محادثات مؤرشفة', style: texts.titleLarge),
+              Text('مفيش دردشات مؤرشفة', style: texts.titleLarge),
               SizedBox(height: context.spacing.sm),
               Text(
-                'الأرشفة بتخفي المحادثة من القايمة من غير ما تمسح رسايلها. '
+                'الأرشفة بتخفي الدردشة من القايمة من غير ما تمسح رسايلها. '
                 'تقدر ترجعها من نفس المكان.',
                 textAlign: TextAlign.center,
                 style: texts.bodyMedium
@@ -4632,7 +4632,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               SizedBox(height: context.spacing.md),
               TextButton(
                 onPressed: () => setState(() => _showArchived = false),
-                child: const Text('ارجع للمحادثات'),
+                child: const Text('ارجع للدردشات'),
               ),
             ],
           ),
@@ -4652,8 +4652,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ChatListFilter.favourites => (
             Icons.star_border_rounded,
-            'مفيش محادثات في المفضلة',
-            'دوس مطوّل على أي محادثة وضيفها للمفضلة عشان تلاقيها بسرعة.',
+            'مفيش دردشات في المفضلة',
+            'دوس مطوّل على أي دردشة وضيفها للمفضلة عشان تلاقيها بسرعة.',
           ),
         ChatListFilter.groups => (
             Icons.groups_outlined,
@@ -4662,7 +4662,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ChatListFilter.all => (
             Icons.chat_bubble_outline_rounded,
-            'مفيش محادثات',
+            'مفيش دردشات',
             '',
           ),
       };

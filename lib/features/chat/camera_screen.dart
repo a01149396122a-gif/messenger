@@ -313,8 +313,8 @@ class _CameraScreenState extends State<CameraScreen> {
                   const SizedBox(height: Space.u16),
                   Text(
                     _mode == _CaptureMode.video
-                        ? 'صوّر فيديو وابعته في أي محادثة'
-                        : 'صوّر صورة وابعتها في أي محادثة',
+                        ? 'صوّر فيديو وابعته في أي دردشة'
+                        : 'صوّر صورة وابعتها في أي دردشة',
                   ),
                   const SizedBox(height: Space.u16),
                   _modePill(),

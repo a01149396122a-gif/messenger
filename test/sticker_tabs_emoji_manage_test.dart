@@ -89,7 +89,7 @@ void main() {
     expect(store.removed, <String>['pack-a']);
   });
 
-  testWidgets('تاب إيموجي بيرجّع الإيموجي المختار للمحادثة', (tester) async {
+  testWidgets('تاب إيموجي بيرجّع الإيموجي المختار للدردشة', (tester) async {
     final store = _Store(<StickerPack>[_pack('pack-a', 'حزمة أ', 1)]);
     Object? picked;
     await tester.pumpWidget(

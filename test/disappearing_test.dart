@@ -74,7 +74,7 @@ void main() {
     });
   });
 
-  group('مخزن المحادثة', () {
+  group('مخزن الدردشة', () {
     test('pruneExpired بيشيل المنتهي ويسيب الباقي والمؤشر مكانه', () {
       final now = DateTime(2026, 12, 21, 12);
       final state = MessageSyncState()
@@ -120,7 +120,7 @@ void main() {
     });
   });
 
-  group('إعداد المحادثة', () {
+  group('إعداد الدردشة', () {
     test('chat_list بيوصل disappearing_seconds للموديل', () {
       final summary = ChatSummary.fromMap(<String, dynamic>{
         'id': 'c1',
@@ -138,7 +138,7 @@ void main() {
   });
 
   group('الشاشة', () {
-    testWidgets('المحادثة المفعّلة بيبان فيها شريط واضح', (tester) async {
+    testWidgets('الدردشة المفعّلة بيبان فيها شريط واضح', (tester) async {
       final chat = directChat(disappearingSeconds: 86400);
       final repo = FakeRepository(chats: [chat]);
       await tester.pumpWidget(chatApp(repo, chat));
@@ -147,7 +147,7 @@ void main() {
       expect(find.text('الرسايل بتختفي بعد ٢٤ ساعة'), findsOneWidget);
     });
 
-    testWidgets('المحادثة المقفولة مفيش فيها شريط', (tester) async {
+    testWidgets('الدردشة المقفولة مفيش فيها شريط', (tester) async {
       final chat = directChat();
       final repo = FakeRepository(chats: [chat]);
       await tester.pumpWidget(chatApp(repo, chat));

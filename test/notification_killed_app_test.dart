@@ -105,7 +105,7 @@ void main() {
     expect(args['senderName'], 'نور');
     expect(args['body'], 'إزيك');
     expect(args['ownerId'], 'user-1',
-        reason: 'من غيره الدوس على الإشعار مابيفتحش المحادثة');
+        reason: 'من غيره الدوس على الإشعار مابيفتحش الدردشة');
     expect(pluginShows(), isEmpty, reason: 'إشعار واحد بس: مفيش نسخة من المكتبة');
   });
 

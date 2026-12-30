@@ -30,7 +30,7 @@ class AdminChatViewerScreen extends StatefulWidget {
     super.key,
     required this.admin,
     required this.chatId,
-    this.title = 'محادثة',
+    this.title = 'دردشة',
     this.canModerate = false,
     this.isOwnChat = false,
     this.onOpenNormal,
@@ -160,7 +160,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
       builder: (BuildContext dialogContext) => AlertDialog(
         title: Text('تحظر ${message.senderName}؟'),
         content: const Text(
-            'الحظر بيمنع الإرسال وإنشاء المحادثات ورفع الميديا، وبيطلّع '
+            'الحظر بيمنع الإرسال وإنشاء الدردشات ورفع الميديا، وبيطلّع '
             'المستخدم من كل أجهزته.'),
         actions: <Widget>[
           TextButton(
@@ -221,7 +221,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                       ? const Center(child: CircularProgressIndicator())
                       : AppEmptyState(
                           icon: Icons.cloud_off_rounded,
-                          title: 'مش قادر أفتح المحادثة',
+                          title: 'مش قادر أفتح الدردشة',
                           description: _error!,
                           isError: true,
                           actionLabel: 'حاول تاني',
@@ -231,7 +231,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                       ? const AppEmptyState(
                           icon: Icons.forum_outlined,
                           title: 'مفيش رسايل',
-                          description: 'المحادثة دي مفيهاش رسايل لسه.',
+                          description: 'الدردشة دي مفيهاش رسايل لسه.',
                         )
                       : ListView.separated(
                           padding: const EdgeInsetsDirectional.only(
@@ -320,7 +320,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
           const SizedBox(width: Space.u8),
           Expanded(
             child: Text(
-              'دي محادثة من محادثاتك — الشاشة دي للمراجعة بس',
+              'دي دردشة من دردشاتك — الشاشة دي للمراجعة بس',
               style: context.texts.bodySmall
                   ?.copyWith(color: context.colors.textPrimary),
             ),
@@ -370,7 +370,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
       return Padding(
         padding: const EdgeInsetsDirectional.all(Space.u16),
         child: Text(
-          'دي بداية المحادثة',
+          'دي بداية الدردشة',
           textAlign: TextAlign.center,
           style: context.texts.bodySmall
               ?.copyWith(color: context.colors.textSecondary),
@@ -396,7 +396,7 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
       builder: (BuildContext dialogContext) => AlertDialog(
         title: const Text('تمسح الرسالة؟'),
         content: const Text(
-            'حذف ناعم: الرسالة بتتشال من المحادثة للمستخدمين، والملف '
+            'حذف ناعم: الرسالة بتتشال من الدردشة للمستخدمين، والملف '
             'بيفضل في التخزين. الحذف بيتسجّل في سجل الوصول.'),
         actions: <Widget>[
           TextButton(

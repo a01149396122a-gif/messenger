@@ -673,7 +673,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                   child: InviteCodePrompt(
                     repository: _repository,
                     subtitle:
-                        'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
+                        'فعّل الكود عشان تبدأ دردشات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
                     onDone: (_) {
                       // «بعدين» بيتحفظ في الجهاز: الشاشة ما ترجعش تاني
                       // بعد reload، والكود يفضل متاح من الإعدادات.

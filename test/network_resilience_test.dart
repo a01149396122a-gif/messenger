@@ -163,7 +163,7 @@ void main() {
     expect((await Outbox.instance.all()).first.attempts, 2);
   });
 
-  test('رفض السيرفر في محادثة مش بيمنع رسالة محادثة تانية', () async {
+  test('رفض السيرفر في دردشة مش بيمنع رسالة دردشة تانية', () async {
     resetOutbox();
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     repo.sendErrors['مرفوض'] = PostgrestException(

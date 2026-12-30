@@ -157,7 +157,7 @@ void main() {
     });
   });
 
-  group('شاشة المحادثة: التأجيل بعد حد السرعة', () {
+  group('شاشة الدردشة: التأجيل بعد حد السرعة', () {
     testWidgets('الرسالة بتتأجل على ساعة الشاشة المحقونة', (tester) async {
       resetOutbox();
       final clock = TestClock();

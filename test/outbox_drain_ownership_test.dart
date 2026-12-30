@@ -140,7 +140,7 @@ void main() {
     OutboxFlusher.stopSweeper();
   });
 
-  test('الطابور بيتصرف من غير أي شاشة محادثة أصلًا', () async {
+  test('الطابور بيتصرف من غير أي شاشة دردشة أصلًا', () async {
     final FakeRepository repo = FakeRepository(me: _me);
     Outbox.instance.useStoreForTest(_MemoryStore());
     await _enqueue(<String>['c1', 'c2']);

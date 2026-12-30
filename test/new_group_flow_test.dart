@@ -161,7 +161,7 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('createGroupChat')), isEmpty);
   });
 
-  testWidgets('صورة المجموعة بتترفع وتتحفظ على المحادثة', (tester) async {
+  testWidgets('صورة المجموعة بتترفع وتتحفظ على الدردشة', (tester) async {
     final repo = await open(tester);
     GroupPhoto.debugPicker = (_) async => _pngBytes;
     GroupPhoto.debugUpload = ({

@@ -41,7 +41,7 @@ Widget _app({required Widget home}) => MaterialApp(
     );
 
 Widget _home({VoidCallback? onPush}) => Scaffold(
-      appBar: AppBar(title: const Text('المحادثات')),
+      appBar: AppBar(title: const Text('الدردشات')),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -49,8 +49,8 @@ Widget _home({VoidCallback? onPush}) => Scaffold(
             for (var i = 0; i < 8; i++)
               ListTile(
                 leading: const CircleAvatar(child: Text('س')),
-                title: Text('محادثة $i'),
-                subtitle: const Text('آخر رسالة في المحادثة دي'),
+                title: Text('دردشة $i'),
+                subtitle: const Text('آخر رسالة في الدردشة دي'),
               ),
             TextButton(
               onPressed: onPush,
@@ -63,7 +63,7 @@ Widget _home({VoidCallback? onPush}) => Scaffold(
 
 const Widget _second = Scaffold(
   appBar: null,
-  body: Center(child: Text('شاشة المحادثة')),
+  body: Center(child: Text('شاشة الدردشة')),
 );
 
 void main() {

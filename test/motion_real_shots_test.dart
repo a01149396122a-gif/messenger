@@ -152,7 +152,7 @@ void main() {
     await _capture(tester, 'dialog', 0);
   });
 
-  testWidgets('حركة: قايمة المحادثات ← المحادثة', (tester) async {
+  testWidgets('حركة: قايمة الدردشات ← الدردشة', (tester) async {
     await tester.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 

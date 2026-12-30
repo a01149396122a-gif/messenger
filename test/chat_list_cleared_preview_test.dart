@@ -70,7 +70,7 @@ Future<FakeRepository> pumpList(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('محادثة ممسوحة: الكاش فيه نص قديم والسيرفر فاضي — الفاضي يكسب',
+  testWidgets('دردشة ممسوحة: الكاش فيه نص قديم والسيرفر فاضي — الفاضي يكسب',
       (tester) async {
     // الكاش المحلي اللي على الجهاز من قبل المسح.
     SharedPreferences.setMockInitialValues(<String, Object>{

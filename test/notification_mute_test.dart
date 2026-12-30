@@ -100,7 +100,7 @@ void main() {
   }
 
   group('المنشن بيعدّي الكتم', () {
-    test('محادثة مكتومة + رسالة عادية = مفيش إشعار', () async {
+    test('دردشة مكتومة + رسالة عادية = مفيش إشعار', () async {
       await signedIn();
       await persistMuted(<String>{'c1'});
       NotificationService.instance.debugResetIsolateState();
@@ -115,10 +115,10 @@ void main() {
       });
 
       expect(shownFor('c1'), isFalse,
-          reason: 'المحادثة مكتومة — مفيش إشعار ليها');
+          reason: 'الدردشة مكتومة — مفيش إشعار ليها');
     });
 
-    test('محادثة مكتومة + منشن ليّا = الإشعار بيوصل', () async {
+    test('دردشة مكتومة + منشن ليّا = الإشعار بيوصل', () async {
       await signedIn();
       await persistMuted(<String>{'c1'});
       NotificationService.instance.debugResetIsolateState();
@@ -136,7 +136,7 @@ void main() {
           reason: 'السيرفر بيبعت للمذكور حتى لو كاتم (patch_111)');
     });
 
-    test('محادثة مش مكتومة = الإشعار بيوصل عادي', () async {
+    test('دردشة مش مكتومة = الإشعار بيوصل عادي', () async {
       await signedIn();
       NotificationService.instance.debugResetIsolateState();
 
@@ -170,7 +170,7 @@ void main() {
       expect(shownFor('c3'), isTrue);
     });
 
-    test('محادثة مكتومة + منشن لحد تاني = مفيش إشعار', () async {
+    test('دردشة مكتومة + منشن لحد تاني = مفيش إشعار', () async {
       await signedIn();
       await persistMuted(<String>{'c6'});
       NotificationService.instance.debugResetIsolateState();
@@ -185,7 +185,7 @@ void main() {
       });
 
       expect(shownFor('c6'), isFalse,
-          reason: 'منشن لحد تاني مش سبب ينبّهني في محادثة مكتومة');
+          reason: 'منشن لحد تاني مش سبب ينبّهني في دردشة مكتومة');
     });
   });
 

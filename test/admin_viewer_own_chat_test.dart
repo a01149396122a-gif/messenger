@@ -81,7 +81,7 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
 }
 
 void main() {
-  testWidgets('محادثة المالك: زر «افتحها عادي» بيظهر وبيشتغل', (t) async {
+  testWidgets('دردشة المالك: زر «افتحها عادي» بيظهر وبيشتغل', (t) async {
     int opened = 0;
     await _pump(
       t,
@@ -93,7 +93,7 @@ void main() {
         onOpenNormal: () => opened++,
       ),
     );
-    expect(find.text('دي محادثة من محادثاتك — الشاشة دي للمراجعة بس'),
+    expect(find.text('دي دردشة من دردشاتك — الشاشة دي للمراجعة بس'),
         findsOneWidget);
     // شريط المراجعة مش بيظهر لمحادثة المالك.
     expect(find.text('وضع المراجعة — قراءة فقط، والوصول متسجّل'), findsNothing);
@@ -102,7 +102,7 @@ void main() {
     expect(opened, 1);
   });
 
-  testWidgets('محادثة حد تاني: شريط المراجعة ظاهر ومفيش زر', (t) async {
+  testWidgets('دردشة حد تاني: شريط المراجعة ظاهر ومفيش زر', (t) async {
     await _pump(
       t,
       AdminChatViewerScreen(admin: _Admin(), chatId: 'chat-1', title: 'أصحابي'),

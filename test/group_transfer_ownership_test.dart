@@ -123,7 +123,7 @@ void main() {
         isNotEmpty);
   });
 
-  testWidgets('التسليم: تأكيد → نداء للسيرفر → المحادثة بتتقرا تاني',
+  testWidgets('التسليم: تأكيد → نداء للسيرفر → الدردشة بتتقرا تاني',
       (tester) async {
     final repo = await open(tester, _group());
 

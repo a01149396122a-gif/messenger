@@ -179,7 +179,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: const Text('مسح محتوى الدردشة؟'),
-        content: const Text('كل الرسايل هتتشال من المحادثة دي عندك. '
+        content: const Text('كل الرسايل هتتشال من الدردشة دي عندك. '
             'مش بترجع تاني.'),
         actions: <Widget>[
           TextButton(
@@ -297,7 +297,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
     final String? peerUid =
         widget.chat.isGroup ? null : widget.chat.otherUid(widget.me.id);
     return Scaffold(
-      appBar: const SettingsAppBar('معلومات المحادثة'),
+      appBar: const SettingsAppBar('معلومات الدردشة'),
       body: DesktopSettingsBody(
         child: ListView(
           children: <Widget>[
@@ -405,8 +405,8 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                     if (v && !AppLockService.instance.hasPin) {
                       _explain(
                         'قفل الدردشة',
-                        'المحادثة هتختفي من القايمة الرئيسية، وهتلاقيها تحت '
-                            '«المحادثات المقفولة». عشان القفل يمنع حد غيرك، '
+                        'الدردشة هتختفي من القايمة الرئيسية، وهتلاقيها تحت '
+                            '«الدردشات المقفولة». عشان القفل يمنع حد غيرك، '
                             'فعّل قفل التطبيق برقم سري من الإعدادات.',
                       );
                     }
@@ -419,7 +419,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                   subtitle: 'إيقاف التشفير',
                   onTap: () => _explain(
                     'التشفير',
-                    'رسايل المحادثة دي متشفّرة أثناء النقل، ومحدش بيقدر '
+                    'رسايل الدردشة دي متشفّرة أثناء النقل، ومحدش بيقدر '
                         'يقراها غيرك انت والطرف التاني.',
                   ),
                 ),

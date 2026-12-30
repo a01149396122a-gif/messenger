@@ -129,7 +129,7 @@ void main() {
     return repo;
   }
 
-  testWidgets('قايمة المحادثات ما بتطلبش إعفاء البطارية ولا بتعرض شريطه',
+  testWidgets('قايمة الدردشات ما بتطلبش إعفاء البطارية ولا بتعرض شريطه',
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await pumpList(tester);
@@ -148,7 +148,7 @@ void main() {
     expect(
       calls.where((String m) => m == 'requestIgnoreBatteryOptimizations'),
       isEmpty,
-      reason: 'قايمة المحادثات فتحت حوار إعفاء البطارية من غير طلب المستخدم',
+      reason: 'قايمة الدردشات فتحت حوار إعفاء البطارية من غير طلب المستخدم',
     );
   });
 

@@ -148,6 +148,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ListsSettingsScreen), findsOneWidget);
-    expect(find.text('شرائح قايمة المحادثات'), findsOneWidget);
+    expect(find.text('شرائح قايمة الدردشات'), findsOneWidget);
   });
 }

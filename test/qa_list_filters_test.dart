@@ -102,7 +102,7 @@ Future<FakeRepository> _pump(WidgetTester tester,
 Future<void> _openChatSheet(WidgetTester tester, String name) async {
   await tester.longPress(find.text(name));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await tester.pumpAndSettle();
 }
 

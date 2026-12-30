@@ -1000,7 +1000,7 @@ class CallService {
     if (calleeId.isEmpty || calleeId == me) {
       _emit(const CallUiState(
         phase: CallPhase.ended,
-        note: 'المكالمات الصوتية للمحادثات الفردية بس',
+        note: 'المكالمات الصوتية للدردشات الفردية بس',
       ));
       return;
     }

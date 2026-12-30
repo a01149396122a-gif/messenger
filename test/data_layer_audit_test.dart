@@ -89,7 +89,7 @@ void main() {
   });
 
   group('علامة «غير مقروءة» (ManualUnreadStore)', () {
-    test('تغيير المستخدم في نص التعليم مش بيلوّن محادثة حساب تاني', () async {
+    test('تغيير المستخدم في نص التعليم مش بيلوّن دردشة حساب تاني', () async {
       LocalMessageStore.currentUser = 'a';
       switchUserInsideAwait(() => LocalMessageStore.currentUser = 'b');
 
@@ -122,7 +122,7 @@ void main() {
     });
   });
 
-  group('خلفيات المحادثات (ChatWallpaperStore)', () {
+  group('خلفيات الدردشات (ChatWallpaperStore)', () {
     const solid = ChatWallpaper(kind: WallpaperKind.solid, colorA: '#112233');
 
     test('تغيير المستخدم في نص الحفظ مش بيكتب خلفية حساب تاني', () async {
@@ -179,7 +179,7 @@ void main() {
     });
   });
 
-  group('إشارات المحادثة (SupabaseChatRepository)', () {
+  group('إشارات الدردشة (SupabaseChatRepository)', () {
     test('قفل الاشتراك بيشيل controllers الإشارات كلها', () async {
       final repository = SupabaseChatRepository(
         client: SupabaseClient('http://127.0.0.1:1', 'test-key'),
@@ -197,7 +197,7 @@ void main() {
       await subscription.cancel();
 
       expect(repository.debugSignalControllerCount, 0,
-          reason: 'مفيش controller بيفضل في الذاكرة بعد قفل المحادثة');
+          reason: 'مفيش controller بيفضل في الذاكرة بعد قفل الدردشة');
     });
   });
 }

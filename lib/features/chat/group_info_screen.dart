@@ -1750,7 +1750,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تمسح المحادثة؟'),
+        title: const Text('تمسح الدردشة؟'),
         content: const Text(
             'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
         actions: <Widget>[

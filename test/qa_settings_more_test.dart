@@ -224,7 +224,7 @@ void main() {
 
     expect(find.textContaining('مش هتقدر تبعت رسالة'), findsOneWidget);
     expect(find.byType(TextField), findsNothing,
-        reason: 'مفيش مربع كتابة في محادثة محظورة');
+        reason: 'مفيش مربع كتابة في دردشة محظورة');
   });
 
   testWidgets('البحث بيلاقي «الكاش» ويفتح البيانات والتخزين', (tester) async {

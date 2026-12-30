@@ -489,7 +489,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         title: const Text('حذف الحزمة؟'),
         content: Text(
           '«${pack.name}» هتتشال من ملصقاتك. الملصقات اللي بعتها قبل كده في '
-          'المحادثات هتفضل زي ما هي.',
+          'الدردشات هتفضل زي ما هي.',
         ),
         actions: <Widget>[
           TextButton(

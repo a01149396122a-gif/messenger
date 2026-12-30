@@ -16,7 +16,7 @@ void main() {
     expect(lookups, 0);
   });
 
-  test('من غير conversation_id بنجيب المحادثة من message_id', () async {
+  test('من غير conversation_id بنجيب الدردشة من message_id', () async {
     String? asked;
     final id = await resolveConversationId(
       conversationId: null,

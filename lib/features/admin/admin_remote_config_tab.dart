@@ -89,7 +89,7 @@ const List<_FieldSpec> _specs = <_FieldSpec>[
       _FieldKind.integer, min: 0, max: 86400),
   _FieldSpec('limits', 'story_ttl_hours', 'عمر الحالة (ساعة)', _FieldKind.integer,
       min: 1, max: 168),
-  _FieldSpec('limits', 'max_forward_chats', 'أقصى محادثات للتحويل',
+  _FieldSpec('limits', 'max_forward_chats', 'أقصى دردشات للتحويل',
       _FieldKind.integer, min: 1, max: 50),
   _FieldSpec('limits', 'notif_banner_ms', 'مدة بانر الإشعار (مللي)',
       _FieldKind.integer, min: 0, max: 20000),

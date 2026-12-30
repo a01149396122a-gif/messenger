@@ -14,7 +14,7 @@ void main() {
     await pumpDesign(
       tester,
       AppHeader(
-        title: 'المحادثة',
+        title: 'الدردشة',
         actions: <AppHeaderAction>[
           AppHeaderAction(
             icon: Icons.copy_all_outlined,

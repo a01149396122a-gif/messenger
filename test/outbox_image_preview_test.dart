@@ -51,7 +51,7 @@ void main() {
     MediaService.debugCompress = null;
   });
 
-  testWidgets('الصورة بتبان في المحادثة فورًا قبل ما الرفع يخلص',
+  testWidgets('الصورة بتبان في الدردشة فورًا قبل ما الرفع يخلص',
       (tester) async {
     final FakeRepository repo = FakeRepository(
       chats: <ChatSummary>[directChat()],

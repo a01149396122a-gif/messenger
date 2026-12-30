@@ -92,17 +92,17 @@ void main() {
   Map<String, Object?>? chatEntry(String chatId) => tray['chat_$chatId#0'];
   Map<String, Object?>? summaryEntry() => tray['msg_summary#1'];
 
-  test('الإشعار بيتشال أول ما المحادثة تتقرا', () async {
+  test('الإشعار بيتشال أول ما الدردشة تتقرا', () async {
     await NotificationService.instance.debugShow(chatId: 'c1');
     expect(chatEntry('c1'), isNotNull, reason: 'الإشعار لازم يكون في الدرج');
 
     await NotificationService.instance.clearForChat('c1');
 
-    expect(chatEntry('c1'), isNull, reason: 'المحادثة اتقرأت — الإشعار يختفي');
+    expect(chatEntry('c1'), isNull, reason: 'الدردشة اتقرأت — الإشعار يختفي');
     expect(await NotificationCounts.instance.valueFor('c1'), 0);
   });
 
-  test('فتح المحادثة على الشاشة بيشيل إشعارها', () async {
+  test('فتح الدردشة على الشاشة بيشيل إشعارها', () async {
     await NotificationService.instance.debugShow(chatId: 'c1');
     NotificationService.instance.setActiveChat('c1');
     // المسح مش مستني الدوسة — بنسيب الـ microtask تخلص
@@ -118,8 +118,8 @@ void main() {
 
     await NotificationService.instance.debugShow(chatId: 'c1');
     expect(chatEntry('c1')!['number'], 2,
-        reason: 'إشعار واحد لكل محادثة، والرقم بيزيد');
-    expect(tray.length, 1, reason: 'مفيش إشعارين لنفس المحادثة');
+        reason: 'إشعار واحد لكل دردشة، والرقم بيزيد');
+    expect(tray.length, 1, reason: 'مفيش إشعارين لنفس الدردشة');
   });
 
   test('الرقم بيفضل صح بعد ما التطبيق يتقفل ويتفتح', () async {
@@ -131,13 +131,13 @@ void main() {
     expect(chatEntry('c1')!['number'], 3);
   });
 
-  test('الملخّص بيظهر مع محادثتين وبيتشال لما تفضل واحدة', () async {
+  test('الملخّص بيظهر مع دردشتين وبيتشال لما تفضل واحدة', () async {
     await NotificationService.instance.debugShow(chatId: 'c1');
-    expect(summaryEntry(), isNull, reason: 'محادثة واحدة مش محتاجة ملخّص');
+    expect(summaryEntry(), isNull, reason: 'دردشة واحدة مش محتاجة ملخّص');
 
     await NotificationService.instance.debugShow(chatId: 'c2');
     expect(summaryEntry(), isNotNull);
-    expect('${summaryEntry()!['body']}', contains('محادثتين'));
+    expect('${summaryEntry()!['body']}', contains('دردشتين'));
 
     await NotificationService.instance.clearForChat('c1');
     expect(summaryEntry(), isNull,
@@ -239,23 +239,23 @@ void main() {
   test('نص الملخّص بالعربي الصح', () {
     expect(
       NotificationService.summaryText(chats: 2, messages: 2),
-      'محادثتين · رسالتين جديدتين',
+      'دردشتين · رسالتين جديدتين',
     );
     expect(
       NotificationService.summaryText(chats: 3, messages: 5),
-      '٣ محادثات · ٥ رسايل جديدة',
+      '٣ دردشات · ٥ رسايل جديدة',
     );
     expect(
       NotificationService.summaryText(chats: 11, messages: 11),
-      '١١ محادثة · ١١ رسالة جديدة',
+      '١١ دردشة · ١١ رسالة جديدة',
     );
     expect(
       NotificationService.summaryText(chats: 2, messages: 1),
-      'محادثتين · رسالة جديدة',
+      'دردشتين · رسالة جديدة',
     );
   });
 
-  testWidgets('شات فوق شات: الرجوع بيرجّع المحادثة نشطة', (tester) async {
+  testWidgets('شات فوق شات: الرجوع بيرجّع الدردشة نشطة', (tester) async {
     final chat = directChat();
     final repo = FakeRepository(chats: <dynamic>[chat].cast());
     await tester.pumpWidget(MaterialApp(
@@ -282,7 +282,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(NotificationService.instance.activeChatId, isNull,
-        reason: 'المستخدم مش شايف المحادثة، فالإشعار لازم يبان');
+        reason: 'المستخدم مش شايف الدردشة، فالإشعار لازم يبان');
 
     // رجوع: المحادثة بقت قدامه تاني
     Navigator.of(tester.element(find.byType(Scaffold).last)).pop();

@@ -35,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('إشعار والتطبيق مقفول: المحادثة بتستنى لحد الفتح',
+  testWidgets('إشعار والتطبيق مقفول: الدردشة بتستنى لحد الفتح',
       (tester) async {
     await lock.enableWithPin('4821');
     lock.lockNow();
@@ -49,16 +49,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ChatScreen), findsNothing,
-        reason: 'مينفعش تفتح محادثة ورا شاشة القفل');
+        reason: 'مينفعش تفتح دردشة ورا شاشة القفل');
 
     await lock.unlockWithPin('4821');
     await tester.pumpAndSettle();
 
     expect(find.byType(ChatScreen), findsOneWidget,
-        reason: 'بعد فتح القفل المحادثة اللي جت من الإشعار تفتح');
+        reason: 'بعد فتح القفل الدردشة اللي جت من الإشعار تفتح');
   });
 
-  testWidgets('من غير قفل: الإشعار بيفتح المحادثة على طول', (tester) async {
+  testWidgets('من غير قفل: الإشعار بيفتح الدردشة على طول', (tester) async {
     final chat = directChat();
     final repo = FakeRepository(chats: <dynamic>[chat].cast());
     await pumpList(tester, repo);

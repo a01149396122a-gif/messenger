@@ -59,7 +59,7 @@ void main() {
     expect((await store.load('group-2')).length, 1);
   });
 
-  test('المحادثة بتتشال من كاش القايمة والباقي بيفضل', () async {
+  test('الدردشة بتتشال من كاش القايمة والباقي بيفضل', () async {
     ChatSummary chat(String id, String title) => ChatSummary(
           id: id,
           type: ChatType.group,

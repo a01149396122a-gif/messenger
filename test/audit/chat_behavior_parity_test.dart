@@ -157,7 +157,7 @@ Future<void> _swipe(WidgetTester tester, String text, double dx) async {
 /// للسطر في المحادثة نفسها. الشيت فضل بس لزرار «كل النتايج».
 Future<Finder> _search(WidgetTester tester, String query) async {
   await _chatMenu(tester);
-  await tester.tap(find.text('بحث في المحادثة'));
+  await tester.tap(find.text('بحث في الدردشة'));
   await _settle(tester);
   await tester.pumpAndSettle();
   final Finder bar = find.byType(ChatSearchBar);
@@ -192,7 +192,7 @@ String _rowText(WidgetTester tester, Finder row) {
 
 /// قايمة «⋮» بتاعة هيدر المحادثة.
 Future<void> _chatMenu(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await _settle(tester);
   await tester.pumpAndSettle();
 }
@@ -250,7 +250,7 @@ void main() {
     _verdict('رد على رسالة', 'شغال', 'replyTo=m1');
   });
 
-  testWidgets('تحويل رسالة: قائمة المحادثات وتتبعت للاختيار', (tester) async {
+  testWidgets('تحويل رسالة: قائمة الدردشات وتتبعت للاختيار', (tester) async {
     final repo = await _open(
       tester,
       chats: <ChatSummary>[directChat(), directChat(id: 'chat-2')],
@@ -401,7 +401,7 @@ void main() {
     _verdict('تحديد متعدد', 'شغال', '٢ محدد + starMessage للاتنين');
   });
 
-  testWidgets('بحث في المحادثة: النتيجة بتوصل وتنط للسطر', (tester) async {
+  testWidgets('بحث في الدردشة: النتيجة بتوصل وتنط للسطر', (tester) async {
     final repo = await _open(
       tester,
       messages: <ChatMessage>[
@@ -416,14 +416,14 @@ void main() {
         reason: 'العدّاد مش «١ من ١» — نتيجة واحدة بس فيها «تفاح»');
     expect(_onScreen(tester, 'فيه كلمة تفاح'), isTrue,
         reason: 'الرسالة اللي فيها النتيجة مش ظاهرة في الشات');
-    _verdict('بحث في المحادثة', 'شغال', 'searchMessages + العدّاد + الرسالة ظاهرة');
+    _verdict('بحث في الدردشة', 'شغال', 'searchMessages + العدّاد + الرسالة ظاهرة');
     // النط للسطر بيسيب مؤقت ٦٠٠ms (تمرير ناعم). من غير ما نستناه التست
     // بيسقط بـ«Pending timers» وهو ناجح.
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('بحث في المحادثة: النتيجة القديمة تنط لها الشاشة',
+  testWidgets('بحث في الدردشة: النتيجة القديمة تنط لها الشاشة',
       (tester) async {
     // ٣٠ رسالة: النتيجة في أول المحادثة والشاشة واقفة على الآخر.
     final List<ChatMessage> many = <ChatMessage>[

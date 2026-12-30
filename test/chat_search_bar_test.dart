@@ -70,9 +70,9 @@ Future<FakeRepository> _open(WidgetTester tester) async {
   ));
   await tester.pumpAndSettle();
   // البحث بقى في قائمة ⋮ زي واتساب (ماكانش أيقونة في الهيدر).
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث في المحادثة'));
+  await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث في الدردشة'));
   await tester.pumpAndSettle();
   return repo;
 }

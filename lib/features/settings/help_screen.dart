@@ -35,7 +35,7 @@ class _HelpScreenState extends State<HelpScreen> {
   static const List<(String, String)> _faq = <(String, String)>[
     (
       'مش لاقي رسالة وصلتني',
-      'افتح المحادثة واسحب لتحت عشان يحدّث. لو لسه مش ظاهرة، اتأكد من النت '
+      'افتح الدردشة واسحب لتحت عشان يحدّث. لو لسه مش ظاهرة، اتأكد من النت '
           'وإن التطبيق مش مقفول من إعدادات البطارية.'
     ),
     (
@@ -201,7 +201,7 @@ class _HelpScreenState extends State<HelpScreen> {
                     const SettingsTile(
                       icon: Icons.chat_bubble_outline,
                       title: 'Kokly',
-                      subtitle: 'محادثة بينك وبين أصحابك',
+                      subtitle: 'دردشة بينك وبين أصحابك',
                       showChevron: false,
                     ),
                   ],

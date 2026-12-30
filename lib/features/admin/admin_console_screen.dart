@@ -120,7 +120,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                 Tab(text: 'المستخدمين'),
                 Tab(text: 'البلاغات'),
                 Tab(text: 'إعدادات عن بعد'),
-                Tab(text: 'المحادثات'),
+                Tab(text: 'الدردشات'),
                 Tab(text: 'إحصاءات'),
               ],
             ),

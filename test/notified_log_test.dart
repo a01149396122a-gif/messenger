@@ -16,12 +16,12 @@ void main() {
     expect(await NotifiedLog.instance.claim(key), isFalse);
   });
 
-  test('رسايل مختلفة في نفس المحادثة مستقلة', () async {
+  test('رسايل مختلفة في نفس الدردشة مستقلة', () async {
     expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'c', seq: 1)), isTrue);
     expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'c', seq: 2)), isTrue);
   });
 
-  test('نفس الـ seq في محادثة تانية مش تكرار', () async {
+  test('نفس الـ seq في دردشة تانية مش تكرار', () async {
     expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'c1', seq: 5)), isTrue);
     expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'c2', seq: 5)), isTrue);
   });
@@ -43,7 +43,7 @@ void main() {
     expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'c', seq: 304)), isFalse);
   });
 
-  test('المفتاح شكله ثابت: محادثة:seq', () {
+  test('المفتاح شكله ثابت: دردشة:seq', () {
     expect(NotifiedLog.keyFor(chatId: 'abc', seq: 42), 'abc:42');
   });
 

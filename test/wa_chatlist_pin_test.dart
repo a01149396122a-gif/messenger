@@ -142,7 +142,7 @@ TextStyle? _styleOf(WidgetTester tester, String text) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('صف المحادثة: ٧٦dp و٤٨ أفاتار وبداية المحتوى عند ٨٠',
+  testWidgets('صف الدردشة: ٧٦dp و٤٨ أفاتار وبداية المحتوى عند ٨٠',
       (WidgetTester tester) async {
     await _pump(tester);
 
@@ -200,7 +200,7 @@ void main() {
         reason: 'APK: marginStart الشارة = 4dp');
   });
 
-  testWidgets('وقت المحادثة غير المقروءة بلون الأكسنت', (WidgetTester tester) async {
+  testWidgets('وقت الدردشة غير المقروءة بلون الأكسنت', (WidgetTester tester) async {
     await _pump(tester);
     final time = _timeStyle(tester);
     expect(time?.color, const Color(0xFF21C063),

@@ -194,7 +194,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final ok = await showInviteCodeDialog(context, widget.repository);
     if (!mounted || !ok) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('اتفعّل — تقدر تبدأ محادثات دلوقتي')),
+      const SnackBar(content: Text('اتفعّل — تقدر تبدأ دردشات دلوقتي')),
     );
   }
 

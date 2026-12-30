@@ -60,7 +60,7 @@ void main() {
     });
   }
 
-  testWidgets('320: «بحث في المحادثة» موجود في قائمة ⋮', (tester) async {
+  testWidgets('320: «بحث في الدردشة» موجود في قائمة ⋮', (tester) async {
     await pumpAt(tester, 1.0);
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();

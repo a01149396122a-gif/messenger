@@ -361,7 +361,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
             ),
             // تلميح واتساب تحت البحث، والفاصل تحته.
             Text(
-              'يمكنك إضافة أشخاص يصل عددهم إلى ٣٣',
+              'تقدر تضيف لحد ٣٣ شخص',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: CallTokens.newCallHintSize,

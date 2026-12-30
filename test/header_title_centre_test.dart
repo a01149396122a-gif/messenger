@@ -105,7 +105,7 @@ void main() {
     return _glyphRect(tester, tf.first).center.dy - hr.center.dy;
   }
 
-  testWidgets('اسم المحادثة متمركز مع الأفاتار من غير سطر حالة', (WidgetTester tester) async {
+  testWidgets('اسم الدردشة متمركز مع الأفاتار من غير سطر حالة', (WidgetTester tester) async {
     expect((await delta(tester, null)).abs(), lessThan(1.0));
   });
 

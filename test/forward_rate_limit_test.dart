@@ -76,7 +76,7 @@ void main() {
         error: error,
       );
 
-  testWidgets('حد سرعة على تحميل المحادثات: «استنى» + «حاول تاني» بيعيد',
+  testWidgets('حد سرعة على تحميل الدردشات: «استنى» + «حاول تاني» بيعيد',
       (WidgetTester tester) async {
     final FakeRepository repo = repoWith(
       PostgrestException(message: 'rate limit', code: '53400'),

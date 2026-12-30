@@ -163,7 +163,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('«تمييز كل الدردشات كمقروءة» بتنادي markRead لكل محادثة فيها '
+  testWidgets('«تمييز كل الدردشات كمقروءة» بتنادي markRead لكل دردشة فيها '
       'غير مقروء', (WidgetTester t) async {
     final FakeRepository repo = await _pump(t);
     expect(repo.calls.where((String c) => c.startsWith('markRead')), isEmpty,
@@ -175,7 +175,7 @@ void main() {
     final List<String> reads =
         repo.calls.where((String c) => c.startsWith('markRead')).toList();
     expect(reads, <String>['markRead:10'],
-        reason: 'محادثة واحدة بس فيها غير مقروء (c1)');
+        reason: 'دردشة واحدة بس فيها غير مقروء (c1)');
     expect(t.takeException(), isNull);
   });
 

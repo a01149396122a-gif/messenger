@@ -55,7 +55,7 @@ void main() {
 
   for (final Size size in const <Size>[Size(412, 915), Size(390, 844)]) {
     testWidgets(
-        '٥ محادثات كلهم مرسومين من أول فريم — ${size.width.toInt()}×${size.height.toInt()}',
+        '٥ دردشات كلهم مرسومين من أول فريم — ${size.width.toInt()}×${size.height.toInt()}',
         (WidgetTester tester) async {
       await pumpList(tester, size);
 

@@ -62,7 +62,7 @@ void main() {
     expect(payload.isNewMessage, isFalse);
   });
 
-  test('المحادثة المفتوحة بتسكت، والقفل بيرجّع الإشعار', () {
+  test('الدردشة المفتوحة بتسكت، والقفل بيرجّع الإشعار', () {
     expect(
       NotificationService.suppressForActiveChat(
         isActiveChat: true,

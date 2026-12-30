@@ -59,7 +59,7 @@ class VoiceCall {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (isGroup || peerId.isEmpty) {
       messenger?.showSnackBar(const SnackBar(
-        content: Text('المكالمات الصوتية للمحادثات الفردية بس'),
+        content: Text('المكالمات الصوتية للدردشات الفردية بس'),
       ));
       return;
     }

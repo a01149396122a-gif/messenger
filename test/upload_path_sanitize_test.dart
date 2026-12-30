@@ -66,7 +66,7 @@ void main() {
       expect(RegExp(r'^\d+_\d+_[a-z0-9]{8}\.pdf$').hasMatch(key), isTrue);
     });
 
-    test('مسار المحادثة شكله ما اتغيّرش', () {
+    test('مسار الدردشة شكله ما اتغيّرش', () {
       final String path = B2MediaStorage.pathFor(
         chatId: 'c1',
         uid: 'u1',

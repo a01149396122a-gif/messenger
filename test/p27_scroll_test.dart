@@ -43,7 +43,7 @@ FakeRepository _repo({required bool withFile}) {
         chatId: 'chat-1',
         seq: i,
         senderId: i.isEven ? 'friend' : 'me',
-        content: 'رسالة رقم ${i + 1} في محادثة طويلة',
+        content: 'رسالة رقم ${i + 1} في دردشة طويلة',
         createdAt: at.add(Duration(minutes: i)),
       ),
   ];
@@ -102,14 +102,14 @@ void main() {
     return scrollable.position.pixels - before;
   }
 
-  testWidgets('السكرول شغال في محادثة من غير ملف', (WidgetTester tester) async {
+  testWidgets('السكرول شغال في دردشة من غير ملف', (WidgetTester tester) async {
     final FakeRepository repo = _repo(withFile: false);
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
     expect(await flingUp(tester), greaterThan(0));
   });
 
-  testWidgets('السكرول شغال في محادثة فيها ملف PDF',
+  testWidgets('السكرول شغال في دردشة فيها ملف PDF',
       (WidgetTester tester) async {
     final FakeRepository repo = _repo(withFile: true);
     await tester.pumpWidget(_app(repo));
@@ -131,7 +131,7 @@ void main() {
           chatId: 'chat-1',
           seq: i,
           senderId: i.isEven ? 'friend' : 'me',
-          content: 'رسالة رقم ${i + 1} في محادثة طويلة',
+          content: 'رسالة رقم ${i + 1} في دردشة طويلة',
           createdAt: at.add(Duration(minutes: i)),
         ),
       ChatMessage(

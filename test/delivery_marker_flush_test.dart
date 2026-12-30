@@ -54,7 +54,7 @@ class _BatchRepo extends _Repo implements BatchReceiptsRepository {
 }
 
 void main() {
-  test('١٠٠ محادثة: كلهم اتكتبوا، ومفيش شغل ضاع', () async {
+  test('١٠٠ دردشة: كلهم اتكتبوا، ومفيش شغل ضاع', () async {
     final _Repo repo = _Repo();
     DeliveryMarker.instance.start(repository: repo, uid: 'me');
     addTearDown(DeliveryMarker.instance.stop);
@@ -69,7 +69,7 @@ void main() {
     expect(repo.delivered.toSet(), batch.keys.toSet());
   });
 
-  test('محادثة فشلت: الباقي بيكمّل، والفاشلة ترجع للطابور', () async {
+  test('دردشة فشلت: الباقي بيكمّل، والفاشلة ترجع للطابور', () async {
     final _Repo repo = _Repo()..failFor.add('chat-3');
     DeliveryMarker.instance.start(repository: repo, uid: 'me');
     addTearDown(DeliveryMarker.instance.stop);
@@ -109,7 +109,7 @@ void main() {
     expect(DeliveryMarker.instance.debugFlushes, 45);
   });
 
-  test('الـrpc موجودة: ١٠٠ محادثة = ٥ نداءات (٢٠ في الدفعة)، ومفيش شغل ضاع',
+  test('الـrpc موجودة: ١٠٠ دردشة = ٥ نداءات (٢٠ في الدفعة)، ومفيش شغل ضاع',
       () async {
     final _BatchRepo repo = _BatchRepo();
     DeliveryMarker.instance.start(repository: repo, uid: 'me');

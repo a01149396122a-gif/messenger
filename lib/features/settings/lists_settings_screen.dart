@@ -29,7 +29,7 @@ class ListsSettingsScreen extends StatelessWidget {
                 return ListView(
                   padding: const EdgeInsetsDirectional.only(bottom: Space.u24),
                   children: <Widget>[
-                    const SettingsKitLabel('شرائح قايمة المحادثات'),
+                    const SettingsKitLabel('شرائح قايمة الدردشات'),
                     SettingsKitCard(
                       children: <Widget>[
                         // «الكل»: ظاهرة دايمًا، والسويتش مقفول ومش بيتحرك.
@@ -74,7 +74,7 @@ class ListsSettingsScreen extends StatelessWidget {
                             ),
                             child: Text(
                               'مفيش قوائم مخصصة. اعمل واحدة من شريحة السهم '
-                              'جنب الشرائح فوق قايمة المحادثات.',
+                              'جنب الشرائح فوق قايمة الدردشات.',
                               style: context.texts.bodySmall?.copyWith(
                                 color: context.colors.textSecondary,
                                 height: 1.5,
@@ -89,7 +89,7 @@ class ListsSettingsScreen extends StatelessWidget {
                                 leading: const Icon(Icons.playlist_play_rounded),
                                 title: Text(list.name),
                                 subtitle: Text(
-                                  '${Ar.number(list.chatIds.length)} محادثة',
+                                  '${Ar.number(list.chatIds.length)} دردشة',
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -239,7 +239,7 @@ Future<void> _deleteList(BuildContext context, ChatCustomList list) async {
     context: context,
     builder: (BuildContext dialogContext) => AlertDialog(
       title: Text('تحذف «' + list.name + '»؟'),
-      content: const Text('المحادثات اللي جواها مش هتتأثر — بس القايمة هتتشال.'),
+      content: const Text('الدردشات اللي جواها مش هتتأثر — بس القايمة هتتشال.'),
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),

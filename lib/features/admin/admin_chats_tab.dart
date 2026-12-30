@@ -80,7 +80,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
       if (!mounted || request != _request) return;
       setState(() {
         _items = const <AdminChatHit>[];
-        _error = 'مقدرتش أجيب المحادثات — جرّب تحدّث';
+        _error = 'مقدرتش أجيب الدردشات — جرّب تحدّث';
       });
     }
   }
@@ -123,7 +123,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
         builder: (_) => AdminChatViewerScreen(
           admin: widget.admin,
           chatId: hit.chatId,
-          title: hit.title.isEmpty ? 'محادثة' : hit.title,
+          title: hit.title.isEmpty ? 'دردشة' : hit.title,
           canModerate: widget.canModerate,
         ),
       ),
@@ -152,7 +152,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
                   onSubmitted: (_) => unawaited(_load()),
                   decoration: settingsFieldDecoration(
                     context,
-                    hintText: 'اسم المحادثة أو عضو أو رقمه',
+                    hintText: 'اسم الدردشة أو عضو أو رقمه',
                     suffixIcon: IconButton(
                       tooltip: 'بحث',
                       onPressed: () => unawaited(_load()),
@@ -182,7 +182,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
               : _error != null
                   ? AppEmptyState(
                       icon: Icons.cloud_off_rounded,
-                      title: 'مش قادر أجيب المحادثات',
+                      title: 'مش قادر أجيب الدردشات',
                       description: _error!,
                       isError: true,
                       actionLabel: 'حاول تاني',
@@ -192,7 +192,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
                       ? const AppEmptyState(
                           icon: Icons.forum_outlined,
                           title: 'مفيش نتايج',
-                          description: 'مفيش محادثة مطابقة للبحث ده.',
+                          description: 'مفيش دردشة مطابقة للبحث ده.',
                         )
                       : ListView.separated(
                           itemCount: items.length,
@@ -232,7 +232,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    hit.title.isEmpty ? 'محادثة' : hit.title,
+                    hit.title.isEmpty ? 'دردشة' : hit.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.texts.titleMedium,

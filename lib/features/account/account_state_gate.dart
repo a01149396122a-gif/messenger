@@ -158,7 +158,7 @@ class _BannedScreen extends StatelessWidget {
               ),
               const SizedBox(height: Space.u8),
               Text(
-                'الحظر بيمنع الإرسال وإنشاء المحادثات ورفع الميديا. '
+                'الحظر بيمنع الإرسال وإنشاء الدردشات ورفع الميديا. '
                 'لو ده مش مقصود، كلّم الدعم من رقم التطبيق.',
                 textAlign: TextAlign.center,
                 style: context.texts.bodyMedium

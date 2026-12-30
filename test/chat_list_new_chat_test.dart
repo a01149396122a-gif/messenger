@@ -44,7 +44,7 @@ ChatSummary row(String id, String title) => ChatSummary(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('حدث «محادثة جديدة» بيضيف الصف من غير ريلود',
+  testWidgets('حدث «دردشة جديدة» بيضيف الصف من غير ريلود',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(390, 844);
@@ -82,7 +82,7 @@ void main() {
     expect(find.text('جروب الشغل'), findsOneWidget,
         reason: 'الجروب الجديد ماظهرش في القايمة بعد الحدث');
     expect(repo.calls.where((String c) => c == 'loadChat:c2'), isNotEmpty,
-        reason: 'القايمة ماسألتش السيرفر عن المحادثة الجديدة');
+        reason: 'القايمة ماسألتش السيرفر عن الدردشة الجديدة');
 
     await tester.pump(const Duration(minutes: 2));
   });

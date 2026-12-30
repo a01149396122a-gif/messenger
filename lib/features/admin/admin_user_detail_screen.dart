@@ -298,15 +298,15 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                   ),
                   SettingsTile(
                     icon: Icons.forum_outlined,
-                    title: 'شوف محادثاته',
-                    subtitle: 'بحث في المحادثات باسمه — قراءة فقط ومسجّلة',
+                    title: 'شوف دردشاته',
+                    subtitle: 'بحث في الدردشات باسمه — قراءة فقط ومسجّلة',
                     showChevron: false,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => Scaffold(
                           backgroundColor:
                               Theme.of(context).scaffoldBackgroundColor,
-                          appBar: const SettingsAppBar('محادثات المستخدم'),
+                          appBar: const SettingsAppBar('دردشات المستخدم'),
                           body: AdminChatsTab(
                             admin: widget.admin,
                             initialQuery: user.username,
@@ -427,7 +427,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
         ),
         SettingsTile(
           icon: Icons.forum_outlined,
-          title: 'المحادثات',
+          title: 'الدردشات',
           value: count(detail.chats),
           showChevron: false,
         ),

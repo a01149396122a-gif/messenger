@@ -325,8 +325,8 @@ class AdminAccessEntry {
   final String note;
 
   String get actionLabel => switch (action) {
-        'chat_search' => 'بحث في المحادثات',
-        'chat_open' => 'فتح محادثة',
+        'chat_search' => 'بحث في الدردشات',
+        'chat_open' => 'فتح دردشة',
         _ => action,
       };
 

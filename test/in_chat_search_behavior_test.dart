@@ -183,7 +183,7 @@ bool _highlightedContains(WidgetTester tester, String needle) =>
 /// (chat_screen.dart:11950، القيمة 'search' → `_enterSearchMode`). التولتيب
 /// القديم «دوّر في المحادثة» بقى جوّه شيت الرسايل القديم بس، مش في الهيدر.
 Future<void> _openSearch(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('خيارات المحادثة').first);
+  await tester.tap(find.byTooltip('خيارات الدردشة').first);
   await _settle(tester);
   await tester.tap(find.text('بحث').last);
   await _settle(tester);

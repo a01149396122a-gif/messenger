@@ -73,7 +73,7 @@ class _SearchFailsRepository extends FakeRepository {
 }
 
 Future<void> _openSearch(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('خيارات المحادثة').first);
+  await tester.tap(find.byTooltip('خيارات الدردشة').first);
   await tester.pumpAndSettle();
   // بند البحث في القائمة اسمه «بحث» (زي ما الشاشة بتكتبه).
   await tester.tap(find.text('بحث').last);

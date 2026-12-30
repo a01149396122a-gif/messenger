@@ -3,7 +3,7 @@ import 'package:messenger/data/web_link_parse.dart';
 
 /// روابط المحادثة على الويب: قراءة الـid من الرابط وبناء الرابط.
 void main() {
-  group('قراءة المحادثة من رابط ويب', () {
+  group('قراءة الدردشة من رابط ويب', () {
     test('hash: #/chat/<id>', () {
       expect(
         chatIdFromWebUrl('https://example.github.io/messenger-web/#/chat/c-1'),
@@ -26,7 +26,7 @@ void main() {
       );
     });
 
-    test('رابط من غير محادثة = null', () {
+    test('رابط من غير دردشة = null', () {
       expect(chatIdFromWebUrl('https://x.dev/app/'), isNull);
       expect(chatIdFromWebUrl('https://x.dev/app/#/settings'), isNull);
       expect(chatIdFromWebUrl('https://x.dev/app/#/chat'), isNull);
@@ -57,7 +57,7 @@ void main() {
       );
     });
 
-    test('الرابط المبني من المسار الشغال بيرجع نفس المحادثة', () {
+    test('الرابط المبني من المسار الشغال بيرجع نفس الدردشة', () {
       final base = webAppBaseUrlFrom(
         Uri.parse('https://h.github.io/messenger-web/preview/#/chat/c-7'),
       );
@@ -97,7 +97,7 @@ void main() {
     });
   });
 
-  group('بناء رابط المحادثة', () {
+  group('بناء رابط الدردشة', () {
     test('بيضيف ?chat=<id> للدومين', () {
       expect(
         webChatLink('https://x.dev/app/', 'c-9'),

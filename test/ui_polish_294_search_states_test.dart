@@ -122,7 +122,7 @@ void main() {
     await _pump(tester);
     await _search(tester, 'زززز');
     expect(
-      find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'),
+      find.text('مفيش دردشات ولا جهات اتصال ولا رسائل'),
       findsOneWidget,
     );
     expect(find.byKey(const Key('chat-search-empty-art')), findsOneWidget,

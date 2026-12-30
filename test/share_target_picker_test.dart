@@ -44,7 +44,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('بيسأل «ابعت لمين؟» وبيعرض المحادثات', (tester) async {
+  testWidgets('بيسأل «ابعت لمين؟» وبيعرض الدردشات', (tester) async {
     await open(tester, <ChatSummary>[
       chat('c1', 'العيلة'),
       chat('c2', 'الشغل'),
@@ -54,7 +54,7 @@ void main() {
     expect(find.text('الشغل'), findsOneWidget);
   });
 
-  testWidgets('الضغط على محادثة بيرجّعها ويقفل الشيت', (tester) async {
+  testWidgets('الضغط على دردشة بيرجّعها ويقفل الشيت', (tester) async {
     ChatSummary? picked;
     tester.view.physicalSize = const Size(412, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -87,7 +87,7 @@ void main() {
     expect(find.text('ابعت لمين؟'), findsNothing);
   });
 
-  testWidgets('البحث بيفلتر المحادثات', (tester) async {
+  testWidgets('البحث بيفلتر الدردشات', (tester) async {
     await open(tester, <ChatSummary>[
       chat('c1', 'العيلة'),
       chat('c2', 'الشغل'),
@@ -106,6 +106,6 @@ void main() {
     await tester.enterText(find.byType(TextField), 'مش موجود');
     await tester.pumpAndSettle();
 
-    expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+    expect(find.text('مفيش دردشة بالاسم ده'), findsOneWidget);
   });
 }

@@ -77,7 +77,7 @@ void main() {
     return small;
   }
 
-  testWidgets('قايمة المحادثات', (tester) async {
+  testWidgets('قايمة الدردشات', (tester) async {
     final small = await audit(
       tester,
       ChatListScreen(
@@ -89,7 +89,7 @@ void main() {
     expect(small, isEmpty, reason: small.join('\n'));
   });
 
-  testWidgets('شاشة المحادثة', (tester) async {
+  testWidgets('شاشة الدردشة', (tester) async {
     final small = await audit(
       tester,
       ChatScreen(

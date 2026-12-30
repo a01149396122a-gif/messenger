@@ -75,7 +75,7 @@ void main() {
     expect(find.text('حذف'), findsOneWidget);
   });
 
-  testWidgets('C2 «رسالة» بتفتح المحادثة', (WidgetTester tester) async {
+  testWidgets('C2 «رسالة» بتفتح الدردشة', (WidgetTester tester) async {
     await _pump(tester);
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('رسالة'), findsNothing,
-        reason: 'مفيش شاشة محادثة من غير صاحب الحساب');
+        reason: 'مفيش شاشة دردشة من غير صاحب الحساب');
     expect(find.text('مكالمة صوتية'), findsOneWidget);
   });
 }

@@ -94,7 +94,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('خلفية المحادثة', style: context.texts.titleLarge),
+            Text('خلفية الدردشة', style: context.texts.titleLarge),
             SizedBox(height: context.spacing.md),
             SizedBox(
               height: 92,

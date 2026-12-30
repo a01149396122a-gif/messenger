@@ -24,12 +24,12 @@ Widget app(Widget home) => MaterialApp(theme: AppTheme.dark(), home: home);
 /// بقى ورا زرار ⋮ «خيارات المحادثة» في هيدر التحديد (chat_list_screen.dart:2821).
 /// الدالة دي بتوصّل الاختبار للشيت من غير ما تكرر الخطوتين في كل تست.
 Future<void> openChatActions(WidgetTester tester, String title) async {
-  if (find.byTooltip('خيارات المحادثة').evaluate().isEmpty) {
+  if (find.byTooltip('خيارات الدردشة').evaluate().isEmpty) {
     await tester.longPress(find.text(title));
     await tester.pumpAndSettle();
   }
-  final more = find.byTooltip('خيارات المحادثة').evaluate().isNotEmpty
-      ? find.byTooltip('خيارات المحادثة')
+  final more = find.byTooltip('خيارات الدردشة').evaluate().isNotEmpty
+      ? find.byTooltip('خيارات الدردشة')
       : find.byIcon(Icons.more_vert);
   if (more.evaluate().isNotEmpty) {
     await tester.tap(more.first);
@@ -144,7 +144,7 @@ void main() {
     expect(row.onTap, isNotNull);
   });
 
-  testWidgets('الضغطة المطولة على المحادثة بتعرض الخيارات وتحدد كمقروء',
+  testWidgets('الضغطة المطولة على الدردشة بتعرض الخيارات وتحدد كمقروء',
       (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[unreadChat()]);
     await tester.pumpWidget(app(ChatListScreen(
@@ -259,7 +259,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('مسح المحادثة من القايمة بيسأل الأول وبعدها بينفذ',
+  testWidgets('مسح الدردشة من القايمة بيسأل الأول وبعدها بينفذ',
       (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     await tester.pumpWidget(app(ChatListScreen(
@@ -276,14 +276,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('مسح الدردشة'));
     await tester.pumpAndSettle();
-    expect(find.text('تمسح المحادثة؟'), findsOneWidget);
+    expect(find.text('تمسح الدردشة؟'), findsOneWidget);
 
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();
     expect(repo.cleared, contains('chat-1'));
   });
 
-  testWidgets('الأرشفة بتخفي المحادثة وترجعها', (tester) async {
+  testWidgets('الأرشفة بتخفي الدردشة وترجعها', (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
@@ -323,19 +323,19 @@ void main() {
     await tester.tap(find.text('إلغاء الأرشفة'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatArchived:chat-1:false'));
-    expect(find.text('مفيش محادثات مؤرشفة'), findsOneWidget);
+    expect(find.text('مفيش دردشات مؤرشفة'), findsOneWidget);
 
     // رجوع للقايمة الرئيسية: الأرشيف بقى مفتاح في نفس الهيدر (مفيش شاشة
     // منفصلة ولا زرار رجوع)، وجوّه الأرشيف نفس الزرار tooltip بتاعه
     // «رجّعها للقايمة» (chat_list_screen.dart:3306)، فبنقلبه بيه.
     // الرجوع من الأرشيف: الحالة الفاضية فيها طريق خروج صريح
     // «ارجع للمحادثات» (وزرار الهيدر بقى «الأرشيف» شريحة في الفلاتر).
-    await tester.tap(find.text('ارجع للمحادثات'));
+    await tester.tap(find.text('ارجع للدردشات'));
     await tester.pumpAndSettle();
     expect(find.text('سارة'), findsOneWidget);
   });
 
-  testWidgets('بحث المحادثة بيفلتر الوسائط من غير كلمة', (tester) async {
+  testWidgets('بحث الدردشة بيفلتر الوسائط من غير كلمة', (tester) async {
     final image = ChatMessage(
       id: 'm-img',
       chatId: 'chat-1',
@@ -358,7 +358,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // من غير كلمة ومن غير فلتر: مفيش نتايج، بس الشاشة بتقول تعمل إيه.
-    expect(find.text('دوّر في المحادثة'), findsOneWidget);
+    expect(find.text('دوّر في الدردشة'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'صور'));
     await tester.pumpAndSettle();
@@ -418,7 +418,7 @@ void main() {
     expect(find.text('شلة الشغل والقهوة'), findsOneWidget);
   });
 
-  testWidgets('كل المحادثات مؤرشفة: الشاشة بتقول كده مش فاضية', (tester) async {
+  testWidgets('كل الدردشات مؤرشفة: الشاشة بتقول كده مش فاضية', (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
@@ -435,7 +435,7 @@ void main() {
     await tester.tap(find.text('أرشفة الدردشة'));
     await tester.pumpAndSettle();
 
-    expect(find.text('كل محادثاتك في الأرشيف'), findsOneWidget);
+    expect(find.text('كل دردشاتك في الأرشيف'), findsOneWidget);
     await tester.tap(find.text('افتح الأرشيف'));
     await tester.pumpAndSettle();
     expect(find.text('سارة'), findsOneWidget);
@@ -455,12 +455,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'كلمة مش موجودة');
     await tester.pumpAndSettle();
-    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsOneWidget);
+    expect(find.text('مفيش دردشات ولا جهات اتصال ولا رسائل'), findsOneWidget);
 
     await tester.tap(find.text('امسح البحث'));
     await tester.pumpAndSettle();
     // البحث رجع فاضي والقايمة رجعت.
-    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsNothing);
+    expect(find.text('مفيش دردشات ولا جهات اتصال ولا رسائل'), findsNothing);
     expect(find.text('سارة'), findsOneWidget);
     // «امسح البحث» بيخرج من وضع البحث كمان (مش بيمسح النص بس): شريط
     // البحث بيتقفل، فمفيش حقل نص على الشاشة أصلاً.

@@ -18,8 +18,8 @@ void main() {
       home: Scaffold(
         body: AppField(
           controller: controller,
-          hintText: 'دوّر على محادثة أو رسالة',
-          semanticLabel: 'دوّر على محادثة أو رسالة',
+          hintText: 'دوّر على دردشة أو رسالة',
+          semanticLabel: 'دوّر على دردشة أو رسالة',
         ),
       ),
     ));
@@ -39,7 +39,7 @@ void main() {
 
     expect(labels.length, 1, reason: 'حقل نص واحد مش اتنين');
     expect(
-      'دوّر على محادثة أو رسالة'.allMatches(labels.single).length,
+      'دوّر على دردشة أو رسالة'.allMatches(labels.single).length,
       1,
       reason: 'الليبل ما يتكررش جوه نفس العقدة',
     );

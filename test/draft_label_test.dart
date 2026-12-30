@@ -28,7 +28,7 @@ void main() {
     );
   });
 
-  testWidgets('صف المحادثة بيرسم «مسودة» كجزء ملوّن لوحده', (tester) async {
+  testWidgets('صف الدردشة بيرسم «مسودة» كجزء ملوّن لوحده', (tester) async {
     // المسودة مخزّنة على الجهاز بمفتاح مربوط بالمستخدم.
     SharedPreferences.setMockInitialValues(<String, Object>{
       'draft_v1_anon_chat-1': 'رسالة ناقصة',

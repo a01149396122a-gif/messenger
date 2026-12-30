@@ -322,7 +322,7 @@ void main() {
       }
     });
 
-    testWidgets('اختيار ٩٠ يوم بيغيّر المحادثة فعلًا', (tester) async {
+    testWidgets('اختيار ٩٠ يوم بيغيّر الدردشة فعلًا', (tester) async {
       final repo = FakeRepository(
         chats: [directChat(disappearingSeconds: 86400)],
       );
@@ -336,7 +336,7 @@ void main() {
       expect(find.text('الرسايل بتختفي بعد ٩٠ يوم'), findsOneWidget);
     });
 
-    testWidgets('التغيير بيسيب بابل نظامية في المحادثة فورًا', (tester) async {
+    testWidgets('التغيير بيسيب بابل نظامية في الدردشة فورًا', (tester) async {
       final repo = FakeRepository(
         chats: [directChat(disappearingSeconds: 86400)],
       );
@@ -462,7 +462,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ChatScreen), findsOneWidget,
-          reason: 'واتساب بيسيب المحادثة مفتوحة بعد الحظر');
+          reason: 'واتساب بيسيب الدردشة مفتوحة بعد الحظر');
       expect(find.textContaining('انت حظرت سارة'), findsOneWidget);
       expect(find.textContaining('مش هتقدر تبعت رسالة'), findsOneWidget,
           reason: 'مربع الكتابة مقفول وبيقول السبب');

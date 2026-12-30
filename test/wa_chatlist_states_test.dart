@@ -118,10 +118,10 @@ Future<_StateRepo> _pump(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('فاضية: بتقول مفيش محادثات وبتسيب زر المحادثة الجديدة',
+  testWidgets('فاضية: بتقول مفيش دردشات وبتسيب زر الدردشة الجديدة',
       (WidgetTester tester) async {
     await _pump(tester, _StateRepo(chats: const <ChatSummary>[]));
-    expect(find.text('مفيش محادثات لسه'), findsOneWidget);
+    expect(find.text('مفيش دردشات لسه'), findsOneWidget);
     expect(find.byKey(const Key('new_chat_fab')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -130,7 +130,7 @@ void main() {
       (WidgetTester tester) async {
     await _pump(tester, _StateRepo(mode: _Mode.loading));
     expect(find.byType(ChatListSkeleton), findsOneWidget);
-    expect(find.text('مفيش محادثات لسه'), findsNothing);
+    expect(find.text('مفيش دردشات لسه'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -154,8 +154,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                 DisappearingTokens.sheetPad,
               ),
               child: Text(
-                'بتتطبق على أي محادثة جديدة تبدأها من بعد كده. '
-                'المحادثات الموجودة بتفضل على إعدادها.',
+                'بتتطبق على أي دردشة جديدة تبدأها من بعد كده. '
+                'الدردشات الموجودة بتفضل على إعدادها.',
                 style: sheetContext.typography.body.copyWith(
                   fontSize: DisappearingTokens.bodySize,
                   color: sheetContext.colors.textSecondary,
@@ -321,7 +321,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                                 field: 'status',
                                 title: 'مين يشوف حالتك؟',
                                 subtitle:
-                                    'من الناس اللي بينك وبينهم محادثة، مين يشوف الحالة؟',
+                                    'من الناس اللي بينك وبينهم دردشة، مين يشوف الحالة؟',
                                 current: _privacy.status,
                                 apply: (scope) =>
                                     _privacy.copyWith(status: scope),

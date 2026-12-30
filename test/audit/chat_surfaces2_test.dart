@@ -246,10 +246,10 @@ void main() {
     }
   });
 
-  testWidgets('قائمة خيارات المحادثة', (tester) async {
+  testWidgets('قائمة خيارات الدردشة', (tester) async {
     final obs = _Obs();
     await _openChat(tester, obs: obs);
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await _settle(tester);
     await tester.pumpAndSettle();
     final items = <String>[];
@@ -258,12 +258,12 @@ void main() {
       if (child is Text && (child.data ?? '').isNotEmpty) items.add(child.data!);
     }
     _line('chat-menu', '(البنود)', 'LIST', items.join(' / '));
-    expect(items, isNotEmpty, reason: 'قايمة «خيارات المحادثة» فتحت فاضية');
+    expect(items, isNotEmpty, reason: 'قايمة «خيارات الدردشة» فتحت فاضية');
     for (final label in items) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       final r2 = await _openChat(tester, obs: obs);
-      await tester.tap(find.byTooltip('خيارات المحادثة'));
+      await tester.tap(find.byTooltip('خيارات الدردشة'));
       await _settle(tester);
       await tester.pumpAndSettle();
       await _tapAndReport(

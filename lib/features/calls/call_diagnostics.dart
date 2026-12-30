@@ -217,7 +217,7 @@ class CallDiagnostics {
         remoteCandidateType.isEmpty) {
       return 'المسار مش معروف';
     }
-    return usedRelay ? 'سيرفر وسيط (relay)' : 'اتصال مباشر (direct)';
+    return usedRelay ? 'سيرفر وسيط (relay)' : 'اتصال مباشر';
   }
 
   /// المكالمة فشلت؟ (النهاية الطبيعية مش فشل)

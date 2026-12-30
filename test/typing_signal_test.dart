@@ -157,7 +157,7 @@ void main() {
     expect(_typingCalls(repo), 2, reason: 'المهلة عدّت، إشارة جديدة');
   });
 
-  testWidgets('محادثة مقفولة للكتابة: مفيش إشارة', (WidgetTester tester) async {
+  testWidgets('دردشة مقفولة للكتابة: مفيش إشارة', (WidgetTester tester) async {
     final FakeRepository repo = await _open(tester, readOnly: true);
 
     // الكومبوزر نفسه بيتقفل: مفيش خانة كتابة أصلًا، فمفيش إشارة.

@@ -78,7 +78,7 @@ void main() {
     expect(find.text('افتح الكاميرا'), findsOneWidget);
   });
 
-  testWidgets('K2 بعد التصوير بتظهر قايمة المحادثات',
+  testWidgets('K2 بعد التصوير بتظهر قايمة الدردشات',
       (WidgetTester tester) async {
     await _pump(tester);
     await tester.tap(find.text('افتح الكاميرا'));
@@ -87,7 +87,7 @@ void main() {
     expect(find.text('سارة'), findsOneWidget);
   });
 
-  testWidgets('K3 اختيار المحادثة بيبعت الرسالة', (WidgetTester tester) async {
+  testWidgets('K3 اختيار الدردشة بيبعت الرسالة', (WidgetTester tester) async {
     final repo = await _pump(tester);
     await tester.tap(find.text('افتح الكاميرا'));
     await tester.pumpAndSettle();
@@ -96,7 +96,7 @@ void main() {
     expect(
       repo.calls.any((String c) => c.startsWith('sendMessage')),
       isTrue,
-      reason: 'الرسالة اتبعتت للمحادثة',
+      reason: 'الرسالة اتبعتت للدردشة',
     );
   });
 }

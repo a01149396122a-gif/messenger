@@ -178,7 +178,7 @@ void main() {
     expect((await store.load('chat-1')).map((m) => m.seq), <int>[1, 2, 3]);
   });
 
-  test('مسح المحادثة أثناء حفظ شغّال: الرسايل ما بترجعش للقرص', () async {
+  test('مسح الدردشة أثناء حفظ شغّال: الرسايل ما بترجعش للقرص', () async {
     final store = LocalMessageStore();
     final gate = gateFirstPrefsCall();
 

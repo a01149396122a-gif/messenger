@@ -92,7 +92,7 @@ class _QuickRepliesSheet extends StatelessWidget {
                     ),
                     child: Text(
                       'مفيش ردود سريعة لسه. اكتب أول رد من تحت، وبعد كده '
-                      'هتلاقيه هنا في أي محادثة.',
+                      'هتلاقيه هنا في أي دردشة.',
                       style: context.texts.bodySmall?.copyWith(
                         color: context.colors.textSecondary,
                         height: 1.5,

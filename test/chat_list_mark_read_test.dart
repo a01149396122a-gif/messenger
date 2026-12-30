@@ -176,14 +176,14 @@ void main() {
     await drainTimers(tester);
   });
 
-  testWidgets('«تمييز كمقروءة» من قايمة المحادثة — RPC موجود',
+  testWidgets('«تمييز كمقروءة» من قايمة الدردشة — RPC موجود',
       (WidgetTester tester) async {
     final repo = await pumpList(tester)..rpcResult = 50;
 
     // الضغط المطوّل بيختار المحادثة، وشيت الخيارات بيتفتح من ⋮ في الهيدر.
     await tester.longPress(find.text('فريق ١'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     final markRead = find.text('تمييز كمقروءة');
     expect(markRead, findsOneWidget, reason: 'البند لازم يبان في شيت الخيارات');

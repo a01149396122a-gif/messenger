@@ -131,7 +131,7 @@ void main() {
     await tester.tap(find.textContaining('المجموعات').first);
     await tester.pumpAndSettle();
     expect(find.text('آخر رسالة'), findsNothing,
-        reason: 'فلتر المجموعات بيخفي المحادثة الفردية (معاينة آخر رسالة)');
+        reason: 'فلتر المجموعات بيخفي الدردشة الفردية (معاينة آخر رسالة)');
     expect(find.text('الشلة'), findsWidgets,
         reason: 'المجموعة لسه ظاهرة');
 

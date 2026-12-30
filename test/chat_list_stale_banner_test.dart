@@ -28,7 +28,7 @@ void main() {
 
   test('سبب ٤٠٣ بيتقال بنفسه، مش «حصل خطأ»', () {
     expect(src.contains("raw.contains('permission denied')"), isTrue);
-    expect(src.contains('مش مسموح بقراءة قايمة المحادثات'), isTrue);
+    expect(src.contains('مش قادر أقرا قايمة الدردشات'), isTrue);
   });
 
   test('سبب فشل boot_snapshot بيتسجل مش بيتبلع', () {

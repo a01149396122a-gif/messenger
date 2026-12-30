@@ -48,7 +48,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('الـid المحفوظ بيشاور على محادثة موجودة ومش في القايمة: بتفتح',
+  testWidgets('الـid المحفوظ بيشاور على دردشة موجودة ومش في القايمة: بتفتح',
       (WidgetTester tester) async {
     // المحادثة موجودة على السيرفر باسم المحفوظات، بس مش في القايمة المحمّلة.
     final ChatSummary saved = ChatSummary(
@@ -75,12 +75,12 @@ void main() {
     await openSaved(tester);
 
     expect(find.text('مش قادر أفتح المحفوظات دلوقتي — جرّب تاني.'), findsNothing,
-        reason: 'المحادثة موجودة: لازم تتفتح مش توست');
+        reason: 'الدردشة موجودة: لازم تتفتح مش توست');
     expect(repo.calls, contains('loadChat:saved-1'));
     await tester.pump(const Duration(seconds: 91));
   });
 
-  testWidgets('محادثة المحفوظات مالهاش شارة «غير مقروء»',
+  testWidgets('دردشة المحفوظات مالهاش شارة «غير مقروء»',
       (WidgetTester tester) async {
     final ChatSummary saved = ChatSummary(
       id: 'saved-1',
@@ -104,7 +104,7 @@ void main() {
     await pumpList(tester);
 
     expect(find.text('+99'), findsNothing,
-        reason: 'محادثة مع نفسك مالهاش «غير مقروء»');
+        reason: 'دردشة مع نفسك مالهاش «غير مقروء»');
     await tester.pump(const Duration(seconds: 91));
   });
 }

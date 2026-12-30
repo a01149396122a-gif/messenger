@@ -34,7 +34,7 @@ void main() {
     Size(320, 640),
   ]) {
     for (final count in const <int>[3, 10, 15]) {
-    testWidgets('الـFAB مش بيركب على آخر صف — ${size.width.toInt()} · $count محادثة', (tester) async {
+    testWidgets('الـFAB مش بيركب على آخر صف — ${size.width.toInt()} · $count دردشة', (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;

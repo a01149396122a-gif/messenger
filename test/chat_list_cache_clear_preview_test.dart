@@ -31,11 +31,11 @@ void main() {
   const String me = 'me';
   const String key = 'chat_list_cache_v1_$me';
 
-  test('مسح المحادثة بيفضّي معاينتها في الكاش ويسيب الباقي زي ما هو', () async {
+  test('مسح الدردشة بيفضّي معاينتها في الكاش ويسيب الباقي زي ما هو', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       key: jsonEncode(<Map<String, dynamic>>[
         row('c1', 'الرسالة اللي اتمسحت').toMap(),
-        row('c2', 'رسالة محادثة تانية').toMap(),
+        row('c2', 'رسالة دردشة تانية').toMap(),
       ]),
     });
 
@@ -47,11 +47,11 @@ void main() {
     final second = Map<String, dynamic>.from(rows[1] as Map);
     expect(first['last_message_text'], '');
     expect(first.containsKey('last_message_type'), isFalse);
-    expect(second['last_message_text'], 'رسالة محادثة تانية');
+    expect(second['last_message_text'], 'رسالة دردشة تانية');
     expect(rows, hasLength(2), reason: 'الصف نفسه يفضل، المعاينة بس تتفضّى');
   });
 
-  test('محادثة مش في الكاش: مفيش كتابة ولا استثناء', () async {
+  test('دردشة مش في الكاش: مفيش كتابة ولا استثناء', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       key: jsonEncode(<Map<String, dynamic>>[row('c2', 'نص').toMap()]),
     });

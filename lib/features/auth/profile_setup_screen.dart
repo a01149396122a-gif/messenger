@@ -179,7 +179,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     context,
                     labelText: 'كود الدعوة',
                     hintText: 'ABCD2345',
-                    helperText: 'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
+                    helperText: 'هتحتاج كود عشان تبدأ دردشات لو حسابك لسه مش متفعّل.',
                   ),
                 ),
                 const SizedBox(height: Space.u14),

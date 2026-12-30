@@ -174,7 +174,7 @@ void main() {
     await tester.tap(find.byKey(const Key('new_chat_fab')));
     await tester.pumpAndSettle();
     final Finder addPerson = find.text('باسم المستخدم');
-    expect(addPerson, findsWidgets, reason: 'شيت «محادثة جديدة» مش مفتوح');
+    expect(addPerson, findsWidgets, reason: 'شيت «دردشة جديدة» مش مفتوح');
     await tester.tap(addPerson.first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'ghostuser');

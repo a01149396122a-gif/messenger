@@ -496,13 +496,13 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                           ? Icons.search
                           : Icons.search_off_rounded,
                       title: _query.text.trim().isEmpty && _type == null
-                          ? 'دوّر في المحادثة'
+                          ? 'دوّر في الدردشة'
                           : 'مفيش نتايج',
                       description: _query.text.trim().isEmpty && _type == null
                           ? 'اكتب كلمة أو جزء من رسالة، أو اختار نوع من فوق '
-                              'عشان تشوف وسائط المحادثة.'
+                              'عشان تشوف وسائط الدردشة.'
                           : _query.text.trim().isEmpty
-                              ? 'مفيش حاجة من النوع ده في المحادثة دي.'
+                              ? 'مفيش حاجة من النوع ده في الدردشة دي.'
                               : 'مفيش رسالة فيها «${_query.text.trim()}». جرّب '
                                   'كلمة أقصر أو جزء منها.',
                     )

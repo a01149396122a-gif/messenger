@@ -784,7 +784,7 @@ void main() {
     await _openSettingsTab(tester);
     await tester.tap(find.text('مسح محتوى الدردشة'));
     await tester.pumpAndSettle();
-    expect(find.text('تمسح المحادثة؟'), findsOneWidget,
+    expect(find.text('تمسح الدردشة؟'), findsOneWidget,
         reason: 'مفيش تأكيد قبل المسح');
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();

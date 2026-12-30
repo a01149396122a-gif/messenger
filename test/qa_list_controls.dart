@@ -79,7 +79,7 @@ Future<FakeRepository> _pump(WidgetTester tester) async {
 Future<void> _openChatSheet(WidgetTester tester, String name) async {
   await tester.longPress(find.text(name));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await tester.pumpAndSettle();
 }
 
@@ -135,7 +135,7 @@ void main() {
     expect(find.text('ابحث'), findsWidgets, reason: 'شريط البحث تحت الهيدر');
   });
 
-  testWidgets('R1 الصف: الدوسة بتفتح المحادثة', (WidgetTester tester) async {
+  testWidgets('R1 الصف: الدوسة بتفتح الدردشة', (WidgetTester tester) async {
     await _pump(tester);
     await tester.tap(find.text('منى'));
     await tester.pumpAndSettle();
@@ -202,15 +202,15 @@ void main() {
     expect(find.textContaining('المجموعات'), findsOneWidget);
   });
 
-  testWidgets('N1 زر الشات الجديد بيفتح شيت محادثة جديدة',
+  testWidgets('N1 زر الشات الجديد بيفتح شيت دردشة جديدة',
       (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('محادثة جديدة'));
+    await tester.tap(find.byTooltip('دردشة جديدة'));
     await tester.pumpAndSettle();
-    expect(find.text('محادثة جديدة'), findsWidgets);
+    expect(find.text('دردشة جديدة'), findsWidgets);
   });
 
-  testWidgets('S1 نتيجة بحث الرسالة بتوديك للمحادثة', (WidgetTester tester) async {
+  testWidgets('S1 نتيجة بحث الرسالة بتوديك للدردشة', (WidgetTester tester) async {
     final repo = await _pump(tester);
     await tester.tap(find.text('ابحث').first);
     await tester.pumpAndSettle();
@@ -225,7 +225,7 @@ void main() {
     );
   });
 
-  testWidgets('R7 مسح المحادثة بينفّذ clearChat', (WidgetTester tester) async {
+  testWidgets('R7 مسح الدردشة بينفّذ clearChat', (WidgetTester tester) async {
     final repo = await _pump(tester);
     await _openChatSheet(tester, 'منى');
     await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'مسح الدردشة'));
@@ -239,7 +239,7 @@ void main() {
     expect(repo.calls.any((String c) => c.startsWith('clearChat')), isTrue);
   });
 
-  testWidgets('H4 «تمييز كل الدردشات كمقروءة» بتعلّم المحادثات مقروءة',
+  testWidgets('H4 «تمييز كل الدردشات كمقروءة» بتعلّم الدردشات مقروءة',
       (WidgetTester tester) async {
     final repo = await _pump(tester);
     await tester.tap(find.byTooltip('خيارات'));

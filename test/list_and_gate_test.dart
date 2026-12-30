@@ -29,7 +29,7 @@ void main() {
     });
   });
 
-  testWidgets('قايمة المحادثات بتعرض المحادثة وبحثها يفلتر', (tester) async {
+  testWidgets('قايمة الدردشات بتعرض الدردشة وبحثها يفلتر', (tester) async {
     final repo =
         FakeRepository(chats: [savedChatSummary(), directChat(), groupChat()]);
     await tester.pumpWidget(app(ChatListScreen(
@@ -114,7 +114,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'حاجة مش موجودة');
     await tester.pumpAndSettle();
 
-    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsOneWidget);
+    expect(find.text('مفيش دردشات ولا جهات اتصال ولا رسائل'), findsOneWidget);
     // افصل الشجرة جوه التست: مؤقتات الشاشة (شبكة الأمان كل
     // ٢٠ ثانية، وطابور الإرسال كل دقيقة) بتتقفل في dispose،
     // ولازم dispose يحصل قبل فحص «مفيش مؤقتات شغالة».

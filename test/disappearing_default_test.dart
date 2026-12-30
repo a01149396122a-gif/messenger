@@ -118,7 +118,7 @@ void main() {
     expect(find.text('الرسايل بتختفي بعد ٧ أيام'), findsOneWidget);
   });
 
-  testWidgets('معلومات المحادثة: السطر بيقرا المدة الحقيقية', (tester) async {
+  testWidgets('معلومات الدردشة: السطر بيقرا المدة الحقيقية', (tester) async {
     final stale = directChat(disappearingSeconds: 0);
     final repo =
         FakeRepository(chats: <ChatSummary>[directChat(disappearingSeconds: 604800)]);

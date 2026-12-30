@@ -22,19 +22,19 @@ class KeyboardShortcutsScreen extends StatelessWidget {
     _ShortcutSection('الدردشات', <_Shortcut>[
       _Shortcut('بحث', <String>['Ctrl', 'Alt', '/']),
       _Shortcut('بحث سريع', <String>['Ctrl', 'K']),
-      _Shortcut('التنقل بين المحادثات', <String>['Alt', '↓ / ↑']),
+      _Shortcut('التنقل بين الدردشات', <String>['Alt', '↓ / ↑']),
       _Shortcut('دردشة جديدة', <String>['Ctrl', 'Alt', 'N']),
       _Shortcut('الإعدادات', <String>['Ctrl', 'Alt', ',']),
       _Shortcut('الدردشة التالية', <String>['Ctrl', 'Alt', 'Shift', ']']),
       _Shortcut('الدردشة السابقة', <String>['Ctrl', 'Alt', 'Shift', '[']),
       _Shortcut('إغلاق البحث', <String>['Escape']),
     ]),
-    _ShortcutSection('المحادثة', <_Shortcut>[
+    _ShortcutSection('الدردشة', <_Shortcut>[
       _Shortcut('البحث في الدردشة', <String>['Ctrl', 'Shift', 'F']),
       _Shortcut('لوحة الملصقات والرموز التعبيرية', <String>['Ctrl', 'Alt', 'S']),
       _Shortcut('فتح القائمة المنسدلة للمرفقات', <String>['Alt', 'A']),
       _Shortcut('فتح معلومات الدردشة', <String>['Alt', 'I']),
-      _Shortcut('إغلاق الدردشة', <String>['Escape']),
+      _Shortcut('أرشفة الدردشة', <String>['Escape']),
     ]),
   ];
 

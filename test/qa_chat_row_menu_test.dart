@@ -125,7 +125,7 @@ Finder _menuRow(String label) =>
 Future<void> _openRowMenu(WidgetTester tester, String title) async {
   await tester.longPress(find.text(title));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await tester.pumpAndSettle();
 }
 

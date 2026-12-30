@@ -157,7 +157,7 @@ void main() {
     expect((decoded.last as Map<String, dynamic>)['seq'], 2000);
   });
 
-  test('ملف الإعدادات كله: ١٢ محادثة + قايمة المحادثات', () async {
+  test('ملف الإعدادات كله: ١٢ دردشة + قايمة الدردشات', () async {
     final store = LocalMessageStore();
     for (var c = 1; c <= 12; c++) {
       await store.save('chat-$c', messages(200, chatId: 'chat-$c'));

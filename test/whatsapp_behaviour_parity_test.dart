@@ -85,7 +85,7 @@ void main() {
     expect(find.text('فيديو من المعرض'), findsNothing);
   });
 
-  testWidgets('محادثة مكتومة: ⋮ بيفضل ⋮ والجرس المشطوب جنب الاسم',
+  testWidgets('دردشة مكتومة: ⋮ بيفضل ⋮ والجرس المشطوب جنب الاسم',
       (tester) async {
     final repo = await _open(tester);
     // قبل الكتم.
@@ -93,7 +93,7 @@ void main() {
     expect(find.byIcon(Icons.notifications_off_outlined), findsNothing);
 
     // نكتم من قائمة المحادثة نفسها.
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('كتم الإشعارات'));
     await tester.pumpAndSettle();
@@ -108,7 +108,7 @@ void main() {
         reason: 'حالة الكتم لازم تبان كأيقونة صغيرة جنب الاسم');
 
     // والقائمة لسه بتفتح منه.
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('كتم الإشعارات'));
     await tester.pumpAndSettle();

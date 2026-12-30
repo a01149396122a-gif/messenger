@@ -83,7 +83,7 @@ void main() {
     await t.tap(find.textContaining('المفضلة').first);
     await t.pumpAndSettle();
     expect(find.text('فريق 1'), findsNothing,
-        reason: 'المفضلة فاضية — مفيش محادثات');
+        reason: 'المفضلة فاضية — مفيش دردشات');
 
     // روح تبويب تاني وارجع.
     await t.tap(find.text('التحديثات'));

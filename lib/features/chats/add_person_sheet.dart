@@ -453,7 +453,7 @@ class _FoundCard extends StatelessWidget {
         ),
         const SizedBox(height: Space.u12),
         AppButton(
-          label: 'ابدأ المحادثة',
+          label: 'ابدأ الدردشة',
           icon: Icons.chat_bubble_outline,
           expanded: true,
           onPressed: onStart,

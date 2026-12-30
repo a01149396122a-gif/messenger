@@ -74,7 +74,7 @@ class _PerfScreenState extends State<PerfScreen> {
               if (all.isEmpty) {
                 return Center(
                   child: Text(
-                    'مفيش قياسات لسه — افتح كام محادثة وارجع هنا',
+                    'مفيش قياسات لسه — افتح كام دردشة وارجع هنا',
                     style: context.texts.bodyMedium,
                   ),
                 );

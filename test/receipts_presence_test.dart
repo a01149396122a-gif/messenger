@@ -161,7 +161,7 @@ void main() {
     expect(tick().color, chatColors().statusRead);
   });
 
-  testWidgets('عنوان المحادثة الفردية بيقول متصل الآن', (tester) async {
+  testWidgets('عنوان الدردشة الفردية بيقول متصل الآن', (tester) async {
     final repo = FakeRepository(
       chats: [directChat()],
       messages: {'chat-1': <ChatMessage>[]},
@@ -194,7 +194,7 @@ void main() {
     expect(find.text('آخر ظهور قبل ٥ دقايق'), findsNWidgets(2));
   });
 
-  testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {
+  testWidgets('إشارة «بيكتب» بتوصل من قناة الدردشة نفسها', (tester) async {
     final repo = FakeRepository(
       chats: [directChat()],
       messages: {'chat-1': <ChatMessage>[]},

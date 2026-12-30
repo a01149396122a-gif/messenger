@@ -11,7 +11,7 @@ import 'package:messenger/features/calls/call_navigator.dart';
 void main() {
   testWidgets('dismissCallScreen بيشيل الشاشة بالـroute بتاعها', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: Text('المحادثة'))),
+      const MaterialApp(home: Scaffold(body: Text('الدردشة'))),
     );
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
 
@@ -28,13 +28,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('شاشة المكالمة'), findsNothing);
-    expect(find.text('المحادثة'), findsOneWidget);
+    expect(find.text('الدردشة'), findsOneWidget);
   });
 
   testWidgets('الشاشة اللي اتشالت خلاص: النداء التاني مش بيكسر حاجة',
       (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: Text('المحادثة'))),
+      const MaterialApp(home: Scaffold(body: Text('الدردشة'))),
     );
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
 

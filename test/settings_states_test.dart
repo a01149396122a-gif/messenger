@@ -92,7 +92,7 @@ void main() {
     'الخصوصية': (r) => PrivacySettingsScreen(repository: r),
     'الإشعارات': (r) => const NotificationsSettingsScreen(),
     'البيانات والتخزين': (r) => DataStorageScreen(repository: r),
-    'المحادثات': (r) => ChatsSettingsScreen(repository: r),
+    'الدردشات': (r) => ChatsSettingsScreen(repository: r),
     'قفل التطبيق': (r) => const AppLockSettingsScreen(),
     'المساعدة': (r) => const HelpScreen(),
   };

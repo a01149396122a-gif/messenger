@@ -118,7 +118,7 @@ void main() {
     );
     await settle(tester);
     expect(_stickerFinder, findsOneWidget,
-        reason: 'الملصق مش ظاهر في المحادثة');
+        reason: 'الملصق مش ظاهر في الدردشة');
   }
 
   testWidgets('الضغط المطول على الملصق بيفتح منيو الرسالة', (

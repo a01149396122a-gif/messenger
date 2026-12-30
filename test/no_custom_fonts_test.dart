@@ -102,7 +102,7 @@ void main() {
           offenders.add('${entity.path}:${i + 1}: $family مش مسموح بره الثيم');
         } else if (!isChatScreen) {
           offenders.add(
-            '${entity.path}:${i + 1}: $family مسموح على شاشة المحادثة بس',
+            '${entity.path}:${i + 1}: $family مسموح على شاشة الدردشة بس',
           );
         }
       }

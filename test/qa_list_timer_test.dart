@@ -78,7 +78,7 @@ Future<void> _pump(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('T1 المؤقّت بيظهر على المحادثة اللي عليها مؤقت',
+  testWidgets('T1 المؤقّت بيظهر على الدردشة اللي عليها مؤقت',
       (WidgetTester tester) async {
     await _pump(tester, chats: <ChatSummary>[
       _chat('c1', 'سارة', disappearing: 604800),
@@ -86,7 +86,7 @@ void main() {
     expect(find.byKey(const Key('chat-timer-c1')), findsOneWidget);
   });
 
-  testWidgets('T2 المحادثة من غير مؤقت مالهاش أيقونة',
+  testWidgets('T2 الدردشة من غير مؤقت مالهاش أيقونة',
       (WidgetTester tester) async {
     await _pump(tester, chats: <ChatSummary>[_chat('c1', 'سارة')]);
     expect(find.byKey(const Key('chat-timer-c1')), findsNothing);

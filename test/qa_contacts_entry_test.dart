@@ -50,7 +50,7 @@ void main() {
         reason: 'البند بيفتح الشاشة فعلًا مش بيعلق');
   });
 
-  testWidgets('E1 «جهات الاتصال» في شيت محادثة جديدة', (WidgetTester tester) async {
+  testWidgets('E1 «جهات الاتصال» في شيت دردشة جديدة', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;

@@ -99,7 +99,7 @@ void main() {
     await tester.tap(find.text('المفضلة'));
     await _settle(tester);
 
-    expect(find.text('مفيش محادثات في المفضلة'), findsOneWidget);
+    expect(find.text('مفيش دردشات في المفضلة'), findsOneWidget);
     await _close(tester);
   });
 
@@ -115,7 +115,7 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('حساب جديد (صفر محادثات) + «غير مقروءة»: حالة الشريحة هي اللي تظهر',
+  testWidgets('حساب جديد (صفر دردشات) + «غير مقروءة»: حالة الشريحة هي اللي تظهر',
       (WidgetTester tester) async {
     final FakeRepository repo = FakeRepository(chats: <ChatSummary>[]);
     await _pumpList(tester, repo);
@@ -124,7 +124,7 @@ void main() {
     await _settle(tester);
 
     expect(find.text('مفيش حاجة غير مقروءة'), findsOneWidget);
-    expect(find.text('مفيش محادثات لسه'), findsNothing);
+    expect(find.text('مفيش دردشات لسه'), findsNothing);
     await _close(tester);
   });
 
@@ -133,7 +133,7 @@ void main() {
     final FakeRepository repo = FakeRepository(chats: <ChatSummary>[]);
     await _pumpList(tester, repo);
 
-    expect(find.text('مفيش محادثات لسه'), findsOneWidget);
+    expect(find.text('مفيش دردشات لسه'), findsOneWidget);
     await _close(tester);
   });
 }

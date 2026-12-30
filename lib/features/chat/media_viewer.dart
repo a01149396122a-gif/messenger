@@ -1793,7 +1793,7 @@ class _MediaViewerState extends State<MediaViewer>
             ),
             SizedBox(height: context.spacing.xs),
             Text(
-              'الصور بقت مش متاحة أو اتمسحت من المحادثة.',
+              'الصور بقت مش متاحة أو اتمسحت من الدردشة.',
               textAlign: TextAlign.center,
               style: context.typography.subtitle.copyWith(color: c.onMediaDim),
             ),

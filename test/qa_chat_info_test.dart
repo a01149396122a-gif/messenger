@@ -53,7 +53,7 @@ void main() {
 
   testWidgets('بيوري المدة الحالية', (WidgetTester tester) async {
     await _pump(tester, seconds: 604800);
-    expect(find.text('معلومات المحادثة'), findsOneWidget);
+    expect(find.text('معلومات الدردشة'), findsOneWidget);
     expect(find.text('الرسائل تختفي بعد ٧ أيام'), findsOneWidget);
   });
 

@@ -138,6 +138,6 @@ void main() {
     expect(find.byKey(_panelKey), findsNothing,
         reason: 'رجوع النظام لازم يقفل اللوحة');
     expect(find.text('افتح الملصقات'), findsOneWidget,
-        reason: 'وقبل كده كان بيقفل المحادثة كلها');
+        reason: 'وقبل كده كان بيقفل الدردشة كلها');
   });
 }

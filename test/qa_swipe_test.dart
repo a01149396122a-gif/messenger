@@ -70,7 +70,7 @@ Future<FakeRepository> _pump(WidgetTester tester) async {
 Future<void> _openChatSheet(WidgetTester tester, String name) async {
   await tester.longPress(find.text(name));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await tester.pumpAndSettle();
 }
 
@@ -99,7 +99,7 @@ void main() {
   testWidgets('S3 الصف المثبّت مايتسحبش', (WidgetTester tester) async {
     await _pump(tester);
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('ثبّت المحادثة'));
+    await tester.tap(find.text('ثبّت الدردشة'));
     await tester.pumpAndSettle();
     await tester.drag(find.text('منى'), const Offset(300, 0));
     await tester.pumpAndSettle();

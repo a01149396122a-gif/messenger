@@ -28,7 +28,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('سجل المكالمات').last);
     await tester.pumpAndSettle();

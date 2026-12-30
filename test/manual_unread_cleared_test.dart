@@ -57,7 +57,7 @@ void main() {
     expect(openAt, greaterThan(0));
     expect(source.indexOf('ManualUnreadStore.instance.clear(chat.id)', openAt),
         greaterThan(openAt),
-        reason: 'فتح المحادثة لازم يشيل العلامة');
+        reason: 'فتح الدردشة لازم يشيل العلامة');
     // (ب) «قراءة الكل».
     final markAllAt = source.indexOf('Future<void> _markAllRead() async {');
     expect(markAllAt, greaterThan(0));

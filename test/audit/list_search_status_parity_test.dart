@@ -129,16 +129,16 @@ void main() {
 
   // ───────────────────────── صف المحادثة ─────────────────────────
 
-  testWidgets('أيقونة المؤقّت: بترسم للمحادثة اللي فيها رسايل مختفية',
+  testWidgets('أيقونة المؤقّت: بترسم للدردشة اللي فيها رسايل مختفية',
       (tester) async {
     await _openList(tester, chats: <ChatSummary>[
       _direct(id: 'chat-1', disappearing: 86400),
       _direct(id: 'chat-2', friendId: 'khaled', friendName: 'خالد'),
     ]);
     expect(find.byKey(const Key('chat-timer-chat-1')), findsOneWidget,
-        reason: 'المؤقّت مش ظاهر على محادثة الرسايل المختفية');
+        reason: 'المؤقّت مش ظاهر على دردشة الرسايل المختفية');
     expect(find.byKey(const Key('chat-timer-chat-2')), findsNothing,
-        reason: 'المؤقّت ظاهر على محادثة مفيهاش اختفاء');
+        reason: 'المؤقّت ظاهر على دردشة مفيهاش اختفاء');
     expect(find.byTooltip('الرسايل بتختفي بعد ٢٤ ساعة'), findsOneWidget,
         reason: 'التلميح مش بيقول المدة');
     _verdict('أيقونة المؤقّت', 'شغال', 'بتظهر مع اختفاء ٢٤ ساعة وبس');
@@ -156,9 +156,9 @@ void main() {
       },
     );
     expect(find.byKey(const Key('chat-muted-chat-1')), findsOneWidget,
-        reason: 'أيقونة الكتم مش ظاهرة على المحادثة المكتومة');
+        reason: 'أيقونة الكتم مش ظاهرة على الدردشة المكتومة');
     expect(find.byKey(const Key('chat-muted-chat-2')), findsNothing,
-        reason: 'أيقونة الكتم ظاهرة على محادثة مش مكتومة');
+        reason: 'أيقونة الكتم ظاهرة على دردشة مش مكتومة');
     _verdict('الكتم في سطر الوقت', 'شغال', 'الأيقونة على المكتومة بس');
   });
 
@@ -185,7 +185,7 @@ void main() {
       },
     );
     expect(find.byIcon(Icons.push_pin_rounded), findsOneWidget,
-        reason: 'الدبوس مش ظاهر على المحادثة المثبّتة');
+        reason: 'الدبوس مش ظاهر على الدردشة المثبّتة');
     _verdict('شارة الدبوس', 'شغال', 'دبوس واحد على المثبّتة');
   });
 
@@ -208,7 +208,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('الشلة'), findsOneWidget, reason: 'المجموعة اختفت بالفلتر');
     expect(find.text('خالد'), findsNothing,
-        reason: 'محادثة فردية فضلت ظاهرة في فلتر المجموعات');
+        reason: 'دردشة فردية فضلت ظاهرة في فلتر المجموعات');
 
     await tester.tap(find.text('الكل'));
     await tester.pumpAndSettle();
@@ -229,7 +229,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'الشلة');
     await tester.pumpAndSettle();
     expect(find.textContaining('أهلاً بيكم'), findsOneWidget,
-        reason: 'البحث بالاسم مالقاش المحادثة');
+        reason: 'البحث بالاسم مالقاش الدردشة');
     expect(find.textContaining('فاتورة الكهربا'), findsNothing,
         reason: 'نتيجة مش مطابقة فضلت');
 
@@ -288,7 +288,7 @@ void main() {
     // البحث بقى في قائمة ⋮ ببند اسمه «بحث»، مش أيقونة في الهيدر. التست
     // كان بيدوّر على «بحث في المحادثة» — اسم قديم مش موجود في الكود،
     // فكان بيفشل عند الفتح قبل ما يوصل للفلتر أو للأسهم.
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('chat_menu_search')));
     await tester.pumpAndSettle();
@@ -303,7 +303,7 @@ void main() {
     return repo;
   }
 
-  testWidgets('فلتر «تاريخ» في بحث المحادثة', (tester) async {
+  testWidgets('فلتر «تاريخ» في بحث الدردشة', (tester) async {
     await openChatSearch(tester);
     expect(find.text('١ من ٢'), findsOneWidget,
         reason: 'العدّاد الابتدائي مش «١ من ٢»');
@@ -312,7 +312,7 @@ void main() {
     await _idle(tester, frames: 6);
     expect(find.text('١ من ١'), findsOneWidget,
         reason: 'فلتر التاريخ ماقصّش النتيجة القديمة');
-    _verdict('فلتر «تاريخ» في بحث المحادثة', 'شغال',
+    _verdict('فلتر «تاريخ» في بحث الدردشة', 'شغال',
         '«٧ أيام» قصّت النتيجة القديمة (٢ → ١)');
   });
 

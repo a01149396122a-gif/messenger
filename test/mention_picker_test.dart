@@ -63,7 +63,7 @@ void main() {
     expect(field.controller?.text, '@sara ');
   });
 
-  testWidgets('@ في محادثة فردية ما بيفتحش أي قايمة', (tester) async {
+  testWidgets('@ في دردشة فردية ما بيفتحش أي قايمة', (tester) async {
     final repo = FakeRepository(chats: [directChat()], messages: {'chat-1': []});
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),

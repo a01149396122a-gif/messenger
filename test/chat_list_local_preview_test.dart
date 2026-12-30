@@ -153,7 +153,7 @@ void main() {
     expect(
       chatListSubtitle(chat: row(seq: 9), meId: me, saved: false, local: preview),
       'رسالة جديدة',
-      reason: 'رسالة الطرف التاني في محادثة فردية من غير «أنت:»',
+      reason: 'رسالة الطرف التاني في دردشة فردية من غير «أنت:»',
     );
   });
 
@@ -225,7 +225,7 @@ void main() {
     );
   });
 
-  test('مسح المحادثة: الرسايل اللي تحت cleared_seq مش معاينة', () async {
+  test('مسح الدردشة: الرسايل اللي تحت cleared_seq مش معاينة', () async {
     await store.save(
       chatId,
       <ChatMessage>[

@@ -196,7 +196,7 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('reportContent')), isEmpty);
   });
 
-  testWidgets('من قائمة المحادثة: «إبلاغ عن الشخص» بيبعت نوع user', (tester) async {
+  testWidgets('من قائمة الدردشة: «إبلاغ عن الشخص» بيبعت نوع user', (tester) async {
     final repo = FakeRepository(chats: [directChat()]);
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();

@@ -50,7 +50,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     debugPrint(
-        'PROBE[FAB] sheet-open=${find.text('محادثة جديدة').evaluate().isNotEmpty}');
+        'PROBE[FAB] sheet-open=${find.text('دردشة جديدة').evaluate().isNotEmpty}');
 
     final saved = find.text('الرسائل المحفوظة');
     report(tester, 'saved', saved);

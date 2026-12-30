@@ -108,7 +108,7 @@ Future<FakeRepository> _pump(WidgetTester tester, {FakeRepository? repo}) async 
 Future<void> _openChatSheet(WidgetTester tester, String name) async {
   await tester.longPress(find.text(name));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.tap(find.byTooltip('خيارات الدردشة'));
   await tester.pumpAndSettle();
 }
 
@@ -188,10 +188,10 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
-    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsNothing);
+    expect(find.text('مفيش دردشات ولا جهات اتصال ولا رسائل'), findsNothing);
     await t.enterText(find.byType(TextField), 'زززز');
     await t.pumpAndSettle();
-    expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsOneWidget);
+    expect(find.text('مفيش دردشات ولا جهات اتصال ولا رسائل'), findsOneWidget);
   });
 
   testWidgets('زر مسح النص بيرجّع القايمة كاملة', (t) async {
@@ -209,7 +209,7 @@ void main() {
     expect(t.widget<TextField>(find.byType(TextField)).controller?.text, '');
   });
 
-  testWidgets('صف المحادثة بيفتح المحادثة الصح', (t) async {
+  testWidgets('صف الدردشة بيفتح الدردشة الصح', (t) async {
     await _pump(t);
     await t.tap(find.text('منى'));
     await t.pumpAndSettle();
@@ -217,7 +217,7 @@ void main() {
     expect(screen.chat.id, 'c2');
   });
 
-  testWidgets('الضغط المطول بيفتح منيو المحادثة', (t) async {
+  testWidgets('الضغط المطول بيفتح منيو الدردشة', (t) async {
     await _pump(t);
     await _openChatSheet(t, 'منى');
     // البند الحقيقي في منيو المحادثة (مش «كتم» المجردة) — وله قائمة فرعية.
@@ -232,15 +232,15 @@ void main() {
     expect(find.textContaining(':' ), findsWidgets);
   });
 
-  testWidgets('زر المحادثة الجديدة بيفتح الشيت', (t) async {
+  testWidgets('زر الدردشة الجديدة بيفتح الشيت', (t) async {
     await _pump(t);
     await t.tap(find.byKey(const Key('new_chat_fab')));
     await t.pumpAndSettle();
-    expect(find.text('محادثة جديدة'), findsWidgets);
+    expect(find.text('دردشة جديدة'), findsWidgets);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('نتيجة بحث رسالة بتفتح المحادثة الصح على الرسالة', (t) async {
+  testWidgets('نتيجة بحث رسالة بتفتح الدردشة الصح على الرسالة', (t) async {
     final ChatMessage m = ChatMessage(
       id: 'm42',
       chatId: 'c2',

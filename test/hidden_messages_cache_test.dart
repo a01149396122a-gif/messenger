@@ -64,7 +64,7 @@ void main() {
     expect((await LocalMessageStore().load('chat-1')).length, 2);
   });
 
-  test('مسح المحادثة بيمسح الطقم معاها', () async {
+  test('مسح الدردشة بيمسح الطقم معاها', () async {
     final store = LocalMessageStore();
     await store.save('chat-1', two());
     await store.addHidden('chat-1', <String>['m1']);
@@ -88,7 +88,7 @@ void main() {
     expect(hidden.contains('id-${ids.length - 1}'), isTrue);
   });
 
-  testWidgets('فتح المحادثة: الرسالة المخفية مش بترجع من الكاش',
+  testWidgets('فتح الدردشة: الرسالة المخفية مش بترجع من الكاش',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(412, 800);

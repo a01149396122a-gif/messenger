@@ -463,12 +463,12 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
                       builder: (_) => AdminChatViewerScreen(
                         admin: widget.admin!,
                         chatId: report.chatId!,
-                        title: 'محادثة البلاغ',
+                        title: 'دردشة البلاغ',
                       ),
                     ),
                   ),
                   icon: const Icon(Icons.forum_outlined, size: Sizes.iconSm),
-                  label: const Text('افتح المحادثة'),
+                  label: const Text('افتح الدردشة'),
                 ),
               if (busy) ...<Widget>[
                 const SizedBox(width: Space.u12),

@@ -71,7 +71,7 @@ class _ShareTargetSheetState extends State<_ShareTargetSheet> {
               controller: _search,
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
-                hintText: 'دوّر على محادثة',
+                hintText: 'دوّر على دردشة',
                 prefixIcon: Icon(Icons.search, size: Sizes.iconMd),
                 isDense: true,
               ),
@@ -81,7 +81,7 @@ class _ShareTargetSheetState extends State<_ShareTargetSheet> {
           Expanded(
             child: chats.isEmpty
                 ? Center(
-                    child: Text('مفيش محادثة بالاسم ده',
+                    child: Text('مفيش دردشة بالاسم ده',
                         style: context.typography.meta),
                   )
                 : ListView.builder(

@@ -91,7 +91,7 @@ void main() {
     expect(find.text('رسايل'), findsNothing, reason: 'الهيدر بقى شريط تحديد');
   });
 
-  testWidgets('M3 تحديد كمقروء على أكتر من محادثة',
+  testWidgets('M3 تحديد كمقروء على أكتر من دردشة',
       (WidgetTester tester) async {
     final repo = await _pump(tester);
     await tester.longPress(find.text('سارة'));
@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('حذف'));
     await tester.pumpAndSettle();
-    expect(find.text('تمسح ٢ محادثات؟'), findsOneWidget);
+    expect(find.text('تمسح ٢ دردشات؟'), findsOneWidget);
     await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('clearChat')), isFalse,
@@ -177,15 +177,15 @@ void main() {
     expect(repo.calls.any((String c) => c.contains('Archive')), isFalse);
   });
 
-  testWidgets('M9 «خيارات المحادثة» بتظهر مع صف واحد بس',
+  testWidgets('M9 «خيارات الدردشة» بتظهر مع صف واحد بس',
       (WidgetTester tester) async {
     await _pump(tester);
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('خيارات المحادثة'), findsOneWidget);
+    expect(find.byTooltip('خيارات الدردشة'), findsOneWidget);
     await tester.tap(find.text('منى'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('خيارات المحادثة'), findsNothing,
+    expect(find.byTooltip('خيارات الدردشة'), findsNothing,
         reason: 'الشيت المفرد مالوش معنى مع أكتر من صف');
   });
 }

@@ -113,7 +113,7 @@ void main() {
   });
 
   group('الحظر وفك الحظر', () {
-    testWidgets('المحظور بتختفي محادثته من القايمة، وبترجع بعد فك الحظر',
+    testWidgets('المحظور بتختفي دردشته من القايمة، وبترجع بعد فك الحظر',
         (tester) async {
       tester.view.physicalSize = const Size(412, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -133,17 +133,17 @@ void main() {
 
       await openList();
       expect(find.text('آخر رسالة'), findsWidgets,
-          reason: 'قبل الحظر المحادثة ظاهرة');
+          reason: 'قبل الحظر الدردشة ظاهرة');
 
       repo.blocked.add('friend');
       await openList();
       expect(find.text('آخر رسالة'), findsNothing,
-          reason: 'محادثة المحظور مش بتظهر في القايمة');
+          reason: 'دردشة المحظور مش بتظهر في القايمة');
 
       repo.blocked.clear();
       await openList();
       expect(find.text('آخر رسالة'), findsWidgets,
-          reason: 'بعد فك الحظر المحادثة رجعت');
+          reason: 'بعد فك الحظر الدردشة رجعت');
     });
   });
 
@@ -200,7 +200,7 @@ void main() {
       expect(repo.savedPrivacyFields, contains('default_disappearing_seconds'));
     });
 
-    test('السيرفر بيطبّق الافتراضي وقت إنشاء المحادثة', () {
+    test('السيرفر بيطبّق الافتراضي وقت إنشاء الدردشة', () {
       final String sql = _sql('patch_132_default_disappearing.sql');
       // تريجر على الإدخال في chats — مش على الواجهة.
       expect(sql.contains('function public.tg_chat_default_disappearing'),
@@ -211,7 +211,7 @@ void main() {
           isTrue,
           reason: 'التريجر لازم يكون before insert على chats');
       expect(sql.contains('where ps.user_id = new.created_by'), isTrue,
-          reason: 'الافتراضي بيتقرا من صاحب المحادثة');
+          reason: 'الافتراضي بيتقرا من صاحب الدردشة');
       // المسارين اللي بيعملوا محادثة جديدة لازم يسيحوا العمود فاضي،
       // وإلا التريجر مش هيلاقي 0 ومش هيطبّق الافتراضي.
       final String schema = _sql('000a_schema.sql');
@@ -274,7 +274,7 @@ void main() {
       expect(find.text('الرسائل المختفية الافتراضية'), findsOneWidget);
     });
 
-    testWidgets('تغيير المدة الافتراضية مابيلمسش المحادثات الموجودة',
+    testWidgets('تغيير المدة الافتراضية مابيلمسش الدردشات الموجودة',
         (tester) async {
       // واتساب: الافتراضي بيتطبق على المحادثات الجديدة بس. لو الشاشة نادت
       // setChatDisappearing على محادثة موجودة، ده كسر للقاعدة.
@@ -298,7 +298,7 @@ void main() {
       expect(
           repo.calls.where((String c) => c.startsWith('setChatDisappearing')),
           isEmpty,
-          reason: 'مفيش أي محادثة موجودة اتغيّر إعدادها');
+          reason: 'مفيش أي دردشة موجودة اتغيّر إعدادها');
     });
 
     test('السيرفر بيطبّق الافتراضي على الإنشاء بس — مفيش أي كتابة على الموجود',
@@ -322,7 +322,7 @@ void main() {
             'patch_138_privacy_default_disappearing_grant.sql',
             'patch_138_privacy_default_disappearing_grant_ROLLBACK.sql',
           ],
-          reason: 'أي ملف تاني بيلمس الافتراضي = احتمال تطبيقه على محادثات موجودة');
+          reason: 'أي ملف تاني بيلمس الافتراضي = احتمال تطبيقه على دردشات موجودة');
 
       final String sql = _sql('patch_132_default_disappearing.sql');
       // تريجر الإدخال بس: مفيش update ولا after update.

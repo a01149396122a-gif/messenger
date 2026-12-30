@@ -50,7 +50,7 @@ class _StarredScreenState extends State<StarredScreen> {
       if (chat == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('المحادثة دي مش موجودة — ممكن تكون اتمسحت.')),
+              content: Text('الدردشة دي مش موجودة — ممكن تكون اتمسحت.')),
         );
         return;
       }
@@ -125,7 +125,7 @@ class _StarredScreenState extends State<StarredScreen> {
                         'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
                     isError: _error != null,
                     actionLabel:
-                        _error == null ? 'ارجع للمحادثات' : 'جرّب تاني',
+                        _error == null ? 'ارجع للدردشات' : 'جرّب تاني',
                     onAction: _error == null
                         ? () => Navigator.of(context).maybePop()
                         : _load,

@@ -11,7 +11,7 @@ void main() {
     await pumpDesign(
       tester,
       AppHeader(
-        title: 'المحادثات',
+        title: 'الدردشات',
         onBack: () {},
         actions: <AppHeaderAction>[
           AppHeaderAction(icon: Icons.search, onPressed: () {}, tooltip: 'بحث'),
@@ -28,7 +28,7 @@ void main() {
     expect(backTarget.width, Sizes.touchTargetMin);
     expect(backTarget.height, Sizes.touchTargetMin);
 
-    final title = tester.widget<Text>(find.text('المحادثات'));
+    final title = tester.widget<Text>(find.text('الدردشات'));
     expect(title.style?.fontSize, 16);
     expect(title.style?.fontWeight, FontWeight.w600);
     final bar = tester.widget<Container>(
@@ -155,7 +155,7 @@ void main() {
     await pumpDesign(
       tester,
       AppHeader(
-        title: 'المحادثات',
+        title: 'الدردشات',
         search: AppHeaderSearch(
           controller: controller,
           onClose: () => closed++,
@@ -164,7 +164,7 @@ void main() {
     );
 
     expect(find.byType(TextField), findsOneWidget);
-    expect(find.text('المحادثات'), findsNothing);
+    expect(find.text('الدردشات'), findsNothing);
     expect(find.byIcon(Icons.close), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.close));

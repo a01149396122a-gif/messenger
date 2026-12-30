@@ -259,7 +259,7 @@ void main() {
         store.calls.firstWhere((c) => c.startsWith('reorder:')));
   });
 
-  testWidgets('ضغطة الملصق بترجّعه للمحادثة من غير ما تسجّله في الأخيرة',
+  testWidgets('ضغطة الملصق بترجّعه للدردشة من غير ما تسجّله في الأخيرة',
       (tester) async {
     final store = _FakeStore(packs: const <StickerPack>[_packA, _packB]);
     final recents = RecentStickersStore();

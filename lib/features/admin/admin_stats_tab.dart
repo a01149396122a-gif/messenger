@@ -93,7 +93,7 @@ class _AdminStatsTabState extends State<AdminStatsTab> {
         SettingsCard(
           children: <Widget>[
             _row(context, Icons.people_alt_rounded, 'المستخدمين', stats.users),
-            _row(context, Icons.forum_rounded, 'المحادثات', stats.chats),
+            _row(context, Icons.forum_rounded, 'الدردشات', stats.chats),
             _row(context, Icons.chat_rounded, 'الرسايل', stats.messages),
             _row(context, Icons.flag_rounded, 'بلاغات معلّقة',
                 stats.pendingReports),

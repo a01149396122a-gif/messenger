@@ -154,7 +154,7 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
         children: <Widget>[
           Text(
             widget.subtitle ??
-                'التطبيق للأصحاب بس دلوقتي. اكتب الكود اللي وصلك وهتقدر تبدأ محادثات.',
+                'التطبيق للأصحاب بس دلوقتي. اكتب الكود اللي وصلك وهتقدر تبدأ دردشات.',
             style: context.typography.subtitle.copyWith(
               color: context.colors.textSecondary,
             ),
@@ -186,7 +186,7 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
             // «بعدين» مش خيار محايد: من غير تفعيل، البحث عن مستخدم
             // بيرجع صفر نتايج وبدء محادثة أو مجموعة بيفشل. بنقول ده صريح
             // بدل ما المستخدم يدوس ويقع في شاشة معطّلة وهو مش فاهم.
-            'لحد ما تفعّل الكود، مش هتقدر تبدأ محادثة أو تعمل مجموعة. '
+            'لحد ما تفعّل الكود، مش هتقدر تبدأ دردشة أو تعمل مجموعة. '
             'تقدر تدخله من الإعدادات في أي وقت.',
             style: context.texts.bodySmall?.copyWith(
               color: context.colors.accentGold,
@@ -197,7 +197,7 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
           Text(
             // «الكود لكل محادثة ولا مرة واحدة؟» كان سؤال مفتوح. الحقيقة:
             // بيتفعّل مرة واحدة على الحساب، وبعدها تقدر تبدأ محادثات.
-            'الكود بيتفعّل مرة واحدة على حسابك. بعد كده تقدر تبدأ محادثات '
+            'الكود بيتفعّل مرة واحدة على حسابك. بعد كده تقدر تبدأ دردشات '
             'من غير كود.',
             style: context.texts.bodySmall?.copyWith(
               color: context.colors.textSecondary,

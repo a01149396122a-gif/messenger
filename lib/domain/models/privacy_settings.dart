@@ -38,7 +38,7 @@ String privacyScopeLabel(PrivacyScope scope) {
 String? statusAudienceLabel(String raw) {
   switch (raw) {
     case 'everyone':
-      return 'الحالة هتظهر لكل اللي بينك وبينهم محادثة';
+      return 'الحالة هتظهر لكل اللي بينك وبينهم دردشة';
     case 'contacts':
       // القاعدة قائمة يديرها المستخدم بنفسه، مش قائمة جهات الاتصال:
       // قبل كده كان بيقرا إن حالته هتوصل لأصحابه وهو لسه ما اختارش حد،

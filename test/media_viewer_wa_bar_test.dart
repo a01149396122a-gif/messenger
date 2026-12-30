@@ -121,14 +121,14 @@ void main() {
     expect(star, lessThan(200), reason: 'الأيقونات كلها على الشمال');
   });
 
-  testWidgets('اسم المحادثة الطويل بيتقص بنقط من غير قوس معلّق',
+  testWidgets('اسم الدردشة الطويل بيتقص بنقط من غير قوس معلّق',
       (tester) async {
     // «وصف المعان (أنت)» مع ellipsis افتراضي كان بيطلع «وصف المعان (…»
     // بقوس فاتح لوحده.
     await pump(
       tester,
       size: const Size(800, 900),
-      chatTitle: 'وصف المعان (أنت) ومحادثة تانية طويلة أوي على الشريط',
+      chatTitle: 'وصف المعان (أنت) ودردشة تانية طويلة أوي على الشريط',
     );
     final Text title =
         tester.widget<Text>(find.textContaining('وصف المعان').first);
@@ -139,7 +139,7 @@ void main() {
     expect(find.text('١ من ٢'), findsOneWidget);
   });
 
-  testWidgets('اسم محادثة قصير بيظهر كامل', (tester) async {
+  testWidgets('اسم دردشة قصير بيظهر كامل', (tester) async {
     await pump(tester, size: const Size(800, 900), chatTitle: 'وصف المعان');
     expect(find.text('وصف المعان'), findsOneWidget);
   });

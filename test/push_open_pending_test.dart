@@ -8,7 +8,7 @@ import 'package:messenger/data/push_service.dart';
 /// استهلكت الحدث، فأول ما القايمة تتبني من جديد (خروج ودخول، أو إعادة بناء
 /// الشجرة) التطبيق يفتح محادثة قديمة من غير ما المستخدم يدوس حاجة.
 void main() {
-  test('القايمة مفتوحة: الحدث بيوصلها ومفيش محادثة معلّقة', () async {
+  test('القايمة مفتوحة: الحدث بيوصلها ومفيش دردشة معلّقة', () async {
     final push = PushService.instance;
     final seen = <String>[];
     final sub = push.chatOpens.listen(seen.add);
@@ -22,7 +22,7 @@ void main() {
     await sub.cancel();
   });
 
-  test('التطبيق كان مقفول: المحادثة بتتخزّن لحد ما القايمة تفتح', () async {
+  test('التطبيق كان مقفول: الدردشة بتتخزّن لحد ما القايمة تفتح', () async {
     final push = PushService.instance;
 
     push.openChat('c2');

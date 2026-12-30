@@ -2153,7 +2153,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         Space.u8,
       ),
       child: Text(
-        'لم يتم العثور على رسائل',
+        'مفيش رسائل',
         key: const Key('chat-search-empty'),
         textAlign: TextAlign.center,
         style: context.texts.bodyMedium?.copyWith(
@@ -2803,7 +2803,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تمسح المحادثة؟'),
+        title: const Text('تمسح الدردشة؟'),
         content: const Text(
             'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
         actions: [
@@ -3268,7 +3268,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         _blockedIds.add(other);
         _otherBlocked = true;
       });
-      _toast('اتحظر — المحادثة هتختفي من القايمة');
+      _toast('اتحظر — الدردشة هتختفي من القايمة');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -3863,8 +3863,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         title: Text(blocking ? 'حظر $name؟' : 'إلغاء حظر $name؟'),
         content: Text(
           blocking
-              ? 'مش هيقدر يبعتلك رسايل، والمحادثة دي هتختفي من القايمة. تقدر ترجع في أي وقت من الإعدادات.'
-              : 'هتقدر تتكلموا تاني والمحادثة هترجع للقايمة.',
+              ? 'مش هيقدر يبعتلك رسايل، والدردشة دي هتختفي من القايمة. تقدر ترجع في أي وقت من الإعدادات.'
+              : 'هتقدر تتكلموا تاني والدردشة هترجع للقايمة.',
           style: context.typography.body,
         ),
         actions: <Widget>[
@@ -3899,7 +3899,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         // الحظر مابيقفلش المحادثة: بتفضل مفتوحة للقراءة، وشريط فوق
         // بيقول إنك حظرته، ومربع الكتابة مقفول. ده اللي واتساب بيعمله —
         // الخروج من الشات بيسيب المستخدم مش فاهم حصل إيه.
-        _toast('اتحظر — المحادثة هتختفي من القايمة');
+        _toast('اتحظر — الدردشة هتختفي من القايمة');
       } else {
         await widget.repository.unblockUser(other);
         if (!mounted) return;
@@ -4588,7 +4588,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       _toast(
         rate != null
             ? 'السيرفر مشغول شوية — ${rate.message}'
-            : 'مش قادر أحمّل المحادثات — ${AppFailure.from(e).message}',
+            : 'مش قادر أحمّل الدردشات — ${AppFailure.from(e).message}',
         actionLabel: 'حاول تاني',
         onAction: () => unawaited(_forwardMessage(message)),
       );
@@ -4597,7 +4597,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     chats = chats.where((c) => c.id != widget.chat.id && c.canWrite).toList();
     if (!mounted) return;
     if (chats.isEmpty) {
-      _toast('مفيش محادثة تانية تحوّلها');
+      _toast('مفيش دردشة تانية تحوّلها');
       return;
     }
 
@@ -4696,10 +4696,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     if (!mounted) return;
     final String sentLabel = countLabel(
       sent,
-      one: 'محادثة واحدة',
-      two: 'محادثتين',
-      few: 'محادثات',
-      many: 'محادثة',
+      one: 'دردشة واحدة',
+      two: 'دردشتين',
+      few: 'دردشات',
+      many: 'دردشة',
     );
     if (failed == 0) {
       _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sentLabel');
@@ -4709,17 +4709,17 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     } else {
       final String failedLabel = countLabel(
         failed,
-        one: 'محادثة واحدة',
-        two: 'محادثتين',
-        few: 'محادثات',
-        many: 'محادثة',
+        one: 'دردشة واحدة',
+        two: 'دردشتين',
+        few: 'دردشات',
+        many: 'دردشة',
       );
       // جزء اتفرورد وجزء لأ: السطر بيقول الاتنين — كام واحد راح، والباقي
       // مشي ليه. الحجب بيتقال بكلامنا («المحادثة محظورة») مش بنص السيرفر
       // الخام، والشرط إن **كل** الفشل كان حجب: لو فيه فشل تاني معاه،
       // السبب مش واحد فالسطر العام أصدق.
       _toast(blockedFailed == failed
-          ? 'اتحوّلت لـ$sentLabel والباقي مش راح لأن المحادثة محظورة'
+          ? 'اتحوّلت لـ$sentLabel والباقي مش راح لأن الدردشة محظورة'
           : 'اتحوّلت لـ$sentLabel وفشلت في $failedLabel');
     }
   }
@@ -4779,7 +4779,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                 leading: const Icon(Icons.delete_sweep_outlined),
                 title: const Text('حذف للجميع'),
                 subtitle:
-                    const Text('هتتشال من عندك وعند كل اللي في المحادثة.'),
+                    const Text('هتتشال من عندك وعند كل اللي في الدردشة.'),
                 onTap: () =>
                     Navigator.of(dialogContext).pop(_DeleteChoice.forEveryone),
               ),
@@ -10329,7 +10329,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         const PopupMenuDivider(height: 1),
         _menuItem('mute', 'كتم الإشعارات', submenu: true),
         _menuItem('disappearing', 'الرسائل ذاتية الاختفاء'),
-        _menuItem('theme', 'سمة الدردشة'),
+        _menuItem('theme', 'مظهر الدردشة'),
         _menuItem(
           'favourite',
           ChatFavouritesStore.instance.contains(widget.chat.id)
@@ -10341,12 +10341,12 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         _menuItem('export', 'تصدير الدردشة'),
         _menuItem(
           'archive',
-          _flags.archived ? 'إعادة فتح الدردشة' : 'إغلاق الدردشة',
+          _flags.archived ? 'إلغاء الأرشفة' : 'أرشفة الدردشة',
         ),
         const PopupMenuDivider(height: 1),
         // زيادة عندنا (مش في واتساب): لينك المحادثة. كان البند الوحيد اللي
         // بيوصله، وشيله كان هيخسّر المستخدم حاجة شغالة.
-        _menuItem('copyLink', 'انسخ رابط المحادثة'),
+        _menuItem('copyLink', 'انسخ رابط الدردشة'),
         const PopupMenuDivider(height: 1),
         if (!_isSavedChat) _menuItem('report', 'الإبلاغ'),
         if (!widget.chat.isGroup)
@@ -10495,7 +10495,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     if (!mounted) return;
     _toast(created == null
         ? 'اكتب اسم للقائمة'
-        : 'اتعملت «' + created.name + '» وضفت لها المحادثة');
+        : 'اتعملت «' + created.name + '» وضفت لها الدردشة');
   }
 
   /// حوار اسم القائمة (من غير controller: الحوار بيقفل بحركة، والـcontroller
@@ -10564,7 +10564,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       out.writeln(_exportTime(at) + ' ' + sender + ': ' + body);
     }
     await Clipboard.setData(ClipboardData(text: out.toString()));
-    if (mounted) _toast('اتنسخت المحادثة كنص');
+    if (mounted) _toast('اتنسخت الدردشة كنص');
   }
 
   static String _two(int value) => value.toString().padLeft(2, '0');
@@ -10605,7 +10605,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: const Text('حذف الدردشة؟'),
-        content: const Text('المحادثة هتتشال من عندك وعند الطرف التاني.'),
+        content: const Text('الدردشة هتتشال من عندك وعند الطرف التاني.'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -10623,7 +10623,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     try {
       await widget.repository.deleteChat(widget.chat.id);
       if (!mounted) return;
-      _toast('اتحذفت المحادثة');
+      _toast('اتحذفت الدردشة');
       Navigator.of(context).maybePop();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -10643,7 +10643,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         ? webChatLink(webAppBaseUrlFrom(Uri.base), widget.chat.id)
         : 'messenger://chat/${widget.chat.id}';
     await Clipboard.setData(ClipboardData(text: link));
-    if (mounted) _toast('اتنسخ رابط المحادثة');
+    if (mounted) _toast('اتنسخ رابط الدردشة');
   }
 
   Future<void> _openChatMenu() async {
@@ -10660,7 +10660,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final String? value = await showAppMenu<String>(
       context: context,
       anchor: Rect.fromLTWH(screen.width - Space.u8 - 1, top - 1, 1, 1),
-      semanticLabel: 'خيارات المحادثة',
+      semanticLabel: 'خيارات الدردشة',
       items: _chatMenuItems(),
     );
     if (value != null) _chatMenu(value);
@@ -10714,7 +10714,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       // بيسيب ⋮ وبتحط الجرس المشطوب جنب الاسم.
       AppHeaderAction(
         icon: Icons.more_vert,
-        tooltip: 'خيارات المحادثة',
+        tooltip: 'خيارات الدردشة',
         onPressed: _openChatMenu,
       ),
     ];

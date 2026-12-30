@@ -808,7 +808,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => _open(DataStorageScreen(
                   repository: widget.repository))),
         ]),
-        _SettingsSection('الشكل والمحادثات', <Widget>[
+        _SettingsSection('الشكل والدردشات', <Widget>[
           SettingsTile(
               icon: Icons.palette_outlined,
               title: 'المظهر',
@@ -818,12 +818,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsTile(
               icon: Icons.filter_list_rounded,
               title: 'القوائم',
-              subtitle: 'شرائح قايمة المحادثات',
+              subtitle: 'شرائح قايمة الدردشات',
               onTap: () => _open(const ListsSettingsScreen())),
           SettingsTile(
               icon: Icons.chat_outlined,
-              title: 'المحادثات',
-              subtitle: 'السمة والخلفية وإعدادات الدردشة',
+              title: 'الدردشات',
+              subtitle: 'المظهر والخلفية وإعدادات الدردشة',
               onTap: () => _open(ChatsSettingsScreen(
                   repository: widget.repository))),
           SettingsTile(
@@ -879,7 +879,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsTile(
               icon: Icons.storefront_outlined,
               title: 'بيانات النشاط',
-              subtitle: 'كارت النشاط في أول المحادثة',
+              subtitle: 'كارت النشاط في أول الدردشة',
               onTap: () => _open(BusinessProfileEditScreen(
                     repository: widget.repository,
                     userId: widget.me.id,

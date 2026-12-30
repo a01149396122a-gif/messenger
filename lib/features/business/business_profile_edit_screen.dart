@@ -223,8 +223,8 @@ class _BusinessProfileEditScreenState extends State<BusinessProfileEditScreen> {
                 ),
                 const SizedBox(height: Space.u12),
                 Text(
-                  'لما تحفظ، أي حد بيفتح محادثة معاك بيشوف كارت النشاط في '
-                  'أول المحادثة: الاسم والفئة والوصف والعنوان والموقع '
+                  'لما تحفظ، أي حد بيفتح دردشة معاك بيشوف كارت النشاط في '
+                  'أول الدردشة: الاسم والفئة والوصف والعنوان والموقع '
                   'والساعات.',
                   style: context.typography.caption.copyWith(
                     color: context.colors.textSecondary,

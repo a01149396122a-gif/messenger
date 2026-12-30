@@ -114,7 +114,7 @@ void main() {
     expect(find.text('ابعتلي الملف'), findsOneWidget);
   });
 
-  testWidgets('L2 الضغط على صف بيفتح المحادثة', (WidgetTester tester) async {
+  testWidgets('L2 الضغط على صف بيفتح الدردشة', (WidgetTester tester) async {
     await _pump(tester);
     await tester.tap(find.text('منى'));
     await tester.pumpAndSettle();
@@ -142,7 +142,7 @@ void main() {
     expect(find.text('سارة'), findsNothing);
   });
 
-  testWidgets('L5 البحث بمحتوى الرسالة بيلاقي المحادثة',
+  testWidgets('L5 البحث بمحتوى الرسالة بيلاقي الدردشة',
       (WidgetTester tester) async {
     await _pump(tester);
     await _search(tester, 'نتقابل');
@@ -184,15 +184,15 @@ void main() {
     expect(find.text('إضافة حالة'), findsOneWidget);
   });
 
-  testWidgets('L11 زر إنشاء محادثة بيفتح اختيار جهة اتصال',
+  testWidgets('L11 زر إنشاء دردشة بيفتح اختيار جهة اتصال',
       (WidgetTester tester) async {
     await _pump(tester);
     // الزرار شكله مخصص ومش FloatingActionButton — بنوصله بالـtooltip.
-    final Finder compose = find.byTooltip('محادثة جديدة');
+    final Finder compose = find.byTooltip('دردشة جديدة');
     expect(compose, findsOneWidget);
     await tester.tap(compose);
     await tester.pumpAndSettle();
     // واتساب بيفتح شيت بدء محادثة جديدة.
-    expect(find.text('محادثة جديدة'), findsWidgets);
+    expect(find.text('دردشة جديدة'), findsWidgets);
   });
 }

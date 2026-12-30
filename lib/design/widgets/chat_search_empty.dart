@@ -42,7 +42,7 @@ class ChatSearchEmpty extends StatelessWidget {
             ),
             const SizedBox(height: Space.u40),
             Text(
-              'لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل',
+              'مفيش دردشات ولا جهات اتصال ولا رسائل',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,

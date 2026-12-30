@@ -14,7 +14,7 @@ void main() {
         icon: Icons.inbox_outlined,
         title: 'مفيش رسايل',
         description: 'لما حد يبعتلك رسالة هتلاقيها هنا.',
-        actionLabel: 'ابدأ محادثة',
+        actionLabel: 'ابدأ دردشة',
         onAction: () => taps++,
       ),
     );
@@ -24,7 +24,7 @@ void main() {
     expect(find.text('مفيش رسايل'), findsOneWidget);
     expect(find.text('لما حد يبعتلك رسالة هتلاقيها هنا.'), findsOneWidget);
 
-    await tester.tap(find.text('ابدأ محادثة'));
+    await tester.tap(find.text('ابدأ دردشة'));
     expect(taps, 1);
   });
 
@@ -68,7 +68,7 @@ void main() {
         icon: Icons.inbox_outlined,
         title: 'مفيش رسايل',
         description: 'لما حد يبعتلك رسالة هتلاقيها هنا.',
-        actionLabel: 'ابدأ محادثة',
+        actionLabel: 'ابدأ دردشة',
       ),
       dark: true,
       textScale: 1.5,

@@ -120,7 +120,7 @@ void main() {
     expect(find.text('حذف الرسالة'), findsOneWidget);
     expect(find.text('حذف عندي'), findsOneWidget);
     expect(find.text('حذف للجميع'), findsNothing,
-        reason: 'رسالة مش بتاعتي في محادثة فردية: الاختيار يختفي مش يفشل');
+        reason: 'رسالة مش بتاعتي في دردشة فردية: الاختيار يختفي مش يفشل');
     await tester.pump(const Duration(seconds: 91));
   });
 }

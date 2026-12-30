@@ -618,7 +618,7 @@ class B2MediaStorage implements MediaStorage {
       }
       if (error.status == 415 && code == 'unsupported_type') {
         throw const MediaUploadRejected(
-          'النوع ده مش مسموح في المحادثة. جرّب صورة أو ملف تاني.',
+          'النوع ده مش مسموح في الدردشة. جرّب صورة أو ملف تاني.',
         );
       }
       if (error.status == 403) {
@@ -628,7 +628,7 @@ class B2MediaStorage implements MediaStorage {
         }
         if (code == 'storage_cap_exceeded') throw const MediaStorageFull();
         throw const MediaUploadRejected(
-            'مش مسموح لك ترفع ملفات في المحادثة دي.');
+            'مش مسموح لك ترفع ملفات في الدردشة دي.');
       }
       rethrow;
     }

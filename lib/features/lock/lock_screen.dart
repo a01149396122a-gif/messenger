@@ -212,7 +212,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                               horizontal: context.spacing.xl),
                           child: Text(
                             _recovering
-                                ? 'اكتب كلمة سر حسابك عشان تفتح التطبيق من غير الرقم السري. محادثاتك هتفضل زي ما هي.'
+                                ? 'اكتب كلمة سر حسابك عشان تفتح التطبيق من غير الرقم السري. دردشاتك هتفضل زي ما هي.'
                                 : 'اكتب الرقم السري عشان تفتح التطبيق',
                             textAlign: TextAlign.center,
                             style: context.typography.subtitle

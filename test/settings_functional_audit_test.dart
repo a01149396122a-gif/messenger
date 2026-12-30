@@ -129,7 +129,7 @@ void main() {
     await openRow('الإشعارات', NotificationsSettingsScreen);
     await openRow('البيانات والتخزين', DataStorageScreen);
     await openRow('المظهر', AppearanceScreen);
-    await openRow('المحادثات', ChatsSettingsScreen);
+    await openRow('الدردشات', ChatsSettingsScreen);
     await openRow('قفل التطبيق', AppLockSettingsScreen);
   });
 
@@ -301,7 +301,7 @@ void main() {
         reason: 'السويتش لازم يقلب إعداد الحركة');
   });
 
-  testWidgets('زرار معاينة المحادثة بيفتح شيت', (tester) async {
+  testWidgets('زرار معاينة الدردشة بيفتح شيت', (tester) async {
     await _pump(tester, ChatThemeDefaultsScreen(repository: _repository()),
         height: 2400);
     final preview = find.text('معاينة');
@@ -314,7 +314,7 @@ void main() {
         reason: 'المعاينة لازم تفتح شيت مش تبقى زرار ميت');
   });
 
-  testWidgets('اختيار خلفية محادثة بيتحفظ في التخزين', (tester) async {
+  testWidgets('اختيار خلفية دردشة بيتحفظ في التخزين', (tester) async {
     await _pump(tester, ChatThemeDefaultsScreen(repository: _repository()),
         height: 2400);
     final swatches = find.descendant(

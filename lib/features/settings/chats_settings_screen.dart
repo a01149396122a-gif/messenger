@@ -50,7 +50,7 @@ class ChatsSettingsScreen extends StatelessWidget {
     final AppSettingsStore store = AppSettingsStore.instance;
     return BlockSemantics(
       child: Scaffold(
-        appBar: const SettingsAppBar('المحادثات', divider: true),
+        appBar: const SettingsAppBar('الدردشات', divider: true),
         body: DesktopSettingsBody(
           child: SettingsScrollFade(
             child: ListView(
@@ -63,14 +63,14 @@ class ChatsSettingsScreen extends StatelessWidget {
                       valueListenable: ThemeModeService.instance.mode,
                       builder: (context, mode, _) => SettingsTile(
                         icon: Icons.palette_outlined,
-                        title: 'السمة',
+                        title: 'المظهر',
                         value: themeLabel(mode),
                         onTap: () => _push(context, const AppearanceScreen()),
                       ),
                     ),
                     SettingsTile(
                       icon: Icons.chat_bubble_outline_rounded,
-                      title: 'السمة الافتراضية للدردشة',
+                      title: 'المظهر الافتراضي للدردشة',
                       onTap: () => _push(
                         context,
                         ChatThemeDefaultsScreen(repository: repository),
@@ -235,7 +235,7 @@ class _ChatThemeDefaultsScreenState extends State<ChatThemeDefaultsScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-        appBar: const SettingsAppBar('السمة الافتراضية للدردشة', divider: true),
+        appBar: const SettingsAppBar('المظهر الافتراضي للدردشة', divider: true),
         body: DesktopSettingsBody(
           child: SettingsScrollFade(
             child: ListView(
@@ -244,7 +244,7 @@ class _ChatThemeDefaultsScreenState extends State<ChatThemeDefaultsScreen> {
                 vertical: Space.u12,
               ),
               children: <Widget>[
-                const SettingsSectionLabel('خلفية المحادثات'),
+                const SettingsSectionLabel('خلفية الدردشات'),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
                   // شبكة ٣×٣ ثابتة على أي عرض: العرض الأقصى = ٣ سواتش +
@@ -280,7 +280,7 @@ class _ChatThemeDefaultsScreenState extends State<ChatThemeDefaultsScreen> {
                     0,
                   ),
                   child: Text(
-                    'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
+                    'الخلفية دي على الجهاز ده، وكل دردشة ملها خلفية خاصة.',
                     style: context.texts.bodySmall,
                   ),
                 ),
@@ -294,7 +294,7 @@ class _ChatThemeDefaultsScreenState extends State<ChatThemeDefaultsScreen> {
                   // المعاينة زرار: بتفتح معاينة محادثة بالخلفية المختارة.
                   child: Semantics(
                     button: true,
-                    label: 'معاينة المحادثة بالخلفية المختارة',
+                    label: 'معاينة الدردشة بالخلفية المختارة',
                     child: InkWell(
                       onTap: _openPreview,
                       borderRadius: BorderRadius.circular(context.radii.lg),
@@ -408,7 +408,7 @@ class ChatFontSizeScreen extends StatelessWidget {
                       0,
                     ),
                     child: Text(
-                      'الحجم بيخص المحادثات على الجهاز ده.',
+                      'الحجم بيخص الدردشات على الجهاز ده.',
                       style: context.texts.bodySmall,
                     ),
                   ),
@@ -536,7 +536,7 @@ class _ChatPreviewSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text('معاينة المحادثة', style: context.texts.titleLarge),
+              Text('معاينة الدردشة', style: context.texts.titleLarge),
               SizedBox(height: context.spacing.md),
               _WallpaperPreview(
                 wallpaper: wallpaper,
@@ -550,7 +550,7 @@ class _ChatPreviewSheet extends StatelessWidget {
               ),
               SizedBox(height: context.spacing.md),
               Text(
-                'المعاينة تقريبية — الشكل النهائي في المحادثة نفسها.',
+                'المعاينة تقريبية — الشكل النهائي في الدردشة نفسها.',
                 style: context.texts.bodySmall,
               ),
             ],

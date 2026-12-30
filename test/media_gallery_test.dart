@@ -126,13 +126,13 @@ void main() {
     expect(repository.calls, contains('loadGallery:image:seq:91'));
   });
 
-  testWidgets('محادثة فاضية بتقول مفيش صور', (tester) async {
+  testWidgets('دردشة فاضية بتقول مفيش صور', (tester) async {
     final repository = repositoryWith(<ChatMessage>[
       media(id: 'link-1', seq: 1, type: 'text', content: 'https://example.com'),
     ]);
 
     await openGallery(tester, repository);
 
-    expect(find.text('مفيش صور في المحادثة دي'), findsOneWidget);
+    expect(find.text('مفيش صور في الدردشة دي'), findsOneWidget);
   });
 }

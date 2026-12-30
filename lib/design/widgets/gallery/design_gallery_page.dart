@@ -76,7 +76,7 @@ class DesignGalleryBody extends StatelessWidget {
         ),
       ),
       _Section(
-        title: 'صف المحادثة',
+        title: 'صف الدردشة',
         child: Column(
           children: <Widget>[
             ChatRow(
@@ -200,7 +200,7 @@ class DesignGalleryBody extends StatelessWidget {
             ),
             const SizedBox(height: Space.u8),
             AppHeader(
-              title: 'المحادثات',
+              title: 'الدردشات',
               onBack: () {},
               actions: <AppHeaderAction>[
                 AppHeaderAction(
@@ -221,9 +221,9 @@ class DesignGalleryBody extends StatelessWidget {
           height: Space.u140 + Space.u108,
           child: EmptyState(
             icon: Icons.chat_bubble_outline,
-            title: 'مفيش محادثات لسه',
-            description: 'ابدأ محادثة جديدة وهتلاقي كل رسايلك هنا.',
-            actionLabel: 'محادثة جديدة',
+            title: 'مفيش دردشات لسه',
+            description: 'ابدأ دردشة جديدة وهتلاقي كل رسايلك هنا.',
+            actionLabel: 'دردشة جديدة',
             onAction: () {},
           ),
         ),

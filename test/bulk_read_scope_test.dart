@@ -66,7 +66,7 @@ Future<bool> hasClearedMark(String chatId) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('«تحديد كمقروء» مابيسجّلش cleared_seq ومابيفضّيش المحادثة',
+  testWidgets('«تحديد كمقروء» مابيسجّلش cleared_seq ومابيفضّيش الدردشة',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await open(tester, <ChatSummary>[row('c1', 'خالد')]);
@@ -79,7 +79,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(await hasClearedMark('c1'), isFalse,
-        reason: '«تحديد كمقروء» علّم المحادثة ممسوحة محليًا');
+        reason: '«تحديد كمقروء» علّم الدردشة ممسوحة محليًا');
   });
 
   testWidgets('عدّاد «غير مقروءة» مابيعدّش المؤرشفة', (WidgetTester tester) async {
@@ -100,7 +100,7 @@ void main() {
     // العدد الظاهر على الشريحة = مجموع غير المقروء للظاهر بس. قبل الإصلاح
     // كان بيجمع الاتنين.
     expect(find.text('غير مقروءة ٥'), findsNothing,
-        reason: 'العدّاد لسه بيجمع كل المحادثات');
+        reason: 'العدّاد لسه بيجمع كل الدردشات');
     // الظاهر بس: «خالد» عندها ٢.
     expect(find.text('غير مقروءة ٢'), findsWidgets,
         reason: 'العدّاد مش محسوب على الظاهر');

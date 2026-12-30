@@ -302,15 +302,15 @@ void main() {
     final r = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
     await pumpChat(t, r);
     final searchIconInHeader = find.byIcon(Icons.search).evaluate().length;
-    final headerMenu = find.byTooltip('خيارات المحادثة');
+    final headerMenu = find.byTooltip('خيارات الدردشة');
     var menuHasSearch = false;
     var searchBarOpened = false;
     if (headerMenu.evaluate().isNotEmpty) {
       await t.tap(headerMenu.first, warnIfMissed: false);
       await _settle(t);
-      menuHasSearch = find.text('بحث في المحادثة').evaluate().isNotEmpty;
+      menuHasSearch = find.text('بحث في الدردشة').evaluate().isNotEmpty;
       if (menuHasSearch) {
-        await t.tap(find.text('بحث في المحادثة').last, warnIfMissed: false);
+        await t.tap(find.text('بحث في الدردشة').last, warnIfMissed: false);
         await _settle(t);
         searchBarOpened = find.byType(TextField).evaluate().isNotEmpty;
         final shown = <String>[
@@ -331,7 +331,7 @@ void main() {
   testWidgets('probe: «تحديد رسايل» من ⋮ بيفتح وضع التحديد', (t) async {
     final r = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
     await pumpChat(t, r);
-    final headerMenu = find.byTooltip('خيارات المحادثة');
+    final headerMenu = find.byTooltip('خيارات الدردشة');
     var inMenu = false;
     var selectionMode = false;
     if (headerMenu.evaluate().isNotEmpty) {

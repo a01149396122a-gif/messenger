@@ -185,7 +185,7 @@ void main() {
     await _pump(tester);
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.tap(find.byTooltip('خيارات الدردشة'));
     await tester.pumpAndSettle();
     // الليبل في الكود «إضافة إلى المفضلة» (`chat_list_screen.dart:887`).
     await tester.tap(find.text('إضافة إلى المفضلة'));

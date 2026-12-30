@@ -44,7 +44,7 @@ void main() {
     expect(await SavedChat.loadId('me'), isNull);
   });
 
-  test('بعد الحفظ: الاسم يتغيّر والمحادثة تفضل هي هي', () async {
+  test('بعد الحفظ: الاسم يتغيّر والدردشة تفضل هي هي', () async {
     await SavedChat.remember('me', 'chat-1');
     expect(await SavedChat.loadId('me'), 'chat-1');
     // الاسم اتغيّر — ولسه محفوظات بالـid.
@@ -65,7 +65,7 @@ void main() {
     expect(SavedChat.isSaved(_chat(id: 'chat-7', title: 'أي اسم'), 'me'), isTrue);
   });
 
-  test('محادثة مش جروب بعضو واحد مش محفوظات', () async {
+  test('دردشة مش جروب بعضو واحد مش محفوظات', () async {
     await SavedChat.remember('me', 'chat-1');
     expect(SavedChat.isSaved(_chat(member: 'friend'), 'me'), isFalse);
   });

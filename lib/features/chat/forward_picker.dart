@@ -235,7 +235,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
               controller: _search,
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
-                hintText: 'دوّر على محادثة',
+                hintText: 'دوّر على دردشة',
                 prefixIcon: Icon(Icons.search, size: 20),
                 isDense: true,
               ),
@@ -247,7 +247,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                 ? Center(
                     child: Text(
                         widget.contacts.isEmpty
-                            ? 'مفيش محادثة بالاسم ده'
+                            ? 'مفيش دردشة بالاسم ده'
                             : 'مفيش نتايج بالاسم ده',
                         style: context.typography.meta),
                   )
@@ -259,7 +259,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                           _contactTile(context, person),
                       ],
                       if (chats.isNotEmpty) ...<Widget>[
-                        _sectionHeader(context, 'محادثات'),
+                        _sectionHeader(context, 'دردشات'),
                         for (final ChatSummary chat in chats)
                           _chatTile(context, chat),
                       ],
@@ -309,7 +309,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                       label: Text(
                         _anyPicked
                             ? 'حوّل (${Ar.number(_picked.length + _pickedPeople.length)})'
-                            : 'اختار محادثة',
+                            : 'اختار دردشة',
                       ),
                     ),
                   ),
