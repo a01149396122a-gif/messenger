@@ -1,0 +1,53 @@
+name: canary (البوابة بتفشل لما لازم تفشل؟)
+
+# الغرض الوحيد: إثبات إن بوابة التست **بتفشل** لما فيه تست فاشل.
+# الرن الناجح هنا = البوابة شغالة (لأننا عكسنا النتيجة).
+# الرن الفاشل هنا = **البوابة مكسورة** — لأنه معناها إن الكناري عدّى وهو مفعّل.
+#
+# ٥ أعطال في البوابة في يوم واحد، وكلهم كانوا بيبانوا كـsuccess. الفحص
+# المجدول ده هو اللي يمنع التكرار بدل ما نعتمد على إن حد يفتكر.
+
+on:
+  schedule:
+    # كل أحد ٠٤:٠٠ UTC (٠٦:٠٠ القاهرة)
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+env:
+  TZ: Africa/Cairo
+
+jobs:
+  canary-must-fail:
+    name: الكناري لازم يفشل — لو عدّى يبقى البوابة مكسورة
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Dependencies
+        run: flutter pub get
+      - name: الكناري مفعّل — النتيجة معكوسة
+        run: |
+          set +e
+          MESSENGER_CI_CANARY=1 flutter test test/ci_canary_test.dart 2>&1 | tee /tmp/canary.log
+          rc=${PIPESTATUS[0]}
+          echo "exit=$rc"
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::البوابة مكسورة: الكناري عدّى وهو مفعّل. أي رن أخضر بعد كده مش ضمان."
+            {
+              echo "### 🔴 البوابة مكسورة"
+              echo ""
+              echo "الكناري المفروض يفشل، وعدّى. يعني بوابة التست بتقول success"
+              echo "من غير ما تفحص. **أي رن أخضر النهاردة مش ضمان.**"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "الكناري فشل زي المتوقع — البوابة بتفرّق بين الفشل والنجاح. ✓"
+          {
+            echo "### ✅ البوابة شغالة"
+            echo ""
+            echo "الكناري فشل زي المتوقع، والبازلاين/بوابة الفشل اشتغلوا."
+          } >> "$GITHUB_STEP_SUMMARY"
