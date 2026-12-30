@@ -203,7 +203,12 @@ jobs:
       group: test-full-${{ github.ref }}
       cancel-in-progress: false
     steps:
+      # fetch-depth: 0 مقصود: بوابة الفشل بتقارن سقف العدد باللي على
+      # origin/main. من غير التاريخ الكامل المقارنة مش بتتم، وهي بتطبع
+      # تنبيه بس — يعني «السقف بينزل بس» تبقى اتفاق مش فحص.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
