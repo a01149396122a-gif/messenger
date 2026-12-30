@@ -28,6 +28,7 @@ import '../../design/widgets/keyboard_shortcut_scope.dart';
 import '../../design/widgets/app_menu.dart';
 import '../../design/widgets/wa_date_picker.dart';
 import '../../design/numerals.dart';
+import 'chat_formatting.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -5952,7 +5953,7 @@ class _ChatScreenState extends State<ChatScreen>
       }
     }
     if (!mounted) return;
-    final String sentLabel = _countLabel(
+    final String sentLabel = countLabel(
       sent,
       one: 'محادثة واحدة',
       two: 'محادثتين',
@@ -5965,7 +5966,7 @@ class _ChatScreenState extends State<ChatScreen>
       // كل التحويل فشل: لو السبب إن الطرف التاني حاظر، بنقول السبب.
       _toast(blockedReason ?? 'التحويل فشل — جرّب تاني');
     } else {
-      final String failedLabel = _countLabel(
+      final String failedLabel = countLabel(
         failed,
         one: 'محادثة واحدة',
         two: 'محادثتين',
@@ -9561,12 +9562,6 @@ class _ChatScreenState extends State<ChatScreen>
     return media.isImage ? 'صورة' : media.name;
   }
 
-  bool _sameDay(DateTime a, DateTime b) {
-    final x = a.toLocal();
-    final y = b.toLocal();
-    return x.year == y.year && x.month == y.month && x.day == y.day;
-  }
-
   GlobalKey _messageAnchor(ChatMessage message) {
     final String id = message.id;
     if (_messageKeys.length >= maxDayKeys * 2 &&
@@ -9795,14 +9790,14 @@ class _ChatScreenState extends State<ChatScreen>
     if (diff.inHours < 24) return presence.label;
     // تاريخ نسبي مش رقم مجرد: أيام، وبعد شهر شهور، وبعد سنة سنوات.
     if (diff.inDays < 30) {
-      return 'آخر ظهور قبل ${_countLabel(diff.inDays, one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يوم')}';
+      return 'آخر ظهور قبل ${countLabel(diff.inDays, one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يوم')}';
     }
     final months = (diff.inDays / 30).floor();
     if (months < 12) {
-      return 'آخر ظهور قبل ${_countLabel(months, one: 'شهر واحد', two: 'شهرين', few: 'شهور', many: 'شهر')}';
+      return 'آخر ظهور قبل ${countLabel(months, one: 'شهر واحد', two: 'شهرين', few: 'شهور', many: 'شهر')}';
     }
     final years = (months / 12).floor();
-    return 'آخر ظهور قبل ${_countLabel(years, one: 'سنة واحدة', two: 'سنتين', few: 'سنين', many: 'سنة')}';
+    return 'آخر ظهور قبل ${countLabel(years, one: 'سنة واحدة', two: 'سنتين', few: 'سنين', many: 'سنة')}';
   }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
@@ -10220,7 +10215,7 @@ class _ChatScreenState extends State<ChatScreen>
         (_reactions[b.id]?.counts.isNotEmpty ?? false)) {
       return false;
     }
-    if (!_sameDay(a.createdAt, b.createdAt)) return false;
+    if (!sameDay(a.createdAt, b.createdAt)) return false;
     return a.createdAt.difference(b.createdAt).inSeconds.abs() < 120;
   }
 
@@ -13506,7 +13501,7 @@ class _ChatScreenState extends State<ChatScreen>
                                                 ? reversed[index + 1]
                                                 : null;
                                         final showDay = older == null ||
-                                            !_sameDay(older.createdAt,
+                                            !sameDay(older.createdAt,
                                                 message.createdAt);
                                         // «نفس المجموعة» = نفس المرسل + نفس اليوم + أقل
                                         // من دقيقتين بينهم. الشرط الزمني ناقص قبل كده،
@@ -13783,25 +13778,6 @@ class _ChatDisplay {
   final Map<String, String> rowKeyById;
 }
 
-/// عدّ + اسم بصيغة عربية صح: ١ «يوم واحد»، ٢ «يومين»، ٣–١٠ «٤ أيام»،
-/// ١١+ «١١ يوم».
-///
-/// نفس قاعدة [Ar.membersLabel]، ومكتوبة هنا لأن الأسماء اللي بنحتاجها
-/// (يوم/شهر/سنة/رسالة/محادثة) مش كلها في `Ar`. اللي كان قبل كده
-/// «قبل ١ يوم» و«قبل ٢ شهر» و«قبل ٢ سنة» — صيغ مكسورة في واجهة عربية.
-String _countLabel(
-  int count, {
-  required String one,
-  required String two,
-  required String few,
-  required String many,
-}) {
-  if (count == 1) return one;
-  if (count == 2) return two;
-  if (count >= 3 && count <= 10) return '${Ar.number(count)} $few';
-  return '${Ar.number(count)} $many';
-}
-
 /// شريط حالة الطابور اللي فوق الكومبوزر.
 ///
 /// السبب والزرار كانوا على طرفي الشاشة (Text متمدّد + TextButton في الآخر):
@@ -13846,7 +13822,7 @@ class OutboxBar extends StatelessWidget {
               context,
               icon: Icons.error_outline_rounded,
               color: context.colors.danger,
-              label: 'السيرفر رفض ${_countLabel(
+              label: 'السيرفر رفض ${countLabel(
                 failed,
                 one: 'رسالة',
                 two: 'رسالتين',
@@ -13871,7 +13847,7 @@ class OutboxBar extends StatelessWidget {
               context,
               icon: Icons.cloud_off,
               color: context.colors.warning,
-              label: '${_countLabel(
+              label: '${countLabel(
                 pending,
                 one: 'رسالة',
                 two: 'رسالتين',

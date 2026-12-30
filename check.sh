@@ -16,7 +16,7 @@ fi
 
 echo "== حجم chat_screen =="
 lines=$(wc -l < lib/features/chat/chat_screen.dart)
-cap=14507   # حجم الملف وقت تثبيت القاعدة — مسموح يصغر بس
+cap=14483   # حجم الملف وقت تثبيت القاعدة — مسموح يصغر بس
 if [ "$lines" -gt "$cap" ]; then
   echo "chat_screen.dart كبر: $lines سطر (السقف $cap). مسموح يصغر بس."
   exit 1
