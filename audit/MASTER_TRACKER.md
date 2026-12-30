@@ -290,3 +290,30 @@
 | STICKER-TELEGRAM-001 | **بديل الشبكة: مفيش**. `https://t.me/addstickers/<slug>` بيرجّع **الاسم بس** («Add sticker set Little Catto on Telegram»؛ والاسم الوهمي بيرجّع «Add sticker set on Telegram» من غير اسم) — مفيش أي رابط ملف في الصفحة. نفس الرابط بـ`?embed=1` بيرجّع widget بيقول `text_not_supported`. ملفات تليجرام محتاجة Bot API بتوكن. فالاستيراد الأوتوماتيك لحزمة تليجرام **مستحيل** من غير توكن، وده قيد في تليجرام مش في رسايل | `curl` مباشر على t.me (صفحة عادية + embed) |
 | STICKER-TELEGRAM-002 | **DEFERRED (قرار الإدارة ٣٠ ديسمبر ٨:٣٢ص)** — دعم الملصقات المتحركة من تليجرام (`.tgs` = JSON مضغوط، و`.webm`). السبب: التطبيق عنده **٣٣١ تست فاشل** وعيوب مفتوحة في الإشعار والاستلام، وإضافة مكتبة Lottie + رندر فريمات دلوقتي بتزوّد سطح الأعطال مش بتقلله. هيتسأل تاني لما الرقم ينزل. بدلها: الملصق **الثابت** بيتشارك من تليجرام كـ`image/webp` والفلتر عندنا مطابقه (`AndroidManifest.xml:180-185`) والمسار `importFromWebpUris` شغال | `pubspec.yaml` (مفيش `lottie`)، `StickerPackImporter.kt:importFromWebpUris`، dex تليجرام فيه `image/webp` + `application/x-tgsticker` + `video/webm` |
 | STICKER-TELEGRAM-002 | **إضافة تحت رسالة «المصدر مانع»**: سطر «الملصقات المتحركة مش مدعومة بعد.» — عشان المستخدم ما يعيدش المحاولة وهو مش عارف. اتنفّذ في `showErrorAndFinishOption` ومشروط بـ`SecurityBlocked` | `StickerImportActivity.kt` |
+
+### تحديث ٣٠ ديسمبر ٩:٠٣ص — set-diff بالأسماء: الأساس ٣٥١ مقابل الفرع ٣١٢ (run 52694379331 على d4ec2530)
+
+| البند | العدد | الأسماء |
+|---|---|---|
+| الأساس (`32694a9d`، run 52648233863) | **٣٥١** | — |
+| الفرع (`d4ec2530`، run 52694379331) | **٣١٢** | — |
+| **regression (جديد)** | **١** | `test/pending_reconcile_test.dart: رسالة ضاعت من الطابور وما وصلتش: بتتعلم فاشلة مش ساعة للأبد` |
+| **اتصلح** | **٤٠** | تحت بالتفصيل |
+
+**الـregression الوحيد — تحليل أولي:** الفشل في `pending_reconcile_test.dart:110`، `Expected: no matching candidates / Actual: Found 1 widget with icon IconData(U+F012B)` — يعني بعد ٣ محاولات فاشلة الرسالة لسه بتعرض أيقونة الساعة بدل علامة الفشل. **الإصلاح `397d6cc5` (تصفير العدّاد) موجود في هذا الكوميت**، والتست بيعدّي لما بيتشغّل لوحده. الفشل هنا في **السويتة الكاملة** بس ⟹ الشك الأول ترتيب/تسرّب حالة بين التستات (عدّاد أو مؤقت مش بيتنضّف)، مش منطق الإصلاح. محتاج تشغيل معزول + تشغيل مع الملفات اللي قبله في نفس الشارد لتأكيده.
+
+**الأربعين اللي اتصلحوا (بالأسماء):**
+- `test/audit/voice_recording_test.dart` — ٨: الإرسال مرة واحدة · الإلغاء بالسحب برّه · التخلص من الشاشة أثناء التسجيل · العدّاد · تعارض الإيماءات · سقف المدة (إلغاء) · سقف المدة (١٥ دقيقة) · +`regression: voice_recording_test`
+- `test/voice_record_controller_test.dart` — ١١: LTR · RTL · الإلغاء مش بيبعت · `stopped` من المنصة · رفع الإصبع أثناء التسليح · فشل `stop` · فشل بدء المسجل · قفل الشاشة · أقل من الحد الأدنى · الحد الأدنى أو أكتر · مسار (20,-19)
+- `test/settings_functional_audit_test.dart` — ٤: سويتش البصمة · فترة السماح · الضغط بيفتح تأكيد · كل صف بيفتح شاشته
+- `test/sticker_search_test.dart` — ٣: مطابقة اسم الحزمة · عدسة البحث · قفل البحث
+- `test/sticker_search_filter_test.dart` — ٢: الفلترة بالكتابة · مفيش نتايج
+- `test/qa_list_chips_ref_test.dart` — ٢: R3 «+» · R7 «أضف للمفضلة»
+- `test/qa_settings_more_test.dart` — ٢: الإبلاغ عن مجموعة · البحث بيلاقي «قفل»
+- `test/audit/list_search_status_parity_test.dart` — ٢: تنقل الأسهم · فلتر «تاريخ»
+- `test/audit/regression_all_test.dart` — ٣: `list_search_status_parity` · `media_behavior_parity` · `settings_inventory`
+- `test/audit/settings_inventory_test.dart` — ١: جرد شاشات الإعدادات
+- `test/qa_list_filters_test.dart` — ١: F5 صف الأرشيف
+- `test/settings_states_test.dart` — ١: قفل التطبيق ٣٢٠ × ١.٣ من غير overflow
+
+القايمتين الكاملتين (٣٥١ و٣١٢) محفوظتين عندي كملفات، وأي اسم منها يتطلب مقارنة أعمق أنا جاهز أطلعه.
