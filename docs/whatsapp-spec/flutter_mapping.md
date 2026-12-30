@@ -73,7 +73,7 @@ To classify a value: pick the view id from `raw/id_names.txt`, find the layout t
 | # | المكوّن | الخاصية | عندنا | عند واتساب | الفرق | مصدر واتساب |
 |---|---|---|---|---|---|---|
 | 1 | صف المحادثة (قائمة الدردشات) | ارتفاع الصف | 76 (`Sizes.listTileMinHeight`, design_tokens.dart:816) | **76dp** | **متطابق** | `res/h-y.xml` → dimen `0x7f070507` |
-| 2 | صف المحادثة | قطر صورة جهة الاتصال | 52 (`Sizes.avatarMd`, :814) | **56dp** | **مختلف: 52 مقابل 56 (فرق 4dp)** | `res/h-y.xml` → dimen `0x7f07034a` |
+| 2 | صف المحادثة | قطر صورة جهة الاتصال | 48 (`Sizes.listAvatar`، مستخدم في `chat_list_screen.dart:3107`) | **48dp** في `contact_selector` عرضه 80dp (16+48+16) | **مطابق** | `res/h-y.xml`: `contact_photo` بلا مقاس ثابت (wrap_content) جوه `contact_selector` 80dp؛ الـdimen `0x7f07034a` (56) بتاع `subgroup_contact_photo` **مش** `contact_photo` — وعرضه `0x7f07034b` (52) |
 | 3 | شريط الكتابة (الكومبوزر) | ارتفاع أدنى لحقل الإدخال | غير محدد (لم أستخرجه بعد من `chat_composer_bar.dart`) | **48dp** | يحتاج قياس | `res/kgv.xml` id `input_layout` → dimen `0x7f07044d` |
 | 4 | شريط الكتابة | حجم أزرار الإرسال/الميك/الكاميرا | 48 (`Sizes.sendButton`, :876) | **48dp** | **متطابق** | `res/kgv.xml` → dimen `0x7f0713b7` (الأزرار)، `0x7f07044e` (الكاميرا) |
 | 5 | شريط الكتابة | هامش أفقي حول أزرار الإرسال/الميك | 8 (`Space.u8`) | **8dp** | **متطابق** | `res/kgv.xml` → dimen `0x7f070e2c` → `0x7f070fe2` |

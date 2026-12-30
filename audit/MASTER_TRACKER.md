@@ -512,7 +512,7 @@ Duration voicePlaybackEnd({Duration? real, required Duration stored}) {
 
 | ID | البند | عندنا | واتساب | الدليل | الخطورة | الحالة |
 |---|---|---|---|---|---|---|
-| WASPEC-001 | صورة جهة الاتصال في صف المحادثة | **٤٨ في القايمة و٥٢ في مسار تاني** | **56** | صف القايمة: `lib/design/widgets/rs_avatar.dart:13` (`RsAvatarSize.list` → `Sizes.listAvatar` = ٤٨، من الـAPK) ومستخدم في `chat_list_screen.dart:3493`. المسار التاني: `lib/design/widgets/chat_row.dart:189-190` بيستخدم `Sizes.avatarMd` = ٥٢ (`design_tokens.dart:959`). و`contacts_tokens.dart:25` = ٥٢ كمان | P2 (شكل) | DEFERRED — تناقض داخلي ٤٨/٥٢ **و**فرق عن واتساب ٥٦ |
+| WASPEC-001 | صورة جهة الاتصال | **٤٨ — مطابق، مفيش حاجة تتصلح** | — | تصحيح: الـ**٥٦ مش مقاس الأفاتار**. من `res/h-y.xml` في `layouts.json`: `contact_selector` عرضه ٨٠dp، و`contact_photo` (الأفاتار) `wrap_content` مالوش dimen، و`subgroup_contact_photo` (ViewStub) هو اللي ٥٢×٥٦ — يعني ٥٦ **ارتفاع صورة المجموعة الفرعية**. الكود عندنا بيستخدم ٤٨ في المسارين الحقيقيين (`rs_avatar.dart:13` → `Sizes.listAvatar`) | — | مغلق: البند كان غلط |
 | WASPEC-002 | صف المحادثة (ارتفاع) | 76 | 76 | مطابق — مفيش شغل | — | مطابق |
 | WASPEC-003 | أزرار الكومبوزر | 48 | 48 | مطابق — مفيش شغل | — | مطابق |
 | WASPEC-004 | بلاطة الملصق | 88 | 88 | مطابق — مفيش شغل | — | مطابق |

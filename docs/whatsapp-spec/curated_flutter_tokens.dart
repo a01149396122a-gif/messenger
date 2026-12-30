@@ -81,8 +81,16 @@ class WaTokens {
   /// Row height. res/h-y.xml (contact row) → dimen 0x7f070507
   static const double chatRowHeight = 76;
 
-  /// Avatar size in the row. res/h-y.xml id/contact_photo → dimen 0x7f07034a
-  static const double chatRowAvatarSize = 56;
+  /// Subgroup photo stub in the chat row: height 56. res/h-y.xml
+  /// id/subgroup_contact_photo → dimen 0x7f07034a. Width is 52 (dimen 0x7f07034b).
+  ///
+  /// NOT the row avatar: `contact_photo` has no fixed size (wrap_content) inside
+  /// `contact_selector`, which is 80dp wide (16 + 48 + 16) — so the row avatar
+  /// is 48dp (`Sizes.listAvatar`).
+  static const double chatRowSubgroupPhotoHeight = 56;
+
+  /// Subgroup photo stub width. res/h-y.xml → dimen 0x7f07034b
+  static const double chatRowSubgroupPhotoWidth = 52;
 
   /// Small badge over the avatar. res/h-y.xml → dimen 0x7f0713e0
   static const double chatRowAvatarBadgeSize = 24;
