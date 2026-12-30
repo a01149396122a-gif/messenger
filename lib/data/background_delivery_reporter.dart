@@ -14,11 +14,9 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui' show DartPluginRegistrant;
 
-import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase_config.dart';
@@ -72,28 +70,6 @@ class BackgroundDeliveryReporter {
     );
   }
 
-  /// توكن التحديث من الجلسة المحفوظة.
-  ///
-  /// supabase_flutter بيحفظ الجلسة كـJSON تحت `supabase.auth.token`، وجوّاه
-  /// `currentSession.refresh_token`. لو الشكل اتغيّر أو المفتاح مش موجود،
-  /// بنرجّع null — والنداء اللي بعدها بيسجّل «مفيش جلسة» بدل ما يبعت rpc
-  /// بجلسة فاضية ويفشل بصمت.
-  @visibleForTesting
-  static String? refreshTokenFromStored(String? stored) {
-    if (stored == null || stored.isEmpty) return null;
-    try {
-      final Object? decoded = jsonDecode(stored);
-      if (decoded is Map) {
-        final Object? current = decoded['currentSession'];
-        final Object? refresh = current is Map ? current['refresh_token'] : null;
-        if (refresh is String && refresh.isNotEmpty) return refresh;
-      }
-    } catch (_) {
-      // JSON تالف أو شكل قديم.
-    }
-    return null;
-  }
-
   /// الـisolate الخلفي بيبدأ من غير Supabase؛ بنعمله تهيئة مرة واحدة.
   ///
   /// `Supabase.initialize` لوحده مش كفاية: استرجاع الجلسة بيعتمد على
@@ -134,17 +110,15 @@ class BackgroundDeliveryReporter {
     }
     if (client.auth.currentSession != null) return client;
 
-    // مفيش جلسة في الذاكرة: بنسترجعها من التوكن المحفوظ.
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? refresh =
-          refreshTokenFromStored(prefs.getString('supabase.auth.token'));
-      if (refresh != null) {
-        await client.auth.recoverSession(refresh);
-      }
-    } catch (error) {
-      debugPrint('background delivery: استرجاع الجلسة فشل: $error');
-    }
+    // **مفيش تجديد للجلسة هنا — بقصد.**
+    //
+    // `recoverSession` بيصرف الـrefresh token مقابل جلسة جديدة، وSupabase
+    // بيدوّر الـrefresh token مع كل تجديد. لو الـisolate الخلفي جدّد بنفس
+    // التوكن بتاع الجلسة الرئيسية، الجلسة الرئيسية تبقى لاغية — يعني
+    // المستخدم يلاقي نفسه خارج الحساب. وده أسوأ بكتير من بلاغ ضايع.
+    //
+    // والبلاغ نفسه بقى مش لازم: السيرفر بيسجّل التسليم وقت ما FCM يقبل
+    // (`mark_delivered_server` في patch_182)، فده مسار إضافي مش أساسي.
     if (client.auth.currentSession == null) {
       debugPrint('background delivery: مفيش جلسة في الـisolate — البلاغ مش هيتبعت');
       return null;
