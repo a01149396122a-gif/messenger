@@ -50,6 +50,37 @@ def open_chat_with(user):
     return A.wait_chat_open(timeout=30)
 
 
+def record_voice():
+    """ضغطة مطوّلة على زر «تسجيل صوتي» — الرسالة الصوتية بتتبعت لوحدها.
+
+    عبدالله بيشتكي من مسار الصوت، والتسجيل بيمشي في نفس مسار الإرسال
+    والعلامة، فبيدينا ✓✓ وبيختبر الصوت في نفس الوقت.
+    """
+    f = A.composer_field()
+    if not f:
+        A.log("record: الكومبوزر مش موجود")
+        return False
+    ns = A.nodes(A.ui("voice-btn"))
+    btn = next((n for n in ns if "تسجيل صوتي" in n["d"] or "تسجيل صوتي" in n["t"]), None)
+    if btn is None:
+        A.log("record: زر التسجيل مش موجود")
+        return False
+    # ضغطة مطوّلة: swipe لنفس النقطة بمدة ٢٠٠٠ مللي.
+    A.shell("input swipe %d %d %d %d 2000" % (btn["x"], btn["y"], btn["x"], btn["y"]))
+    A.log("record: ضغط مطوّل على", btn["x"], btn["y"])
+    time.sleep(4)
+    return True
+
+
+def voice_bubble(tag):
+    """آخر فقاعة صوتية في الشجرة."""
+    ns = A.nodes(A.ui(tag))
+    cands = [n for n in ns if "تسجيل صوتي" in n["d"] and n["y"] < 2000]
+    if not cands:
+        return None
+    return max(cands, key=lambda n: n["y2"])
+
+
 def sticker_send():
     """يفتح لوحة الملصقات ويدوس أول ملصق — الرسالة بتتبعت لوحدها."""
     f = A.composer_field()
@@ -156,15 +187,26 @@ def main():
         # (رن 52835433760: الحقل focused وtext="" مع IME مسجّل). الملصق
         # بيمشي في نفس مسار الإرسال والعلامة، فبيثبت ✓✓ من غير ما نلمس
         # الكيبورد.
-        A.log("الكتابة فشلت — بنجرب مسار الملصق")
-        if not sticker_send():
-            A.fail(where, "الكتابة ولا الملصق وصلوا")
+        A.log("الكتابة فشلت — بنجرب تسجيل صوتي")
+        path = "voice" if record_voice() else ""
+        if not path:
+            A.log("التسجيل مش متاح — بنجرب الملصق")
+            if sticker_send():
+                path = "sticker"
+        if not path:
+            A.fail(where, "الكتابة ولا التسجيل ولا الملصق وصلوا")
             return
-        time.sleep(6)
+        A.log("المسار البديل:", path)
+        time.sleep(8)
 
     # العلامة لازم تكون وصلت على الأقل «اتبعتت» قبل ما نقارن.
     time.sleep(8)
-    b = bubble_of(text, "A-bubble-before") if typed else sticker_bubble("A-sticker-before")
+    if typed:
+        b = bubble_of(text, "A-bubble-before")
+    elif path == "voice":
+        b = voice_bubble("A-voice-before")
+    else:
+        b = sticker_bubble("A-sticker-before")
     if not b:
         A.fail(where, "مش لاقي الفقاعة في XML")
         return
