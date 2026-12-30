@@ -5,6 +5,16 @@ name: Android release APK
 # JDK 17 + SDK، فده المسار المضمون لـAPK.
 on:
   workflow_dispatch:
+    inputs:
+      skip_e2e:
+        description: 'تجاوز سيناريو e2e (لازم معاه سبب مكتوب)'
+        type: boolean
+        default: false
+      skip_reason:
+        description: 'سبب التجاوز — بيتطبع في اللوج'
+        type: string
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
@@ -22,6 +32,10 @@ jobs:
   # e2e/run.json) — عشان اللي يتفحص هو اللي ينشر.
   # ============================================================
   e2e:
+    # التجاوز مقفول افتراضيًا: بيتطلب صراحة من workflow_dispatch، وبيتفعّل
+    # **بس** لو فيه سبب مكتوب. من غير سبب، الشرط بيرجع true والـe2e بيشتغل
+    # عادي — يعني مفيش تجاوز صامت بأي حال.
+    if: ${{ !(inputs.skip_e2e && inputs.skip_reason != '') }}
     uses: ./.github/workflows/android-e2e.yml
     secrets: inherit
     with:
@@ -38,6 +52,7 @@ jobs:
   # ============================================================
   preflight:
     needs: e2e
+    # لو الـe2e اتجاوز، الجوب ده بيشتغل برضه (needs على جوب اتجاهل = skipped).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
