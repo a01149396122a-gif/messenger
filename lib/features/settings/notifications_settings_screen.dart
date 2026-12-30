@@ -99,6 +99,10 @@ class _NotificationsSettingsScreenState
   }
 
   Future<void> _loadPermission() async {
+    // الإذن كان بيتقرا ومش بيتطلب خالص؛ على أندرويد ١٣+ معنى ده إن كل
+    // الإشعارات مرفوضة من غير ما المستخدم يشوف حوار ولا يعرف السبب.
+    // الشاشة دي أول مكان بيسأل عن الإشعارات، فبنطلب الإذن هنا.
+    await NotificationService.instance.ensurePermission();
     final state =
         await PermissionService.instance.status(AppPermission.notifications);
     // Channel state only affects the row when the app-level permission is

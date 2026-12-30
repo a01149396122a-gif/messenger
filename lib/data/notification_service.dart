@@ -564,6 +564,35 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+
+  /// أندرويد ١٣+ مش بيعرض إشعار إلا لما الإذن يتطلب من المستخدم.
+  ///
+  /// التطبيق كان بيعلن `POST_NOTIFICATIONS` في المانيفست وبيقرا حالته في
+  /// شاشة الإعدادات، بس **عمره ما طلبه** — فالنظام كان بيرمي كل الإشعارات
+  /// في صمت، والمستخدم ما كانش يعرف إن فيه رسايل غير لما يفتح التطبيق.
+  /// `requestNotificationsPermission` بترجع false بعد الرفض من غير ما
+  /// تعرض حوار تاني، فمنادتها كتير مش مصدر إزعاج.
+  Future<bool> _requestAndroidPermission() async {
+    if (kIsWeb) return true;
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (android == null) return true;
+      final bool? granted = await android.requestNotificationsPermission();
+      return granted ?? true;
+    } catch (_) {
+      // بلجن مش جاهز: مش بنمنع الإشعار، بنسيبه يجرب مساره.
+      return true;
+    }
+  }
+
+  /// شاشة الإعدادات بتناديها وهي بتفتح: دي أول لحظة المستخدم بيسأل عن
+  /// الإشعارات، ودي أنسب وقت لحوار الإذن.
+  Future<bool> ensurePermission() async {
+    await init();
+    return _requestAndroidPermission();
+  }
+
   /// هل البلجن جاهز على الجهاز ده؟ في الاختبارات (من غير منصة) بيكون false،
   /// فبنستخدمها عشان ما نطلبش إذن ولا نعرض حوارات في بيئة مش حقيقية.
   bool get available => _pluginReady || _webReady;
@@ -998,6 +1027,9 @@ class NotificationService with WidgetsBindingObserver {
   /// المختار، عشان اللي المستخدم يشوفه في المعاينة هو اللي هيوصله فعلًا.
   Future<bool> previewAlert(NotificationKind kind) async {
     await init();
+    // الزر التجريبي هو أصدق اختبار: لو الإذن مش متطلب، الإشعار بيترمي في
+    // صمت والمستخدم بيقول «ماظهرش». بنطلبه هنا قبل ما نعرض.
+    await _requestAndroidPermission();
     final NotificationAlert alert = NotificationAlertStore.instance.valueOf(kind);
     // النوع مقفول: مفيش إشعار يتعرض، فالمعاينة مش هتورّي حاجة.
     if (!alert.delivers) return false;
