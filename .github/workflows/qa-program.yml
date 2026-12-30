@@ -197,7 +197,10 @@ jobs:
 
   journeys:
     needs: build
-    if: contains(env.QA_MODES, 'journeys') || env.QA_MODES == 'all'
+    # `env` مش متاح في `if` على مستوى الوظيفة (جيتهاب رفض الوركفلو كله:
+    # Unrecognized named-value: 'env'). بنقرا الـinput على طول، والافتراضي
+    # 'crawl' لما الـworkflow يتشغّل بـpush أو بالجدول.
+    if: contains(github.event.inputs.modes || 'crawl', 'journeys') || (github.event.inputs.modes || 'crawl') == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
