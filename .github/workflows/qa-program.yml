@@ -142,6 +142,29 @@ jobs:
           sleep 12
           adb exec-out screencap -p > qa-first-screen.png || true
 
+      # الأسرار: نفس اللي android-e2e بيعمله. الزاحف بيدخل بحساب e2e
+      # (tools/e2e/android_e2e.py بيقرا E2E_PASSWORD، والافتراضي مكتوب جوه
+      # السكربت). من غير الخطوة دي الملف مش بيتكتب أصلًا، والزحف بيدخل
+      # بكلمة سر مش موجودة على السيرفر — ويقف عند شاشة الدخول ويقول
+      # «الحساب مش بيدخل» وهو عيب في الهارنس مش في التطبيق.
+      - name: Write secrets file
+        env:
+          SEC_E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          SEC_E2E_VIDEO_PASSWORD: ${{ secrets.E2E_VIDEO_PASSWORD }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os
+          cfg = {}
+          for k in ("E2E_PASSWORD", "E2E_VIDEO_PASSWORD"):
+              v = os.environ.get("SEC_" + k, "")
+              if v:
+                  cfg[k] = v
+          with open("/tmp/e2e-secrets.json", "w") as f:
+              json.dump(cfg, f)
+          os.chmod("/tmp/e2e-secrets.json", 0o600)
+          print("secrets keys:", sorted(cfg))
+          PYEOF
+
       - name: Crawl every control
         timeout-minutes: 30
         env:
