@@ -1,0 +1,85 @@
+name: DB verify delivery receipts (read-only)
+
+# تشخيص قراءة فقط لعلامة التسليم (✓✓ الرمادية).
+#
+# عبدالله شاف ✓ واحدة بعد ما الطرف التاني استلم الرسالة (٣٠ ديسمبر ٢:٥٠م).
+# الفرق بين ✓ و✓✓ بيتحسب من عمودين في `chat_members`: last_delivered_seq
+# (بلاغ جهاز المستقبِل) و last_read_seq. السؤال: هل البلاغ وصل القاعدة؟
+#
+# كل اللي هنا SELECT. مفيش أي كتابة، ومفيش أي patch بيتطبق.
+# بيشتغل على PR من فرع التدقيق بس، وبيتشال بعد ما السؤال يتجاوب.
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  verify:
+    if: github.head_ref == 'audit/prod-readiness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: تنبيه لو السيكرت مش موجود
+        if: env.DB_URL == ''
+        run: echo "::warning::SUPABASE_DB_URL مش موجود في سيكرتس الريبو — الفحص ما اتعملش."
+
+      - name: الدوال المطلوبة موجودة؟
+        if: env.DB_URL != ''
+        run: |
+          set -euo pipefail
+          echo "--- دوال التسليم/القراءة في public ---"
+          psql "$DB_URL" -Atc "select p.proname || ' | args=' || pg_get_function_identity_arguments(p.oid)
+            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and p.proname in ('mark_delivered','mark_delivered_batch','chat_delivery_ceiling','chat_read_ceiling')
+            order by 1;"
+
+      - name: التريجرات على chat_members
+        if: env.DB_URL != ''
+        run: |
+          set -euo pipefail
+          echo "--- triggers ---"
+          psql "$DB_URL" -Atc "select tgname || ' | enabled=' || tgenabled
+            from pg_trigger
+            where tgrelid = 'public.chat_members'::regclass and not tgisinternal
+            order by 1;"
+
+      - name: أعمدة العدّادين موجودة؟
+        if: env.DB_URL != ''
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -Atc "select column_name || ' | ' || data_type || ' | default=' || coalesce(column_default,'-')
+            from information_schema.columns
+            where table_schema='public' and table_name='chat_members'
+              and column_name in ('last_delivered_seq','last_read_seq')
+            order by 1;"
+
+      - name: إجمالي البلاغات
+        if: env.DB_URL != ''
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -Atc "select
+              count(*) as members,
+              count(*) filter (where last_delivered_seq > 0) as with_delivery,
+              count(*) filter (where last_read_seq > 0) as with_read,
+              max(last_delivered_seq) as max_delivered,
+              max(last_read_seq) as max_read
+            from public.chat_members;"
+
+      - name: آخر ٢٠ عضوية فيها بلاغ (بدون هويات كاملة)
+        if: env.DB_URL != ''
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -Atc "select
+              left(m.user_id::text, 8) || '…' as user_prefix,
+              m.chat_id,
+              m.last_delivered_seq,
+              m.last_read_seq,
+              c.seq as chat_seq,
+              c.type
+            from public.chat_members m join public.chats c on c.id = m.chat_id
+            where m.last_delivered_seq > 0 or m.last_read_seq > 0
+            order by greatest(m.last_delivered_seq, m.last_read_seq) desc
+            limit 20;"
