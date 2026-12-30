@@ -29,6 +29,10 @@ import subprocess
 import sys
 
 IMPORT = re.compile(r"^\s*(?:import|export)\s+'([^']+)'", re.M)
+# ملفات part بتنتمي لمكتبة الملف اللي بيعمل import. من غير السطر ده
+# أي تعديل في chat_boot.dart / chat_send_pipeline.dart / chat_bubble_core.dart
+# بيختار صفر تست — لأن محدش بيعمل import لهم، هما جزء من chat_screen.dart.
+PART = re.compile(r"^\s*part\s+'([^']+)'\s*;", re.MULTILINE)
 VERSION_LINE = re.compile(r"^[-+]\s*version\s*:")
 
 # ملفات عامة بشكل قاطع: تغييرها بيمس كل حاجة — الثيم والأصول وإعداد البناء
@@ -122,6 +126,11 @@ def imports_of(path: str) -> list[str]:
     except OSError:
         return []
     out: list[str] = []
+    for m in PART.finditer(src):
+        uri = m.group(1)
+        if uri.startswith("dart:"):
+            continue
+        out.append(os.path.normpath(os.path.join(os.path.dirname(path), uri)))
     for m in IMPORT.finditer(src):
         uri = m.group(1)
         if uri.startswith("dart:"):
