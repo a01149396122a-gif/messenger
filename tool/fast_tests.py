@@ -265,7 +265,12 @@ def main() -> int:
             mode, selected = "all", tests
             reason = "pubspec.yaml اتغيّر بأكتر من سطر الإصدار — شغّل الكل"
         else:
+            # الكناري بيتشغّل في كل وضع دايمًا: لو البوابة بتعدّي وهو مفعّل،
+            # يبقى البوابة مكسورة. التست نايم إلا لو MESSENGER_CI_CANARY=1.
+            CANARY = "test/ci_canary_test.dart"
             pick: set[str] = set()
+            if os.path.exists(CANARY) and CANARY in tests:
+                pick.add(CANARY)
             if code:
                 rev = reach_map(tests)
                 for f in code:

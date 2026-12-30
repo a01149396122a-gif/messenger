@@ -61,6 +61,11 @@ on:
         description: 'Optional base commit for a targeted rerun. Omit to run the full suite.'
         required: false
         type: string
+      canary:
+        description: 'Arm the CI canary test (it must turn the run red).'
+        required: false
+        type: boolean
+        default: false
 
 env:
   TZ: Africa/Cairo
@@ -158,6 +163,8 @@ jobs:
       - name: التستات المختارة
         id: run
         if: steps.pick.outputs.n != '0'
+        env:
+          MESSENGER_CI_CANARY: ${{ inputs.canary && '1' || '0' }}
         run: |
           set +e
           mapfile -t FILES < /tmp/fast_tests.txt

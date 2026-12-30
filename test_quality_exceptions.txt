@@ -132,3 +132,4 @@ test/web_service_worker_no_hijack_test.dart | قيد المراجعة — في �
 test/web_share_result_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/web_sw_registration_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/widget_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/ci_canary_test.dart | كناري البوابة — بيختبر إن البوابة بتفشل لما لازم تفشل؛ مفيش فعل أو حدث ممكن
