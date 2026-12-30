@@ -39,7 +39,9 @@ class BackgroundDeliveryReporter {
     if (chatId.isEmpty || seq == null || seq <= 0) return false;
     final send = debugSend ?? _send;
     try {
-      await send(chatId, seq).timeout(const Duration(seconds: 5));
+      await send(chatId, seq).timeout(
+        const Duration(seconds: 5), // design-lint: ok (مهلة نداء شبكة، مش حركة)
+      );
       return true;
     } catch (_) {
       // مفيش نت أو الجلسة مش متاحة: مش بنوقف الإشعار ولا بنرمي.
