@@ -172,6 +172,7 @@ import 'link_preview_card.dart';
 import '../../core/haptics/app_haptics.dart';
 part 'chat_boot.dart';
 part 'chat_send_pipeline.dart';
+part 'chat_bubble_core.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -249,8 +250,9 @@ class ChatScreen extends StatefulWidget {
 @visibleForTesting
 bool kChunkedDecodeAwaitFrame = true;
 
-class _ChatScreenState extends _ChatBootBase
-    with _ChatBoot, WidgetsBindingObserver, RouteAware, _ChatSendPipeline {
+class _ChatScreenState extends _ChatBubbleCoreBase
+    with _ChatBoot, _ChatBubbleCore, WidgetsBindingObserver, RouteAware,
+        _ChatSendPipeline {
 
   /// شريحة التفاعل المعلّقة: شيب صغير لازق في حرف الفقاعة السفلي —
   /// نصه العلوي جوه الفقاعة وجزء كبير منه تحت الحرف، زي واتساب.
@@ -361,6 +363,7 @@ class _ChatScreenState extends _ChatBootBase
   /// فالصور والفيديو والملفات كانت بتتجاهل وضع التحديد: الدوس عليها
   /// بيفتح العارض/المشغّل، والعدّاد يفضل صفر — يعني مفيش طريقة تحدد
   /// وسائط وتعمل عليها حذف/تحويل دفعة واحدة.
+  @override
   void _toggleSelection(ChatMessage message) {
     setState(() {
       if (!_selection.remove(message.id)) _selection.add(message.id);
@@ -452,6 +455,7 @@ class _ChatScreenState extends _ChatBootBase
   String? _privateReplyUid;
 
   /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
+  @override
   final Map<String, GlobalKey> _bubbleKeys = <String, GlobalKey>{};
 
   /// وضع البحث جوه المحادثة: شريط في الهيدر بسهمين وعدّاد، زي الـAPK.
@@ -534,6 +538,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// وضع التحديد: ids الرسايل المختارة. الضغط المطول بيدخل عليه،
   /// والدوس بيضيف/يشيل، والشريط العلوي بيبقى العدد والأفعال.
+  @override
   final Set<String> _selection = <String>{};
 
   /// وضع التحديد **مفتوح** حتى لو مفيش رسالة متحددة.
@@ -543,6 +548,7 @@ class _ChatScreenState extends _ChatBootBase
   /// رسالة الأول — يعني البند مالوش معنى. دلوقتي الوضع فلاج مستقل.
   bool _selectMode = false;
 
+  @override
   bool get _selecting => _selectMode || _selection.isNotEmpty;
 
   /// الرسايل الطويلة اللي المستخدم فتحها بـ"اقرأ المزيد".
@@ -692,6 +698,7 @@ class _ChatScreenState extends _ChatBootBase
   String? _photoOverride;
 
   /// ردود الفعل: message_id → (إمبوجي → عدد + إمبوجي بتاعي).
+  @override
   Map<String, ReactionSummary> _reactions = <String, ReactionSummary>{};
 
   /// الرسايل اللي سألنا عن ردود فعلها خلاص — عشان ما نكرّرش نفس
@@ -699,6 +706,7 @@ class _ChatScreenState extends _ChatBootBase
   final Set<String> _reactionsLoaded = <String>{};
 
   /// استطلاعات الرسايل المعروضة: message_id → استطلاع (patch_172).
+  @override
   Map<String, Poll> _polls = <String, Poll>{};
 
   /// الرسايل اللي سألنا عن استطلاعاتها خلاص.
@@ -706,6 +714,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// استطلاعات فيها طلب تصويت في الطريق — اللمس بيتقفل عليها لحد ما يرد
   /// السيرفر، عشان ضغطتين بسرعة ما يبعتوش نتيجتين متضادتين.
+  @override
   final Set<String> _pollBusy = <String>{};
 
   /// طابور عمليات لكل رسالة. ضغطتين بسرعة على نفس الرسالة بيتبعتوا
@@ -2522,6 +2531,7 @@ class _ChatScreenState extends _ChatBootBase
   /// الشكل بيتغيّر في نفس الفريم (نفس قاعدة ردود الفعل)، والسيرفر هو
   /// المرجع: ردُّه بيستبدل الشكل المحلي بالكامل. لو الطلب فشل، بنرجّع الشكل
   /// القديم بدل ما نسيب المستخدم شايف تصويت مش متسجل.
+  @override
   Future<void> _votePoll(ChatMessage message, String optionId) async {
     if (!mounted) return;
     final Poll? current = _polls[message.id];
@@ -2558,6 +2568,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// «شوف الأصوات»: شيت فيه كل خيار ومين صوّت له.
+  @override
   Future<void> _openPollVoters(ChatMessage message) async {
     final Poll? poll = _polls[message.id];
     if (poll == null) return;
@@ -4714,6 +4725,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// الرسايل اللي بتتشال دلوقتي: بتفضل في القايمة لحد ما طيّها يخلص.
+  @override
   final Set<String> _collapsing = <String>{};
 
   /// الرسايل اللي مستنية مهلة التراجع، بالرسالة نفسها مش بالمعرّف بس.
@@ -5081,6 +5093,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// موضع آخر ضغطة على الشات (global). الكبسولة بتطلع من النقطة دي.
+  @override
   Offset? _pressAt;
 
   /// شرائح المرفقات فوق مربع الكتابة (فريم ١٠٨) — بتتفتح من زر المرفقات
@@ -5731,6 +5744,7 @@ class _ChatScreenState extends _ChatBootBase
     return math.min(avail, 27 + textW);
   }
 
+  @override
   Widget _replyQuote(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
     final ({String name, String text}) content = _quoteContent(message);
@@ -5795,6 +5809,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// الفقاعة كانت بتشيل النص بالكامل لأي ميديا، فتعليق الصورة كان بيضيع
   /// من الشات. بنعرض النص لو موجود ومش مجرد اسم الملف الافتراضي.
+  @override
   bool _hasUserCaption(ChatMessage message) {
     final String text = message.content.trim();
     if (text.isEmpty) return false;
@@ -5815,6 +5830,7 @@ class _ChatScreenState extends _ChatBootBase
     return true;
   }
 
+  @override
   bool _isVideoNameOnly(ChatMessage message) {
     if (!message.isVideo) return false;
     final String text = message.content.trim();
@@ -5829,6 +5845,7 @@ class _ChatScreenState extends _ChatBootBase
   /// وحالة «مفيش مسار».
   /// الوقت والتكات فوق الصورة نفسها: كبسولة غامقة شفافة بتفضل مقروءة على
   /// أي صورة، واللون بيتحسب من الخلفية الغامقة دي (فاتح) مش من لون الفقاعة.
+  @override
   Widget _photoMeta(ChatMessage message, {required bool mine}) {
     // وقت الصورة جوه حدودها: الفقاعة بترسم جراديينت غامق في آخر الصورة،
     // والميتا بتقعد فوقه من غير كبسولة. الكبسولة القديمة كانت بتبان كأنها
@@ -5851,6 +5868,7 @@ class _ChatScreenState extends _ChatBootBase
   /// ليه مش توست بس: التوست بيعيش ٦ ثواني، ونصه بيطلب من المستخدم يستنى
   /// الشبكة ترجع — والانتظار ده ممكن ياخد دقايق. بعد ما التوست يختفي كان
   /// مفيش أي أثر إن الحذف فشل، ومفيش زرار يحاول تاني.
+  @override
   final Set<String> _deleteFailed = <String>{};
 
   /// رسايل اتشالت عنها علامة الفشل في الفريم ده (صورة رجعت اترسمت).
@@ -6154,6 +6172,7 @@ class _ChatScreenState extends _ChatBootBase
     );
   }
 
+  @override
   Widget _imageBubble(ChatMessage message, {Widget? overlay}) {
     // صورة لسه بتترفع: الفقاعة بتعرض الملف المحلي فورًا بدل ما تفضل
     // الشاشة فاضية لحد ما الرفع يخلص.
@@ -6347,6 +6366,7 @@ class _ChatScreenState extends _ChatBootBase
     );
   }
 
+  @override
   Widget _stickerBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia('الملصق ده اتشال', Icons.emoji_emotions_outlined);
@@ -6493,6 +6513,7 @@ class _ChatScreenState extends _ChatBootBase
   /// قبل كده الملف ما كانش بيبان خالص لحد ما الرفع يخلص — المستخدم
   /// بيدوس إرسال ويبص على شات فاضي، فبيحس إن حاجة واقفة. واتساب بيحط
   /// الفقاعة فورًا وبيحرّك النسبة جوّاها.
+  @override
   Widget _pendingFileBubble(ChatMessage message) {
     final _PendingImage? pending = _pendingImages[message.id];
     final PickedMedia? media = pending?.media;
@@ -6581,6 +6602,7 @@ class _ChatScreenState extends _ChatBootBase
   /// قطر حلقة الرفع اللي بتقعد على أيقونة الملف.
   static const double _pendingRingSize = 28;
 
+  @override
   Widget _fileBubble(ChatMessage message, {Widget? meta, bool flush = false}) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -8183,6 +8205,7 @@ class _ChatScreenState extends _ChatBootBase
   /// الرسالة الطويلة كانت بتاخد الشاشة كلها في فقاعة واحدة، وده بيخلي
   /// المحادثة صعبة تتابع.
   /// لون اسم المرسل في الجروبات: ثابت لكل عضو، مش بيتغير مع إعادة البناء.
+  @override
   Color _senderColor(AppChatColors c, String uid) {
     final palette = c.groupSenderColors;
     if (palette.isEmpty) return c.secondaryText;
@@ -8291,6 +8314,7 @@ class _ChatScreenState extends _ChatBootBase
     setState(() => _deleteFailed.remove(message.id));
   }
 
+  @override
   Widget _deleteFailedMark(ChatMessage message) {
     final c = context.colors;
     return Padding(
@@ -8337,6 +8361,7 @@ class _ChatScreenState extends _ChatBootBase
     );
   }
 
+  @override
   Widget _meta(ChatMessage message, {required bool mine, Color? overlayOn}) {
     final c = AppChatColors.of(context);
     // الميتا بتترسم جوه الفقاعة، فالخلفية معروفة.
@@ -8398,6 +8423,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// فقاعة النص: الرسم والتخطيط في [ChatTextBubble]، وهنا بس اللي بياخده
   /// من حالة الشات (الميتا وعرضها وحالة «اقرأ المزيد»).
+  @override
   Widget _messageText(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
     final Widget bubble = ChatTextBubble(
@@ -8442,6 +8468,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// الاسم في أول الجملة بيتجمّع في [systemRowText] لأن السيرفر بيخزّن
   /// الفعل بس.
+  @override
   Widget _systemBubble(ChatMessage message) {
     final c = AppChatColors.of(context);
     final String text = systemRowText(
@@ -8672,6 +8699,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// فتح أفعال الرسالة من أي مسار (ضغط مطوّل، كليك يمين، زرار ⋮، أو غلاف
   /// الملصق). مصدر واحد عشان السلوك ما يتفرّقش بين المسارات.
+  @override
   VoidCallback _openActionsFor(ChatMessage message) {
     if (message.isLocal) return () => unawaited(_localMessageMenu(message));
     // حذف للجميع فشل: الضغطة المطوّلة بتحاول تاني على طول.
@@ -8690,6 +8718,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// الضغطة القصيرة **من غير فعل** (زي واتساب) إلا في حالتين: رسالة فشل
   /// إرسالها فبترجع تتبعت، ووضع التحديد المتعدد فبتتحدد.
+  @override
   Widget _stickerWithGestures(ChatMessage message) {
     final Widget sticker = _stickerOnlyBubble(message);
     // نفس شروط السحب في الفقاعة العادية، مطبقة على الملصق.
@@ -8713,476 +8742,6 @@ class _ChatScreenState extends _ChatBootBase
               child: sticker,
             )
           : sticker,
-    );
-  }
-
-  Widget _bubbleCore(
-    ChatMessage message, {
-    bool firstInGroup = true,
-    bool lastInGroup = true,
-    bool sameSenderGap = false,
-  }) {
-    final c = AppChatColors.of(context);
-    // رسالة نظامية (تغيير مدة الاختفاء مثلًا): مش رسالة حد، فمالهاش فقاعة
-    // ولا تكات ولا قائمة — كبسولة رمادية في نص المحادثة، زي واتساب.
-    if (message.type == 'system') return _systemBubble(message);
-    // الملصق: مالوش فقاعة خالص في واتساب — الملصق بحجمه المربع وبس،
-    // والوقت والتك بيقعدوا في شريط صغير تحته. بنرجّعه من هنا بدري عشان
-    // ما يعديش على صف الفقاعة اللي بيوسّع نفسه ويوسّط الملصق في الشاشة.
-    // الرجوع المبكر ده كان بيتخطى غلاف اللمس كمان، فبنلفّ الملصق في
-    // [_stickerWithGestures]: نفس الشكل، وبضغط مطوّل وسحب وتحديد.
-    // نفس شرط الرسم اللي تحت: أي صف معاه pack_id ملصق، حتى لو نوعه في
-    // الداتابيز مش 'sticker' (صفوف قديمة/خربانة). من غير الشرط ده الصف
-    // كان بيعدّي على مسار الفقاعة ويطلع فقاعة صادرة فاضية.
-    if (message.looksLikeSticker && !message.isDeleted) {
-      return _stickerWithGestures(message);
-    }
-    final mine = message.senderId == widget.me.id;
-    // مختارة في وضع التحديد المتعدد؟ الفقاعة بتاخد حلقة وصبغة، عشان
-    // المستخدم يشوف اللي اختاره مش العدّاد في الهيدر بس.
-    final bool selected = _selection.contains(message.id);
-    // ناحية الذيل = ناحية الفقاعة نفسها: الصادر عند end (شمال في RTL)
-    // والوارد عند start. نفس التعبير اللي الـAlign بيستخدم تحت.
-    final showName = widget.chat.isGroup && !mine;
-    final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
-    // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
-    // المحذوفة بتتعرض كنص بس: مفيش ميديا ولا ملصق لمحتوى اتشال.
-    final isMedia = !message.isDeleted &&
-        (message.isImage ||
-            message.isFile ||
-            message.isVoice ||
-            message.isSticker);
-
-    // صورة لوحدها من غير نص ولا رد ولا تفاعلات: الفقاعة بتختفي واللي
-    // بيبان هو الصورة نفسها، والوقت والتكات بيقعدوا فوقها في كبسولة
-    // غامقة — نفس اللي واتساب بيعمله. أي حاجة زيادة (نص، رد، تفاعل،
-    // اسم مرسل) بترجّع الفقاعة العادية عشان تفضل مقروءة.
-    // ملف من غير نص ولا رد: الوقت بيقعد في آخر الصف مع الاسم والحجم،
-    // فما بندورش عليه تحت الفقاعة في سطر لوحده.
-    // ملف لوحده من غير نص ولا رد: الفقاعة من غير حشوة والبطاقة بتحط
-    // حشوتها بنفسها (4dp زي اللقطة)، والوقت بيقعد جوه البطاقة تحت اللوح.
-    final bool bareDoc = message.isFile &&
-        !message.isVideo &&
-        !message.isDeleted &&
-        !_hasUserCaption(message) &&
-        message.replyTo == null &&
-        !message.isForwarded &&
-        !hasReactions &&
-        !showName;
-    // صورة من غير نص ولا رد: واتساب مابيرسمش فقاعة خلفها — الصورة نفسها
-    // هي الفقاعة. التفاعل مش سبب لرسم الفقاعة (في واتساب الشيب بيقعد على
-    // حرف الصورة)، عشان كده `hasReactions` مش شرط هنا.
-    final bool barePhoto = message.isImage &&
-        !message.isDeleted &&
-        !_hasUserCaption(message) &&
-        message.replyTo == null &&
-        !message.isForwarded;
-    // الملصق مالهوش فقاعة خالص في واتساب: لا خلفية ولا حشوة ولا ذيل.
-    final bool bareSticker = message.isSticker &&
-        !message.isDeleted &&
-        message.content.trim().isEmpty &&
-        message.replyTo == null;
-
-    // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
-    // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
-    // كل مسارات فتح أفعال الرسالة (ضغط مطوّل، كليك يمين، وزرار ⋮ على
-    // الـhover) بتمشي من هنا، عشان ما يبقاش كل مسار بيعمل حاجة لوحده.
-    // لو الحذف للجميع فشل، الضغطة المطوّلة على الرسالة بتحاول تاني على طول
-    // (النداء idempotent: نفس العملية، ونفس النتيجة لو فشلت تاني). القائمة
-    // العادية بترجع أول ما المستخدم يشيل العلامة.
-    final VoidCallback openActions = _openActionsFor(message);
-
-    return Align(
-      // جهة الفقاعة: الصادر عند end (شمال في RTL) والوارد عند start (يمين
-      // في RTL). التحكم في _ChatBubbleSide.outgoingAtStart.
-      alignment: (mine == _ChatBubbleSide.outgoingAtStart)
-          ? AlignmentDirectional.centerStart
-          : AlignmentDirectional.centerEnd,
-      // widthFactor: 1 = الـAlign بيتقلّص لعرض الفقاعة نفسها بدل ما ياخد
-      // عرض الصف كله (الشيب وزر التحويل بيتثبتوا على حرف الفقاعة).
-      widthFactor: 1,
-      // widthFactor: 1 = الـAlign بيتقلّص لعرض الفقاعة نفسها بدل ما ياخد
-      // عرض الصف كله. ده اللي بيثبّت زر التحويل والشيب على حرف الفقاعة:
-      // قبل كده الـAlign كان بياخد العرض كله فالسهم كان بيطير على حرف
-      // الشاشة (وبيبان عايم في الفراغ على 1280) — والمحاذاة على حرف الشات
-      // بقت شغل الـAlign اللي برّه في [_bubble].
-      child: BubbleEnter(
-        key: ValueKey<String>('enter-${message.id}'),
-        fresh: _fresh.containsKey(message.id),
-        // الحركة خلصت: الرسالة مش «جديدة» بعد كده، فمن غير ما نفضل
-        // شايلينها في القائمة للأبد. الودجت بيفضل بنفس طبقات الرسم
-        // (BubbleEnter بيفتكر إنها كانت جديدة) فالرسم ما بيتغيّرش.
-        onEntered: () => _fresh.remove(message.id),
-        outgoing: mine,
-        delay: _fresh[message.id] ?? Duration.zero,
-        child: Listener(
-            // الـListener مش بيدخل الـgesture arena خالص، فمفيش حاجة تقدر
-            // تسبقه: كليك يمين بيوصل هنا حتى لو مستمع السحب اللي جوه الفقاعة
-            // كسب الـarena الأول. ده المسار المضمون على الويب.
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (PointerDownEvent event) {
-              // موضع اللمسة لكل ضغطة: قائمة الرسالة بتطلع من هنا.
-              _pressAt = event.position;
-              if ((event.buttons & kSecondaryMouseButton) == 0) return;
-              if (kDebugMode) {
-                debugPrint('chat bubble right-click: ${message.id}');
-              }
-              openActions();
-            },
-            child: GestureDetector(
-                // نفس الكليك كمان على GestureDetector (احتياطي): القفل الزمني
-                // بيمنع إنه يفتح القائمة مرتين.
-                behavior: HitTestBehavior.translucent,
-                // Down وUp الاتنين مربوطين: بعض المتصفحات بتبعت Down بس،
-                // والقفل الزمني (_actionsTooSoon) بيمنع الفتح مرتين.
-                onSecondaryTapDown: (_) => openActions(),
-                onSecondaryTap: openActions,
-                child: SwipeToReply(
-                  // مفيش سحب وقت التحديد المتعدد: الصف كله بيتحدد، والسحب كان
-                  // بيفتح رد فوق وضع التحديد. ورسالة النظام مالهاش رد أصلًا.
-                  enabled: !message.isLocal &&
-                      !_collapsing.contains(message.id) &&
-                      _selection.isEmpty &&
-                      message.type != 'system',
-                  onReply: () => setState(() => _replyingTo = message),
-                  child: MaybeCollapseAway(
-                    collapsing: _collapsing.contains(message.id),
-                    child: _BubbleHoverMenu(
-                        enabled: kIsWeb && message.type != 'system',
-                        background: mine ? c.outgoingBubble : c.incomingBubble,
-                        onPressed: openActions,
-                        child: GestureDetector(
-                          // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
-                          // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
-                          // السريعة اللي بتتعمل كل يوم.
-                          // الضغط المطوّل شغّال بالماوس كمان على الويب (Flutter بيبعت
-                          // long-press للماوس)، ومش متعطّل بأي شرط kIsWeb.
-                          // السلوك opaque: من غيره المساحة الفاضية جوه الفقاعة (جنب نص
-                          // قصير، أو حشوة الفقاعة) مش بتتحسب لمس، والضغط المطول عليها كان
-                          // بيروح للخلفية وما بيفتحش القايمة. النص هو اللي كان بيمسك اللمس.
-                          behavior: HitTestBehavior.opaque,
-                          onLongPress: openActions,
-                          onTap: message.localStatus == MessageStatus.failed
-                              ? () => _retryOutgoing(message)
-                              : !_selecting
-                                  ? null
-                                  : () => _toggleSelection(message),
-                          child: ValueListenableBuilder<String?>(
-                            valueListenable: _highlightedMessageId,
-                            // التمييز بيتغيّر لحظة الانتقال لنتيجة بحث بس، والفقاعة هي
-                            // اللي بتتبني تاني مش الشاشة كلها.
-                            builder: (context, highlightedId, _) => Container(
-                              key: _bubbleKeys.putIfAbsent(
-                                  message.id, () => GlobalKey()),
-                              // هوامش الفقاعة من الـAPK: الوارد 19 بداية / 12 نهاية، والصادر
-                              // 12 / 15. والصف 8 فوق و4 تحت — الـ8 بتيجي فوق مع فجوة المجموعة
-                              // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
-                              // ignore: lines_longer_than_80_chars
-                              margin: EdgeInsetsDirectional.only(
-                                  start: mine ? 12 : 19,
-                                  end: mine ? 15 : 12,
-                                  top: sameSenderGap ? 2.5 : 9,
-                                  bottom: hasReactions
-                                      ? _reactionHang
-                                      : 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15 + 27dp للتفاعل المعلّق)
-                              // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
-                              // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
-                              // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
-                              constraints: BoxConstraints(
-                                // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
-                                // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
-                                // المواصفة: نسبة 0.80 وبسقف bubbleMaxWidthWide 520 على الويب.
-                                maxWidth: (MediaQuery.sizeOf(context).width *
-                                        Sizes.messageMaxWidthFraction)
-                                    .clamp(0.0, Layout.bubbleMaxWidthWide),
-                              ),
-                              decoration: BoxDecoration(
-                                // الخلفية والزوايا والذيل بقوا مسار واحد في الرسّام تحت؛
-                                // الـdecoration مش محتاج لون ولا حد. واتساب: صفر حدود.
-                                // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
-                                // وفي وضع التحديد: حلقة بلون العلامة. قبل كده الرسالة
-                                // المختارة كانت بتتشال وتتضاف من غير أي علامة على الشاشة.
-                                boxShadow: selected
-                                    ? <BoxShadow>[
-                                        BoxShadow(
-                                          color: context.colors.primary,
-                                          spreadRadius: Sizes.ringSpread * 2,
-                                        ),
-                                      ]
-                                    : highlightedId == message.id
-                                        ? <BoxShadow>[
-                                            BoxShadow(
-                                                color: c.statusRead,
-                                                spreadRadius: Sizes.ringSpread),
-                                          ]
-                                        : null,
-                              ),
-                              // صبغة فوق الفقاعة نفسها: علامة تلوين واضحة من غير ما يتغيّر
-                              // مقاس الفقاعة ولا يتزحزح نصها.
-                              foregroundDecoration: selected
-                                  ? BoxDecoration(
-                                      color: context.colors.primary
-                                          .withValues(alpha: Opacities.a16),
-                                      borderRadius:
-                                          BorderRadiusDirectional.circular(
-                                              Corners.medium),
-                                    )
-                                  : null,
-                              child: CustomPaint(
-                                // الذيل لأول فقاعة بالمجموعة بس، زي واتساب.
-                                painter: (barePhoto || bareSticker)
-                                    ? null
-                                    : _WhatsAppBubblePainter(
-                                        // الوارد **مصمت** #1F272A — أكده قياس مستقل على لقطة
-                                        // واتساب رسمية (والـAPK: #20272B). الشفافية 90/96%
-                                        // كانت بتخليه #1E2629.
-                                        color: mine
-                                            ? c.outgoingBubble
-                                            : c.incomingBubble,
-                                        // الذيل على أول فقاعة في المجموعة بس، وعلى ناحية
-                                        // المرسل: الصادر عند النهاية (شمال في RTL) والوارد
-                                        // عند البداية.
-                                        tailSide:
-                                            !firstInGroup ? 0 : (mine ? 1 : -1),
-                                      ),
-                                // الحشوة جوه الرسّام مش جوه الـContainer: الرسّام بيرسم
-                                // في صندوقه هو، فلو الحشوة كانت برّاه الفقاعة كانت بتترسم
-                                // على قد النص بالظبط (24px) والنص كان بيلزق في الحرف.
-                                child: Padding(
-                                  // فقاعة الصوت بس: حشوة أضيق (4 بدل 8/6.35) عشان صورة
-                                  // المرسل تقعد على 3-4dp من حرف الفقاعة زي واتساب. أي فقاعة
-                                  // تانية بتاخد الحشوة القديمة بالظبط.
-                                  padding: (barePhoto || bareDoc || bareSticker)
-                                      ? EdgeInsets.zero
-                                      : message.isVoice
-                                          ? const EdgeInsetsDirectional.only(
-                                              start: 4,
-                                              end: 4,
-                                              top: 4,
-                                              bottom: 4,
-                                            )
-                                          : EdgeInsetsDirectional.only(
-                                              // design-lint: ok (حشوة النص من الـAPK)
-                                              // من layout الرسالة في الـAPK: النص 8 بداية، 5 تحت،
-                                              // و0/4 نهاية (الوارد 0 والصادر 4). مفيش مساحة
-                                              // محجوزة للذيل — بيترسم بره الصندوق.
-                                              start:
-                                                  8, // design-lint: ok (padding_start من الـAPK)
-                                              end: mine
-                                                  ? 4
-                                                  : 0, // design-lint: ok (padding_end من الـAPK)
-                                              // الحشوة الرأسية من لقطة ٢٠٢٦: (37.7 − 27.7) / 2 = 5dp.
-                                              top:
-                                                  6.35, // design-lint: ok (P/2 من معادلة H(n)=nL+P)
-                                              bottom:
-                                                  6.35, // design-lint: ok (P/2 من معادلة H(n)=nL+P)
-                                            ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      if (showName)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                              bottom: Space.u3),
-                                          child: Text.rich(
-                                            // اللاتيني في الاسم بخط الواجهة (Cairo) والعربي بخط
-                                            // الشات: الاسم بيورّث Naskh من ثيم الشاشة، وNaskh
-                                            // عنده جليفات لاتيني فالاسم الإنجليزي بيطلع سيريف.
-                                            chatTextSpan(
-                                              widget.chat
-                                                  .nameOf(message.senderId),
-                                              TextStyle(
-                                                fontSize: ChatTypography
-                                                    .senderSize, // design-lint: ok
-                                                fontWeight: FontWeight.w600,
-                                                color: _senderColor(
-                                                    c, message.senderId),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      // فقاعة الصوت مالهاش اقتباس: الصف اللي كان بيطلع جواها
-                                      // («عبدالله — رسالة صوتية») كان بيبان كأن الصوت بيرد على
-                                      // نفسه. الصوت بيتعرّف بصوته وموجته ووقته، خلاص.
-                                      // الرسالة المتمسوحة مالهاش اقتباس: واتساب بيشيل صندوق
-                                      // الرد مع المحتوى. من غير الشرط ده الفقاعة كانت بتفضل
-                                      // بتوري اسم صاحب الرسالة الأصلية ونوعها («صورة») فوق
-                                      // «تم حذف هذه الرسالة» — يعني المستخدم بيعرف إن اللي
-                                      // اتمسح صورة، والاسم بيفضل ظاهر.
-                                      if (message.replyTo != null &&
-                                          !message.isVoice &&
-                                          !message.isDeleted)
-                                        _replyQuote(message),
-                                      if (message.isForwarded)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                              bottom: Space.u3),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: <Widget>[
-                                              Icon(
-                                                Icons.forward_rounded,
-                                                textDirection:
-                                                    TextDirection.rtl,
-                                                size: 13,
-                                                color: context
-                                                    .colors.textSecondary,
-                                              ),
-                                              const SizedBox(width: Space.u4),
-                                              Text(
-                                                'تم التحويل',
-                                                style: TextStyle(
-                                                  fontSize:
-                                                      11, // design-lint: ok — حجم شارة صغيرة مش من مقياس النص
-                                                  fontStyle: FontStyle.italic,
-                                                  color: context
-                                                      .colors.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      Padding(
-                                        padding: (barePhoto || bareDoc)
-                                            ? EdgeInsets.zero
-                                            : const EdgeInsetsDirectional
-                                                .symmetric(
-                                                horizontal:
-                                                    5), // design-lint: ok (حشوة النص 5 + 4 = 9)
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: <Widget>[
-                                            // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
-                                            // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
-                                            if (message.looksLikeSticker)
-                                              _stickerBubble(message),
-                                            if (message.isImage)
-                                              _imageBubble(
-                                                message,
-                                                overlay: barePhoto
-                                                    ? _photoMeta(message,
-                                                        mine: mine)
-                                                    : null,
-                                              ),
-                                            // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
-                                            // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
-                                            if (message.isVideo)
-                                              // التحديد المتعدد: المشغّل جواه onTap خاص بيه، فبنلفّه
-                                              // عشان الدوس يحدد بدل ما يشغّل الفيديو.
-                                              _SelectableMedia(
-                                                selecting: _selecting,
-                                                onTap: () =>
-                                                    _toggleSelection(message),
-                                                child: VideoBubble(
-                                                  message: message,
-                                                  // لو النسخة اللي في الواجهة ناقصة، الفقاعة بتجيب الصف
-                                                  // الحقيقي من الداتابيز بدل ما تعرض «جرّب تاني».
-                                                  resolveMessage: () => widget
-                                                      .repository
-                                                      .fetchMessage(
-                                                    chatId: widget.chat.id,
-                                                    messageId: message.id,
-                                                  ),
-                                                ),
-                                              ),
-                                            if (message.isFile &&
-                                                !message.isVideo)
-                                              _pendingImages
-                                                      .containsKey(message.id)
-                                                  ? _pendingFileBubble(message)
-                                                  : _fileBubble(
-                                                      message,
-                                                      flush: bareDoc,
-                                                      meta: bareDoc
-                                                          ? _meta(message,
-                                                              mine: mine)
-                                                          : null,
-                                                    ),
-                                            if (message.isVoice)
-                                              _voiceBubble(message, mine: mine),
-                                            // استطلاع رأي: السؤال والخيارات والنسب في فقاعة واحدة،
-                                            // والوقت والتكات في سطرها الأخير. المحذوف بيقع على مسار
-                                            // النص العادي (يعرض «تم حذف هذه الرسالة»).
-                                            if (message.isPoll &&
-                                                !message.isDeleted)
-                                              PollBubble(
-                                                poll: _polls[message.id],
-                                                mine: mine,
-                                                now: widget.repository.now,
-                                                meta:
-                                                    _meta(message, mine: mine),
-                                                busy: _pollBusy
-                                                    .contains(message.id),
-                                                onVote: (String optionId) =>
-                                                    unawaited(_votePoll(
-                                                        message, optionId)),
-                                                onViewVotes: () => unawaited(
-                                                    _openPollVoters(message)),
-                                              ),
-                                            // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
-                                            // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
-                                            if ((!message.isPoll ||
-                                                    message.isDeleted) &&
-                                                (!isMedia ||
-                                                    _hasUserCaption(message)) &&
-                                                !_isVideoNameOnly(
-                                                    message)) ...<Widget>[
-                                              _messageText(message, mine: mine),
-                                              // مفيش كارت معاينة تاني هنا: `_messageText` بيرجّع الفقاعة
-                                              // ومعاها الكارت جواها، فالنداء التاني كان بيرسم الكارت
-                                              // مرتين تحت بعض في أي رسالة ميديا بتعليق فيه لينك.
-                                            ],
-                                            // سطر «وفّرت ٦٤٪» اتشال من الفقاعة: ده كلام للمطورين مش
-                                            // للمستخدم، وكان بيبان تحت كل صورة مرسلة. الحجمين لسه
-                                            // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
-                                            // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
-                                            // يتكرروا هنا بره الفقاعة.
-                                            if (isMedia &&
-                                                !message.isVoice &&
-                                                !barePhoto &&
-                                                !bareDoc &&
-                                                // التعليق نفسه بيترسم بـ_meta جواه، فالسطر ده كان
-                                                // بيطبع الوقت والتك مرتين تحت بعض.
-                                                !_hasUserCaption(message))
-                                              Padding(
-                                                // 12: الوقت كان ملزوق في حرف الصورة من تحت.
-                                                padding: const EdgeInsets.only(
-                                                    top: Space.u12),
-                                                child: Align(
-                                                  alignment:
-                                                      AlignmentDirectional
-                                                          .centerEnd,
-                                                  // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
-                                                  // ففقاعة صورة 220 كانت بتتفرّد 320 وفاضل 100px فاضي.
-                                                  // التعليق ده كان بيوصف الحل والسطر ناقص: على الويب
-                                                  // الفقاعة كانت تفضل 520 مهما كان مقاس الفيديو.
-                                                  widthFactor: 1,
-                                                  child: _meta(message,
-                                                      mine: mine),
-                                                ),
-                                              ),
-                                            // العلامة آخر حاجة في الفقاعة: سطر حالة تحت الرسالة، مش
-                                            // عنوان فوقها.
-                                            if (_deleteFailed
-                                                .contains(message.id))
-                                              _deleteFailedMark(message),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )),
-                  ),
-                ))),
-      ),
     );
   }
 
@@ -9602,6 +9161,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// الشكل والرسم كله في [ChatVoiceBubble]؛ هنا بس الحالات والحركات:
   /// المرفق اتشال ولا مش صوت، والرسالة دي هي اللي بتتشغّل ولا لأ.
+  @override
   Widget _voiceBubble(ChatMessage message, {required bool mine}) {
     if (message.mediaExpired) {
       return _expiredMedia(
