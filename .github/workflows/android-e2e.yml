@@ -236,6 +236,9 @@ jobs:
       # لأن الـcrash ممكن يحصل في نص السيناريو والتست يكمّل ويكمل بفشل تاني.
       - name: Logcat (تشخيص الكراش)
         if: always()
+        # سقف على الخطوة: `adb logcat -d` بيعلّق لو الجهاز ساب، والخطوة دي
+        # كانت بتمسك الـjob بعد فشل السيناريو فمافيش log ولا artifacts.
+        timeout-minutes: 6
         run: |
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           mkdir -p e2e-artifacts

@@ -1472,6 +1472,14 @@ def voice_times(tag):
     return out
 
 
+def long_press_xy(x, y, ms=900, label=""):
+    """ضغط مطوّل على نقطة. لازم للمايك: مالوش نص ولا content-desc."""
+    shell("input swipe %d %d %d %d %d" % (x, y, x, y, ms))
+    log('LONGPRESS_XY (%d,%d) %dms %s' % (x, y, ms, label))
+    time.sleep(1.2)
+    return True
+
+
 def sc_voice():
     """S7: إرسال رسالة صوتية، تشغيلها، والتأكد إن المؤشر بيتحرك.
 
@@ -1500,8 +1508,14 @@ def sc_voice():
             return
         screencap("voice-chat-open")
 
-        # ١) تسجيل: الضغط المطوّل على المايك بيسجّل، ورفع الإصبع بيبعت.
-        recorded = long_press("تسجيل", ms=5000)
+        # ١) تسجيل: المايك مالوش نص ولا content-desc، فبنحدده بالإحداثيات —
+        # أقصى أيقونة في يمين شريط الكتابة (نفس منطق tap_bottom_right_icon).
+        recorded = False
+        w, h = screen_size()
+        cands = [n for n in nodes(ui("voice-mic")) if n["y"] > h * 0.80 and n["x"] > w * 0.60]
+        if cands:
+            mic = sorted(cands, key=lambda c: -c["x"])[0]
+            recorded = long_press_xy(mic["x"], mic["y"], ms=5000, label="mic")
         if not recorded:
             # مسار بديل: شيت المرفقات.
             if tap_attach():
