@@ -489,6 +489,72 @@ class StickerPackImporter(private val appContext: Context) {
         }
     }
 
+    // --- استيراد حزمة جاهزة من صور WebP (تيليجرام) ---
+
+    /// حزمة من صور WebP جاهزة، بمفتاح ثابت من (المصدر، معرّف الحزمة).
+    ///
+    /// المفتاح الثابت مقصود: إعادة استيراد نفس حزمة تيليجرام بتحدّث
+    /// الحزمة اللي عند المستخدم بدل ما كل مرة تطلع تبويب جديد.
+    fun importNamedWebpPack(
+        sourceAuthority: String,
+        externalPackId: String,
+        name: String,
+        publisher: String,
+        uris: List<Uri>,
+    ): FetchResult<StoredStickerPack> {
+        if (uris.isEmpty()) return FetchResult.Err(StickerImportError.EmptyPack("No URIs provided"))
+        val cleanAuthority = sourceAuthority.trim().ifBlank { "telegram" }
+        val cleanId = externalPackId.trim()
+        if (cleanId.isEmpty()) return FetchResult.Err(StickerImportError.InvalidIntent("pack id is empty"))
+        val packKey = computePackKey(cleanAuthority, cleanId)
+        val existing = db.getPackWithStickers(packKey)
+        val finalDir = File(stickersRoot, packKey).apply { mkdirs() }
+        val stickers = mutableListOf<StoredSticker>()
+        var hasAnimated = false
+
+        return try {
+            for (u in uris.take(MAX_STICKERS_PER_PACK)) {
+                val bytes = readBytesCapped(u, MAX_ANIM_STICKER_BYTES) ?: continue
+                if (!isWebp(bytes)) continue
+                val anim = isAnimatedWebp(bytes)
+                if (anim) hasAnimated = true
+                val fileName = "${sha256Hex(bytes).take(16)}.webp"
+                val dest = resolveSafeChild(finalDir, fileName)
+                if (!dest.exists()) dest.writeBytes(bytes)
+                if (stickers.none { it.fileName == fileName }) {
+                    stickers += StoredSticker(
+                        fileName = fileName,
+                        absolutePath = dest.absolutePath,
+                        emojis = emptyList(),
+                        isAnimated = anim,
+                        sortOrder = stickers.size,
+                    )
+                }
+            }
+            if (stickers.isEmpty()) {
+                return FetchResult.Err(StickerImportError.InvalidFormat("No valid WebP images"))
+            }
+            val pack = StoredStickerPack(
+                packKey = packKey,
+                sourceAuthority = cleanAuthority,
+                externalPackId = cleanId,
+                name = existing?.name?.takeIf { it.isNotBlank() } ?: name.ifBlank { cleanId },
+                publisher = publisher.ifBlank { "تيليجرام" },
+                trayIconPath = stickers.first().absolutePath,
+                imageDataVersion = System.currentTimeMillis().toString(),
+                isAnimated = hasAnimated,
+                dirPath = finalDir.absolutePath,
+                installedAtMs = System.currentTimeMillis(),
+                stickerCount = stickers.size,
+                stickers = stickers,
+            )
+            db.upsertPack(pack)
+            FetchResult.Ok(pack)
+        } catch (e: Throwable) {
+            FetchResult.Err(StickerImportError.IoFailure(e.message ?: e::class.java.simpleName))
+        }
+    }
+
     // --- قراءة من ContentProvider المرسل ---
 
     private data class RawMeta(

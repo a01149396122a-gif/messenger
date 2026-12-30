@@ -1,6 +1,7 @@
 package com.abdullah.messenger.stickers
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -22,8 +23,12 @@ object StickerBridgeChannel {
     @Volatile
     private var activeChannel: MethodChannel? = null
 
+    @Volatile
+    private var appContextRef: Context? = null
+
     fun attach(appContext: Context, messenger: BinaryMessenger): MethodChannel {
         val db = RasayelStickerDb.get(appContext)
+        appContextRef = appContext
         val channel = MethodChannel(messenger, CHANNEL)
         activeChannel = channel
 
@@ -43,6 +48,33 @@ object StickerBridgeChannel {
                             val deleted = db.deletePack(key)
                             if (deleted) notifyPacksChanged()
                             deleted
+                        }
+                        // حزمة جاهزة من صور WebP (تيليجرام): الشبكة بتحصل في
+                        // Dart، والكتابة على الجهاز بتتم هنا في مكان واحد.
+                        "importWebpPack" -> {
+                            val ctx = appContextRef
+                                ?: throw IllegalStateException("channel not attached")
+                            val authority = call.argument<String>("authority").orEmpty()
+                            val packId = call.argument<String>("packId").orEmpty()
+                            val name = call.argument<String>("name").orEmpty()
+                            val publisher = call.argument<String>("publisher").orEmpty()
+                            val rawUris = call.argument<List<Object?>>("uris").orEmpty()
+                            val uris = rawUris.filterIsInstance<String>().map { Uri.parse(it) }
+                            when (
+                                val imported = StickerPackImporter(ctx).importNamedWebpPack(
+                                    sourceAuthority = authority,
+                                    externalPackId = packId,
+                                    name = name,
+                                    publisher = publisher,
+                                    uris = uris,
+                                )
+                            ) {
+                                is FetchResult.Ok -> {
+                                    notifyPacksChanged()
+                                    imported.value.toMap(includeStickers = false)
+                                }
+                                is FetchResult.Err -> throw IllegalStateException(imported.error.code)
+                            }
                         }
                         else -> throw NotImplementedError(call.method)
                     }

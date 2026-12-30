@@ -153,6 +153,38 @@ class StickerRepository {
     }
   }
 
+  /// استيراد حزمة من صور WebP جاهزة (تيليجرام) بمفتاح ثابت من
+  /// (المصدر، معرّف الحزمة): إعادة الاستيراد بتحدّث نفس الحزمة.
+  ///
+  /// الشبكة والتنزيل بره؛ هنا الكتابة على الجهاز بس.
+  Future<ImportedStickerPack?> importWebpPack({
+    required String authority,
+    required String packId,
+    required String name,
+    required String publisher,
+    required List<String> uris,
+  }) async {
+    if (kIsWeb || packId.isEmpty || uris.isEmpty) return null;
+    try {
+      final raw = await _channel.invokeMethod<Object?>(
+        'importWebpPack',
+        <String, Object?>{
+          'authority': authority,
+          'packId': packId,
+          'name': name,
+          'publisher': publisher,
+          'uris': uris,
+        },
+      );
+      if (raw is! Map) return null;
+      return ImportedStickerPack.fromMap(Map<Object?, Object?>.from(raw));
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   /// حذف حزمة من الجهاز (الملفات وقاعدة البيانات).
   Future<bool> deletePack(String packKey) async {
     if (kIsWeb || packKey.isEmpty) return false;
