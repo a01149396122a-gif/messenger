@@ -42,6 +42,9 @@ import '../../design/numerals.dart';
 const String _unknownGroupError =
     'مش قادر أكمّل العملية دي دلوقتي. جرّب تاني بعد شوية.';
 
+/// رسالة المشرف الوحيد. ثابتة عشان التست يتحقق على نفس النص بالحرف.
+const String soleAdminMessage = 'انت المشرف الوحيد — عيّن مشرف تاني الأول.';
+
 String groupActionErrorText(Object error) {
   if (error is PostgrestException) {
     final raw = error.message.trim();
@@ -418,6 +421,24 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// المالك هو الوحيد اللي يقدر يمسّ أدمن تاني (الداتابيز بترفض غير كده:
   /// `only an owner can remove an admin` / `only the owner can do that`).
   bool get _isOwner => _chat.myRole == ChatRole.owner;
+
+  /// المشرف الوحيد: أنا مشرف ومفيش مشرف تاني معايا.
+  ///
+  /// لو نزّلت نفسي أو خرجت، المجموعة تفضل بلا مشرف خالص — ومحدش يقدر
+  /// يرقّي حد تاني بعد كده. واتساب بتمنع الحركة دي وبتقول السبب، فبنمنعها
+  /// هنا **قبل** أي نداء للسيرفر بدل ما المستخدم يستنى ثم ياخد خطأ.
+  ///
+  /// «مشرف» و«مالك» الاتنين بيقدروا يديروا المجموعة، فوجود مالك كافي:
+  /// لو فيه مالك، خروج المشرف ما بيسيبش المجموعة بلا إدارة.
+  ///
+  /// `_members.isEmpty` معناها القائمة لسه ما اتحمّلتش: مش بنمنع غلط.
+  bool get _isSoleAdmin {
+    if (_chat.myRole != ChatRole.admin) return false;
+    if (_members.isEmpty) return false;
+    return !_members.any((m) =>
+        (m.role == ChatRole.admin || m.role == ChatRole.owner) &&
+        m.userId != widget.me.id);
+  }
 
   /// سقف أعضاء المجموعة: الدالة بترفض لما العدد يوصل ٥٠ (أنا + ٤٩).
   static const int maxGroupMembers = 50;
@@ -886,6 +907,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _leaveGroup() async {
+    // المشرف الوحيد ماينفعش يخرج: المجموعة تفضل بلا مشرف.
+    if (_isSoleAdmin) {
+      _toast(soleAdminMessage);
+      return;
+    }
     // المالك بيسمّي الوارث قبل الخروج، والسيرفر بيعمل الاتنين في معاملة
     // واحدة (`leave_chat`). مفيش تسليم ملكية منفصل: لو الخروج فشل ما
     // بيحصلش تسليم أصلًا.
