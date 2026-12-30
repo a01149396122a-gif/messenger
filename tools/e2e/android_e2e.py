@@ -118,6 +118,7 @@ def nodes(path):
                 "x2": x2,
                 "y2": y2,
                 "clickable": (n.get("clickable") or "") == "true",
+                "focused": (n.get("focused") or "") == "true",
                 "area": max(0, x2 - x1) * max(0, y2 - y1),
             }
         )
@@ -246,12 +247,24 @@ def enter_new_chat_user(user, tag="newchat"):
     هو، من غير @»). فـ`fill(0, ...)` كان بيلاقي **صفر حقول**، والدوسة على
     «افتح» مش بتلاقيها لأن مفيش بحث اتعمل (رن 52802205551).
     """
+    # الحقل بيفتح **واخد الفوكس** أصلًا (focused=true في الـxml). الدوسة
+    # عليه + ٦٠ DEL من `clear_field` كانوا بيسيبوه فاضي والنص مش بيوصل
+    # (رن 52805910722: الحقل [42,1286][1038,1433] focused=true وفاضي بعد
+    # الكتابة). فلو فيه حقل واخد الفوكس، بنكتب عليه على طول.
     f = edit_fields(tag)
-    if f:
+    target = next((n for n in f if n.get("focused")), None)
+    if target is None and f:
         tap_xy(f[0]["x"], f[0]["y"], tag + "-field")
         clear_field()
     type_text(user)
-    time.sleep(1.5)
+    time.sleep(2.0)
+    if not wait_for(user, timeout=8, tag=tag + "-typed"):
+        # محاولة تانية: دوسة صريحة على الحقل وبعدها كتابة.
+        f = edit_fields(tag + "-retry")
+        if f:
+            tap_xy(f[0]["x"], f[0]["y"], tag + "-field2")
+        type_text(user)
+        time.sleep(2.0)
 
 
 def fill_all(values, tag=""):
