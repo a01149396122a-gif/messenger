@@ -1841,6 +1841,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             <String, ChatFlags>{};
       }
       if (!mounted || generation != _fullLoadGeneration) return;
+      // CHAT-024: التحديث بيجيب لقطة الإقلاع (سقفها `kBootSnapshotRowCap`)
+      // أو صفحة واحدة، مش كل اللي المستخدم حمّله. الاستبدال المباشر كان
+      // بيخفّض القايمة من ١٠٠ صف لـ١٠ عند أول تحديث صامت، والباقي يرجع
+      // بس لما يمرّر تاني. بنضم اللي كان محمّل وما رجعش بدل ما نرميه —
+      // نفس اللي `_loadMoreChats` بيعمله مع الصفحات الجديدة.
+      final List<ChatSummary> alreadyLoaded = _chats ?? const <ChatSummary>[];
+      if (alreadyLoaded.length > chats.length) {
+        final Set<String> fresh = <String>{
+          for (final ChatSummary row in chats) row.id,
+        };
+        chats = <ChatSummary>[
+          ...chats,
+          for (final ChatSummary row in alreadyLoaded)
+            if (!fresh.contains(row.id)) row,
+        ];
+      }
       NotificationService.instance.setMutedChats(
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
