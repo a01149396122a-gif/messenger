@@ -94,6 +94,27 @@ Future<void> _tryLeave(WidgetTester tester) async {
   }
 }
 
+/// بيفتح منيو صفّي أنا ويدوس «إلغاء كمشرف».
+Future<void> _demoteSelf(WidgetTester tester) async {
+  await tester.tap(find.descendant(
+    of: find.byType(TabBar),
+    matching: find.text('الأعضاء'),
+  ));
+  await tester.pumpAndSettle();
+  final Finder myRow = find.ancestor(
+    of: find.text('عبدالله'),
+    matching: find.byType(GroupMemberRow),
+  );
+  expect(myRow, findsWidgets, reason: 'صفّي لازم يكون في تاب الأعضاء');
+  await tester.tap(find.descendant(
+    of: myRow.first,
+    matching: find.byTooltip('خيارات العضو'),
+  ));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('إلغاء كمشرف'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -133,11 +154,30 @@ void main() {
     expect(find.text(soleAdminMessage), findsNothing);
   });
 
-  // الحارس على الخروج بس، لأن تنزيل النفس مش متاح في الواجهة أصلًا:
-  // `_canManage` بيرفض أي صف يكون `m.userId == widget.me.id`، فصفّي أنا
-  // مافيهوش منيو إدارة. التست ده بيثبّت الحقيقة دي — لو حد فتح المنو
-  // لصفّي في المستقبل، هو هيكسره وييجي يقرا السبب.
-  testWidgets('صفّي أنا مافيهوش منيو إدارة (مفيش تنزيل ذاتي)', (tester) async {
+  testWidgets('المشرف الوحيد: «إلغاء كمشرف» محجوب بصفر نداء سيرفر',
+      (tester) async {
+    final repo = await _open(tester, <ChatMemberInfo>[_me, _omar]);
+
+    await _demoteSelf(tester);
+
+    expect(find.text(soleAdminMessage), findsOneWidget);
+    expect(repo.calls.where((c) => c.startsWith('setMemberRole')), isEmpty,
+        reason: 'الحارس قبل السيرفر: الدور مايتغيّرش والمجموعة ما تفضلش بلا مشرف');
+  });
+
+  testWidgets('مشرف مش وحيد: بينزّل نفسه بنجاح', (tester) async {
+    final repo = await _open(
+        tester, <ChatMemberInfo>[_me, _halaAdmin, _omar]);
+
+    await _demoteSelf(tester);
+
+    expect(repo.calls, contains('setMemberRole:me:member'),
+        reason: 'فيه مشرف تاني، فمفيش سبب للمنع');
+    expect(find.text(soleAdminMessage), findsNothing);
+  });
+
+  testWidgets('صفّي أنا فيه «إلغاء كمشرف» بس — مفيش ترقية ولا إزالة لنفسي',
+      (tester) async {
     await _open(tester, <ChatMemberInfo>[_me, _omar]);
 
     await tester.tap(find.descendant(
@@ -150,11 +190,14 @@ void main() {
       of: find.text('عبدالله'),
       matching: find.byType(GroupMemberRow),
     );
-    expect(myRow, findsWidgets);
-    expect(
-      find.descendant(of: myRow.first, matching: find.byTooltip('خيارات العضو')),
-      findsNothing,
-      reason: 'مفيش تنزيل ذاتي في الواجهة، فالحارس على الخروج بس',
-    );
+    await tester.tap(find.descendant(
+      of: myRow.first,
+      matching: find.byTooltip('خيارات العضو'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('إلغاء كمشرف'), findsOneWidget);
+    expect(find.text('خليه عضو'), findsNothing);
+    expect(find.text('شيله من المجموعة'), findsNothing);
   });
 }

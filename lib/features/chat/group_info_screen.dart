@@ -43,7 +43,7 @@ const String _unknownGroupError =
     'مش قادر أكمّل العملية دي دلوقتي. جرّب تاني بعد شوية.';
 
 /// رسالة المشرف الوحيد. ثابتة عشان التست يتحقق على نفس النص بالحرف.
-const String soleAdminMessage = 'انت المشرف الوحيد — عيّن مشرف تاني الأول.';
+const String soleAdminMessage = 'انت المشرف الوحيد. عيّن مشرف تاني الأول.';
 
 String groupActionErrorText(Object error) {
   if (error is PostgrestException) {
@@ -744,6 +744,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _memberAction(String action, ChatMemberInfo member) async {
+    // المشرف الوحيد بينزّل نفسه: المجموعة تبقى بلا مشرف. واتساب بتمنعها
+    // وبتقول السبب، فبنمنعها قبل أي نداء للسيرفر.
+    if (member.userId == widget.me.id && _isSoleAdmin) {
+      _toast(soleAdminMessage);
+      return;
+    }
     if (action == 'transfer') {
       final sure = await showAppDialog<bool>(
         context: context,
@@ -1957,12 +1963,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// مين يقدر يتصرف في مين: المالك مش بيتشال ولا بيتنزّل، والأدمن ما
   /// يقدرش يمس أدمن تاني ولا يرقّي حد — دي قواعد الداتابيز نفسها، والشاشة
   /// ما تعرضش اختيار السيرفر هيرفضه. والمنيو بيتقفل وانت في نص عملية.
-  bool _canManage(ChatMemberInfo m) =>
-      _isAdmin &&
-      !_busy &&
-      m.userId != widget.me.id &&
-      m.role != ChatRole.owner &&
-      (_isOwner || m.role != ChatRole.admin);
+  bool _canManage(ChatMemberInfo m) {
+    if (!_isAdmin || _busy) return false;
+    if (m.role == ChatRole.owner) return false;
+    // صفّي أنا: المشرف بيشوف «إلغاء كمشرف» بس (زي واتساب). المالك مابيشوفهاش
+    // لأن دوره مختلف — تنزيله معناه تسليم الملكية، وده مساره التاني.
+    if (m.userId == widget.me.id) return !_isOwner;
+    return _isOwner || m.role != ChatRole.admin;
+  }
 
 }
 
@@ -2065,6 +2073,13 @@ class GroupMemberRow extends StatelessWidget {
                 tooltip: 'خيارات العضو',
                 onSelected: onAction,
                 itemBuilder: (_) => <PopupMenuEntry<String>>[
+                  // صفّي أنا: «إلغاء كمشرف» بس — مفيش ترقية ولا إزالة لنفسي.
+                  if (isMe)
+                    const PopupMenuItem<String>(
+                      value: 'member',
+                      child: Text('إلغاء كمشرف'),
+                    )
+                  else ...<PopupMenuEntry<String>>[
                   if (canPromote && member.role != ChatRole.admin)
                     const PopupMenuItem<String>(
                       value: 'admin',
@@ -2089,6 +2104,7 @@ class GroupMemberRow extends StatelessWidget {
                     value: 'remove',
                     child: Text('شيله من المجموعة'),
                   ),
+                  ],
                 ],
               ),
             ],
