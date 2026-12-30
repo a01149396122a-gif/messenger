@@ -70,30 +70,27 @@ jobs:
             yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
           fi
 
-      - name: Patch ABI for emulator (CI only)
-        run: |
-          python3 - <<'PYEOF'
-          p = 'android/app/build.gradle.kts'
-          s = open(p).read()
-          if 'MESSENGER_INCLUDE_X86' in s:
-              print('project supports MESSENGER_INCLUDE_X86 already')
-          else:
-              s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
-                            'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
-              s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
-                            'excludes += listOf("lib/x86/**")')
-              open(p, 'w').write(s)
-              print('patched build.gradle.kts for x86_64 (CI only)')
-          PYEOF
-
+      # مفيش «تعديل نصي» على build.gradle.kts هنا خلاص.
+      # كان بيعمل str.replace على نص مش موجود بالحرف، فبيسكت من غير أثر،
+      # والـAPK بيطلع من غير libflutter.so — والتطبيق يكرش قبل ما يفتح.
+      # دلوقتي الخاصية بتتمرر لـGradle، والبناء نفسه بيتأكد من المحتوى.
       - name: Dependencies
         run: flutter pub get
 
       - name: Build x86_64 APK
         run: |
-          flutter build apk --release --target-platform android-x64
+          flutter build apk --release --target-platform android-x64 -PincludeX86=true
           ls -la build/app/outputs/flutter-apk/
+          echo "=== lib/ جوه الـAPK ==="
           unzip -l build/app/outputs/flutter-apk/app-release.apk | awk '{print $4}' | grep '^lib/' | cut -d/ -f1-2 | sort -u
+          # الحارس: APK من غير libflutter.so بيكرش عند الإقلاع، وكل السيناريو
+          # بيبقى بيدوس على شاشة الهوم بدل التطبيق. البناء يفشل هنا بدري
+          # بدل ما نفشل بعد ١٠ دقايق بمحاكي.
+          if ! unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -q 'lib/x86_64/libflutter.so'; then
+            echo "::error::الـAPK مش فيه lib/x86_64/libflutter.so — التطبيق مش هيفتح على المحاكي."
+            exit 1
+          fi
+          echo "libflutter.so موجود ✓"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
