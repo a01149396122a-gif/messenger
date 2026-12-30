@@ -249,7 +249,27 @@ class WastickersImportService {
     } on WastickersException catch (error) {
       return WastickersImportOutcome(error: error.message);
     }
+    return runPack(
+      pack: pack,
+      uid: uid,
+      nameOverride: nameOverride,
+      progress: progress,
+      cancel: cancel,
+    );
+  }
 
+  /// نفس المسار من غير قراءة أرشيف: استيراد مجلد واتساب بيبني
+  /// [WastickersPack] من الملفات اللي قراها، وبيكمّل من هنا.
+  ///
+  /// ليه دالة مش مسار تاني: التحقق والتحويل والترتيب والتراجع كلهم كود
+  /// واحد. أي إصلاح في أي خطوة بيوصل للمسارين، ومفيش نسخة بتتنسى.
+  Future<WastickersImportOutcome> runPack({
+    required WastickersPack pack,
+    required String uid,
+    String? nameOverride,
+    ValueNotifier<StickerImportProgress>? progress,
+    StickerImportCancel? cancel,
+  }) async {
     if (normalizePackName(nameOverride ?? pack.name).isEmpty) {
       return const WastickersImportOutcome(
         error: 'اسم الحزمة فاضي.',

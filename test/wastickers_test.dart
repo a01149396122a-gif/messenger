@@ -318,7 +318,9 @@ void main() {
       expectProblem(bytes, WastickersProblem.noStickers);
     });
 
-    test('حزمة متحركة مرفوضة (نطاق patch_023 ثابت بس)', () {
+    test('حزمة متحركة مقبولة: الحد بيتطبق على كل ملصق لوحده', () {
+      // قبل كده كانت كل حزمة متحركة بتترفض قبل حتى ما تتقرا ملصقاتها،
+      // وده كان بيرمي أغلب حزم السوق. الحد الصح: ٥٠٠ كيلوبايت للمتحرك.
       final bytes = _zip(<String, List<int>>{
         'manifest.json': utf8.encode(_officialManifest(animated: true)),
         'tray.webp': _webp(96, 96),
@@ -326,7 +328,8 @@ void main() {
         'apple.webp': _webp(512, 512),
         'moon.webp': _webp(512, 512),
       });
-      expectProblem(bytes, WastickersProblem.animated);
+      final pack = readWastickers(bytes);
+      expect(pack.stickers, hasLength(3));
     });
 
     test('ملف مش zip خالص', () {

@@ -72,7 +72,6 @@ enum WastickersProblem {
   noTray,
   noStickers,
   tooManyStickers,
-  animated,
   stickerInvalid,
 }
 
@@ -99,8 +98,6 @@ extension WastickersProblemText on WastickersProblem {
         WastickersProblem.noStickers => 'الحزمة مفيهاش ملصقات.',
         WastickersProblem.tooManyStickers =>
           'الحزمة فيها ملصقات أكتر من المسموح.',
-        WastickersProblem.animated =>
-          'الحزم المتحركة مش مدعومة لحد دلوقتي.',
         WastickersProblem.stickerInvalid => 'فيه ملصق في الحزمة مرفوض.',
       };
 }
@@ -388,12 +385,6 @@ Object? _pick(Map<String, Object?> map, List<String> keys) {
 
 String _text(Object? value) => value?.toString().trim() ?? '';
 
-bool _truthy(Object? value) {
-  if (value is bool) return value;
-  final text = _text(value).toLowerCase();
-  return text == 'true' || text == '1' || text == 'yes';
-}
-
 WastickersPack _fromJsonManifest({
   required Uint8List manifest,
   required String manifestName,
@@ -446,9 +437,9 @@ WastickersPack _fromJsonManifest({
   if (publisher.isEmpty) {
     throw const WastickersException(WastickersProblem.emptyAuthor);
   }
-  if (_truthy(_pick(pack, <String>['animated_sticker_pack', 'animated']))) {
-    throw const WastickersException(WastickersProblem.animated);
-  }
+  // الحزم المتحركة بقت مقبولة: واتساب بيسمح للملصق المتحرك لحد ٥٠٠
+  // كيلوبايت، والحد الثابت (١٠٠) بيتطبق على الثابت بس. الرفض هنا كان
+  // بيرمي كل حزمة متحركة قبل حتى ما تتقرا ملصقاتها.
 
   final trayName = _text(_pick(
     pack,
