@@ -260,6 +260,21 @@
 
 | ID | الحكم | الدليل |
 |---|---|---|
-| TICKS-001 | **مفتوحة — مش مؤكدة كعيب، ومش مقفولة**. السكرين شوت بيوري: رسايل ٨:١٢ بتيك رمادي واحد، ورسايل ٨:٠٧/٨:٠٨ بتيكين أزرق. الكود **بيمنع الرجوع لورا** بالتصميم: `deliveryRank` + `ReceiptCeilings.advancedBy` (بياخد الأعلى دايمًا)، و`chat_read_ceiling` بيرجّع سقف **الطرف التاني بس** (`patch_085:182-202`)، و`_refreshCeilings` فيها حارس in-flight + debounce + إعادة محاولة عند الفشل (`chat_screen.dart:4955-4997`). يعني «أقدم مقروء + أحدث مُرسَل» هو السلوك **الصح** لو الطرف التاني ما قرأش ٨:١٢. الشرط الوحيد اللي يخليها عيب: `last_read_seq` بتاع الطرف التاني ≥ seq بتاع رسايل ٨:١٢ | `message_delivery.dart:60-110`، `chat_screen.dart:4914-4997`، `supabase/patch_085_delivery_receipts.sql:182-202` |
+| TICKS-001 | **مقفولة بدليل — سلوك صحيح، مش عيب**. قراءة مباشرة من القاعدة (SELECT بس، بدون أي تعديل): رسايل المحادثة seq ٢٢ و٢٣ (٠٨:١٢) بتاعة صاحب الحساب، وseq ١٨ و١٩ (٠٨:٠٧/٠٨:٠٨) بتاعته كمان. سقوف الطرف التاني (`4a1c8ddb`): `last_delivered_seq = 21` و`last_read_seq = 21`. سقوف صاحب الحساب (`abc32b27`): ٢٣/٢٣. يعني ١٨ و١٩ ≤ ٢١ ⟹ مقروءة (✓✓ أزرق)، و٢٢ و٢٣ > ٢١ ⟹ مُرسَلة (✓ واحدة) — **بالظبط اللي في السكرين شوت**. والتسليم كمان ٢١، يعني جهاز الطرف التاني ما استلمش ٢٢/٢٣ أصلًا (كان أوفلاين بعد ٠٨:١١). مفيش عيب ومفيش حاجة تتصلح | استعلام مباشر على `chat_members` و`messages` (سقوف + seq + توقيت القاهرة) |
 | TICKS-001 | **الإثبات المطلوب (SQL جاهز، قراءة بس)**: `with latest as (select chat_id from public.messages order by created_at desc limit 1) select 'msg' kind, m.seq::text a, to_char(m.created_at at time zone 'Africa/Cairo','HH24:MI') b, m.sender_id::text c from public.messages m, latest where m.chat_id=latest.chat_id order by m.seq desc limit 8 union all select 'member', cm.last_delivered_seq::text||'/'||cm.last_read_seq::text, cm.user_id::text, '' from public.chat_members cm, latest where cm.chat_id=latest.chat_id;` — لو سقف قراءة الطرف التاني ≥ seq الرسايل دي، يبقى الواجهة غلط ودي تذكرة عيب حقيقي | يحتاج تشغيل على القاعدة (browser lease) |
 | VOICE-DISPLAY-001 | **مفتوحة — محتاجة وصف العَرَض**. اللي اتصلح النهاردة: ماكينة التسجيل (VOICE-001/002/003). العرض والتشغيل (`chat_voice_bubble.dart`) لسه مش متحققين من عَرَض محدد: «دور في الصوت» مش بيقول إيه الغلط — المدة؟ الموجة؟ التشغيل؟ الفقاعة في السكرين شوت بتبان سليمة (مدة + موجة + تايم ستامب) | `lib/features/chat/chat_voice_bubble.dart` |
+
+### تحديث ٣٠ ديسمبر ٨:٢٠ص — TICKS-001 مقفولة بدليل من القاعدة
+
+| ID | الحكم | الدليل |
+|---|---|---|
+| TICKS-001 | **سلوك صحيح، مقفولة**. seq ٢٢/٢٣ (٠٨:١٢) لسه فوق سقف قراءة الطرف التاني (٢١)، وseq ١٨/١٩ تحته — فالتيكين الأزرق على الأقدم والتيك الواحد على الأحدث هو العرض الصح. كمان `last_delivered_seq` للطرف التاني = ٢١، يعني جهازه ما استلمش الجداد | SELECT على `chat_members.last_delivered_seq/last_read_seq` + `messages.seq/created_at/sender_id` |
+| NOTIF-AVATAR-001 | **عيب مطابقة مؤكد من الكود (مش من شكوى)**: كارت الإشعار بيقع على أيقونة التطبيق بدل صورة المرسل — `avatarBytes` دايمًا null في مسار البوش، فـ`RasayelNotificationBridge.kt` بيرسم الأيقونة الافتراضية. اتسجل، والإصلاح جاي | `android/app/src/main/kotlin/.../RasayelNotificationBridge.kt:817` |
+
+### تحديث ٣٠ ديسمبر ٨:٢١ص — أيقونة التطبيق (APPICON-001): الأصول سليمة، والمشكلة في البيلد المثبّت
+
+| ID | الحكم | الدليل |
+|---|---|---|
+| APPICON-001 | **الأيقونات في الكود وفي الـAPK المبني سليمة — مش المثلث الأزرق.** فحصت الأصول في كل الكثافات، وكمان فككت **الـAPK المبني من التاج** نفسه (`app-release-0.3.150.apk`) واستخرجت الصور: `ic_launcher_round` = الميدالية الرسمية، `ic_launcher_foreground` (الطبقة المتكيّفة API 26+) = الميدالية، `ic_stat_notify` = طيارة بيضاء، `ic_notif_large` = الميدالية، وأيقونة الويب كذلك. الـ`monochrome` (Android 13) طيارة بيضاء سليمة (١١٪ تغطية) | استخراج مباشر من الـAPK + `tools read` على الصور |
+| APPICON-001 | **تاريخ الأصول**: الأيقونة الرسمية موجودة من ٢٢ ديسمبر (`b66d4479`, `8616430e`, `9d56bd8b`)، وآخر تعديل ٢٤ ديسمبر (`06f6fec2` — «logo only, transparent background, 72dp safe zone»). مفيش كوميت شالها. الـmanifest بيشاور على `@mipmap/ic_launcher` و`@mipmap/ic_launcher_round` (`AndroidManifest.xml:55-56`) | GitHub commits API على مسار الأصول |
+| APPICON-001 | **يعني**: اللي عبدالله شايفه جاي من بيلد قديم مثبّت، أو كاش اللانشر. محتاج **رقم نسخة التطبيق** اللي مثبّت (الإعدادات → التطبيقات) — لو 0.3.150+346 يبقى ده بيلد النهاردة وساعتها المشكلة في اللانشر مش فينا؛ لو أقدم يبقى محتاج تثبيت الـAPK الجديد. **مش هقفلها غير لما النسخة تتحدد** | — |
