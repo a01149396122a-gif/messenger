@@ -1,7 +1,7 @@
 {
-  "total": 1917,
+  "total": 1918,
   "errors": 0,
   "warnings": 95,
-  "infos": 1822,
-  "note": "1917 = 1916 + info واحد من test/audit3/display_clock_and_search_failure_test.dart (deprecated_member_use لـpackage:flutter/material.dart). ده نفس التشخيص اللي شايله كل ملف تست بيستخدم MaterialApp في الريبو، والسبب الجذري إهلاك Flutter لـmaterial.dart لصالح material_ui (BUILD-021). مش زيادة في كود جديد غلط: القياس على 89a3f7b2 من غير كوميت OUTBOX-003 بيطلع 1917 برضه (رن 52635843235)، يعني الكوميت نفسه مضافش ولا تشخيص."
+  "infos": 1823,
+  "note": "1918 = 1917 + info واحد من test/chat_list_refresh_keeps_loaded_pages_test.dart، و1917 كان + info واحد من test/audit3/display_clock_and_search_failure_test.dart. الاتنين deprecated_member_use لـpackage:flutter/material.dart — نفس التشخيص اللي شايله كل ملف تست بيستخدم MaterialApp في الريبو. القاعدة: كل ملف تست جديد بيستورد material بيزود ١، وده دين BUILD-021 (ترحيل material_ui) مش كود غلط. أي زيادة تانية غير دي لازم تتصلح مش تتسجل."
 }
