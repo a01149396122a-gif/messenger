@@ -383,11 +383,19 @@ async function sendIncomingCall(callId: string): Promise<Response> {
   ];
   for (const uid of deliveredUsers) {
     try {
-      await admin.rpc("mark_delivered_server", {
-        p_chat: message.chat_id,
-        p_user: uid,
-        p_seq: message.seq,
-      });
+      // تحديث مباشر على الجدول بـservice role — من غير دالة SQL ولا
+      // migration. الشرط `lt` (مع `is null` للحالة الأولى) بيضمن إن الرقم
+      // ما يرجعش لورا أبدًا، ولو القيمة أحدث أصلًا مفيش كتابة خالص.
+      // التريجر `tg_delivery_receipt` (patch_085) بيبث البلاغ للمرسل من
+      // نفس الـUPDATE، فالمرسل بيشوف ✓✓ من غير ما جهاز المستقبل يشتغل.
+      await admin
+        .from("chat_members")
+        .update({ last_delivered_seq: message.seq })
+        .eq("chat_id", message.chat_id)
+        .eq("user_id", uid)
+        .or(
+          `last_delivered_seq.is.null,last_delivered_seq.lt.${message.seq}`,
+        );
     } catch (_) {
       // best-effort: فشل البلاغ ما يمنعش الإرسال ولا يرجّع خطأ للسيرفر.
     }
