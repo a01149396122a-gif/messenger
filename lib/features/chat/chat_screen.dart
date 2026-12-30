@@ -171,6 +171,7 @@ import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 import '../../core/haptics/app_haptics.dart';
 part 'chat_boot.dart';
+part 'chat_send_pipeline.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -249,11 +250,7 @@ class ChatScreen extends StatefulWidget {
 bool kChunkedDecodeAwaitFrame = true;
 
 class _ChatScreenState extends _ChatBootBase
-    with _ChatBoot, WidgetsBindingObserver, RouteAware {
-  /// علامات لوحدها مش محتوى: «.» أو «…» أو سطور فاضية. نفس فلتر المعاينة
-  /// في قايمة المحادثات، عشان الفقاعة الفاضية ما تتبعتش أصلاً.
-  static final RegExp _punctuationOnly =
-      RegExp(r'[\s.!?…،,؛;:\-–—_*#~^|\\/•·∙]+');
+    with _ChatBoot, WidgetsBindingObserver, RouteAware, _ChatSendPipeline {
 
   /// شريحة التفاعل المعلّقة: شيب صغير لازق في حرف الفقاعة السفلي —
   /// نصه العلوي جوه الفقاعة وجزء كبير منه تحت الحرف، زي واتساب.
@@ -289,6 +286,7 @@ class _ChatScreenState extends _ChatBootBase
   // بيبدأ من صفر فتتصادم أرقام الرسايل المحلية مع seq حقيقي.
   int _localSeqCounter = localSeqFloor;
 
+  @override
   int _localSeq() => ++_localSeqCounter;
 
   /// صور لسه بتترفع: بايتات/مسار الملف المحلي لكل رسالة مؤقتة.
@@ -297,9 +295,11 @@ class _ChatScreenState extends _ChatBootBase
   /// المستخدم بيبعت صورة ويشوف شريط تقدّم فوق الكومبوزر وبس، والصورة
   /// تظهر بعد ما الرفع يخلص. دلوقتي الفقاعة بتتحجز بمقاسها الحقيقي
   /// وبتعرض الملف المحلي فورًا، والتقدّم بيتحسب فوقه.
+  @override
   final Map<String, _PendingImage> _pendingImages = <String, _PendingImage>{};
 
   /// رسالة صورة مؤقتة بتظهر في المحادثة قبل الرفع.
+  @override
   void _showPendingUpload(
     PickedMedia media,
     String clientMsgId,
@@ -330,6 +330,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// شيل الصورة المؤقتة (نجح الرفع أو فشل) — الرسالة الحقيقية بتحل مكانها.
+  @override
   void _clearPendingImage(String clientMsgId, {bool rebuild = true}) {
     void apply() {
       _outgoing.removeWhere((ChatMessage m) => m.clientMsgId == clientMsgId);
@@ -366,6 +367,7 @@ class _ChatScreenState extends _ChatBootBase
     });
   }
 
+  @override
   void _markOutgoing(String clientMsgId, MessageStatus status) {
     for (var i = 0; i < _outgoing.length; i++) {
       if (_outgoing[i].clientMsgId == clientMsgId) {
@@ -418,6 +420,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// رسايل بيتبعتوا دلوقتي على المسار المباشر (مش الطابور).
   /// المراجعة ما تلمسهمش: رد النداء نفسه هو اللي بيحسم حالتهم.
+  @override
   final Set<String> _directSends = <String>{};
 
   /// عدد نداءات التحقق الفاشلة المتتالية لكل رسالة معلّقة.
@@ -437,6 +440,7 @@ class _ChatScreenState extends _ChatBootBase
   bool _reconciling = false;
 
   /// الرسالة المردود عليها دلوقتي (لو فيه رد مفتوح).
+  @override
   ChatMessage? _replyingTo;
 
   /// «رد خاص»: معرّف الشخص اللي الرد متوجّه له بعينه (جروبات بس).
@@ -444,6 +448,7 @@ class _ChatScreenState extends _ChatBootBase
   /// `_sendText`). الحقل سايبه لحد ما الفلترة على السيرفر تتبني — ساعتها
   /// بس يرجع يتكتب في `private_to`.
   // ignore: unused_field
+  @override
   String? _privateReplyUid;
 
   /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
@@ -472,6 +477,7 @@ class _ChatScreenState extends _ChatBootBase
   bool _otherBlocked = false;
 
   /// المشرفين بس اللي بيبعتوا في المجموعة دي وأنا مش منهم؟
+  @override
   bool get _adminsOnlyForMe =>
       widget.chat.isGroup &&
       _sendPermission == ChatSendPermission.admins &&
@@ -566,10 +572,13 @@ class _ChatScreenState extends _ChatBootBase
   /// ما يمنع اللي بعده.
   int _activeUploads = 0;
 
+  @override
   bool get _sendingMedia => _activeUploads > 0;
 
+  @override
   void _uploadStarted() => setState(() => _activeUploads++);
 
+  @override
   void _uploadFinished() {
     if (!mounted) return;
     setState(
@@ -664,6 +673,7 @@ class _ChatScreenState extends _ChatBootBase
   final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
   final Map<String, String> _dayLabels = <String, String>{};
 
+  @override
   bool _sendingVoice = false;
 
   /// كتم/تثبيت المحادثة دي.
@@ -721,6 +731,7 @@ class _ChatScreenState extends _ChatBootBase
   bool _photoChanged = false;
 
   /// رسايل المحادثة دي المستنية النت.
+  @override
   int _outboxCount = 0;
 
   /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
@@ -1492,6 +1503,7 @@ class _ChatScreenState extends _ChatBootBase
   /// يجمع أعمال ما بعد الإرسال عشان ما تنافسش الرسالة اللي بعدها:
   /// إيصال القراءة، سقوف التسليم/القراءة، وردود الفعل الناقصة.
   /// كل إرسال جديد يعيد المهلة، فدفعة الرسائل تعمل قراءة واحدة.
+  @override
   void _schedulePostSendHousekeeping({
     bool includeRead = true,
     bool includeReactions = true,
@@ -1582,6 +1594,7 @@ class _ChatScreenState extends _ChatBootBase
   /// عدّاد القراءة: `max(current, آخر رسالة بعتها أو شافتها)`.
   /// مش «أحدث seq في الشات» — الرسايل اللي اتحمّلت ومظهرتش للمستخدم
   /// (إرسال أوفلاين ورسالة واردة في نفس اللحظة) مش قراءة.
+  @override
   final ReadCursor _read = ReadCursor();
 
   /// المستخدم واقف في آخر الشات: اللي محمّل دلوقتي هو اللي شايفه.
@@ -1617,6 +1630,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// بنقف عند أول فشل بدل ما نلف على الباقي: لو النت لسه قاطع، كل
   /// محاولة هتاخد وقت من غير فايدة.
+  @override
   Future<void> _flushOutbox() async {
     if (_flushing) {
       final since = _flushingSince;
@@ -4111,6 +4125,7 @@ class _ChatScreenState extends _ChatBootBase
   /// على 360 كانت بتخفي المايك والحقل. دلوقتي floating وبهامش سفلي
   /// بقدر ارتفاع الكومبوزر + 8، وعمرها 6 ثواني بدل 4، ومعاها «فهمت»
   /// عشان المستخدم يقفلها بدل ما يستنى.
+  @override
   void _toast(String message, {String? actionLabel, VoidCallback? onAction}) {
     if (!mounted) return;
     final composerHeight = _composerKey.currentContext?.size?.height ?? 72;
@@ -4155,6 +4170,7 @@ class _ChatScreenState extends _ChatBootBase
   ///
   /// الاقتباس بيرسم من الأصل لو موجود عند القارئ. لو الأصل خرج من
   /// الرسايل المحمّلة (رد على رسالة قديمة) اللمحة دي هي اللي بتتعرض.
+  @override
   Map<String, dynamic>? _replyMetadata(String? replyTo) {
     if (replyTo == null) return null;
     // الهدف بيتجاب بالـid من الرسايل المحمّلة، مش من `_replyingTo`:
@@ -4177,13 +4193,6 @@ class _ChatScreenState extends _ChatBootBase
   /// مايك على طول، فضغطة تانية بتبدأ تسجيل صوت بالغلط بدل ما تبعت.
   bool _sendingText = false;
 
-  /// أقصى وقت بنستناه لرد السيرفر قبل ما نعتبر الرسالة مستنية النت.
-  ///
-  /// من غيره لو الطلب علّق (شبكة بتقطع في النص، fetch معلّق في المتصفح)
-  /// الحارس بيفضل مقفول للأبد، وكل ضغطة بعده بترجع في صمت: لا فقاعة ولا
-  /// رسالة خطأ، والنص فاضل في الكومبوزر.
-  static const Duration _sendTimeout =
-      Duration(seconds: 20); // design-lint: ok (شبكة)
 
   Future<void> _send() async {
     // قياس الفقاعة: من اللمسة لحد ما الفقاعة تدخل الشجرة.
@@ -4202,205 +4211,12 @@ class _ChatScreenState extends _ChatBootBase
     }
   }
 
-  Future<void> _sendNow(int? tapAtMs) async {
-    // نص الـIME لسه بيتكوّن: بنثبّت التركيب الأول وبعدين نبعت النص الكامل.
-    //
-    // قبل كده كان `return` صامت: المستخدم يدوس إرسال ومايحصلش أي حاجة —
-    // لا فقاعة ولا خطأ ولا حتى مسح للنص. الحرف الواحد اللي كان بيتبعت بدل
-    // الجملة الكاملة هو اللي خلّى الحارس ده يتولد؛ تثبيت التركيب بيحل
-    // الاتنين: النص كامل، والضغطة بتعمل حاجة.
-    if (_input.value.composing.isValid) {
-      final String composed = _input.text;
-      _input.value = TextEditingValue(
-        text: composed,
-        selection: TextSelection.collapsed(offset: composed.length),
-      );
-    }
-    final text = _input.text.trim();
-    if (text.isEmpty) return;
-    // رسالة من علامات بس («.» أو «…») مش رسالة: كانت بتتبعت كفقاعة خضرا
-    // فاضية فيها نقطة والوقت. نفس فلتر المعاينة في القايمة.
-    if (text.replaceAll(_punctuationOnly, '').isEmpty) {
-      _input.clear();
-      return;
-    }
-
-    // السيرفر بيرفض أي محتوى أطول من `kMaxMessageChars` بخطأ قيد (23514)
-    // من غير رسالة مفهومة، والفقاعة كانت بتتحول فاشلة بسبب مش واضح.
-    // بنمنعها هنا وبنقول السبب، والنص بيفضل في الحقل عشان المستخدم
-    // يقصّره بدل ما يضيع.
-    if (text.length > kMaxMessageChars) {
-      _toast(
-        'الرسالة طويلة أوي — ${Ar.number(kMaxMessageChars)} حرف هو الحد الأقصى',
-      );
-      return;
-    }
-
-    if (!widget.chat.canWrite) {
-      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
-      return;
-    }
-
-    if (_adminsOnlyForMe) {
-      _toast('المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.');
-      return;
-    }
-
-    final replyTo = _replyingTo?.id;
-    // `private_to` بيرجع يتكتب زي الأصل (قرار عبدالله ٢٤ ديسمبر).
-    final Map<String, dynamic>? replyMeta = <String, dynamic>{
-      ...?_replyMetadata(replyTo),
-      if (_privateReplyUid != null) 'private_to': _privateReplyUid,
-    };
-    final clientId = newClientMessageId();
-
-    // 1) تظهر على الشاشة في نفس اللحظة، من غير ما نستنى السيرفر.
-    final optimistic = ChatMessage(
-      id: 'local-$clientId',
-      chatId: widget.chat.id,
-      seq: _localSeq(),
-      senderId: widget.me.id,
-      content: text,
-      createdAt: DateTime.now(),
-      replyTo: replyTo,
-      metadata: replyMeta,
-      clientMsgId: clientId,
-      localStatus: MessageStatus.sending,
-    );
-    setState(() {
-      _fresh[optimistic.id] = Duration.zero;
-      _outgoing.insert(0, optimistic);
-      _input.clear();
-      _replyingTo = null;
-      _privateReplyUid = null;
-    });
-    // الرقم ده هو الفقاعة نفسها: كل اللي قبله في المسار متزامن، والشبكة
-    // بتبدأ بعده. أي تأخير هنا يعني فريم تقيل، مش طلب.
-    if (tapAtMs != null) {
-      unawaited(PerfLog.record(
-        'bubble',
-        DateTime.now().millisecondsSinceEpoch - tapAtMs,
-      ));
-    }
-    _lastSavedDraft = '';
-    unawaited(_drafts.clear(widget.chat.id));
-    // التمرير لآخر رسالة بعد الإرسال — بنفس المسار الآمن اللي بيحترم
-    // «تقليل الحركة» بدل animateTo اللي بيرفض مدة صفر.
-    _scrollToLatest();
-
-    try {
-      // مفيش نت من وجهة نظر المتصفح: مش بنستنى محاولة شبكة معروفة النتيجة،
-      // الرسالة بتروح الطابور على طول.
-      if (!NetworkStatus.instance.isOnline) {
-        await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
-        return;
-      }
-      _directSends.add(clientId);
-      final sent = await widget.repository
-          .sendMessage(
-            chatId: widget.chat.id,
-            senderId: widget.me.id,
-            text: text,
-            clientMsgId: clientId,
-            metadata: replyMeta,
-            replyTo: replyTo,
-          )
-          .timeout(_sendTimeout);
-      if (!mounted) return;
-      if (sent == null) {
-        // السيرفر رد من غير صف (رد مش 2xx اتلغى في الطريق، أو رفض مش
-        // متصنّف): الرسالة **مش** اتبعتت. قبل كده الفقاعة كانت بتتشال هنا
-        // على أي حال — يعني رسالة تختفي من الشات ومن غير صف في الطابور
-        // ولا أي خطأ. دلوقتي بترجع الطابور كمستحقة وتتعاد لوحدها.
-        await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
-        return;
-      }
-      setState(() {
-        _outgoing.removeWhere((m) => m.clientMsgId == clientId);
-        _bySeq[sent.seq] = sent;
-      });
-      if (sent != null) {
-        unawaited(PerfLog.record(
-          'send_ack',
-          DateTime.now().difference(optimistic.createdAt).inMilliseconds,
-        ));
-        // بعت رسالة ⟹ قريت لحد رسالتي أنا بس. «لحد آخر رقم في الشات»
-        // كانت بتعلّم رسالة الطرف التاني اللي نزلت في نفس اللحظة (وصلت
-        // وانت أوفلاين) مقروءة وانت ما شفتهاش.
-        _read.sentByMe(sent.seq);
-        // قراءة السقف وردود الفعل تتأجل وتتجمع بدل ما تزاحم الإرسال التالي.
-        _schedulePostSendHousekeeping();
-      }
-    } catch (e) {
-      // **الحفظ قبل أي شرط على الشاشة.** كان هنا `if (!mounted) return;`
-      // قبل ما الرسالة تدخل الطابور: لو المستخدم خرج من المحادثة والطلب
-      // فشل بعدها، الرسالة كانت تضيع — لا وصلت السيرفر ولا اتحفظت في
-      // الطابور (١٢ رسالة من ٦٠ في اختبار الضغط، في تلات دفعات).
-      if (e is TimeoutException || isOfflineError(e)) {
-        // مفيش نت (أو الطلب علّق): بتدخل الطابور وبتتبعت لوحدها. الحالة
-        // بتفضل "بتتبعت" مش "فشلت" — الفشل معناه إن حد لازم يتصرف.
-        await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
-        return;
-      }
-      if (!mounted) {
-        // خطأ حقيقي والشاشة اتقفلت: بنحفظها فاشلة في الطابور عشان تظهر
-        // لصاحبها لما يرجع، بدل ما تضيع.
-        await _persistFailedSend(
-            clientId, text, optimistic, replyTo, replyMeta);
-        return;
-      }
-      // حد سرعة الإرسال: الرسالة مش فاشلة، بتستنى في الطابور وتتعاد
-      // لوحدها بعد المدة اللي السيرفر حددها.
-      final rateLimit = SendRateLimit.from(e);
-      if (rateLimit != null) {
-        final queued = await Outbox.instance.enqueue(OutboxItem(
-          clientMsgId: clientId,
-          chatId: widget.chat.id,
-          text: text,
-          createdAt: optimistic.createdAt,
-          type: optimistic.type,
-          replyTo: replyTo,
-          // **السياق لازم يمشي مع الصف.** من غير `replyMeta` الرسالة اللي
-          // بتضرب حد السرعة بتتبعت بعدين كرسالة عادية: لقطة الرد بتضيع
-          // (فالرد يبان مش رد)، و`private_to` بيضيع — يعني رد خاص يتبعت
-          // لكل أعضاء المحادثة. ده تسريب، مش شكل.
-          metadata: replyMeta,
-        ));
-        if (!mounted) return;
-        if (queued) {
-          await Outbox.instance.postpone(
-            clientId,
-            attempts: 0,
-            nextAttemptAt: widget.clock.now().add(rateLimit.retryAfter),
-          );
-          if (!mounted) return;
-          setState(() => _outboxCount = _outboxCount + 1);
-          _syncOutboxRetryTimer();
-          _toast(rateLimit.message);
-          return;
-        }
-      }
-      // خطأ حقيقي (صلاحيات، محادثة اتشالت): الرسالة بتفضل ظاهرة بزر
-      // إعادة محاولة بدل ما تختفي.
-      //
-      // وبتتحفظ في الطابور كـfailed كمان: الفقاعة لوحدها في الذاكرة كانت
-      // بتختفي مع أول قفل للتطبيق، والمستخدم فاكر إنه بعت أو إن كلامه ضاع.
-      // الفقاعة بتتعلّم فاشلة على طول (الشاشة مش بتستنى القرص)، والحفظ
-      // في الطابور بيكمّل في الخلفية.
-      setState(() => _markOutgoing(clientId, MessageStatus.failed));
-      _toast(AuthService.arabicError(e));
-      unawaited(
-        _persistFailedSend(clientId, text, optimistic, replyTo, replyMeta),
-      );
-    } finally {
-      _directSends.remove(clientId);
-    }
-  }
 
   /// بتحط رسالة نصية في الطابور لما النت يكون قاطع (أو الطلب علّق).
   ///
   /// الرسالة بتفضل في الطابور على الجهاز (ملف على الموبايل، localStorage
   /// في المتصفح) وتتبعت لوحدها لما النت يرجع — مش بتضيع مع reload.
+  @override
   Future<void> _queueOffline(
     String clientId,
     String text,
@@ -4450,6 +4266,7 @@ class _ChatScreenState extends _ChatBootBase
   /// من غير كده الفقاعة كانت بتعيش في الذاكرة بس: المستخدم يقفل التطبيق
   /// وتختفي، ويحسب إنها اتبعتت. في الطابور بتفضل ظاهرة بزر «حاول تاني»
   /// لحد ما يقرر، ومش بتتبعت لوحدها (الطابور بيتخطى الـfailed).
+  @override
   Future<void> _persistFailedSend(
     String clientId,
     String text,
@@ -4580,6 +4397,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// بيشغّل إعادة المحاولة عند أقرب موعد محفوظ في الطابور، بدل ما يسيب
   /// حد السرعة ينتظر دورة المؤقت الدوري كل ١٠ ثواني.
+  @override
   void _syncOutboxRetryTimer() {
     final int generation = ++_outboxRetryGeneration;
     _outboxRetry?.cancel();
@@ -4614,117 +4432,6 @@ class _ChatScreenState extends _ChatBootBase
     }());
   }
 
-  /// إعادة محاولة رسالة فشلت — بنفس الـ client_msg_id عشان ما تتكررش.
-  Future<void> _retryOutgoing(ChatMessage message) async {
-    final clientId = message.clientMsgId;
-    if (clientId == null) return;
-    if (message.id.startsWith('lost-')) {
-      // مفيش ملف نبعته: الدوس معناه "شيلها من قدامي".
-      unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
-      setState(() => _outgoing.removeWhere((m) => m.id == message.id));
-      return;
-    }
-    // ميديا: الملف ممكن ما يكونش اترفع أصلًا، فالإرسال المباشر بالـmetadata
-    // القديمة بيبعت رسالة بلا مسار والطرف التاني يشوف «تعذّر التحميل» للأبد.
-    // الرجوع للطابور هو المسار اللي بيرفع الملف الأول.
-    if (message.type != 'text') {
-      final queued = await Outbox.instance
-          .retryOne(clientId)
-          .catchError((Object _) => false);
-      if (!mounted) return;
-      if (queued) {
-        setState(() => _markOutgoing(clientId, MessageStatus.sending));
-        unawaited(_flushOutbox());
-        return;
-      }
-    }
-    setState(() => _markOutgoing(clientId, MessageStatus.sending));
-    // بنشيلها من الطابور قبل المحاولة عشان لو رجعت للطابور تبقى نسخة
-    // نضيفة (مش `failed` — العنصر المرفوض مش بيتحاول لوحده).
-    unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
-    _directSends.add(clientId);
-
-    try {
-      // مهلة: من غيرها الطلب على سوكت نص مفتوح بيفضل معلّق، والرسالة
-      // بتفضل "بتتبعت" للأبد.
-      final sent = await widget.repository
-          .sendMessage(
-            chatId: widget.chat.id,
-            senderId: widget.me.id,
-            text: message.content,
-            clientMsgId: clientId,
-            type: message.type,
-            metadata: message.metadata,
-            replyTo: message.replyTo,
-          )
-          .timeout(_sendTimeout);
-      if (!mounted) return;
-      setState(() {
-        _outgoing.removeWhere((m) => m.clientMsgId == clientId);
-        if (sent != null) _bySeq[sent.seq] = sent;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      if (e is TimeoutException || isOfflineError(e)) {
-        // الشبكة قطعت في نص المحاولة: ترجع للطابور زي أي رسالة مستنية،
-        // مش "فشلت" — الفشل معناه إن حد لازم يتصرف.
-        await _queueOffline(
-          clientId,
-          message.content,
-          message,
-          message.replyTo,
-          message.metadata,
-        );
-        return;
-      }
-      final rateLimit = SendRateLimit.from(e);
-      if (rateLimit != null) {
-        // بترجع للطابور بتأجيل، مش "فشلت".
-        final queued = await Outbox.instance.enqueue(OutboxItem(
-          clientMsgId: clientId,
-          chatId: widget.chat.id,
-          text: message.content,
-          createdAt: message.createdAt,
-          type: message.type,
-          replyTo: message.replyTo,
-          metadata: message.metadata,
-        ));
-        if (!mounted) return;
-        if (!queued) {
-          // الطابور مليان: الرسالة اتشالت منه فوق قبل المحاولة، فلو سيبناها
-          // كده بتضيع من غير أي إشارة. بنرجّعها «فشلت» بزر إعادة محاولة.
-          setState(() => _markOutgoing(clientId, MessageStatus.failed));
-          _toast('الطابور مليان — الرسالة ما اتبعتتش، جرّب تاني');
-          return;
-        }
-        await Outbox.instance.postpone(
-          clientId,
-          attempts: 0,
-          nextAttemptAt: widget.clock.now().add(rateLimit.retryAfter),
-        );
-        if (!mounted) return;
-        setState(() {
-          _markOutgoing(clientId, MessageStatus.sending);
-          _outboxCount = _outboxCount + 1;
-        });
-        _toast(rateLimit.message);
-        return;
-      }
-      setState(() => _markOutgoing(clientId, MessageStatus.failed));
-      _toast(AuthService.arabicError(e));
-      // نفس اللي بيحصل في الإرسال الأول: الفشل بيتحفظ عشان ما يضيعش
-      // مع قفل التطبيق.
-      unawaited(_persistFailedSend(
-        clientId,
-        message.content,
-        message,
-        message.replyTo,
-        message.metadata,
-      ));
-    } finally {
-      _directSends.remove(clientId);
-    }
-  }
 
   Future<void> _editMessage(ChatMessage message) async {
     final result = await showAppDialog<String>(
@@ -5802,6 +5509,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// حجم للرسالة: من غير «.٠» في الآخر («٤٨ م.ب» مش «٤٨.٠ م.ب»).
+  @override
   String _sizeLabel(int bytes) => _humanSize(bytes).replaceAll('.٠', '');
 
   ChatMessage? _byId(String id) {
@@ -7554,118 +7262,13 @@ class _ChatScreenState extends _ChatBootBase
     return prepared.preferred;
   }
 
-  /// اختيار الفيديو: الحجم قبل وبعد، والضغط في الخلفية.
-  ///
-  /// الفيديو الصغير (أقل من ٣ ميجا) بيعدي زي ما هو — إعادة ترميزه وقت
-  /// وبطارية من غير توفير محسوس. واللي أكبر من الحد بيتضغط لحد ما يدخل
-  /// تحت الحد (مفيش اختيار «الأصلي» ساعتها لأنه هيترفض من الباكت).
-  Future<_VideoSendChoice?> _chooseVideoSend(
-    PickedMedia original, {
-    bool ask = true,
-  }) async {
-    final native = original.localFile != null;
-    if (!native || original.size <= VideoService.compressFloor) {
-      return _VideoSendChoice(media: original);
-    }
-    if (original.size > VideoMedia.maxBytes) {
-      final result = await _compressVideo(original);
-      if (!mounted) {
-        await VideoService.instance.discard(result?.file);
-        return null;
-      }
-      if (result == null) {
-        _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
-        return null;
-      }
-      if (!result.fits) {
-        await VideoService.instance.discard(result.file);
-        if (!mounted) return null;
-        _toast(_tooLongMessage(result));
-        return null;
-      }
-      return _VideoSendChoice(
-        media: _videoMediaFrom(result),
-        duration: result.duration,
-        compressed: result.file,
-      );
-    }
-
-    final progress = ValueNotifier<MediaSendProgress>(
-      MediaSendProgress(originalBytes: original.size, busy: true, progress: 0),
-    );
-    var cancelled = false;
-    final job = VideoService.instance
-        .compressTo720p(
-      video: original.file,
-      onProgress: (value) {
-        if (cancelled) return;
-        progress.value = MediaSendProgress(
-          originalBytes: original.size,
-          progress: value,
-          busy: true,
-        );
-      },
-    )
-        .then((value) {
-      if (!cancelled) {
-        final smaller =
-            value != null && value.size > 0 && value.size < original.size;
-        progress.value = MediaSendProgress(
-          originalBytes: original.size,
-          compressedBytes: smaller ? value.size : null,
-          busy: false,
-          failed: !smaller,
-        );
-      }
-      return value;
-    });
-    if (!ask) {
-      // دفعة: مفيش شيت لكل فيديو — بناخد الافتراضي (المضغوط لو أصغر).
-      final value = await job;
-      progress.dispose();
-      final usable =
-          value != null && value.size > 0 && value.size < original.size;
-      if (!usable) {
-        await VideoService.instance.discard(value?.file);
-        return _VideoSendChoice(media: original);
-      }
-      return _VideoSendChoice(
-        media: _videoMediaFrom(value),
-        duration: value.duration,
-        compressed: value.file,
-      );
-    }
-    final choice = await showMediaSendSheet(
-      context: context,
-      kind: MediaSendKind.video,
-      progress: progress,
-      preferOriginal: AppSettings.instance.videoOriginalQuality.value,
-    );
-    cancelled = true;
-    progress.dispose();
-    final value = await job;
-    final usable =
-        value != null && value.size > 0 && value.size < original.size;
-    if (choice == null) {
-      await VideoService.instance.discard(value?.file);
-      return null;
-    }
-    if (choice == MediaSendChoice.original || !usable) {
-      await VideoService.instance.discard(value?.file);
-      return _VideoSendChoice(media: original);
-    }
-    return _VideoSendChoice(
-      media: _videoMediaFrom(value),
-      duration: value.duration,
-      compressed: value.file,
-    );
-  }
 
   /// PickedMedia من ناتج الضغط (الاسم والنوع بيتحددوا من الامتداد الفعلي).
   ///
   /// [CompressedVideo.originalSize] لازم يمشي مع الميديا: من غيره الميتاداتا
   /// مبتاخدش `original_size`، وسطر «اتوفر كذا» مش بيظهر في فقاعة الفيديو
   /// زي ما بيظهر في الصور.
+  @override
   PickedMedia _videoMediaFrom(CompressedVideo result) {
     final ext = result.file.path.split('.').last.toLowerCase();
     final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
@@ -7680,6 +7283,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// ضغط الفيديو مع شريط تقدم واضح.
+  @override
   Future<CompressedVideo?> _compressVideo(PickedMedia media) async {
     if (!mounted) return null;
     setState(() => _videoJobLabel = 'بنجهّز الفيديو…');
@@ -7702,6 +7306,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// رسالة «الفيديو طويل جدًا»: الحجم الحالي، والحد، والمدة اللي تنفع.
+  @override
   String _tooLongMessage(CompressedVideo result) {
     final allowed = VideoMedia.allowedDuration(
       original: result.duration,
@@ -7717,145 +7322,6 @@ class _ChatScreenState extends _ChatBootBase
         'أقصى مدة تنفع حوالي ${Ar.number(allowed.inMinutes)} دقيقة — قصّ الفيديو وجرّب تاني.';
   }
 
-  /// بيبعت فيديو: مصغرة أولاً (لو ممكن)، وبعدين الفيديو، وبعدين الرسالة.
-  ///
-  /// نوع الرسالة 'file' (أنواع الرسايل المسموحة مفيهاش 'video')، والفرق
-  /// في الـ mime: أي فيديو مسجّل كـ video/* بيتعرض بمشغل جوه الشات.
-  Future<void> _sendVideo(
-    PickedMedia media, {
-    File? original,
-    File? compressed,
-    Duration? duration,
-    String? caption,
-    String? clientMsgId,
-  }) async {
-    if (_sendingMedia) {
-      // قبل كده كان بيرجع بسكوت: المستخدم يدوس تاني ويفتكر إن الزرار
-      // ميت وهو مستني رفع شغّال.
-      _toast('في حاجة بتتبعت دلوقتي — استنى تخلص');
-      return;
-    }
-    final replyTo = _replyingTo?.id;
-    _uploadStarted();
-    // الـid بيتعمل مرة واحدة قبل `_beginUpload` ويتقفل عليه في إعادة
-    // المحاولة: كل محاولة كانت بتولّد id جديد، والسيرفر ماعندهوش حاجة
-    // يمنع بيها تكرار الرسالة لو المحاولة الأولى وصلت والرد ضاع.
-    final String clientId = clientMsgId ?? newClientMessageId();
-    _beginUpload(
-      'الفيديو',
-      () => _sendVideo(
-        media,
-        original: original,
-        compressed: compressed,
-        duration: duration,
-        caption: caption,
-        clientMsgId: clientId,
-      ),
-    );
-    // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
-    //
-    // الموبايل: المصغرة والمدة من بلجن الفيديو. الويب: البلجن مش موجود
-    // (dart:io)، فبناخد أول فريم من عنصر <video> في المتصفح نفسه ونرسمه على
-    // canvas، والمدة من loadedmetadata — نفس الحاجة اللي بتشوفها على الموبايل.
-    File? thumb;
-    Uint8List? thumbBytes;
-    if (original != null) {
-      thumb = await VideoService.instance.thumbnailFor(original);
-      duration ??= await VideoService.instance.durationOf(original);
-    } else if (kIsWeb && media.bytes != null) {
-      // المدة من بايتات الملف نفسها (مفيش dart:io ولا بلجن على الويب).
-      final meta = readVideoMeta(media.bytes!);
-      final metaMs = meta.durationMs ?? 0;
-      if (metaMs > 0) duration = Duration(milliseconds: metaMs);
-      // المصغرة محتاجة المتصفح: أول فريم عند 0.5 ثانية على canvas.
-      var probe = await probeVideoBytes(media.bytes!, mime: media.mime);
-      thumbBytes = probe?.thumbnail;
-      duration ??= probe?.duration;
-      if (thumbBytes == null) {
-        // محاولة تانية من أول فريم: فيديو قصير أو بِت ريت غريب ممكن ما
-        // يدّيش فريم عند نص ثانية.
-        probe = await probeVideoBytes(
-          media.bytes!,
-          mime: media.mime,
-          seekSeconds: 0,
-        );
-        thumbBytes = probe?.thumbnail;
-        duration ??= probe?.duration;
-      }
-      if (thumbBytes == null) {
-        // مهم يتسجل: من غير كده الفيديو بيتبعت بلا مصغرة والفشل بيعدي صامت.
-        if (kDebugMode) {
-          debugPrint('video thumb: المتصفح ما رجّعش فريم — هيتبعت بلا مصغرة');
-        }
-      }
-    }
-    try {
-      final path = await MediaService.instance.upload(
-        chatId: widget.chat.id,
-        uid: widget.me.id,
-        media: media,
-        onProgress: _onUploadProgress,
-      );
-      // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
-      final thumbPath = thumbBytes != null
-          ? await _uploadThumbBytes(thumbBytes)
-          : await _uploadThumb(thumb);
-      if (thumbPath == null && (thumbBytes != null || thumb != null)) {
-        // المصغرة اتولدت بس الرفع فشل: الرسالة هتتحفظ من غيرها — بنسجّل
-        // السبب بدل ما يبان كأن التوليد ما اشتغلش.
-        if (kDebugMode) {
-          debugPrint('video thumb: رفع المصغرة فشل — الرسالة هتتحفظ بلا مصغرة');
-        }
-      }
-      final sent = await _insertVideoMessage(
-        media: media,
-        path: path,
-        thumbPath: thumbPath,
-        replyTo: replyTo,
-        clientId: clientId,
-        duration: duration,
-        caption: caption,
-      );
-      if (!mounted) return;
-      _endUpload();
-      setState(() {
-        if (sent != null) _bySeq[sent.seq] = sent;
-        // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
-        // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
-        _replyingTo = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
-      if (MediaService.isTooLargeError(e)) {
-        _dismissUpload();
-        _toast('الفيديو أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
-        return;
-      }
-      if (isOfflineError(e) && media.localFile == null) {
-        // على الويب مفيش طابور ملفات على القرص.
-        _dismissUpload();
-        _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
-      } else if (isOfflineError(e)) {
-        _dismissUpload();
-        await _queueVideo(
-          media: media,
-          thumb: thumb,
-          replyTo: replyTo,
-          duration: duration,
-          clientMsgId: clientId,
-        );
-      } else {
-        _failUpload('فشل رفع الفيديو — ${AuthService.arabicError(e)}');
-      }
-    } finally {
-      // المؤقتات (المصغرة وناتج الضغط) خلص دورها في كل الحالات: الطابور
-      // بياخد نسخة دائمة من الملف قبل ما نوصل هنا.
-      await VideoService.instance.discard(thumb);
-      await VideoService.instance.discard(compressed);
-      _uploadFinished();
-    }
-  }
 
   /// بتخزّن رسالة الفيديو بنوع `file`.
   ///
@@ -7863,6 +7329,7 @@ class _ChatScreenState extends _ChatBootBase
   /// patch_023_stickers.sql)، فمحاولة `'video'` كانت نداء بيفشل دايمًا
   /// بـ23514 قبل ما الإرسال ينجح — نداء زيادة وضجيج أخطاء في اللوج على كل
   /// فيديو. الصورة والمشغل بيعتمدوا على الـmime مش على النوع.
+  @override
   Future<ChatMessage?> _insertVideoMessage({
     required PickedMedia media,
     required String path,
@@ -7893,6 +7360,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// نفس [_uploadThumb] بس من بايتات (الويب: أول فريم من المتصفح).
+  @override
   Future<String?> _uploadThumbBytes(Uint8List bytes) async {
     if (bytes.isEmpty) return null;
     try {
@@ -7920,6 +7388,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بيرفع الصورة المصغرة ويرجّع مسارها، أو null لو مش قادر.
+  @override
   Future<String?> _uploadThumb(File? thumb) async {
     if (thumb == null) return null;
     try {
@@ -7949,6 +7418,7 @@ class _ChatScreenState extends _ChatBootBase
   /// رفع مصغّرة الصورة اللي اتولدت بالتوازي مع الأصل.
   ///
   /// مفيش استثناء بيطلع من هنا: المصغّرة تحسين، وفشلها مش سبب يفشّل الإرسال.
+  @override
   Future<String?> _uploadImageThumb(Future<CompressedImage?> work) async {
     try {
       final CompressedImage? thumb = await work;
@@ -7983,6 +7453,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// نسخة محلية من المصغّرة للطابور (الإرسال وإنت offline).
+  @override
   Future<String?> _stashThumb(Future<CompressedImage?> work) async {
     try {
       final CompressedImage? thumb = await work;
@@ -8009,6 +7480,7 @@ class _ChatScreenState extends _ChatBootBase
 
   /// فيديو مشي في الطابور: الفيديو والمصغرة بيتحفظوا على الجهاز، والمسار
   /// المحلي للمصغرة بيمشي في الـ metadata لحد ما تترفع مع الفيديو.
+  @override
   Future<void> _queueVideo({
     required PickedMedia media,
     required File? thumb,
@@ -8059,6 +7531,7 @@ class _ChatScreenState extends _ChatBootBase
   /// وبتتراكم لحد ما النظام ينضف الكاش لوحده.
   ///
   /// بنمسح بعد النجاح بس: لو الرسالة دخلت الطابور، الملف لسه محتاجينه.
+  @override
   Future<void> _discardTempAfterSend(File? file) async {
     if (file == null) return;
     final name = file.uri.pathSegments.isEmpty
@@ -8076,6 +7549,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بتحط ملف في الطابور بمكان دائم، عشان ما يضيعش لو التطبيق اتقفل.
+  @override
   Future<void> _queueMedia({
     required File file,
     required String name,
@@ -8328,179 +7802,9 @@ class _ChatScreenState extends _ChatBootBase
     await _sendMedia(media, caption: '');
   }
 
-  Future<void> _sendMedia(
-    PickedMedia media, {
-    String? caption,
-    String? clientMsgId,
-  }) async {
-    // مفيش قفل هنا: أكتر من ملف بيترفعوا مع بعض، وكل واحد ليه فقاعته
-    // ونسبته (زي واتساب). القفل القديم كان بيخلي المستخدم يستنى الملف
-    // الأول يخلص قبل ما يقدر يبعت أي حاجة تانية.
-    //
-    // سقف الحجم قبل الرفع: قبل كده المستخدم كان بيستنى الرفع كله وبعدين
-    // يشوف «فشل» من غير سبب مفهوم.
-    final int limit =
-        MediaService.limitFor(mime: media.mime, isVideo: media.isVideo);
-    if (media.size > limit) {
-      _toast('الملف ${_sizeLabel(media.size)} — الحد ${_sizeLabel(limit)}. '
-          'مش هينفع يتبعت.');
-      return;
-    }
-    final replyTo = _replyingTo?.id;
-    final label = media.isImage ? 'الصورة' : 'الملف';
-    _uploadStarted();
-    // نفس الـclientMsgId للفقاعة المؤقتة وللرسالة الحقيقية، فالاستبدال
-    // بيمشي على نفس مسار التطابق الموجود (clientMsgId).
-    final String clientId = clientMsgId ?? newClientMessageId();
-    // فقاعة فورية لكل ملف، مش للصور بس: قبل كده الملف كان بيختفي من
-    // الشات لحد ما الرفع يخلص، والمستخدم مش شايف أي حاجة غير شريط فوق
-    // الكومبوزر — فبيحس إن الإرسال واقف.
-    _showPendingUpload(media, clientId, caption);
-    // إعادة المحاولة بتعيد نفس الملف بنفس التعليق **وبنفس الـclientMsgId**:
-    // الشبكة تقطع في النص فالمستخدم ما يبقاش مضطر يختار الملف ويكتب
-    // التعليق من الأول، والسيرفر بيمنع تكرار الرسالة بنفس الـid.
-    _beginUpload(
-      label,
-      () => _sendMedia(media, caption: caption, clientMsgId: clientId),
-    );
-    // المصغّرة بتتولد وتترفع بالتوازي مع الأصل. فشلها تحسين مفقود بس،
-    // مش فشل إرسال للصورة.
-    final Future<CompressedImage?> thumbWork = media.isImage
-        ? ImageThumbnail.generate(
-            file: media.localFile,
-            bytes: media.bytes,
-            name: media.name,
-            mime: media.mime,
-            originalSize: media.size,
-          )
-        : Future<CompressedImage?>.value();
-    final Future<String?> thumbUploadWork =
-        media.isImage ? _uploadImageThumb(thumbWork) : Future<String?>.value();
-    try {
-      final path = await MediaService.instance.upload(
-        chatId: widget.chat.id,
-        uid: widget.me.id,
-        media: media,
-        // النسبة بتتكتب على فقاعة الملف نفسه، وبرضه على الشريط العام
-        // (التوافق مع مسارات تانية).
-        onProgress: (double value) {
-          _pendingImages['local-$clientId']?.progress.value = value;
-          _onUploadProgress(value);
-        },
-        cancel: _pendingImages['local-$clientId']?.cancel,
-      );
-      final String? thumbPath = await thumbUploadWork;
-      final typed = caption?.trim() ?? '';
-      final sent = await widget.repository.sendMessage(
-        chatId: widget.chat.id,
-        senderId: widget.me.id,
-        text: typed.isNotEmpty ? typed : (media.isImage ? 'صورة' : media.name),
-        clientMsgId: clientId,
-        type: media.isImage ? 'image' : 'file',
-        metadata: <String, dynamic>{
-          ...media.toMetadata(path),
-          // المصغّرة: المعرض والقايمة بيعرضوا دي من غير ما ينزّلوا الأصل.
-          if (thumbPath != null) 'thumb': thumbPath,
-          ...?_replyMetadata(replyTo),
-        },
-        replyTo: replyTo,
-      );
-      if (!mounted) return;
-      _endUpload();
-      setState(() {
-        // الفقاعة المؤقتة بتتشال في نفس اللحظة اللي الرسالة الحقيقية بتحل
-        // فيها، فمفيش فقاعة صورة من غير مسار تفضل في القايمة.
-        _clearPendingImage(clientId, rebuild: false);
-        if (sent != null) _bySeq[sent.seq] = sent;
-        // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
-        // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
-        _replyingTo = null;
-      });
-      if (sent != null) {
-        _schedulePostSendHousekeeping(
-          includeRead: false,
-          includeReactions: false,
-        );
-        await _discardTempAfterSend(media.localFile);
-      }
-    } catch (e) {
-      // لو الأصل فشل، المصغّرة ما تفضلش يتيمة في التخزين. التنضيف
-      // بيكمل في الخلفية عشان ما يزودش وقت إظهار فشل الرفع الأساسي.
-      unawaited(thumbUploadWork.then((String? thumbPath) async {
-        if (thumbPath == null) return;
-        try {
-          await MediaService.instance.deleteUploaded(thumbPath);
-        } catch (_) {
-          // فشل التنضيف ما يغيّرش نتيجة رفع الأصل.
-        }
-      }));
-      if (!mounted) return;
-      // المستخدم لغى بنفسه: الفقاعة بتتشال بهدوء، ومفيش رسالة فشل ولا
-      // «إعادة محاولة» — الإلغاء قرار مش عطل.
-      if (e is UploadCancelled) {
-        _clearPendingImage(clientId);
-        _dismissUpload();
-        return;
-      }
-      // الفقاعة المؤقتة بتتشال مع أي فشل: شريط الرفع فوق الكومبوزر هو
-      // اللي بيقول للمستخدم إيه حصل، وإعادة المحاولة بتحط الفقاعة تاني.
-      _clearPendingImage(clientId);
-      // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
-      if (MediaService.isPermanentUploadError(e)) {
-        _dismissUpload();
-        // الرسالة بتطبع الحد الحقيقي اللي اتطبّق (كانت بتطبع ١٥٠ ميجا
-        // ثابتة لأي ملف، و١٠ ميجا في مسار تاني — الاتنين كلام مش من
-        // القيمة اللي رفضت الملف).
-        final String limitText = MediaService.permanentUploadMessage(e);
-        // «اختار ملف أصغر» بتتقال بس لو المشكلة حجم فعلًا. النوع المرفوض
-        // أو ملف تالف مش هيتحل بملف أصغر.
-        final bool sizeProblem =
-            e is MediaTooLarge || MediaService.isTooLargeError(e);
-        _toast(sizeProblem
-            ? (media.isVideo
-                ? '$limitText. اختار فيديو أصغر.'
-                : '$limitText. اختار ملف أصغر.')
-            : limitText);
-        return;
-      }
-      if (isOfflineError(e) && media.localFile == null) {
-        _dismissUpload();
-        _toast('مفيش نت — جرّب تبعت الملف تاني لما الشبكة ترجع.');
-      } else if (isOfflineError(e)) {
-        _dismissUpload();
-        final String? thumbLocal = await _stashThumb(thumbWork);
-        await _queueMedia(
-          file: media.localFile!,
-          name: media.name,
-          mime: media.mime,
-          size: media.size,
-          isImage: media.isImage,
-          text: _typedOrName(caption, media),
-          type: media.isImage ? 'image' : 'file',
-          replyTo: replyTo,
-          clientMsgId: clientId,
-          extra: <String, dynamic>{
-            ...?_replyMetadata(replyTo),
-            // الطابور بيرفع المصغّرة مع الأصل لما النت يرجع (نفس مسار
-            // الفيديو: thumb_local → thumb).
-            if (thumbLocal != null) 'thumb_local': thumbLocal,
-          },
-        );
-      } else if (e is MediaVerifyFailed) {
-        // الملف اترفع فعلًا بس السيرفر ما أكّدش: رسالة محددة، مش «فشل
-        // رفع الملف» العامة.
-        _failUpload(e.userMessage);
-      } else {
-        // فشل عابر (سيرفر/شبكة): الشريط بيفضل بزرار إعادة المحاولة بدل
-        // ما الملف يضيع والمستخدم يبدأ من الأول.
-        _failUpload('فشل رفع $label — ${AuthService.arabicError(e)}');
-      }
-    } finally {
-      _uploadFinished();
-    }
-  }
 
   /// نص الرسالة: التعليق لو المستخدم كتبه، وإلا الاسم الافتراضي.
+  @override
   String _typedOrName(String? caption, PickedMedia media) {
     final typed = caption?.trim() ?? '';
     if (typed.isNotEmpty) return typed;
@@ -8646,6 +7950,7 @@ class _ChatScreenState extends _ChatBootBase
   /// المتصفح)، وده بيحصل لما «تقليل الحركة» يبقى مفعّل — كان الزر بيبان
   /// ميت تمامًا وهو شغال. بنستخدم moveTo (بتحوّل لـjumpTo لو المدة صفر)
   /// وبنحترم TickerMode، وبنقيس على minScrollExtent بدل 0 الصلب.
+  @override
   void _scrollToLatest() {
     if (!_scroll.hasClients) return;
     final ScrollPosition position = _scroll.positions.last;
@@ -10103,112 +9408,6 @@ class _ChatScreenState extends _ChatBootBase
     await _sendVoice(clip);
   }
 
-  Future<void> _sendVoice(RecordedVoice clip, {String? clientMsgId}) async {
-    // الماكينة بتنده من `onReadyToSend`، وممكن تبلّغ بعد ما الشات يتقفل.
-    if (!mounted || _sendingVoice) return;
-    setState(() => _sendingVoice = true);
-    // الـid بيتعمل مرة واحدة ويتقفل عليه في إعادة المحاولة: السيرفر بيمنع
-    // التكرار على العمود ده، فلو المحاولة الأولى وصلت والرد ضاع، الإعادة
-    // بترجّع نفس الصف بدل ما تطلع رسالة صوتية تانية.
-    final String clientId = clientMsgId ?? newClientMessageId();
-    _beginUpload(
-      'الرسالة الصوتية',
-      () => _sendVoice(clip, clientMsgId: clientId),
-    );
-    // على الويب التسجيل بيبقى بايتس في الذاكرة (مفيش ملف)، وعلى الموبايل
-    // ملف في الكاش. الاتنين بيروحوا لنفس مسار الرفع.
-    final bytes = clip.bytes;
-    final file = clip.file;
-    final media = bytes != null
-        ? PickedMedia.fromBytes(
-            bytes: bytes,
-            name: clip.name,
-            mime: clip.mime,
-          )
-        : PickedMedia(
-            file: file!,
-            name: clip.name,
-            mime: clip.mime,
-            size: clip.size,
-          );
-    try {
-      final path = await MediaService.instance.upload(
-        chatId: widget.chat.id,
-        uid: widget.me.id,
-        media: media,
-        onProgress: _onUploadProgress,
-      );
-      final sent = await widget.repository.sendMessage(
-        chatId: widget.chat.id,
-        senderId: widget.me.id,
-        text: '',
-        clientMsgId: clientId,
-        type: 'voice',
-        metadata: {
-          ...media.toMetadata(path),
-          // المدة بكسر عشري + بالملي: الثواني الصحيحة كانت بتقص 0.78 ث من
-          // مقطع 5.78، والعداد كان بيوقف عندها.
-          'duration': clip.duration.inMilliseconds / 1000,
-          'duration_ms': clip.duration.inMilliseconds,
-          if (clip.waveform != null) 'waveform': clip.waveform,
-        },
-        replyTo: _replyingTo?.id,
-      );
-      if (!mounted) return;
-      _endUpload();
-      setState(() {
-        if (sent != null) _bySeq[sent.seq] = sent;
-        // شريط الرد بيقفل مع أي إرسال خلص، حتى لو السيرفر رجّع null:
-        // قبل كده كان بيفضل مفتوح والرسالة اللي بعده تطلع باقتباس مش مقصود.
-        _replyingTo = null;
-      });
-      if (sent != null) {
-        _schedulePostSendHousekeeping(
-          includeRead: false,
-          includeReactions: false,
-        );
-        await _discardTempAfterSend(file);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      if (MediaService.isPermanentUploadError(e)) {
-        _dismissUpload();
-        _toast(MediaService.permanentUploadMessage(e));
-        return;
-      }
-      if (isOfflineError(e) && file != null) {
-        _dismissUpload();
-        await _queueMedia(
-          file: file,
-          name: clip.name,
-          mime: clip.mime,
-          size: clip.size,
-          isImage: false,
-          text: '',
-          type: 'voice',
-          replyTo: _replyingTo?.id,
-          extra: <String, dynamic>{
-            'duration': clip.duration.inSeconds,
-            if (clip.waveform != null) 'waveform': clip.waveform,
-          },
-        );
-      } else {
-        // على الويب مفيش ملف يتحفظ في الطابور، فبنعرض إعادة المحاولة.
-        _failUpload('فشل رفع الرسالة الصوتية — ${AuthService.arabicError(e)}');
-      }
-    } finally {
-      // الرد ما يفضلش معلّق بعد إرسال الصوت: كان بيسبق إنه يفضل متسجّل
-      // فالرسالة الجديدة تطلع وفيها اقتباس مش مقصود.
-      if (mounted) {
-        setState(() {
-          _sendingVoice = false;
-          _replyingTo = null;
-        });
-      } else {
-        _replyingTo = null;
-      }
-    }
-  }
 
   Future<void> _toggleVoice(ChatMessage message) async {
     final path = message.attachmentPath;
@@ -10617,6 +9816,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// بداية رفع: نسبة صفر، مفيش خطأ، وإعادة المحاولة متسجّلة.
+  @override
   void _beginUpload(String label, Future<void> Function() retry) {
     if (!mounted) return;
     setState(() {
@@ -10628,6 +9828,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// رفع ناجح: الشريط يختفي.
+  @override
   void _endUpload() {
     if (!mounted) return;
     setState(() {
@@ -10639,6 +9840,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// فشل رفع: الشريط بيفضل مكانه بزرار «إعادة المحاولة».
+  @override
   void _failUpload(String message) {
     if (!mounted) return;
     setState(() => _uploadError = message);
@@ -10646,6 +9848,7 @@ class _ChatScreenState extends _ChatBootBase
   }
 
   /// إغلاق شريط الرفع الفاشل من غير إعادة محاولة.
+  @override
   void _dismissUpload() {
     if (!mounted) return;
     setState(() {
@@ -10656,6 +9859,7 @@ class _ChatScreenState extends _ChatBootBase
     _uploadProgress.value = null;
   }
 
+  @override
   void _onUploadProgress(double value) {
     // شاشة المعاينة مفتوحة أثناء الرفع: بنمرّر نفس النسبة الحقيقية ليها.
     final preview = _previewProgress;
