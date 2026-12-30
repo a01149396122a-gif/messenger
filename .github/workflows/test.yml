@@ -176,7 +176,13 @@ jobs:
   # ============================================================
   full:
     needs: select
-    if: needs.select.result == 'success' && ((github.event_name == 'push' && needs.select.outputs.mode == 'all') || (github.event_name != 'push' && inputs.test_base == ''))
+    # الثقب اللي كان هنا: dispatch بـtest_base، والمنتقي يطلع mode=all (لأن
+    # الـdiff بيلفّ أكتر من ٣٠٠ تست، أو لأن الـdiff فاضي). الشرط القديم كان
+    # بيسأل عن `mode == 'all'` في الـpush بس، وعن `test_base == ''` في
+    # غير الـpush — فالحالتين مع بعض كانوا بيسقطوا الوظيفة. الرن كان بيخلص
+    # **success من غير ما يشغّل ولا تست**، وأنا شفت ده بعيني في 52708301876.
+    # دلوقتي: mode=all بيشغّل السويت الكاملة مهما كان الحدث.
+    if: needs.select.result == 'success' && (needs.select.outputs.mode == 'all' || (github.event_name != 'push' && inputs.test_base == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
@@ -221,3 +227,25 @@ jobs:
           path: ${{ runner.temp }}/allowlist-pruned.txt
           if-no-files-found: ignore
           retention-days: 7
+
+  # ============================================================
+  # حارس «أخضر من غير فحص».
+  # لو المنتقي طلّع وضع مالوش وظيفة مقابلة، الرن كان بيخلص success وفيه
+  # صفر تست. الوظيفة دي بتفشّل الرن في الحالة دي، فمستحيل البوابة تبان
+  # خضرا وهي مش فحصت حاجة.
+  gate:
+    needs: [select, fast, full]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: مفيش وظيفة اشتغلت
+        if: needs.fast.result == 'skipped' && needs.full.result == 'skipped'
+        run: |
+          echo "::error::المنتقي اختار mode=${{ needs.select.outputs.mode }} ومفيش وظيفة اشتغلت — البوابة مش فحصت حاجة."
+          exit 1
+      - name: مفيش وظيفة نجحت
+        if: needs.fast.result != 'success' && needs.full.result != 'success'
+        run: |
+          echo "::error::مفيش وظيفة نجحت (fast=${{ needs.fast.result }}, full=${{ needs.full.result }})."
+          exit 1
