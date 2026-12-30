@@ -1,0 +1,247 @@
+name: QA program (real emulator)
+
+# برنامج الاختبار الحقيقي. مبني على فرضية واحدة: أي حاجة عبدالله بيشوفها
+# على جهازه لازم تكون اتشغلت هنا الأول — على التطبيق نفسه، مش على widget test.
+#
+# الطبقات (شوف qa/README.md):
+#   1. بوابات ثابتة   → test.yml + check.sh (موجودة)
+#   2. زحف كل زرار     → qa/android/crawl_all.py  (الوظيفة: مفيش زرار ميّت)
+#   3. رحلات مطابقة    → tools/e2e/*.py (voice / tick / call) على جهازين
+#   4. لقطات مرجعية    → goldens من المحاكي (المرحلة اللي بعدها)
+#
+# كل الأدلة بترفع قبل سحب أي لوج، والسقف على الخطوة نفسها مش على الـjob.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'الفرع أو التاج اللي يتختبر'
+        required: false
+        default: 'v0.3.350'
+      modes:
+        description: 'crawl,journeys,all'
+        required: false
+        default: 'crawl'
+  push:
+    paths:
+      - 'qa/**'
+  schedule:
+    - cron: '0 23 * * *'   # ١ص القاهرة — بعد ما اليوم يخلص
+
+env:
+  QA_REF: ${{ github.event.inputs.ref || 'v0.3.350' }}
+  QA_MODES: ${{ github.event.inputs.modes || 'crawl' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Switch ref
+        run: |
+          if [ -n "$QA_REF" ] && [ "$QA_REF" != "" ]; then
+            git fetch --depth=1 origin "$QA_REF" || git fetch --depth=1 origin "refs/tags/$QA_REF"
+            git checkout -q FETCH_HEAD
+            echo "testing $QA_REF at $(git rev-parse --short HEAD)"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Ensure Android SDK 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
+          fi
+
+      - run: flutter pub get
+
+      # -PincludeX86=true إجباري: من غيره الـAPK بيطلع من غير lib/x86_64/libflutter.so
+      # والتطبيق بيكرش قبل ما يفتح، وكل السيناريو بيدوس على شاشة الهوم.
+      - name: Build x86_64 APK (+ guard)
+        run: |
+          flutter build apk --release --target-platform android-x64 -PincludeX86=true
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | cut -d/ -f1-2 | sort -u
+          if ! unzip -l "$APK" | grep -q 'lib/x86_64/libflutter.so'; then
+            echo "::error::الـAPK مش فيه lib/x86_64/libflutter.so — التطبيق مش هيفتح على المحاكي."
+            exit 1
+          fi
+          echo "libflutter.so موجود ✓"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
+  crawl:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/sources
+          sudo apt-get clean
+          df -h /
+
+      - name: Get APK
+        uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+          ls -l /dev/kvm || true
+
+      - name: Install emulator + system image
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n qa -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+
+      - name: Boot emulator
+        timeout-minutes: 12
+        run: |
+          set -x
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          adb start-server
+          nohup "$SDK/emulator/emulator" -avd qa -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          timeout 240 adb wait-for-device || { tail -40 /tmp/emulator.log; exit 1; }
+          for i in $(seq 1 150); do b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi; sleep 5; done
+          adb devices
+
+      - name: Install APK
+        run: |
+          adb install -r build/app/outputs/flutter-apk/app-release.apk
+          adb shell am start -n com.abdullah.messenger/.MainActivity
+          sleep 12
+          adb exec-out screencap -p > qa-first-screen.png || true
+
+      - name: Crawl every control
+        timeout-minutes: 30
+        env:
+          QA_SERIAL: emulator-5554
+          E2E_SECRETS_FILE: /tmp/e2e-secrets.json
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          mkdir -p qa-report
+          python3 qa/android/crawl_all.py --out qa-report --strict || echo "CRAWL_FAILED=1" >> "$GITHUB_ENV"
+          # تقرير في الـsummary عشان يبان من غير ما حد ينزّل artifact
+          if [ -f qa-report/report.md ]; then cat qa-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # الأدلة الأول، اللوج بعده — اللوج هو اللي بيعلّق.
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-crawl
+          path: |
+            qa-report/
+            qa-first-screen.png
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Fail if new defects
+        if: always() && env.CRAWL_FAILED == '1'
+        run: |
+          echo "::error::الزحف لقى عيوب جديدة مش في qa/baseline/dead_controls.json — شوف artifact qa-crawl."
+          exit 1
+
+  journeys:
+    needs: build
+    if: contains(env.QA_MODES, 'journeys') || env.QA_MODES == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [voice, tick, call]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get APK
+        uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+      - name: Install emulator + system image
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e2 -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+      - name: Boot two emulators
+        timeout-minutes: 14
+        run: |
+          set -x
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          adb start-server
+          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/e1.log 2>&1 &
+          nohup "$SDK/emulator/emulator" -avd e2e2 -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/e2.log 2>&1 &
+          timeout 240 adb wait-for-device || { tail -40 /tmp/e1.log; exit 1; }
+          timeout 300 adb -s emulator-5556 wait-for-device || { tail -40 /tmp/e2.log; exit 1; }
+          for s in emulator-5554 emulator-5556; do
+            for i in $(seq 1 150); do b=$(adb -s $s shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); [ "$b" = "1" ] && { echo "$s booted"; break; }; sleep 5; done
+          done
+          adb devices
+      - name: Run journey (${{ matrix.mode }})
+        timeout-minutes: 25
+        env:
+          E2E_MODE: ${{ matrix.mode }}
+          DEV_A: emulator-5554
+          DEV_B: emulator-5556
+          E2E_SECRETS_FILE: /tmp/e2e-secrets.json
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
+          adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
+          adb -s emulator-5554 shell am start -n com.abdullah.messenger/.MainActivity
+          adb -s emulator-5556 shell am start -n com.abdullah.messenger/.MainActivity
+          sleep 10
+          case "$E2E_MODE" in
+            call) python3 tools/e2e/call_demo.py ;;
+            tick) python3 tools/e2e/tick_demo.py ;;
+            *)    python3 tools/e2e/android_e2e.py ;;
+          esac
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-journey-${{ matrix.mode }}
+          path: e2e-artifacts/
+          retention-days: 14
+          if-no-files-found: warn
