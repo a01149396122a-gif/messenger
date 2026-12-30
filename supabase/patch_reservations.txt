@@ -7,3 +7,4 @@ patch_172_polls agent=integrator branch=ui/polish-294 date=2026-12-27
 patch_173_business_accounts agent=g6-business branch=ui/polish-294 date=2026-12-28
 patch_181_outbox_cron agent=audit branch=audit/prod-readiness date=2026-12-30
 patch_182_delivery_on_push agent=audit branch=audit/prod-readiness date=2026-12-30
+patch_183_delivery_on_outbox agent=audit branch=audit/prod-readiness date=2026-12-30
