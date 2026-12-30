@@ -139,6 +139,8 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       return;
     }
     try {
+      // `context` هنا بعد await فوق؛ الشاشة ممكن تكون اتقفلت.
+      if (!mounted) return;
       final list = loader != null ? await loader(context) : await _loadFromPhone();
       if (!mounted) return;
       setState(() {
