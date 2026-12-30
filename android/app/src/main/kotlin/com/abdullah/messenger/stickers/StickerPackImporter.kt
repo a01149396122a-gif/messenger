@@ -3,6 +3,7 @@ package com.abdullah.messenger.stickers
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -650,7 +651,11 @@ class StickerPackImporter(private val appContext: Context) {
                     OpenMode.PROVIDER_FILE -> {
                         val client = resolver.acquireUnstableContentProviderClient(uri)
                         try {
-                            client?.openFile(uri, "r")?.createInputStream()
+                            // `ParcelFileDescriptor` معندهاش `createInputStream`؛
+                            // الـAutoClose هي اللي بتقفل الـfd مع الستريم.
+                            client?.openFile(uri, "r")?.let { pfd ->
+                                ParcelFileDescriptor.AutoCloseInputStream(pfd)
+                            }
                         } finally {
                             client?.release()
                         }
