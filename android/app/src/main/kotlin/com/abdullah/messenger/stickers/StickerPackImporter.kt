@@ -155,6 +155,28 @@ class StickerPackImporter(private val appContext: Context) {
             )
         }.getOrNull()
 
+        // تحقّق مبكر من قراءة **ملف ملصق حقيقي**، مش الميتاداتا بس.
+        //
+        // بعض المصادر (تليجرام) بتسمح بقراءة جدول الحزمة وترفض `openAssetFile`
+        // على ملفات الملصقات نفسها. قبل كده كنا بنكمّل، نعرض الحزمة للمستخدم،
+        // وبعدين نرمي «المصدر مانع قراءة الحزمة» وقت الحفظ — رسالة بتكذّب اللي
+        // المستخدم شافه للتو، وبتوجّهه لحل (.wastickers) وهو أصلاً شاف الحزمة.
+        // بنفشل هنا بدري، قبل أي عرض، فالرسالة تطابق اللي حصل فعلًا.
+        val probeEntry = stickerEntries.firstOrNull()?.first
+        if (probeEntry != null) {
+            try {
+                readBytesCapped(
+                    buildAssetUri(cleanAuthority, cleanId, probeEntry),
+                    if (metaRow.isAnimated) MAX_ANIM_STICKER_BYTES else MAX_STATIC_STICKER_BYTES,
+                )
+            } catch (e: SecurityException) {
+                return FetchResult.Err(StickerImportError.SecurityBlocked(e.message ?: "SecurityException"))
+            } catch (_: Throwable) {
+                // فشل قراءة مش صلاحيات (ملف تالف/شبكة): نسيبه للحفظ، اللي
+                // بيتخطى الملصق التالف بدل ما يرمي الحزمة.
+            }
+        }
+
         return FetchResult.Ok(
             PackMetadataPreview(
                 packKey = packKey,

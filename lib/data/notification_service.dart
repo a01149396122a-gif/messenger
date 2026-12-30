@@ -905,6 +905,7 @@ class NotificationService with WidgetsBindingObserver {
       body: _preview(text),
       silent: silent,
       messageId: messageId,
+      senderId: senderId,
       senderName: name,
       chatTitle: chat?.titleFor(uid) ?? '',
       isGroup: chat?.isGroup ?? false,
@@ -1110,6 +1111,8 @@ class NotificationService with WidgetsBindingObserver {
     String? senderName,
     String? chatTitle,
     bool isGroup = false,
+    /// مُعرّف اللي بعت — منه بنجيب صورته لكارت الإشعار (NOTIF-AVATAR-001).
+    String? senderId,
   }) async {
     // شكل التنبيه لنوع الإشعار (رسالة/مجموعة) بيتحسب هنا مرة واحدة، قبل أي
     // مسار. «مقفول» معناه مفيش إشعار خالص: لا عرض، ولا عدّاد، ولا صوت —
