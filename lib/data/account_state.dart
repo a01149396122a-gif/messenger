@@ -47,6 +47,10 @@ class AccountStateService {
     if (Supabase.instance.client.auth.currentSession == null) {
       return state.value;
     }
+    debugPrint(
+      'my_account_state: role='
+      '${Supabase.instance.client.auth.currentSession?.user.role ?? "anon"}',
+    );
     try {
       final Object? result = await Supabase.instance.client
           .rpc('my_account_state')

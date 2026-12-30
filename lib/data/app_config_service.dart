@@ -166,6 +166,11 @@ class AppConfigService {
       debugPrint('app_config: مفيش جلسة — مش بنبعت الطلب (كان هيرجع 401)');
       return null;
     }
+    // تشخيص مباشر للدور اللي الطلب بيمشي بيه: `authenticated` معناه أي
+    // 401 بعد كده صلاحية على السيرفر، و`anon` معناه إن الجلسة لسه ما
+    // رجعتش. بيتطبع في logcat حتى في نسخة release (بيتنقل لـprint).
+    final String role = client.auth.currentSession?.user.role ?? 'anon';
+    debugPrint('app_config: role=$role');
     try {
       final row =
           await client.from('app_config').select().eq('id', 1).maybeSingle();
