@@ -13199,8 +13199,19 @@ class _ChatScreenState extends State<ChatScreen>
     // وصلت في نفس اللحظة، والمستخدم يشوف ترتيب مش حقيقي.
     // المستنية لسه ما اتأكدتش من السيرفر: لو اتخفت (حذف عندي) بتتشال من
     // العرض هنا كمان، وإلا كانت ترجع تبان لحظة التأكيد.
+    //
+    // وحارس أخير على مستوى العرض: أي فقاعة مستنية ليها نسخة مؤكدة **محمّلة**
+    // بتتشال. المسارات اللي بتشيلها (رد النداء، الإيكو الحي، مراجعة الطابور)
+    // ممكن تتأخر فريم أو تفوتها دفعة، والمستخدم وقتها بيشوف الرسالة مرتين.
+    // الفلترة هنا مش تكرار للمنطق: دي آخر خط قبل الرسم.
+    final Set<String> loadedClientIds = <String>{
+      for (final ChatMessage m in messages)
+        if (m.clientMsgId != null) m.clientMsgId!,
+    };
     final List<ChatMessage> pending = _outgoing
-        .where((m) => !_hidden.contains(m.id))
+        .where((m) =>
+            !_hidden.contains(m.id) &&
+            !(m.clientMsgId != null && loadedClientIds.contains(m.clientMsgId)))
         .toList(growable: false)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final List<ChatMessage> reversed = <ChatMessage>[
