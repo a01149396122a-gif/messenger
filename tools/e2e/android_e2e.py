@@ -254,15 +254,44 @@ def kb_shown():
     return ("mInputShown=true" in out) or ("mIsInputViewShown=true" in out)
 
 
-def hide_kb():
-    """Close the keyboard only when it is actually open.
+APP_ID = "com.abdullah.messenger"
 
-    A blind BACK press pops the screen when no keyboard is up, which is how a
-    fill step can land on the previous activity.
+
+def foreground_package():
+    """اسم الباكدج اللي في المقدمة دلوقتي (أو None)."""
+    out = shell("dumpsys activity activities").stdout or ""
+    for line in out.splitlines():
+        if "mResumedActivity" in line or "topResumedActivity" in line:
+            m = re.search(r"([a-zA-Z0-9_.]+)/[a-zA-Z0-9_.]+", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def relaunch_app():
+    """يرجّع التطبيق للمقدمة بعد ما اتحرك بره."""
+    shell("monkey -p %s -c android.intent.category.LAUNCHER 1" % APP_ID)
+    time.sleep(3.0)
+
+
+def hide_kb():
+    """يقفل الكيبورد من غير ما يقفل التطبيق.
+
+    `mInputShown` في `dumpsys input_method` بيفضل true بعد ما الكيبورد يقفل
+    فعليًا (بيتأخر عن الأنيميشن). فـBACK كان بيوصل والتطبيق مش محتاجه،
+    وبيتفسّر كـ«اخرج» → الشاشة الرئيسية. ده اللي حصل في رن 52716104482:
+    الحقول اتملّت، وبعدين التطبيق راح للهوم والتست ما لقاش زرار «دخول».
+
+    فبعد كل BACK بنتأكد مين في المقدمة، ولو التطبيق مش هو، بنرجّعه.
     """
-    if kb_shown():
-        shell("input keyevent 4")
-        time.sleep(1.0)
+    if not kb_shown():
+        return
+    shell("input keyevent 4")
+    time.sleep(1.0)
+    fg = foreground_package()
+    if fg != APP_ID:
+        log("hide_kb: التطبيق اتحرك بره (%s) — برجّعه" % fg)
+        relaunch_app()
 
 
 def back():
