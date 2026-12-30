@@ -89,6 +89,11 @@ class _InCallDialpadState extends State<InCallDialpad> {
                         onTap: () => _press(
                             _keys[row * CallTokens.dialpadCols + col][0]),
                         customBorder: const CircleBorder(),
+                        highlightColor: Colors.transparent,
+                        hoverColor: Colors.transparent,
+                        overlayColor:
+                            const WidgetStatePropertyAll<Color>(
+                                Colors.transparent),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[

@@ -318,7 +318,10 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
           child: SafeArea(
         child: Column(
           children: <Widget>[
-            // `keypad_display`: 30sp، سطر واحد، ellipsize من الأول.
+            // `keypad_display`: 36sp، سطر واحد. الصندوق ده كان ارتفاعه
+            // ثابت (26% من الشاشة، 96–200dp) ومحتواه متغيّر: بيسيب فراغ ميت
+            // على الشاشات الطويلة، وبيزاحم اللوحة ويفيض على القصيرة ومع
+            // تكبير الخط. دلوقتي بياخد اللي محتاجه بس، وسقفه 26% من الشاشة.
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                 Space.u16,
@@ -332,57 +335,52 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   // واتساب: ضغطة مطولة على الرقم بتلزق. نفس الإيماءة هنا.
                   onLongPress: () => unawaited(_paste()),
                   behavior: HitTestBehavior.opaque,
-                  child: SizedBox(
-                // حقل الرقم: 26% من ارتفاع الشاشة، محدود بين 96 و200dp
-                // عشان ما يزاحمش اللوحة في landscape أو على الشاشات الطويلة.
-                height: (MediaQuery.sizeOf(context).height *
-                        CallTokens.dialerKeypadTopFraction)
-                    .clamp(96.0, 200.0)
-                    .toDouble(),
-                width: double.infinity,
-                // `SingleChildScrollView(reverse: true)` بدل `Column` عريانة:
-                // الصندوق ده ارتفاعه ثابت (26% من الشاشة، 96–200dp)، ومحتواه
-                // بيتغيّر (تلميح بيتشال، سطر حالة، أرقام بتطول). أول ما
-                // المحتوى يزيد عن الارتفاع الثابت، العمود بيفيض — وده اللي
-                // بيفشّل 13 تست في `call_dialer_test.dart` بـ39 و23 و5 بكسل.
-                // `reverse: true` بيخلّي المحتوى ملزوق في القاع زي ما كان
-                // (`mainAxisAlignment.end`)، وبيسمح بالتمرير بدل الفيض.
-                child: SingleChildScrollView(
-                  reverse: true,
-                  child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    // `DialerNumberView`: 36sp وسط الشاشة (0x7f070562).
-                    Text(
-                      _number,
-                      key: const Key('dialpad-display'),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                        fontSize: CallTokens.dialerNumberSize,
-                        fontWeight: FontWeight.w400,
-                        color: c.textPrimary,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: (MediaQuery.sizeOf(context).height *
+                              CallTokens.dialerKeypadTopFraction)
+                          .clamp(72.0, 200.0)
+                          .toDouble(),
+                      minWidth: double.infinity,
+                    ),
+                    // التمرير بديل الفيض: لو المحتوى (رقم + تلميح) زاد عن
+                    // السقف بيتحرّك جوّه الصندوق بدل ما يفيض بره.
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          // `DialerNumberView`: 36sp وسط الشاشة (0x7f070562).
+                          Text(
+                            _number,
+                            key: const Key('dialpad-display'),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(
+                              fontSize: CallTokens.dialerNumberSize,
+                              fontWeight: FontWeight.w400,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          // التلميح: 12sp وفوقه 24dp (0x7f070566).
+                          if (_number.isEmpty)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                  top: CallTokens.dialerHintTopGap),
+                              child: Text(
+                                'أدخل اسم جهة الاتصال أو رقمها',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: CallTokens.dialerHintSize,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    // التلميح: 12sp وفوقه 24dp (0x7f070566).
-                    if (_number.isEmpty)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                            top: CallTokens.dialerHintTopGap),
-                        child: Text(
-                          'أدخل اسم جهة الاتصال أو رقمها',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: CallTokens.dialerHintSize,
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      ),
-                  ],
-                  ),
-                ),
                   ),
                 ),
               ),
@@ -391,11 +389,16 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             if (_favourites.isNotEmpty) _favouritesStrip(context),
             if (_matches.isNotEmpty)
               // «تدوس على اسم من الدايلر»: بيحط رقمه في الشاشة جاهز للاتصال.
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (final contact in _matches)
-                    ListTile(
+              // `Flexible` + `ListView`: تلات اقتراحات بارتفاع كامل كانت
+              // بتفيض على الشاشات القصيرة.
+              Flexible(
+                fit: FlexFit.loose,
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: <Widget>[
+                    for (final contact in _matches)
+                      ListTile(
                       dense: true,
                       leading: const Icon(Icons.person_outline, size: CallTokens.dialerContactIcon),
                       title: Text(contact.name.isEmpty
@@ -409,8 +412,9 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                         setState(() => _number = contact.phone);
                         unawaited(_refreshMatches());
                       },
-                    ),
-                ],
+                      ),
+                  ],
+                ),
               ),
             Expanded(child: _pad(context)),
                 // سطر الأزرار يثبت على حافة الشاشة بهامش ثابت؛ النسبة
@@ -498,7 +502,9 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
         return Directionality(
           textDirection: TextDirection.ltr,
           child: Column(
-      mainAxisSize: MainAxisSize.min,
+      // الصفوف بتلزق في القاع جنب زرار الاتصال: كانت بتفضل فوق وتسيب
+      // فراغ ميت كبير بين آخر صف والزرار على أي شاشة أطول من اللوحة.
+      mainAxisAlignment: MainAxisAlignment.end,
       children: <Widget>[
         for (int row = 0; row < CallTokens.dialpadRows; row++)
           SizedBox(
@@ -603,27 +609,38 @@ class _DialKey extends StatelessWidget {
       // مفيش خلفية ثابتة — فالتظليل بيتقفل والموجة بتفضل.
       highlightColor: Colors.transparent,
       hoverColor: Colors.transparent,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Text(
-            digit,
-            style: TextStyle(
-              fontSize: CallTokens.dialerDigitSize,
-              fontWeight: FontWeight.w400,
-              color: c.textPrimary,
-            ),
-          ),
-          if (letters.isNotEmpty)
-            Text(
-              letters,
-              style: TextStyle(
-                fontSize: CallTokens.dialerLettersSize,
-                letterSpacing: 1.5,
-                color: c.textSecondary,
+      // `overlayColor` كمان: الضغطة كانت بتسيب حالة hover/pressed مرسومة
+      // على ٨ و# بعد أول لمس، فالدايرة تفضل ظاهرة.
+      overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+      // `FittedBox`: الصف بيقصر على الشاشات القصيرة وبيطول مع تكبير الخط،
+      // والمحتوى (رقم 34sp + حروف) كان بيفيض بره المفتاح ويتقصّ. دلوقتي
+      // بيتصغّر ليناسب ارتفاع الصف بدل ما يفيض.
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                digit,
+                style: TextStyle(
+                  fontSize: CallTokens.dialerDigitSize,
+                  fontWeight: FontWeight.w400,
+                  color: c.textPrimary,
+                ),
               ),
-            ),
-        ],
+              if (letters.isNotEmpty)
+                Text(
+                  letters,
+                  style: TextStyle(
+                    fontSize: CallTokens.dialerLettersSize,
+                    letterSpacing: 1.5,
+                    color: c.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
