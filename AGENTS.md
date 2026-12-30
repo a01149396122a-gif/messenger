@@ -15,3 +15,15 @@
   لو كبر.
 - **قبل أي دفع:** `./check.sh` — لازم يعدّي.
 - **ممنوع تلمس `ui/chat-colors-346` أو تعمل tag/release من غير قرار الإدارة.**
+
+## قواعد التفكيك (وكلاء متوازيين)
+
+- **كل وكيل بيملك ملفه بس.** ممنوع تعديل ملف وكيل تاني، وممنوع `chat_screen.dart`.
+- **ممنوع اختراع اعتماديات.** المتاح من `chat_formatting.dart`:
+  `sameDay(DateTime a, DateTime b)` و`countLabel(int count, {required String one,
+  required String two, required String few, required String many})`. أي حاجة
+  تانية بتتطلب من الـLead قبل الاستخدام.
+- **النقل بدون تغيير منطق.** لو لقيت عيب وانت بتنقل: **سجّله ومتصلحوش** —
+  إصلاحه commit تاني بعد ما النقل يعدّي.
+- **`flutter analyze` أخضر على فرعك قبل ما تسلّم.** مش «شبه أخضر».
+- **الشيل من `chat_screen.dart` مش شغلك** — مالك الملف واحد بس.
