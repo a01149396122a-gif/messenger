@@ -88,7 +88,6 @@ class VoiceService {
   String? _playingUrl;
 
   bool _audioSessionReady = false;
-  StreamSubscription<void>? _noisySub;
 
   /// جلسة صوت واحدة للتطبيق كله.
   ///
@@ -104,7 +103,10 @@ class VoiceService {
     try {
       final AudioSession session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.speech());
-      _noisySub = session.becomingNoisyEventStream.listen((_) {
+      // مفيش مرجع محفوظ للاشتراك عن قصد: المشغّل singleton بيعيش عمر
+      // التطبيق، والاشتراك ماسكه الـstream نفسه. حقل مش مقروء كان
+      // بيضيف warning وبيكسر بوابة المحلّل.
+      session.becomingNoisyEventStream.listen((_) {
         // سحب السماعة بيوقف التشغيل زي واتساب، بدل ما الصوت يفضل طالع
         // من سماعة الموبايل والناس حوالين المستخدم تسمعه.
         if (_player.playing) unawaited(_player.pause());
