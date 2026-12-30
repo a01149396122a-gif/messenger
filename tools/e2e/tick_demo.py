@@ -37,7 +37,8 @@ def open_chat_with(user):
         return False
     if not A.tap_fab():
         return False
-    A.tap("محادثة جديدة", timeout=12)
+    # «محادثة جديدة» عنوان الشيت مش زرار؛ الخيار هو «باسم المستخدم».
+    A.tap("باسم المستخدم", timeout=12)
     if not A.wait_for("اسم المستخدم", timeout=15):
         return False
     A.fill(0, user)

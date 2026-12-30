@@ -384,9 +384,29 @@ def tap_attach():
 
 
 def tap_fab():
+    """زر «محادثة جديدة» في القايمة.
+
+    في RTL الزر على **الشمال**، والاختيار الهندسي القديم كان بياخد يمين
+    الشاشة فوقع على تاب «الدردشات» (رن 52797863858) — الشيت مكانش بيفتح
+    والسيناريو قال «A could not open chat with B».
+    """
     ns = nodes(ui("fab"))
     w, h = screen_size()
-    cands = [n for n in ns if n["x"] > w * 0.65 and n["y"] > h * 0.65]
+    named = [
+        n
+        for n in ns
+        if (n["t"] == "محادثة جديدة" or n["d"] == "محادثة جديدة")
+        and n["y"] > h * 0.65
+    ]
+    if named:
+        n = sorted(named, key=lambda c: -c["y"])[0]
+        tap_xy(n["x"], n["y"], "fab")
+        return True
+    cands = [
+        n
+        for n in ns
+        if n["y"] > h * 0.65 and (n["x"] < w * 0.35 or n["x"] > w * 0.65)
+    ]
     if not cands:
         return False
     n = sorted(cands, key=lambda c: -c["y"])[0]
@@ -1297,7 +1317,9 @@ def sc2_messages():
         if not tap_fab():
             fail(where, "زر المحادثة الجديدة مش موجود")
             return
-        tap("محادثة جديدة", timeout=12, label="newchat")
+        # «محادثة جديدة» هو **عنوان** الشيت مش زرار (View مش clickable)،
+        # فالخيار اللي بيفتح البحث هو «محادثة جديدة / باسم المستخدم».
+        tap("باسم المستخدم", timeout=12, label="newchat")
         if not wait_for("اسم المستخدم", timeout=15):
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
@@ -1644,7 +1666,9 @@ def sc_voice():
         if not tap_fab():
             fail(where, "زر المحادثة الجديدة مش موجود")
             return
-        tap("محادثة جديدة", timeout=12, label="newchat")
+        # «محادثة جديدة» هو **عنوان** الشيت مش زرار (View مش clickable)،
+        # فالخيار اللي بيفتح البحث هو «محادثة جديدة / باسم المستخدم».
+        tap("باسم المستخدم", timeout=12, label="newchat")
         if not wait_for("اسم المستخدم", timeout=15):
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
