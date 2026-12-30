@@ -35,5 +35,14 @@ if ! grep -q "عبدالله مش أرض تجارب" AGENTS.md; then
 fi
 echo "عهد النشر موجود ✓"
 
+echo "== سقف AGENTS.md =="
+# ٤٠ كان هيتحبس أي إضافة جاية. ٦٠ بيدي مساحة لقاعدة أو اتنين.
+agents_lines=$(wc -l < AGENTS.md)
+if [ "$agents_lines" -gt 60 ]; then
+  echo "AGENTS.md كبر: $agents_lines سطر (السقف ٦٠)."
+  exit 1
+fi
+echo "AGENTS.md: $agents_lines سطر (السقف ٦٠)"
+
 echo "== flutter test (بدون golden وquarantine) =="
 flutter test --exclude-tags golden,quarantine
