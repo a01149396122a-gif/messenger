@@ -231,34 +231,52 @@ jobs:
             python3 tools/e2e/android_e2e.py
           fi
 
-      # اللوج هو الدليل الوحيد لما التطبيق يقفل على المحاكي: اللقطة بتوريك
-      # سطح المكتب، مش سبب الخروج. بنسحب logcat دايمًا (مش عند الفشل بس)
-      # لأن الـcrash ممكن يحصل في نص السيناريو والتست يكمّل ويكمل بفشل تاني.
-      - name: Logcat (تشخيص الكراش)
-        if: always()
-        # سقف على الخطوة: `adb logcat -d` بيعلّق لو الجهاز ساب، والخطوة دي
-        # كانت بتمسك الـjob بعد فشل السيناريو فمافيش log ولا artifacts.
-        timeout-minutes: 6
-        run: |
-          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
-          mkdir -p e2e-artifacts
-          adb -s emulator-5554 logcat -d -v time > e2e-artifacts/logcat-5554.txt 2>&1 || true
-          # buffer الكراش بيفضل فيه الـfatal حتى لو الـbuffer الدوري اتلف.
-          adb -s emulator-5554 logcat -d -b crash -v time > e2e-artifacts/crash-5554.txt 2>&1 || true
-          adb -s emulator-5554 shell ls -la /data/tombstones > e2e-artifacts/tombstones-5554.txt 2>&1 || true
-          adb -s emulator-5556 logcat -d -v time > e2e-artifacts/logcat-5556.txt 2>&1 || true
-          # أسطر الكراش بس في ملخص الـrun: أسرع حاجة تتقري.
-          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-5554.txt e2e-artifacts/crash-5554.txt; then
-            echo "### 🔴 كراش في اللوج (emulator-5554)" >> "$GITHUB_STEP_SUMMARY"
-            grep -A15 "FATAL EXCEPTION" e2e-artifacts/logcat-5554.txt | head -40 >> "$GITHUB_STEP_SUMMARY" || true
-          fi
-          ls -la e2e-artifacts || true
-
+      # الرفع قبل اللوج: اللوج هو اللي بيعلّق (adb على جهاز مش موجود)، ولما
+      # كان بعد الرفع كان الفشل بيضيّع الأدلة كلها. الأدلة الأول، التشخيص بعدين.
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-artifacts
+          path: e2e-artifacts/
+          retention-days: 14
+          if-no-files-found: warn
+
+      # اللوج هو الدليل الوحيد لما التطبيق يقفل على المحاكي: اللقطة بتوريك
+      # سطح المكتب، مش سبب الخروج. بنسحب logcat دايمًا (مش عند الفشل بس)
+      # لأن الـcrash ممكن يحصل في نص السيناريو والتست يكمّل ويكمل بفشل تاني.
+      - name: Logcat (تشخيص الكراش)
+        if: always()
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          mkdir -p e2e-artifacts
+          # `timeout` على كل نداء: `adb logcat -d` بيعلّق للأبد لو الجهاز ساب
+          # أو مش موجود (emulator-5556 مش بيتبني في وضع الصوت)، ووقتها الخطوة
+          # كانت بتمسك الـjob كله ومافيش log ولا artifacts بتوصل.
+          grab() { timeout 25 adb -s "$1" logcat -d $2 -v time > "e2e-artifacts/$3" 2>&1 || true; }
+          attached=$(timeout 20 adb devices 2>/dev/null || true)
+          for dev in emulator-5554 emulator-5556; do
+            if echo "$attached" | grep -q "^$dev"; then
+              grab "$dev" "" "logcat-${dev#emulator-}.txt"
+              grab "$dev" "-b crash" "crash-${dev#emulator-}.txt"
+              timeout 15 adb -s "$dev" shell ls -la /data/tombstones > "e2e-artifacts/tombstones-${dev#emulator-}.txt" 2>&1 || true
+            else
+              echo "المحاكي $dev مش متصل — مش بنسحب منه" | tee "e2e-artifacts/skip-${dev}.txt"
+            fi
+          done
+          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-*.txt e2e-artifacts/crash-*.txt 2>/dev/null; then
+            echo "### 🔴 كراش في اللوج" >> "$GITHUB_STEP_SUMMARY"
+            grep -A15 "FATAL EXCEPTION" e2e-artifacts/logcat-*.txt 2>/dev/null | head -40 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          ls -la e2e-artifacts || true
+
+      - name: Upload logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logcat
           path: e2e-artifacts/
           retention-days: 14
           if-no-files-found: warn
