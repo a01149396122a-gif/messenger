@@ -512,7 +512,7 @@ Duration voicePlaybackEnd({Duration? real, required Duration stored}) {
 
 | ID | البند | عندنا | واتساب | الدليل | الخطورة | الحالة |
 |---|---|---|---|---|---|---|
-| WASPEC-001 | صورة جهة الاتصال في صف المحادثة | 52 | **56** | `lib/theme/contacts_tokens.dart:25` (`avatarSize = 52`) و`lib/theme/design_tokens.dart:959` (`avatarMd = 52`) مقابل `dimens.json` | P2 (شكل) | DEFERRED — الفرق الوحيد المؤكد |
+| WASPEC-001 | صورة جهة الاتصال في صف المحادثة | **٤٨ في القايمة و٥٢ في مسار تاني** | **56** | صف القايمة: `lib/design/widgets/rs_avatar.dart:13` (`RsAvatarSize.list` → `Sizes.listAvatar` = ٤٨، من الـAPK) ومستخدم في `chat_list_screen.dart:3493`. المسار التاني: `lib/design/widgets/chat_row.dart:189-190` بيستخدم `Sizes.avatarMd` = ٥٢ (`design_tokens.dart:959`). و`contacts_tokens.dart:25` = ٥٢ كمان | P2 (شكل) | DEFERRED — تناقض داخلي ٤٨/٥٢ **و**فرق عن واتساب ٥٦ |
 | WASPEC-002 | صف المحادثة (ارتفاع) | 76 | 76 | مطابق — مفيش شغل | — | مطابق |
 | WASPEC-003 | أزرار الكومبوزر | 48 | 48 | مطابق — مفيش شغل | — | مطابق |
 | WASPEC-004 | بلاطة الملصق | 88 | 88 | مطابق — مفيش شغل | — | مطابق |
