@@ -11342,11 +11342,11 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (action == VoiceTapAction.resume) {
       _voicePaused = false;
-      _startVoiceTick();
       if (mounted) setState(() {});
       final resumed = direct
           ? await VoiceService.instance.play(_playingVoiceUrl!)
           : await VoiceService.instance.playFile(url);
+      if (resumed) _startVoiceTick();
       if (!resumed && mounted) {
         setState(() {
           _voicePaused = false;
@@ -11365,7 +11365,6 @@ class _ChatScreenState extends State<ChatScreen>
     // أول ما يبقى معروف (شوف [_tickVoice]).
     _voiceTotal = message.voiceDuration;
     _voicePosition.value = Duration.zero;
-    _startVoiceTick();
     setState(() {
       _playingVoiceUrl = url;
       _playingVoicePath = path;
@@ -11400,6 +11399,7 @@ class _ChatScreenState extends State<ChatScreen>
       _voiceClock.start();
       _voicePosition.value = Duration.zero;
     }
+    _startVoiceTick();
     // نهاية التشغيل بقت من حالة المشغل نفسها ([_onVoiceState])، مش من
     // فحص بعد ٨٠٠ مللي: just_audio بيسيب `playing = true` بعد نهاية المقطع
     // (الحالة بتبقى `completed`)، فالفحص القديم ما كانش بيلقط النهاية أبدًا،
