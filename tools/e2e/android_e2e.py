@@ -426,7 +426,34 @@ def back():
     time.sleep(1.5)
 
 
+def ensure_ime():
+    """يتأكد إن فيه كيبورد مفعّل قبل أي كتابة.
+
+    `input text` بيدخل الحروف عن طريق الـIME. على محاكي CI نضيف، ممكن
+    `default_input_method` يبقى `null` — وساعتها `input text` مش بتكتب
+    حرف واحد مهما كانت الصيغة، والحقل يفضل `text=""` وهو focused.
+    ده بيفسّر فشل الكتابة في 52827996396 و52830748545 من غير أي علاقة
+    بكود التطبيق.
+    """
+    cur = (shell("settings get secure default_input_method").stdout or "").strip()
+    log("IME current:", cur or "(فاضي)")
+    if cur and cur != "null":
+        return True
+    listing = (shell("ime list -s").stdout or "").strip().split()
+    if not listing:
+        log("IME: مفيش كيبورد متسجل خالص")
+        return False
+    ime = listing[0]
+    shell(f"ime enable {ime}")
+    shell(f"ime set {ime}")
+    time.sleep(1.5)
+    now = (shell("settings get secure default_input_method").stdout or "").strip()
+    log("IME after set:", now or "(فاضي)", "->", ime)
+    return bool(now and now != "null")
+
+
 def launch():
+    ensure_ime()
     shell(f"am force-stop {PKG}")
     shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(6)
