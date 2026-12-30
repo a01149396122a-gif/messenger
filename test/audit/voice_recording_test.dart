@@ -394,7 +394,7 @@ void main() {
               // مسار يبدأ التسجيل — فشل تجهيز مش عيب في الإيماءات.
               VoiceRecordHost(
                 controller: h.controller,
-                child: SizedBox(
+                child: const SizedBox(
                   height: 80,
                   width: double.infinity,
                   child: Align(
