@@ -627,24 +627,25 @@ class VoiceRecordController extends ChangeNotifier {
     );
   }
 
-  Future<void> _cancelPlatformListeners() async {
+  /// إلغاء الاشتراكين **من غير انتظار**.
+  ///
+  /// `await subscription.cancel()` على بثّ متزامن ما بيرجعش في بيئة التست
+  /// (faketime/zone)، و`_releaseRecorder` كان مستنيه — فمسار الإلغاء كله
+  /// كان بيقف عند `canceled`، ومسار الإرسال عند `finalizing`، ونداء الخطأ
+  /// ما كانش بيوصل أبدًا. في الإنتاج الحقيقي النداء عادة بيرجع فورًا، بس
+  /// أي تعليق فيه بيسيب فقاعة الصوت عالقة على الشاشة — والتخلّص من
+  /// الاشتراكين مش محتاج انتظار أصلًا: بنفصل المراجع فورًا فمافيش حدث
+  /// جديد بيتسلّم، والإلغاء نفسه بيتنفّذ في الخلفية.
+  void _cancelPlatformListeners() {
     final StreamSubscription<AudioCaptureState>? stateSub = _platformStateSub;
     final StreamSubscription<AudioCaptureStop>? stoppedSub = _platformStoppedSub;
     _platformStateSub = null;
     _platformStoppedSub = null;
     if (stateSub != null) {
-      try {
-        await stateSub.cancel();
-      } catch (_) {
-        // نكمل إلغاء الـsubscription التاني وتحرير المسجل.
-      }
+      unawaited(stateSub.cancel().catchError((Object _) {}));
     }
     if (stoppedSub != null) {
-      try {
-        await stoppedSub.cancel();
-      } catch (_) {
-        // نكمل تحرير المسجل حتى لو القناة اترمت.
-      }
+      unawaited(stoppedSub.cancel().catchError((Object _) {}));
     }
   }
 
@@ -667,7 +668,7 @@ class VoiceRecordController extends ChangeNotifier {
   }
 
   Future<void> _releaseRecorderInternal({required bool cancel}) async {
-    await _cancelPlatformListeners();
+    _cancelPlatformListeners();
     if (cancel) await _safeCancelRecorder();
     try {
       await _recorder.dispose();
