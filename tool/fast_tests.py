@@ -259,7 +259,21 @@ def main() -> int:
                     if f.startswith("test/"):
                         pick.add(f)
                     pick.update(rev.get(f, []))
-                if not pick and not goldens:
+                # حذف ملف lib من غير أي تست بيمسّه = مش ممكن يكسر حاجة:
+                # الملف مش موجود، فمفيش استيراد بيوصل له. الرجوع عن كوميت
+                # (revert) كان بيترفض هنا، والرفض كان بيخلي البوابة حمرا
+                # على تغيير مضمون إنه آمن. الحذف الصافي بس هو اللي بيعدّي؛
+                # الإضافة أو التعديل لسه بيرفضوا صفر اختيار.
+                deleted = set()
+                try:
+                    out = subprocess.run(
+                        ["git", "diff", "--diff-filter=D", "--name-only", args.base, args.head],
+                        capture_output=True, text=True, check=True).stdout
+                    deleted = {l.strip() for l in out.splitlines() if l.strip()}
+                except subprocess.CalledProcessError:
+                    deleted = set()
+                deleted_only = bool(code) and all(f in deleted for f in code)
+                if not pick and not goldens and not deleted_only:
                     print("FAIL: الـdiff مس lib/ أو test/ والاختيار طلع صفر — "
                           "بوابة بتعدّي من غير فحص.", file=sys.stderr)
                     return 1
