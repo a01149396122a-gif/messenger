@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Two emulators: A sends a message, B reads it, and A's tick must change.
+
+ده البند اللي عبدالله شكا منه: «التيك عالق على الساعة». التست مش بيبص على
+لقطة كاملة — بيقصّ ركن الفقاعة اللي فيه العلامة ويقارن الهاش قبل وبعد ما
+الطرف التاني يقرا. **لو الهاش ما اتغيّرش، العلامة ما اتغيّرتش، والتست يفشل.**
+
+ليه مش بنقرا الحالة من XML؟ لأن أيقونة العلامة مش بتحمل نص ولا
+`content-desc` — اللي بيبان للمستخدم هو البكسلات. والـffmpeg موجود في
+الـjob أصلاً (بيتثبّت لسيناريو الفيديو).
+"""
+import hashlib
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import android_e2e as A  # noqa: E402
+
+DEV_A = os.environ.get("DEV_A", "emulator-5554")
+DEV_B = os.environ.get("DEV_B", "emulator-5556")
+
+# أبعاد ركن العلامة جوه الفقاعة الصادرة. ٥٦×٢٨ كفاية تغطي أيقونة العلامة
+# والمسافة اللي حواليها، وصغيرة عشان ما تدخّلش الساعة أو نص الرسالة.
+TICK_W = 56
+TICK_H = 28
+
+
+def dev(serial):
+    os.environ["ANDROID_SERIAL"] = serial
+    A.log("DEVICE", serial)
+
+
+def open_chat_with(user):
+    if not A.back_to_chat_list():
+        return False
+    if not A.tap_fab():
+        return False
+    A.tap("محادثة جديدة", timeout=12)
+    if not A.wait_for("اسم المستخدم", timeout=15):
+        return False
+    A.fill(0, user)
+    A.hide_kb()
+    A.tap("افتح", timeout=10)
+    return A.wait_for("اكتب رسالة", timeout=30)
+
+
+def bubble_of(text, tag):
+    """الفقاعة اللي فيها نص الرسالة — عشان نعرف فين ركن العلامة."""
+    for n in A.nodes(A.ui(tag)):
+        if n["t"] == text or text in n["t"]:
+            return n
+    return None
+
+
+def tick_hash(bubble, tag):
+    """هاش ركن العلامة في الفقاعة."""
+    png = os.path.join(A.OUT, "%s.png" % tag)
+    subprocess.run(
+        ["bash", "-c", "adb exec-out screencap -p > %s" % png],
+        check=False,
+    )
+    x = max(0, bubble["x2"] - TICK_W - 4)
+    y = max(0, bubble["y2"] - TICK_H - 2)
+    crop = os.path.join(A.OUT, "%s-tick.png" % tag)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", png,
+         "-vf", "crop=%d:%d:%d:%d" % (TICK_W, TICK_H, x, y), crop],
+        check=False,
+    )
+    if not os.path.exists(crop):
+        return None
+    with open(crop, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def main():
+    where = "S8-tick"
+    A.log("=== tick demo start", time.strftime("%F %T"))
+    A.adb("wait-for-device", timeout=300)
+
+    # ── B: يدخل ويفتح المحادثة مع A، ويستنى ────────────────────────────
+    dev(DEV_B)
+    A.launch()
+    if not A.login_or_signup(A.PEER_EMAIL, A.PEER_PASSWORD, A.PEER_USER, A.PEER_NAME, "B"):
+        A.fail(where, "B login failed")
+        return
+    if not open_chat_with(A.ME_USER):
+        A.log("WARN B could not open chat with A")
+    A.back_to_chat_list()
+
+    # ── A: يدخل ويبعت ──────────────────────────────────────────────────
+    dev(DEV_A)
+    A.launch()
+    if not A.login_or_signup(A.EMAIL, A.PASSWORD, A.ME_USER, A.ME_NAME, "A"):
+        A.fail(where, "A login failed")
+        return
+    if not open_chat_with(A.PEER_USER):
+        A.fail(where, "A could not open chat with B")
+        return
+
+    text = "tick e2e %d" % int(time.time())
+    f = A.composer_field()
+    if not f:
+        A.fail(where, "الكومبوزر مش موجود")
+        return
+    A.tap_xy(f["x"], f["y"], "composer")
+    A.type_text(text)
+    A.tap_send()
+    if not A.wait_for(text, timeout=25):
+        A.fail(where, "الرسالة مش ظاهرة بعد الإرسال")
+        return
+
+    # العلامة لازم تكون وصلت على الأقل «اتبعتت» قبل ما نقارن.
+    time.sleep(8)
+    b = bubble_of(text, "A-bubble-before")
+    if not b:
+        A.fail(where, "مش لاقي الفقاعة في XML")
+        return
+    before = tick_hash(b, "A-before-read")
+    A.log("tick hash before:", before)
+
+    # ── B: يقرا ────────────────────────────────────────────────────────
+    dev(DEV_B)
+    A.launch()
+    if not open_chat_with(A.ME_USER):
+        A.fail(where, "B مش قادر يفتح المحادثة لقراءة الرسالة")
+        return
+    A.screencap("B-read")
+    time.sleep(4)
+
+    # ── A: العلامة اتغيّرت؟ ────────────────────────────────────────────
+    dev(DEV_A)
+    time.sleep(6)
+    A.screencap("A-after-read")
+    b2 = bubble_of(text, "A-bubble-after")
+    if not b2:
+        A.fail(where, "الفقاعة اختفت بعد القراءة")
+        return
+    after = tick_hash(b2, "A-after-read-tick")
+    A.log("tick hash after:", after)
+
+    if before is None or after is None:
+        A.fail(where, "مش قادر أقصّ ركن العلامة (ffmpeg؟)")
+    elif before == after:
+        A.fail(where, "التيك ما اتغيّرش بعد قراءة الطرف التاني — العلامة عالقة")
+    else:
+        A.ok(where)
+    A.log("=== tick demo end", A.FAILS)
+
+
+if __name__ == "__main__":
+    main()

@@ -172,12 +172,15 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6
-          if [ "$E2E_MODE" = "call" ]; then
+          if [ "$E2E_MODE" = "call" ] || [ "$E2E_MODE" = "tick" ]; then
             echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e2 -k "system-images;android-34;google_apis;x86_64" -d pixel_6
           fi
           ls "$ANDROID_AVD_HOME"
 
       - name: Boot emulator
+        # سقف على الخطوة نفسها. رنّان اتعلّقوا ساعتين ونص في الخطوة دي
+        # (الـjob كله ٦٠ دقيقة، بس خطوة بلا سقف بتمسك الـrunner).
+        timeout-minutes: 12
         run: |
           set -x
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -190,7 +193,8 @@ jobs:
           adb devices
 
       - name: Boot emulator 2 (call mode)
-        if: env.E2E_MODE == 'call'
+        if: env.E2E_MODE == 'call' || env.E2E_MODE == 'tick'
+        timeout-minutes: 14
         run: |
           set -x
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -218,6 +222,10 @@ jobs:
             adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
             adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
             python3 tools/e2e/call_demo.py
+          elif [ "$E2E_MODE" = "tick" ]; then
+            adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
+            adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
+            python3 tools/e2e/tick_demo.py
           else
             adb install -r build/app/outputs/flutter-apk/app-release.apk
             python3 tools/e2e/android_e2e.py
