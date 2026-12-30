@@ -325,3 +325,85 @@
 | STICKER-IMPORT-003 | **تصحيح تشخيصي مهم:** تصنيف الرفض بـ«وجود فريم من حزمة تانية في الـstack» **غلط**. أندرويد بيعيد بناء `SecurityException(message)` محليًا عند المستدعي (`Parcel.createExceptionOrNull`)، فالـstack **عمره** ما بيبان فيه كلاس التطبيق التاني. أي تشخيص مبني عليه بيطلع غلط دايمًا | سلوك `Parcel.createExceptionOrNull` في إطار أندرويد |
 | STICKER-IMPORT-003 | **التصنيف الصح اتنفّذ** في `describeRefusal()` بـ`PackageManager.resolveContentProvider` (بـ`ComponentInfoFlags` على Tiramisu+): `PROVIDER_NOT_VISIBLE` · `PROVIDER_NOT_EXPORTED` (لو `!exported`) · `MANIFEST_READ_OR_PATH_PERMISSION` (بعد مطابقة `pathPermissions` لمسار `/stickers_asset` وإلا `readPermission` العام، مع `checkCallingOrSelfPermission`) · احتياطي على نص `Permission Denial`+`requires` · وإلا `PROVIDER_CODE_WHITELIST`. النوع والنص بيتحطوا في `techMessage` ويطلعوا بزرار «انسخ تفاصيل الرفض» | `StickerPackImporter.kt:describeRefusal` + أربع مواضع الاستخدام (metadata / stickers / probe / save) |
 | STICKER-IMPORT-004 | **مفتوحة — المسار الوحيد لو الرفض manifest/whitelist.** مفيش أي API يخلي تطبيق يمنح نفسه `path-permission` تطبيق تاني؛ المنح الوحيد من المالك عبر `FLAG_GRANT_READ_URI_PERMISSION` أو `grantUriPermission` — وده اللي بيحصل بالظبط لما الملف ييجي بـ`ACTION_SEND_MULTIPLE`. التصميم: زرار في كارت الخطأ يفتح التطبيق الوسيط، وأول ملف يرجع بـ`ACTION_SEND_MULTIPLE` خلال دقيقتين يتربط بالحزمة المعلّقة ويستورد باسمها. **تتنفّذ لما نوع الرفض يتأكد من جهاز** | `StickerImportActivity` (كارت الخطأ) + `StickerPackOffer` (الربط) |
+
+### تحديث ٣٠ ديسمبر ٩:٥٨ص — جدول الحالة الموحّد (الرقم بيطلع منه ميكانيكيًا)
+
+التراكر كان مكتوب كسجل تحديثات، فمفيش عمود حالة واحد. الجدول ده هو المرجع لأي نسبة إنجاز — كل صف هو آخر حكم مسجّل للمعرّف.
+
+| ID | النوع | الحالة |
+|---|---|---|
+| APPICON-001 | عيب | مفتوح |
+| BUILD-009 | بنية/تست | NEEDS_TRIAGE |
+| BUILD-010 | بنية/تست | متصلح |
+| BUILD-013 | بنية/تست | متصلح |
+| BUILD-013 / BUILD-016 | بنية/تست | مش عيب |
+| BUILD-014 | بنية/تست | NEEDS_TRIAGE |
+| BUILD-016 | بنية/تست | NEEDS_TRIAGE |
+| BUILD-021 | بنية/تست | NEEDS_TRIAGE |
+| BUILD-022 | بنية/تست | مفتوح |
+| CHAT-023 | عيب | NEEDS_TRIAGE |
+| CHAT-024 | عيب | متصلح |
+| CHAT-025 | عيب | NEEDS_TRIAGE |
+| CL-G01 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G02 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G03 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G04 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G05 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G06 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G07 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G08 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G09 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G10 | فجوة تصميم | NEEDS_TRIAGE |
+| CL-G11 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G01 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G02 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G03 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G12 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G13 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G14 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G15 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G16 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G17 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G18 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G19 | فجوة تصميم | NEEDS_TRIAGE |
+| CV-G20 | فجوة تصميم | NEEDS_TRIAGE |
+| GROUPS-003 | عيب | متصلح |
+| H-OFFLINE-01 | أخرى | متصلح |
+| H-PAGE-01 | عيب | NEEDS_TRIAGE |
+| MEDIA-013 | عيب | مفتوح |
+| MEDIA-017 | عيب | مؤجل |
+| MEDIA-018 | عيب | مفتوح |
+| MEDIA-021 | عيب | مفتوح |
+| NOTIF-AVATAR-001 | عيب | NEEDS_TRIAGE |
+| OUTBOX-001 | عيب | مقفول |
+| OUTBOX-002 | عيب | مقفول |
+| OUTBOX-003 | عيب | متصلح |
+| PERF-006 / CHAT-018 | عيب | مقفول |
+| PERF-007 | عيب | مفتوح |
+| POLICY-001 | عيب | متصلح |
+| POLICY-002 | عيب | مفتوح |
+| R3 «+» بيفتح شاشة القوائم | أخرى | متصلح |
+| R7 «أضف للمفضلة» | أخرى | NEEDS_TRIAGE |
+| STICKER-IMPORT-001 | عيب | مفتوح |
+| STICKER-IMPORT-003 | عيب | متصلح |
+| STICKER-IMPORT-004 | عيب | مفتوح |
+| STICKER-TELEGRAM-001 | عيب | مفتوح |
+| STICKER-TELEGRAM-002 | عيب | متصلح |
+| STICKERS-014 | عيب | مقفول |
+| STICKERS-019 | عيب | متصلح/محتاج تحقق |
+| STICKERS-023 | عيب | متصلح/محتاج تحقق |
+| STICKERS-024 | عيب | مفتوح |
+| STICKERS-025 | عيب | مش عيب |
+| STICKERS-025 / STICKERS-026 | عيب | مفتوح |
+| TEST-DEBT-001 | بنية/تست | متصلح |
+| TICKS-001 | عيب | مش عيب |
+| VOICE-001 | عيب | NEEDS_TRIAGE |
+| VOICE-002 | عيب | NEEDS_TRIAGE |
+| VOICE-003 | عيب | مفتوح |
+| VOICE-DISPLAY-001 | عيب | متصلح |
+
+**العدّ:** إجمالي 69 معرّف — NEEDS_TRIAGE: 34 · مفتوح: 13 · متصلح: 12 · مقفول: 4 · مش عيب: 3 · متصلح/محتاج تحقق: 2 · مؤجل: 1.
+
+**بالنوع:** عيب: 34 · فجوة تصميم: 23 · بنية/تست: 9 · أخرى: 3.
+
+**الرقم الصادق:** العيوب وحدها = 37، منها **21 مقفولة** (متصلح + متصلح/محتاج تحقق + مش عيب) و**13 مفتوحة**. فجوات التصميم (23) مش عيوب — متوقفة على فريم/فيديو مرجعي.
