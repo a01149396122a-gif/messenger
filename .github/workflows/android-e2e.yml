@@ -5,6 +5,19 @@ name: Android E2E (real emulator)
 
 on:
   workflow_dispatch:
+  # الإصدار بينادي الـworkflow ده ويستناه: مفيش APK من غير سيناريو حقيقي
+  # عدّى على نفس الكوميت. `ref` بيتمرر من اللي بينادي (التاج/الـSHA)،
+  # و`mode` بيتحكم في السيناريو بدل ما نعتمد على e2e/run.json.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ''
+      mode:
+        type: string
+        required: false
+        default: ''
   push:
     paths:
       - 'e2e/run.json'
@@ -21,8 +34,13 @@ jobs:
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
           import json
           cfg = json.load(open('e2e/run.json'))
-          for k in ('mode', 'ref', 'boot_variants'):
-              print("E2E_%s=%s" % (k.upper(), str(cfg.get(k, ''))))
+          # اللي بينادي الـworkflow بيغلب الملف: الإصدار لازم يبني نفس
+          # الكوميت اللي بيتنشر، مش ref من run.json.
+          ref = "${{ inputs.ref }}".strip() or str(cfg.get('ref', ''))
+          mode = "${{ inputs.mode }}".strip() or str(cfg.get('mode', ''))
+          print("E2E_REF=%s" % ref)
+          print("E2E_MODE=%s" % mode)
+          print("E2E_BOOT_VARIANTS=%s" % str(cfg.get('boot_variants', '')))
           PYEOF
 
       - name: Extra build env
@@ -121,6 +139,9 @@ jobs:
           cfg = json.load(open('e2e/run.json'))
           for k in ('mode', 'email', 'peer_email', 'invite', 'video_email', 'video_user', 'boot_variants'):
               print("E2E_%s=%s" % (k.upper(), str(cfg.get(k, ''))))
+          mode = "${{ inputs.mode }}".strip()
+          if mode:
+              print("E2E_MODE=%s" % mode)
           PYEOF
 
       - name: Write secrets file

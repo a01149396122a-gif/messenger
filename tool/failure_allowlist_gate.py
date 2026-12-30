@@ -72,6 +72,16 @@ def main() -> int:
     ap.add_argument("--allowlist", default=".github/test_failures_allowlist.txt")
     ap.add_argument("--prune-out", default="")
     ap.add_argument("--write", action="store_true", help="اكتب القايمة المنقّاة في مكانها")
+    ap.add_argument(
+        "--budget-file",
+        default=".github/test_failures_budget.txt",
+        help="سقف عدد الفشل المسموح: الفشل المعروف بيعدّي، بس عدده ما يزيدش.",
+    )
+    ap.add_argument(
+        "--write-budget",
+        action="store_true",
+        help="لما العدد ينزل، اكتب الرقم الجديد في ملف السقف.",
+    )
     args = ap.parse_args()
 
     log = Path(args.log)
@@ -129,10 +139,41 @@ def main() -> int:
             out.write_text("\n".join(body) + "\n", encoding="utf-8")
             print(f"\nالقايمة المنقّاة اتكتبت في {out} ({len(kept)} حالة).")
 
+    # ===== سقف العدد =====
+    #
+    # القايمة بتمنع «فشل جديد بالاسم»، بس من غير سقف على العدد كان ممكن
+    # القايمة تكبر حالة ورا حالة (٣١٢ → ٣١٥ → ...) والباب يفضل مقفول
+    # على نفس العدد من العيوب. السقف بيخلّي الاتجاه واحد: ينزل بس.
+    budget_path = Path(args.budget_file)
+    if not budget_path.exists():
+        print(f"\nFAIL: مفيش ملف سقف على {budget_path}. البوابة بتفشل مقفولة.")
+        return 1
+    try:
+        budget = int(budget_path.read_text(encoding="utf-8").strip().split()[0])
+    except (ValueError, IndexError):
+        print(f"\nFAIL: سقف الفشل في {budget_path} مش رقم. البوابة بتفشل مقفولة.")
+        return 1
+
+    over_budget = len(fails) > budget
+    print(f"\nسقف الفشل: {budget} | في الرن: {len(fails)}"
+          + ("  🔴 فوق السقف" if over_budget else "  ✓ في السقف"))
+
     if new:
         print("\nFAIL: فيه فشل جديد برّا القايمة — البوابة بتفشل.")
         return 1
-    print("\nOK: كل فشل في الرن مسجّل في القايمة.")
+    if over_budget:
+        print("\nFAIL: عدد الفشل زاد عن السقف — البوابة بتفشل. "
+              "السقف بينزل بس؛ لو الزيادة دي معروفة ومقبولة لازم قرار صريح.")
+        return 1
+
+    if len(fails) < budget:
+        print(f"\nتحسّن: العدد نزل من {budget} لـ{len(fails)}. "
+              f"نزّل السقف في {budget_path} عشان ما يرجعش يعلى.")
+        if args.write_budget:
+            budget_path.write_text(f"{len(fails)}\n", encoding="utf-8")
+            print(f"السقف اتكتب: {len(fails)}")
+
+    print("\nOK: كل فشل في الرن مسجّل في القايمة، والعدد في السقف.")
     return 0
 
 
