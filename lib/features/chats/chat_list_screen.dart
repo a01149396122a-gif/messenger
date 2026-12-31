@@ -4422,6 +4422,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: <Widget>[
+          // الفلاتر ظاهرة هنا كمان: مفيش نتايج خالص هو بالظبط الوقت اللي
+          // المستخدم محتاج يغيّر الفلتر فيه.
+          ..._buildHitSection(),
           SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
           ChatSearchEmpty(onClear: _clearSearchText),
         ],
@@ -4439,8 +4442,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         // قسم الرسايل بيظهر كمان وانت لسه بتدوّر أو لما البحث يفشل:
         // قبل كده كان بيظهر بس لما فيه نتايج، ففشل `search_messages` ورا
         // نتيجة دردشة واحدة كان بيسكت خالص والمستخدم يستنتج إن مفيش رسايل.
-        if (_hits.isNotEmpty || _hitsLoading || _hitsUnavailable)
-          ..._buildHitSection(),
+        // الشيبس وفشل البحث لازم يفضلوا ظاهرين حتى لو مفيش نتايج رسايل:
+        // كانوا جوه قسم بيظهر بس لما فيه نتايج، فاختيار «صور» بنتايج صفر
+        // كان بيخفيهم ومفيش طريقة ترجع لـ«الكل» غير مسح البحث كله.
+        ..._buildHitSection(),
       ],
     );
   }
