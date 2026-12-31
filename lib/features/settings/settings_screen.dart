@@ -104,17 +104,17 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  /// رقم الدعم مش مكتوب جوه الويدجت: بيتحدد وقت البناء
-  /// بـ`--dart-define=SUPPORT_PHONE`، فالبايلد اللي مش عايز الرقم فيه
-  /// بيتبني من غير أي تعديل كود.
+  /// رقم الدعم بيتحدد وقت البناء بـ`--dart-define=SUPPORT_PHONE`،
+  /// فاللي عايز بايلد من غير رقم بيبني بـ`--dart-define=SUPPORT_PHONE=`
+  /// من غير أي تعديل كود.
   ///
-  /// **الافتراضي فاضي عن قصد:** الرقم اللي كان هنا (+201120269070) هو رقم
-  /// عبدالله الشخصي، وظهر في سطر «حقوق التطوير والدعم» لكل مستخدم — ورقم
-  /// شخصي في كارت حقوق بيتقرا كأنه رقم دعم رسمي، ومكانه مش هنا. رقم الدعم
-  /// الحقيقي (لو اتعمل) بيتحدد وقت البناء بـ`--dart-define`، والكارت
-  /// بيختفي سطره لو الرقم فاضي.
+  /// **الافتراضي هو الرقم الأصلي:** اتشال في `6b893b70` من غير موافقة
+  /// عبدالله، واترجّع بأمره (`التراجع الفوري`). الرقم ده رقمه الشخصي
+  /// وبيظهر في سطر «حقوق التطوير والدعم» لكل مستخدم — القرار إنه يفضل
+  /// أو يتشال قراره هو، مش قرار وكيل. لو الكارت فاضي، الرقم كان فاضي
+  /// وقت البناء والسطرة بتختفي.
   static const String _supportPhone =
-      String.fromEnvironment('SUPPORT_PHONE', defaultValue: '');
+      String.fromEnvironment('SUPPORT_PHONE', defaultValue: '+201120269070');
 
   late String _displayName = widget.me.displayName;
   late String _username = widget.me.username;
