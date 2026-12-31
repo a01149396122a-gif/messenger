@@ -16,6 +16,11 @@ name: Android emulator smoke (integration_test)
 
 on:
   workflow_dispatch:
+  # الـdispatch بالـAPI بيشتغل للـworkflows الموجودة على الفرع الافتراضي بس،
+  # وإحنا بنشتغل على فرع. فالتشغيل زي targeted-tests: بنكتب ملف وندفعه.
+  push:
+    paths:
+      - '.emulator-smoke.json'
 
 jobs:
   smoke:
