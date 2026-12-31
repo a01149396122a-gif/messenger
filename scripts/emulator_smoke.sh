@@ -19,6 +19,20 @@ mkdir -p "$OUT"
 
 adb devices | tee "$OUT/devices.txt"
 
+# نبضة كل دقيقة: آخر تشغيل قعد ١٥+ دقيقة على تست واحد، ومن غير نبضة
+# مفيش طريقة نعرف هو واقف فين (بناء؟ تثبيت؟ تشغيل؟). النبضة بتطبع
+# الأجهزة والعملية اللي شغالة، وبتقفل مع السكربت.
+(
+  while true; do
+    sleep 60
+    echo "--- heartbeat $(date -u +%H:%M:%S) ---"
+    adb devices || true
+    ps -eo pid,etime,comm | grep -E 'flutter|dart|gradle|emulator' | grep -v grep || true
+  done
+) &
+HB=$!
+trap 'kill "$HB" 2>/dev/null || true' EXIT
+
 # --reporter expanded: بنشوف كل خطوة في اللوج مش نقطة بتلف.
 timeout 900 flutter test integration_test/smoke_boot_test.dart \
   -d emulator-5554 --reporter expanded > "$OUT/smoke.log" 2>&1
