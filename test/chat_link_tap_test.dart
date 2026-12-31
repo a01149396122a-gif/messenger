@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_text_bubble.dart';
@@ -57,9 +58,21 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tapOnText(
-      find.textRange.ofSubstring('https://example.com/a?b=1'),
+    // النص بيتبني من أكتر من span (عادي + لينك)، فـ`find.textRange`
+    // مابيلاقيش المدى. بنضغط على مكان اللينك نفسه في الرسم.
+    const String url = 'https://example.com/a?b=1';
+    final Finder rich = find.descendant(
+      of: find.byType(ChatTextBubble),
+      matching: find.byType(RichText),
     );
+    final RenderParagraph para = tester.renderObject<RenderParagraph>(rich.last);
+    // النص المعروض فيه فواصل صفرية العرض جوه اللينك (عشان اللف)، فمابنقارنش
+    // بالـURL كامل؛ بنضغط على كلمة من جوه اللينك.
+    final int at = para.text.toPlainText().indexOf('example');
+    expect(at, isNonNegative, reason: 'اللينك موجود في نص الرسالة');
+    final Offset caret =
+        para.getOffsetForCaret(TextPosition(offset: at + 2), Rect.zero);
+    await tester.tapAt(para.localToGlobal(caret) + const Offset(0, 4));
     await tester.pumpAndSettle();
 
     expect(opened, 'https://example.com/a?b=1');

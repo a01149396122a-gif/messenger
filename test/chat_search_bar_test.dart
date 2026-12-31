@@ -72,7 +72,9 @@ Future<FakeRepository> _open(WidgetTester tester) async {
   // البحث بقى في قائمة ⋮ زي واتساب (ماكانش أيقونة في الهيدر).
   await tester.tap(find.byTooltip('خيارات المحادثة'));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث'));
+  // الليبل بقى «بحث»، والمفتاح الثابت (`chat_screen.dart:10372`) هو اللي
+  // بيفضل صح لو الصياغة اتغيّرت تاني.
+  await tester.tap(find.byKey(const ValueKey<String>('chat_menu_search')));
   await tester.pumpAndSettle();
   return repo;
 }

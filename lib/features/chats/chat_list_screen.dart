@@ -1933,12 +1933,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         // فالحكم إن «مفيش صفحات تانية» مايتاخدش منه: كان بيقفل الترقيم
         // عند ١٠ محادثات وحساب فيه ٢٠٥. النداء الجاي هو اللي بيحسم.
         //
-        // لكن لما اللقطة ترجع **أقل من سقفها** يبقى دي القايمة كلها،
-        // فتشغيل الترقيم ساعتها معناه طلب `chat_list` زيادة بيرجع صفر
-        // صفوف — وده اللي كان بياخد الموجة التانية كلها في القياس.
-        _hasMoreChats = snapshot == null
-            ? chats.length >= want
-            : snapshot.chats.length >= kBootSnapshotRowCap;
+        // وسقف اللقطة مش سقف الحساب: لقطة بـ١٠ صفوف معناها إن السيرفر
+        // بعت ١٠، مش إن الحساب خلص. كان الحكم `length >= 40` بيقفل
+        // الترقيم عند ١٠ محادثات وحساب فيه ١٢٠، والمستخدم مايلاقيش طريق
+        // للباقي. النداء الجاي هو اللي بيحسم: `_loadMoreChats` بتقفل
+        // الترقيم أول ما صفحة ترجع أقل من `_pageSize`.
+        _hasMoreChats = true;
         _error = null;
         _loading = false;
       });
@@ -2082,7 +2082,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _sortChats(_chats!);
       });
     } catch (_) {
-      // نت أو صلاحيات: الفوتر هيفضل موجود ويحاول تاني مع التمرير
+      // نت أو صلاحيات: نقفل الترقيم بدل ما الفوتر يفضل معلّق. السحب من
+      // فوق (pull to refresh) بيعيد التحميل ويفتحه تاني.
+      if (mounted) setState(() => _hasMoreChats = false);
     } finally {
       _loadingMore = false;
     }

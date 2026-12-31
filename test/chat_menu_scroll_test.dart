@@ -13,8 +13,8 @@ void main() {
   // مفضلات المحادثة، والقراءة بترمي في بيئة التست فالقائمة ما بتتبنيش.
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  testWidgets('قائمة ⋮ على ٣٢٠ بتتسحب بالماوس وآخر بند بيوصل', (tester) async {
-    tester.view.physicalSize = const Size(320, 568);
+  Future<void> openMenu(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -29,16 +29,37 @@ void main() {
 
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
+  }
+
+  // الحاجة اللي المستخدم بيشوفها على شاشة ضيقة: آخر بند في القائمة **يوصل**.
+  // التست القديم كان بيفترض إنه **مقصوص** قبل السحب (top > 528) — الفرضية
+  // دي بقت غلط: القائمة الحالية أقصر من ٥٦٨ وآخر بند على 460.5.
+  testWidgets('قائمة ⋮ على ٣٢٠×٥٦٨: آخر بند كامل جوه الشاشة من غير سحب',
+      (tester) async {
+    await openMenu(tester, const Size(320, 568));
+
+    final Finder last = find.text('انسخ رابط المحادثة');
+    expect(last, findsOneWidget);
+    expect(tester.getRect(last).bottom, lessThanOrEqualTo(568),
+        reason: 'آخر بند مقصوص على شاشة ٥٦٨: ${tester.getRect(last)}');
+  });
+
+  // وعلى ارتفاع أقصر القائمة **لازم** تتسحب، والسحب بالماوس (مش باللمس)
+  // لازم يحرّكها. الشرط ده هو اللي بيمنع «القائمة بتتسحب» من إنها تبقى
+  // كلام في تعليق: بنقيس الحركة نفسها.
+  testWidgets('قائمة ⋮ على ارتفاع ٣٦٠: السحب بالماوس بيحرّك القائمة لآخرها',
+      (tester) async {
+    const double height = 360;
+    await openMenu(tester, const Size(320, height));
 
     final Finder last = find.text('انسخ رابط المحادثة');
     expect(last, findsOneWidget);
     final double before = tester.getRect(last).top;
-    // البند الأخير لازم يبقى بره الشاشة قبل السحب — ده اللي كان بيحصل.
-    expect(before, greaterThan(568 - 40));
+    expect(before, greaterThan(height - 40),
+        reason: 'على ٣٦٠ آخر بند المفروض يبقى بره الشاشة قبل السحب: $before');
 
-    // سحب بالماوس (مش باللمس) على القائمة.
     final TestGesture drag = await tester.startGesture(
-      const Offset(260, 400),
+      const Offset(260, 250),
       kind: PointerDeviceKind.mouse,
     );
     await drag.moveBy(const Offset(0, -60));
@@ -46,14 +67,12 @@ void main() {
     await drag.moveBy(const Offset(0, -120));
     await tester.pump();
     await drag.up();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     final double after = tester.getRect(last).top;
-    // ignore: avoid_print
-    print('before=$before after=$after');
     expect(after, lessThan(before - 100),
         reason: 'القائمة ما اتحركتش بالسحب: $before → $after');
-    expect(tester.getRect(last).bottom, lessThanOrEqualTo(568),
-        reason: 'آخر بند لسه مقصوص: ${tester.getRect(last)}');
+    expect(tester.getRect(last).bottom, lessThanOrEqualTo(height),
+        reason: 'آخر بند لسه مقصوص بعد السحب: ${tester.getRect(last)}');
   });
 }

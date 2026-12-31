@@ -153,8 +153,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.textContaining('فريق '), findsWidgets);
-    expect(repo.calls.where((c) => c.startsWith('loadChats')), isEmpty,
-        reason: 'اللقطة رجعت أقل من سقفها، فمفيش صفحة تانية تتطلب');
+    // سقف اللقطة مش سقف الحساب: مفيش تحميل كامل تاني، بس صفحة تكملة واحدة
+    // من آخر اللقطة بتحسم إن مفيش صفحات تانية (بترجع فاضية هنا).
+    expect(repo.calls.where((c) => c.startsWith('loadChats')),
+        <String>['loadChats:3'],
+        reason: 'صفحة تكملة واحدة من آخر اللقطة، مش تحميل كامل');
     await tester.pump(const Duration(minutes: 2));
   });
 

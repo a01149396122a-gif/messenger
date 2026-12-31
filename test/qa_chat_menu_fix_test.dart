@@ -144,7 +144,9 @@ void main() {
     await openMenu(tester, 'ردي أنا');
     await tester.tap(find.byTooltip('حذف للجميع'));
     await tester.pumpAndSettle();
-    expect(find.text('حذف للجميع؟'), findsOneWidget);
+    // الديالوج اتغيّر: عنوانه «حذف الرسالة» و«حذف للجميع» بقى ListTile بمفتاح ثابت
+    // (chat_screen.dart:4769-4776) — النص بقى هو نفسه بتاع البند.
+    expect(find.byKey(const Key('delete_for_everyone')), findsOneWidget);
     await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 7));
@@ -156,7 +158,7 @@ void main() {
     await openMenu(tester, 'ردي أنا');
     await tester.tap(find.byTooltip('حذف للجميع'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف').last);
+    await tester.tap(find.byKey(const Key('delete_for_everyone')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
