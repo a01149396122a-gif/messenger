@@ -1,5 +1,5 @@
 {
  "ref": "HEAD",
- "files": "test/wa_chatlist_search_shots_test.dart",
- "note": "diag-done"
+ "files": "test/zz_diag_overflow_test.dart test/wa_chatlist_search_shots_test.dart test/qa_search_links_shots.dart",
+ "note": "verify-search-height"
 }

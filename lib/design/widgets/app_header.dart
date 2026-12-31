@@ -176,12 +176,21 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   /// ارتفاع الشريط الفعلي للشاشة دي.
   final double barHeight;
 
+  /// مساحة زيادة لشريط البحث فوق [barHeight].
+  ///
+  /// ٨px كانت كفاية لحد خط ١.٠. على ٣٢٠dp بخط ١.٣ محتوى `AppField` بقى
+  /// ٦٥px والمساحة كانت ٦٤ — overflow ١px تحت (الودجت اتحدد بالاسم في
+  /// رن 52952149069: `Column` جوه `app_field.dart:195` ← `_SearchBar`).
+  /// ٢px زيادة (٦٦) بتسد الحالة القصوى وبتأثر على شريط البحث بس — الشريط
+  /// العادي بيفضل ٥٦ زي المواصفة.
+  static const double _searchExtra = Space.u8 + Space.u2;
+
   @override
   Size get preferredSize => Size.fromHeight(
         // حقل البحث أطول من الشريط العادي: من غير المساحة الزيادة دي
-        // الحقل كان بيفيض ٢px جوه الـColumn بتاعه (overflow في الـlayout
-        // وحدود الحقل بتتقص). الشريط العادي بيفضل ٥٦ زي المواصفة.
-        search != null ? barHeight + Space.u8 : barHeight,
+        // الحقل كان بيفيض جوه الـColumn بتاعه (overflow في الـlayout
+        // وحدود الحقل بتتقص).
+        search != null ? barHeight + _searchExtra : barHeight,
       );
 
   @override
