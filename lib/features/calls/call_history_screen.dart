@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/chat_list_cache.dart';
 import '../../data/crash_reporting.dart';
+import '../../domain/models/chat_summary.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../data/permission_service.dart';
@@ -105,6 +107,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   List<CallSession>? _calls;
   Map<String, String> _names = const <String, String>{};
   String _mine = '';
+  /// كاش القايمة اتقرا مرة واحدة للأسماء الاحتياطية.
+  bool _cacheNamesRead = false;
   /// سبب فشل التحميل — قبل كده كان بوليان ورسالة واحدة («السجل محتاج
   /// نت») مهما كان السبب، فخطأ صلاحيات كان بيقول للمستخدم إن النت هو
   /// المشكلة.
@@ -474,17 +478,52 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     // من غير `mine` مفيش طريقة نعرف مين الطرف التاني في المكالمة — أي اسم
     // هنا هيبقى تخمين، فالأحسن نسيب الاسم العام بدل اسم غلط.
     if (calls.isEmpty || mine.isEmpty) return;
+    // الاسم من الجهاز الأول (لو موجود) عشان يظهر من غير استنظار الشبكة.
+    await _fillNamesFromCache(mine);
     final Map<String, String> names;
     try {
       names = await _repo.namesFor(calls.map((call) => call.peerOf(mine)));
     } catch (error) {
       // فشل الاستعلام (شبكة/صلاحيات) كان بيضيع بهدوء وكل الصفوف تبقى
-      // «مستخدم» من غير أثر نقدر نتتبعه. بنسجّل السبب ونكمل بالاسم العام.
+      // «مستخدم» من غير أثر نقدر نتتبعه. بنسجّل السبب، والأسماء اللي جت
+      // من الكاش فضلت معروضة بدل ما الشاشة تقع كلها على الاسم العام.
       CrashReporting.log('calls.history.names: $error');
       return;
     }
     if (!mounted) return;
+    // اسم السيرفر بيكسب: الكاش ممكن يكون قديم بعد تغيير الاسم.
     setState(() => _names = <String, String>{..._names, ...names});
+  }
+
+  /// أسماء احتياطية من كاش قايمة المحادثات — نفس الاسم اللي القايمة بتعرضه.
+  ///
+  /// `profiles_public` هو المصدر الأول، بس لما يرجع فاضي (صف ناقص) أو يفشل
+  /// (شبكة/صلاحيات) كان الصف بيسيب الاسم العام «مستخدم» — والاسم موجود
+  /// أصلًا على الجهاز في كاش القايمة، وده اللي واتساب بيعمله: السجل بيوريك
+  /// نفس الاسم اللي في قايمة المحادثات. الكاش مش بيتغير هنا، بيتقرا بس.
+  Future<void> _fillNamesFromCache(String mine) async {
+    if (_cacheNamesRead || mine.isEmpty) return;
+    _cacheNamesRead = true;
+    List<ChatSummary> chats;
+    try {
+      chats = await ChatListCache.instance.load(mine);
+    } catch (error) {
+      CrashReporting.log('calls.history.cache: $error');
+      return;
+    }
+    if (chats.isEmpty) return;
+    final Map<String, String> cached = <String, String>{};
+    for (final ChatSummary chat in chats) {
+      if (chat.isGroup) continue;
+      final String? uid = chat.otherUid(mine);
+      if (uid == null || uid.isEmpty) continue;
+      final String name = chat.nameOf(uid).trim();
+      if (name.isEmpty) continue;
+      cached[uid] = name;
+    }
+    if (cached.isEmpty || !mounted) return;
+    // الموجود (اسم السيرفر) بيكسب لو كان أسبق.
+    setState(() => _names = <String, String>{...cached, ..._names});
   }
 
   /// بانر «الإشعارات متوقفة. تشغيل» فوق القايمة، بشكل واتساب: خلفية خضرا

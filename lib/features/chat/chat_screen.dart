@@ -10258,6 +10258,29 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final path = widget.chat.isGroup
         ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
         : widget.chat.otherAvatar(widget.me.id);
+    // المحفوظات مش مجموعة: الهيدر بيرسم علامة المحفوظات زي القايمة — أيقونة
+    // مجموعة على محادثة مع نفسك بتوحي إن فيها ناس.
+    if (_isSavedChat) {
+      return SizedBox(
+        width: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
+        height: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
+        child: Hero(
+          tag: 'chat_avatar_${widget.chat.id}',
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: context.colors.primary.withValues(alpha: 0.12), // design-lint: ok — نفس خلفية أيقونة المحفوظات في القايمة
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.bookmark_rounded,
+              color: context.colors.primary,
+              size: ChatHeaderMetrics.avatar / 2,
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       width: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
       height: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),

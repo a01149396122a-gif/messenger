@@ -487,11 +487,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     super.initState();
     unawaited(_refreshChat());
     unawaited(_loadFlags());
-    if (_chat.isGroup) unawaited(_loadDescription());
-    if (_chat.isGroup) unawaited(_loadDescriptionSupport());
-    if (_chat.isGroup && _isAdmin) unawaited(_loadInviteState());
-    if (_chat.isGroup && _isOwner) unawaited(_loadTransferAvailability());
-    if (_chat.isGroup && _isOwner) unawaited(_loadDeleteAvailability());
+    // المحفوظات مش مجموعة: الوصف ورابط الدعوة وتسليم الملكية والحذف
+    // الجماعي مالهمش وجود فيها، فمفيش أي نداء سيرفر ليهم على الشاشة دي.
+    if (_chat.isGroup && !_saved) unawaited(_loadDescription());
+    if (_chat.isGroup && !_saved) unawaited(_loadDescriptionSupport());
+    if (_chat.isGroup && !_saved && _isAdmin) unawaited(_loadInviteState());
+    if (_chat.isGroup && !_saved && _isOwner) {
+      unawaited(_loadTransferAvailability());
+    }
+    if (_chat.isGroup && !_saved && _isOwner) unawaited(_loadDeleteAvailability());
     unawaited(_loadMediaPreview());
     unawaited(_loadLocalSettings());
   }
@@ -1078,8 +1082,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final bool canLeave = !(onlyMember && _isOwner);
     // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
+      // المحفوظات مش مجموعة: العنوان «معلومات المحادثة» مش «معلومات المجموعة».
       appBar: SettingsAppBar(
-        'معلومات المجموعة',
+        _saved ? 'معلومات المحادثة' : 'معلومات المجموعة',
         actions: <Widget>[_moreMenu()],
       ),
       // عمود بعرض أقصى ومتوسّط: التابات والمحتوى كانوا بيتفردوا على عرض
@@ -1088,7 +1093,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: Layout.maxWidthList),
           child: DefaultTabController(
-        length: GroupTabsMetrics.tabCount,
+        // المحفوظات مالهاش تاب «الأعضاء»: مفيش أعضاء أصلًا.
+        length: _saved ? 2 : GroupTabsMetrics.tabCount,
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => <Widget>[
             SliverToBoxAdapter(child: _profileHeader(title)),
@@ -1099,7 +1105,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ],
           body: TabBarView(
             children: <Widget>[
-              _membersTab(),
+              if (!_saved) _membersTab(),
               _mediaTab(),
               _settingsTab(canLeave: canLeave),
             ],
@@ -1111,8 +1117,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// شريط التابات: ٣ أقسام بعرض متساوي، النص ١٤sp، والمؤشر خط أخضر
-  /// ٢٨×٢ تحت النص المختار (`GroupTabsMetrics`).
+  /// شريط التابات: ٣ أقسام بعرض متساوي (٢ في المحفوظات: مفيش أعضاء)،
+  /// النص ١٤sp، والمؤشر خط أخضر ٢٨×٢ تحت النص المختار (`GroupTabsMetrics`).
   Widget _tabStrip(BuildContext context) {
     final base = context.typography.sectionHeader.copyWith(
       fontSize: GroupTabsMetrics.tabLabelSize,
@@ -1130,10 +1136,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         dividerColor: context.colors.border,
         dividerHeight: Sizes.hairlineDivider,
         splashBorderRadius: BorderRadius.zero,
-        tabs: const <Widget>[
-          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الأعضاء'),
-          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الوسائط'),
-          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الإعدادات'),
+        tabs: <Widget>[
+          if (!_saved)
+            const Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الأعضاء'),
+          const Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الوسائط'),
+          const Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الإعدادات'),
         ],
       ),
     );
@@ -1169,7 +1176,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ),
           const SizedBox(height: Space.u4),
           Text(
-            _chat.isGroup
+            // المحفوظات: مفيش أعضاء ولا «مجموعة» — دي محادثة مع نفسك.
+            _saved
+                ? 'أنت'
+                : _chat.isGroup
                 ? 'مجموعة · ${Ar.membersLabel(_members.length)}'
                 : atHandle(
                     _members
@@ -1185,7 +1195,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               color: context.colors.textSecondary,
             ),
           ),
-          if (_chat.isGroup) _descriptionLine(description, hasDescription),
+          if (_chat.isGroup && !_saved)
+            _descriptionLine(description, hasDescription),
           const SizedBox(height: Space.u16),
           _circles(),
         ],
@@ -1352,11 +1363,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               GroupMemberRow(
                 member: m,
                 isMe: m.userId == widget.me.id,
-                canManage: _canManage(m),
-                canTransfer: _canTransferOwnership &&
+                // المحفوظات: العضو الوحيد هو أنت — مفيش إدارة ولا ترقية.
+                canManage: !_saved && _canManage(m),
+                canTransfer: !_saved &&
+                    _canTransferOwnership &&
                     _isOwner &&
                     m.userId != widget.me.id,
-                canPromote: _isOwner,
+                canPromote: !_saved && _isOwner,
                 onAction: (action) => _memberAction(action, m),
               ),
           ],
@@ -1580,7 +1593,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           // «من يقدر يبعت» — إعداد على مستوى المجموعة (patch_137).
           // بيرسم بس لو العمود موجود على السيرفر **و** أنا مشرف: الصف
           // بيعرض قيمة قابلة للتغيير، وقيمة مش قادر أغيرها مش إعداد.
-          if (_chat.isGroup && _chat.hasSendPermission && _isAdmin)
+          if (_chat.isGroup && !_saved && _chat.hasSendPermission && _isAdmin)
             GroupRow(
               key: const ValueKey<String>('group_send_permission_row'),
               icon: Icons.forum_outlined,
@@ -1589,7 +1602,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               onTap: _busy ? null : _pickSendPermission,
             ),
           // «من يقدر يضيف أعضاء» — patch_143، نفس قاعدة الصف اللي فوقه.
-          if (_chat.isGroup && _chat.hasAddPermission && _isAdmin)
+          if (_chat.isGroup && !_saved && _chat.hasAddPermission && _isAdmin)
             GroupRow(
               key: const ValueKey<String>('group_add_permission_row'),
               icon: Icons.person_add_alt_outlined,
@@ -1675,8 +1688,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             GroupRow(
               key: const ValueKey<String>('group_delete_row'),
               icon: Icons.delete_forever_outlined,
-              title: 'حذف المجموعة',
-              subtitle: 'بتتشال من عند كل الأعضاء — مفيش رجوع',
+              // المحفوظات: الحذف بيمسح رسايلك لنفسك، مش مجموعة فيها ناس.
+              title: _saved ? 'حذف المحادثة' : 'حذف المجموعة',
+              subtitle: _saved
+                  ? 'بتتشال من عندك انت بس — مفيش رجوع'
+                  : 'بتتشال من عند كل الأعضاء — مفيش رجوع',
               color: context.colors.danger,
               showChevron: false,
               onTap: _busy ? null : _deleteGroup,
@@ -2001,7 +2017,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         }
       },
       itemBuilder: (context) => <PopupMenuEntry<String>>[
-        if (_chat.isGroup && _isAdmin)
+        if (_chat.isGroup && !_saved && _isAdmin)
           const PopupMenuItem<String>(
             value: 'name',
             child: Text('تعديل الاسم'),
@@ -2011,14 +2027,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             value: 'desc',
             child: Text('تعديل الوصف'),
           ),
-        if (_chat.isGroup)
+        if (_chat.isGroup && !_saved)
           const PopupMenuItem<String>(
             value: 'similar',
             child: Text('إنشاء مجموعة مشابهة'),
           ),
         // رابط الدعوة: مشرف/مالك بس، وبيظهر بس لو الدوال موجودة على
         // السيرفر (patch_142). سيرفر قديم = مفيش بند.
-        if (_chat.isGroup && _isAdmin && _invite?.available == true)
+        if (_chat.isGroup && !_saved && _isAdmin && _invite?.available == true)
           const PopupMenuItem<String>(
             value: 'invite',
             child: Text('رابط الدعوة'),
@@ -2071,19 +2087,36 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// صورة المجموعة + كاميرا. الصورة كانت بتتعرض من غير أي وسيلة
   /// لتغييرها، مع إن الرفع والحفظ موجودين أصلًا في `chats.photo_url`.
   Widget _photoHeader(String title) {
-    final canEdit = _chat.isGroup && _isAdmin && !_busy;
+    // المحفوظات: مفيش «صورة مجموعة» تتغير — الصورة هي أيقونة المحفوظات.
+    final canEdit = _chat.isGroup && !_saved && _isAdmin && !_busy;
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
-        UserAvatar(
-          uid: null,
-          chatId: _chat.id,
-          isGroup: _chat.isGroup,
-          name: title,
-          path: _chat.photoUrl,
-          radius: GroupTabsMetrics.avatar / 2,
-          onTap: canEdit ? _changePhoto : null,
-        ),
+        if (_saved)
+          Container(
+            width: GroupTabsMetrics.avatar,
+            height: GroupTabsMetrics.avatar,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: context.colors.primary.withValues(alpha: 0.12), // design-lint: ok — نفس خلفية أيقونة المحفوظات في القايمة
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.bookmark_rounded,
+              color: context.colors.primary,
+              size: GroupTabsMetrics.avatar / 2,
+            ),
+          )
+        else
+          UserAvatar(
+            uid: null,
+            chatId: _chat.id,
+            isGroup: _chat.isGroup,
+            name: title,
+            path: _chat.photoUrl,
+            radius: GroupTabsMetrics.avatar / 2,
+            onTap: canEdit ? _changePhoto : null,
+          ),
         if (canEdit)
           // ركن صندوق الصورة: برّه الدايرة بفاصل صغير، وجوه الحدود عشان
           // تفضل قابلة للضغط (نفس قاعدة شارة البروفايل).

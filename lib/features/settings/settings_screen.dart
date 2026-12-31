@@ -101,10 +101,15 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   /// رقم الدعم مش مكتوب جوه الويدجت: بيتحدد وقت البناء
   /// بـ`--dart-define=SUPPORT_PHONE`، فالبايلد اللي مش عايز الرقم فيه
-  /// بيتبني من غير أي تعديل كود. الافتراضي هو الرقم الحالي عشان الكارت
-  /// مايفضاش في البايلدات اللي بتتبني دلوقتي.
+  /// بيتبني من غير أي تعديل كود.
+  ///
+  /// **الافتراضي فاضي عن قصد:** الرقم اللي كان هنا (+201120269070) هو رقم
+  /// عبدالله الشخصي، وظهر في سطر «حقوق التطوير والدعم» لكل مستخدم — ورقم
+  /// شخصي في كارت حقوق بيتقرا كأنه رقم دعم رسمي، ومكانه مش هنا. رقم الدعم
+  /// الحقيقي (لو اتعمل) بيتحدد وقت البناء بـ`--dart-define`، والكارت
+  /// بيختفي سطره لو الرقم فاضي.
   static const String _supportPhone =
-      String.fromEnvironment('SUPPORT_PHONE', defaultValue: '+201120269070');
+      String.fromEnvironment('SUPPORT_PHONE', defaultValue: '');
 
   late String _displayName = widget.me.displayName;
   late String _username = widget.me.username;
@@ -689,10 +694,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                       ),
                     ),
-                    SizedBox(height: context.spacing.xs),
                     // الرقم بقى عنصر بيتلمس: ضغطة بتنسخه، وقارئ الشاشة
                     // بيعلن إنه زرار. قبل كده كان Text ميت من غير أي فعل.
-                    if (_supportPhone.isNotEmpty)
+                    // المسافة فوقه بتترسم معاه بس: من غير رقم مايفضلش فراغ.
+                    if (_supportPhone.isNotEmpty) ...<Widget>[
+                      SizedBox(height: context.spacing.xs),
                       Semantics(
                         button: true,
                         label: 'رقم الدعم — اضغط تنسخه',
@@ -721,6 +727,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
