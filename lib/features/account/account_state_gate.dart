@@ -38,7 +38,17 @@ class _AccountStateGateState extends State<AccountStateGate> {
     // الحالة تفضل active للأبد. لو مفيش جلسة خالص (شاشة الدخول) مفيش طلب.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final auth = Supabase.instance.client.auth;
+      // Supabase مش مهيّأ في التستات (وفيه بيئات بتفتح الشاشة قبل
+      // `Supabase.initialize`). قبل كده الوصول المباشر كان بيرمي assertion
+      // ويسقّط الشاشة كلها — بوابة الحساب كانت بتقع في ٧ تستات كانت خضرا
+      // على الأساس. مفيش عميل = مفيش فحص، وده سلوك آمن.
+      SupabaseClient? client;
+      try {
+        client = Supabase.instance.client;
+      } catch (_) {
+        return;
+      }
+      final auth = client.auth;
       if (auth.currentSession == null) {
         try {
           await auth.onAuthStateChange
