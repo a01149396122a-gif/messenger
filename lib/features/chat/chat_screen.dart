@@ -5278,7 +5278,23 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // تحتها، مش من نقطة الضغط اللي بتبقى جوه الفقاعة.
     final Rect? bubbleRect = _bubbleRectOf(message.id);
 
-    final List<MessageContextAction> all = _messageActionsFor(message);
+    // محاولة «حذف للجميع» فشلت قبل كده: البند الأول في القائمة بيعيدها.
+    // العلامة بتتشال بمجرد ما القائمة تفتح، فمتبقاش عائق أبدًا — الحذف
+    // الناجح والبانر بيشيلوها كمان.
+    final bool deleteFailed = _deleteFailed.contains(message.id);
+    final List<MessageContextAction> all = deleteFailed
+        ? <MessageContextAction>[
+            const MessageContextAction(
+              id: _retryDeleteActionId,
+              label: 'حاول تاني: حذف للجميع',
+              icon: Icons.refresh_rounded,
+            ),
+            ..._messageActionsFor(message),
+          ]
+        : _messageActionsFor(message);
+    if (deleteFailed && mounted) {
+      setState(() => _deleteFailed.remove(message.id));
+    }
     final List<MessageContextAction> bar = _barActions(all);
 
     await showGeneralDialog<void>(
@@ -5456,6 +5472,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// context بيتقفل تحت إيدينا.
   void _runMessageAction(String id, ChatMessage message) {
     switch (id) {
+      case _retryDeleteActionId:
+        unawaited(_retryDeleteForEveryone(message));
       case MessageContextAction.idSelect:
         setState(() {
           _selection.clear();
@@ -5939,6 +5957,11 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// مفيش أي أثر إن الحذف فشل، ومفيش زرار يحاول تاني.
   @override
   final Set<String> _deleteFailed = <String>{};
+
+  /// معرّف بند «حاول تاني: حذف للجميع» — بيظهر في قائمة الرسالة لما محاولة
+  /// الحذف السابقة تكون فشلت. مش من بندود [MessageContextAction] القياسية
+  /// لأن مكانه القائمة مش الشريط.
+  static const String _retryDeleteActionId = 'retryDelete';
 
   /// رسايل اتشالت عنها علامة الفشل في الفريم ده (صورة رجعت اترسمت).
   /// بيتجمّعوا في setState واحد بدل setState لكل صورة.
@@ -8778,10 +8801,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   @override
   VoidCallback _openActionsFor(ChatMessage message) {
     if (message.isLocal) return () => unawaited(_localMessageMenu(message));
-    // حذف للجميع فشل: الضغطة المطوّلة بتحاول تاني على طول.
-    if (_deleteFailed.contains(message.id)) {
-      return () => unawaited(_retryDeleteForEveryone(message));
-    }
+    // فشل «حذف للجميع» بقى بند **جوه** القائمة (شوف [_openMessageMenu])،
+    // مش بديل عنها: الضغطة المطوّلة بتفتح القائمة في كل الحالات. قبل كده
+    // كانت بترجع دالة إعادة محاولة، فالرسالة اللي فشل حذفها كانت بتقفل
+    // على المستخدم — مفيش قائمة ولا أي فعل تاني غير زرار البانر.
     return () => _openMessageMenu(message);
   }
 
