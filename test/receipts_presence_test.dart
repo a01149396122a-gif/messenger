@@ -151,14 +151,21 @@ void main() {
 
     // جهاز الطرف التاني استلم الرسالة (سقف التسليم بقى ١).
     repo.deliveredCeiling = 1;
-    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
+    // السؤال الدوري محروس بفجوة **ساعة حقيقية** (٥ ثواني): الزمن المزيّف في
+    // التست بيحرّك المؤقت بس مش `DateTime.now()`. فبنعدّي ٦ ثواني حقيقية
+    // الأول، وبعدها بنحرّك المؤقت دورة.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 6)));
+    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
     expect(tick().count, 2);
     expect(tick().color, chatColors().statusDelivered);
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
-    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 6)));
+    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
 
     expect(tick().count, 2);
