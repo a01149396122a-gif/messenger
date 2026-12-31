@@ -586,6 +586,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // بنفسنا. من غير كده الحالة تفضل «أوفلاين» من حدث قديم، والطابور
       // ما بيتفرّغش والرسايل المستنية بتقعد مكانها.
       unawaited(NetworkStatus.instance.probeNow());
+      // الصور: اللي على الشاشة بيتأكد من السيرفر مرة واحدة بعد الرجوع —
+      // صورة الشخص اللي غيّرها والتطبيق مقفول كانت بتفضل قديمة.
+      AvatarStore.instance.refreshOnResume();
       // المؤقّتات بتقف في الخلفية: أول حاجة بعد الرجوع هي محاولة تصريف
       // فورية بدل ما الطابور يستنى الدورة الجاية.
       OutboxFlusher.resumeNow();

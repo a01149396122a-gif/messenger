@@ -777,8 +777,10 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                     if (!controller.isClosed && controller.hasListener) {
                       controller.add(AvatarUpdate.user(id, path));
                     }
-                  } catch (_) {
-                    // فشل الشبكة مش معناه إن صاحب الصورة مسحها.
+                  } catch (error) {
+                    // فشل الشبكة مش معناه إن صاحب الصورة مسحها. بس السكوت
+                    // التام كان بيخلي العيب مستحيل يتشخص من الجهاز.
+                    debugPrint('avatar realtime: قراءة المسار فشلت لـ$id: $error');
                   }
                 }());
               }
@@ -795,7 +797,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
               handle(row, chat: true);
             },
           )
-          ..subscribe();
+          ..subscribe((status, error) {
+            // الاشتراك نفسه ممكن يفشل (سياسة الموضوع، أو جدول مش في
+            // النشرة). من غير اللوج ده كان العيب بيبان كإن الصور «ما
+            // بتتحدثش» وخلاص، من غير أي أثر في السجل.
+            if (status == RealtimeSubscribeStatus.channelError ||
+                status == RealtimeSubscribeStatus.timedOut) {
+              debugPrint('avatar realtime: الاشتراك فشل ($status): $error');
+            }
+          });
       },
       onCancel: () async {
         final current = channel;
