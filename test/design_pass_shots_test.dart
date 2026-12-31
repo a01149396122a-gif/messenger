@@ -60,7 +60,15 @@ String get _sdkFonts {
   return '$root/bin/cache/artifacts/material_fonts';
 }
 
-File get _fallbackArabic => File('/tmp/fonts/NotoSansArabic.ttf');
+// خط عربي بديل للعائلات اللي مش عندنا (Roboto / FlutterTest / Noto Sans
+// Arabic). قبل كده كان `/tmp/fonts/NotoSansArabic.ttf` — مسار على جهاز
+// المطوّر بس، ومش موجود على الـrunner، فـ`_fontsReady` كانت false في الـCI
+// و**١٠٨ لقطة تصميم بتتخطى بصمت** (`skip: !_fontsReady`). السويت كانت
+// بتقول ~159 متخطّي ومحدش واخد باله.
+// دلوقتي من ملف في الريبو نفسه: Noto Naskh Arabic Regular (SIL OFL، ومستخدم
+// أصلًا كخط شاشة المحادثة).
+File get _fallbackArabic =>
+    File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
 
 bool get _fontsReady =>
     File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
