@@ -222,4 +222,28 @@ void main() {
     );
     expect(small, isEmpty, reason: small.join('\n'));
   });
+
+  // الاستثناء الموثّق لازم يطابق المقاس اللي الجارد بيقيسه: لو حد عدّل
+  // المقاس في الكود ونسي التعليق (أو العكس) الجارد بيفشل — مش بيفضل يعدّي.
+  test('المقاسات المكتوبة في تعليقات design-lint مطابقة للمقاسات المقيسة', () {
+    final String chatSrc =
+        File('lib/features/chat/chat_screen.dart').readAsStringSync();
+    final String badgeSrc =
+        File('lib/design/widgets/avatar_edit_badge.dart').readAsStringSync();
+    final String headerSrc =
+        File('lib/design/widgets/app_header.dart').readAsStringSync();
+
+    String sizeOf(String src, String label) {
+      final Match? m = RegExp(label + r' (\d+)×(\d+)').firstMatch(src);
+      expect(m, isNotNull, reason: 'التعليق الموثّق بتاع «$label» مش موجود');
+      return '${m!.group(1)}x${m.group(2)}';
+    }
+
+    expect(sizeOf(chatSrc, 'هدف «فهمت»'), '42x26',
+        reason: '«فهمت»: التعليق لازم يقول 42×26 — نفس اللي الجارد بيقيسه');
+    expect(sizeOf(badgeSrc, 'الشارة'), '24x24',
+        reason: 'الشارة: التعليق لازم يقول 24×24');
+    expect(sizeOf(headerSrc, 'هدف اسم الشات'), '212x44',
+        reason: 'اسم الشات: التعليق لازم يقول 212×44');
+  });
 }
