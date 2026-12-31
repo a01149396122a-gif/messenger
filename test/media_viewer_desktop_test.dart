@@ -13,6 +13,16 @@ import 'package:messenger/theme/app_theme.dart';
 /// كان فيه مشكلتين: `PageView` بيسحب باللمس بس افتراضيًا (الماوس مش في
 /// `dragDevices`)، والـ`InteractiveViewer` كان بيمسك السحب كله فما كانش
 /// التقليب شغال حتى باللمس.
+
+/// العارض بيعرض سبينر متحرك لحد ٢٠ ثانية زمن حقيقي (`_waiting` في
+/// `media_viewer.dart`)، فـ`pumpAndSettle` مابيسكنش أبدًا. بنقدّم الزمن
+/// بخطوة محدودة بدل ما نستنى سكون مش هيحصل.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -58,7 +68,7 @@ void main() {
       await tester.pump();
     }
     await gesture.up();
-    await tester.pumpAndSettle();
+    await _settle(tester);
   }
 
   String counter(WidgetTester tester) => tester
@@ -90,23 +100,23 @@ void main() {
     expect(find.text('١ من ٣'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(counter(tester), '٢ من ٣');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(counter(tester), '٣ من ٣');
 
     // الرجوع: السهم اليمين.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(counter(tester), '٢ من ٣');
   });
 
   testWidgets('في LTR الاتجاه بيتعكس: يمين = التالي', (tester) async {
     await pump(tester, 3, direction: TextDirection.ltr);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(counter(tester), '٢ من ٣');
   });
 
@@ -117,14 +127,14 @@ void main() {
     expect(find.byTooltip('السابق'), findsNothing);
 
     await tester.tap(find.byTooltip('التالي'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(counter(tester), '٢ من ٣');
     // في النص بقى فيه الاتنين.
     expect(find.byTooltip('السابق'), findsOneWidget);
     expect(find.byTooltip('التالي'), findsOneWidget);
 
     await tester.tap(find.byTooltip('السابق'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(counter(tester), '١ من ٣');
   });
 
@@ -142,7 +152,7 @@ void main() {
     await tester.tapAt(center);
     await tester.pump(const Duration(milliseconds: 60)); // design-lint: ok
     await tester.tapAt(center);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     // مكبّرة: الـInteractiveViewer بقى موجود والمصفوفة أكبر من 1.
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(
