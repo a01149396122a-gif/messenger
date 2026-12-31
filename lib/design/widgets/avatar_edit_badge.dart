@@ -52,6 +52,8 @@ class AvatarEditBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color fill = context.colors.accentGold;
+    // design-lint: ok (الشارة 24×24 بصرية — الأفاتار حواليها ٨٤dp بيفتح
+    // نفس الشاشة، فهدف اللمس الحقيقي ٨٤ مش ٢٤)
     final Widget badge = Material(
       color: fill,
       shape: const CircleBorder(),

@@ -288,6 +288,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                           isOnline: isOnline,
                         ),
                       Expanded(
+                        // design-lint: ok (هدف اسم الشات 212×44 — صف الهيدر
+                        // ٤٤ جوه بار ٥٦، و٤٨ بيزحزح العنوان ٤px عشان رقم)
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: onTitleTap,

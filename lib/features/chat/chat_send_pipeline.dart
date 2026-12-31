@@ -59,6 +59,8 @@ mixin _ChatSendPipeline on State<ChatScreen> {
   void _onUploadProgress(double value);
   int get _outboxCount;
   set _outboxCount(int value);
+  /// clientMsgId → سبب الرفض الدائم (الشريط والفقاعة بيقروا منه).
+  Map<String, String> get _permanentRejections;
   List<ChatMessage> get _outgoing;
   Map<String, _PendingImage> get _pendingImages;
   Future<void> _persistFailedSend(
@@ -66,8 +68,9 @@ mixin _ChatSendPipeline on State<ChatScreen> {
     String text,
     ChatMessage optimistic,
     String? replyTo,
-    Map<String, dynamic>? replyMeta,
-  );
+    Map<String, dynamic>? replyMeta, {
+    String? permanentReason,
+  });
   String? get _privateReplyUid;
   set _privateReplyUid(String? value);
   Future<void> _queueMedia({
@@ -371,10 +374,21 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       // بتختفي مع أول قفل للتطبيق، والمستخدم فاكر إنه بعت أو إن كلامه ضاع.
       // الفقاعة بتتعلّم فاشلة على طول (الشاشة مش بتستنى القرص)، والحفظ
       // في الطابور بيكمّل في الخلفية.
+      //
+      // الرفض الدائم (42501/403) بيتحفظ بسبب مفهوم ومفيش معاه «حاول
+      // تاني»: إعادة المحاولة هتترفض بنفس السبب كل مرة.
+      final permanent = PermanentSendRejection.from(e);
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
-      _toast(AuthService.arabicError(e));
+      _toast(permanent?.reason ?? AuthService.arabicError(e));
       unawaited(
-        _persistFailedSend(clientId, text, optimistic, replyTo, replyMeta),
+        _persistFailedSend(
+          clientId,
+          text,
+          optimistic,
+          replyTo,
+          replyMeta,
+          permanentReason: permanent?.reason,
+        ),
       );
     } finally {
       _directSends.remove(clientId);
@@ -389,6 +403,15 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       // مفيش ملف نبعته: الدوس معناه "شيلها من قدامي".
       unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
       setState(() => _outgoing.removeWhere((m) => m.id == message.id));
+      return;
+    }
+    // رفض دائم: الدوس مابيعيدش المحاولة (هتترفض بنفس السبب)، بيعرض
+    // السبب. قبل كده كان بيدوس للأبد على «حاول تاني» ومفيش أمل.
+    // الخريطة متزامنة عن قصد: قراءة الطابور هنا كانت بتضيف استنيا لكل
+    // دوسة على فقاعة فاشلة.
+    final permanent = _permanentRejections[clientId];
+    if (permanent != null) {
+      _toast(permanent);
       return;
     }
     // ميديا: الملف ممكن ما يكونش اترفع أصلًا، فالإرسال المباشر بالـmetadata
@@ -478,15 +501,17 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         return;
       }
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
-      _toast(AuthService.arabicError(e));
+      final permanent = PermanentSendRejection.from(e);
+      _toast(permanent?.reason ?? AuthService.arabicError(e));
       // نفس اللي بيحصل في الإرسال الأول: الفشل بيتحفظ عشان ما يضيعش
-      // مع قفل التطبيق.
+      // مع قفل التطبيق. الرفض الدائم بيتحفظ بسبب مفهوم وبدون «حاول تاني».
       unawaited(_persistFailedSend(
         clientId,
         message.content,
         message,
         message.replyTo,
         message.metadata,
+        permanentReason: permanent?.reason,
       ));
     } finally {
       _directSends.remove(clientId);

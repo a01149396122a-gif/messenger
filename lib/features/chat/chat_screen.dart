@@ -58,6 +58,7 @@ import '../../data/draft_store.dart';
 import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
 import '../../data/message_limits.dart';
+import '../../data/message_send_rejection.dart';
 import '../../data/media_download_preferences.dart';
 import '../../domain/models/chat_wallpaper.dart';
 import '../../data/gif_service.dart';
@@ -753,6 +754,22 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
   /// "حاول تاني" بدل ما تفضل تعيد بصمت.
   int _outboxFailed = 0;
+
+  /// رسايل السيرفر رفضها **رفض دائم** (42501/403: مش عضو، محظور، حساب مش
+  /// مفعّل). منفصلة عن [_outboxFailed] عن قصد: دول إعادة المحاولة فيهم
+  /// مستحيلة النجاح، فالشريط بيقول «مش هينفع تبعتها» + السبب ومفيش زرار.
+  int _outboxPermanent = 0;
+
+  /// سبب أول رسالة مرفوضة رفض دائم — بيتعرض في الشريط.
+  String? _outboxPermanentReason;
+
+  /// clientMsgId → سبب الرفض الدائم.
+  ///
+  /// الدوس على فقاعة مرفوضة رفض دائم بيعرض السبب بدل ما يبعت تاني (الرفض
+  /// هيتكرر بنفس الشكل). الخريطة متزامنة عشان الدوس ما يستناش قراءة
+  /// الطابور.
+  @override
+  final Map<String, String> _permanentRejections = <String, String>{};
 
   /// الحضور اللحظي: قناة presence المحادثة. لو ما اتصلتش، «متصل الآن»
   /// بيرجع لـ lastSeenOf زي الأول.
@@ -1687,6 +1704,23 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     }
   }
 
+  /// بيحدّث عدّادات شريط الطابور من قايمة العناصر.
+  ///
+  /// الرفض الدائم منفصل عن الفشل القابل لإعادة المحاولة: الأول مالوش
+  /// «حاول تاني»، فعدّه مع التاني كان بيعرض زرار مستحيل ينجح.
+  void _applyOutboxCounts(List<OutboxItem> items) {
+    _outboxCount = items.where((e) => !e.failed).length;
+    _outboxFailed =
+        items.where((e) => e.failed && e.permanentError == null).length;
+    final permanent = items.where((e) => e.permanentError != null).toList();
+    _outboxPermanent = permanent.length;
+    _outboxPermanentReason =
+        permanent.isEmpty ? null : permanent.first.permanentError;
+    for (final item in permanent) {
+      _permanentRejections[item.clientMsgId] = item.permanentError!;
+    }
+  }
+
   /// بتحوّل عناصر الطابور اللي ملفها ضاع لرسايل فاشلة ظاهرة.
   ///
   /// العنصر بيفضل في الطابور لحد ما المستخدم يشيله بنفسه، لأن السقوط
@@ -1698,7 +1732,13 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // الحد المسموح. الاتنين لازم يبانوا للمستخدم برسالة، مش يسيبوه فاكر
     // إن الرسالة اتبعتت.
     final lost = pending
-        .where((e) => e.lostFile || e.tooLarge || e.permanentError != null)
+        .where((e) =>
+            e.lostFile ||
+            e.tooLarge ||
+            // رفض دائم من غير نص (ميديا): السبب هو اللي يتعرض، مفيش
+            // محتوى تاني يبان. اللي معاه نص بيتعرض في
+            // [_restorePendingBubbles] بفقاعته ونصه.
+            (e.permanentError != null && e.text.isEmpty))
         .toList();
     if (lost.isEmpty) return;
     setState(() {
@@ -1733,8 +1773,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
     setState(() {
-      _outboxCount = pending.where((e) => !e.failed).length;
-      _outboxFailed = pending.where((e) => e.failed).length;
+      _applyOutboxCounts(pending);
       // بعد reload الرسايل المؤقتة مش موجودة في الذاكرة: من غير ما نرجّعها
       // المستخدم بيفتح المحادثة ومالقاش الرسالة اللي كان بعتها — يعني
       // ضياع في نظره حتى لو هي في الطابور.
@@ -1773,8 +1812,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final acked =
         _bySeq.values.map((m) => m.clientMsgId).whereType<String>().toSet();
     setState(() {
-      _outboxCount = remaining.where((e) => !e.failed).length;
-      _outboxFailed = remaining.where((e) => e.failed).length;
+      _applyOutboxCounts(remaining);
       // اللي اتبعت فعلاً ووصل السيرفر: نشيل نسخته المؤقتة
       _outgoing.removeWhere((m) => acked.contains(m.clientMsgId));
       _restorePendingBubbles(remaining);
@@ -1798,9 +1836,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     for (final item in pending) {
       if (item.kind != 'send') continue;
       // دول بيتعرضوا في _showLostFiles برسالة واضحة.
-      if (item.lostFile || item.tooLarge || item.permanentError != null) {
-        continue;
-      }
+      if (item.lostFile || item.tooLarge) continue;
+      if (item.permanentError != null && item.text.isEmpty) continue;
       if (acked.contains(item.clientMsgId)) continue;
       if (_outgoing.any((m) => m.clientMsgId == item.clientMsgId)) continue;
       _outgoing.add(ChatMessage(
@@ -4291,8 +4328,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (mounted) {
       setState(() {
-        _outboxCount = pending.where((e) => !e.failed).length;
-        _outboxFailed = pending.where((e) => e.failed).length;
+        _applyOutboxCounts(pending);
         // الرسالة دي بقت في الطابور فعلًا: الساعة عليها صح.
         _queuedIds.add(clientId);
       });
@@ -4311,8 +4347,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     String text,
     ChatMessage optimistic,
     String? replyTo,
-    Map<String, dynamic>? replyMeta,
-  ) async {
+    Map<String, dynamic>? replyMeta, {
+    String? permanentReason,
+  }) async {
     try {
       final queued = await Outbox.instance.enqueue(OutboxItem(
         clientMsgId: clientId,
@@ -4343,13 +4380,22 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             'النص رجع في صندوق الكتابة.');
         return;
       }
-      await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
+      // رفض دائم (صلاحيات/RLS): بيتعلّم بسبب مفهوم من أول مرة. `fail`
+      // كانت بتخليه «فاشل» بزر «حاول تاني» — زرار مستحيل ينجح.
+      if (permanentReason != null) {
+        // قبل الكتابة على القرص: الدوس على الفقاعة بعد لحظة لازم يعرف
+        // إنها مرفوضة رفض دائم.
+        _permanentRejections[clientId] = permanentReason;
+        await Outbox.instance.markPermanent(clientId, permanentReason);
+      } else {
+        await Outbox.instance
+            .fail(clientId, rejections: Outbox.maxRejections);
+      }
       if (!mounted) return;
       final pending = await Outbox.instance.forChat(widget.chat.id);
       if (!mounted) return;
       setState(() {
-        _outboxCount = pending.where((e) => !e.failed).length;
-        _outboxFailed = pending.where((e) => e.failed).length;
+        _applyOutboxCounts(pending);
       });
       _syncOutboxRetryTimer();
     } catch (_) {
@@ -4428,8 +4474,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     if (!mounted) return;
     setState(() {
       _outgoing.removeWhere((m) => m.clientMsgId == clientId);
-      _outboxCount = remaining.where((e) => !e.failed).length;
-      _outboxFailed = remaining.where((e) => e.failed).length;
+      _applyOutboxCounts(remaining);
     });
     _syncOutboxRetryTimer();
   }
@@ -9551,12 +9596,15 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   Widget _outboxBar({required bool offline}) {
     final pending = _outboxCount;
     final failed = _outboxFailed;
-    if (!offline && pending <= 0 && failed <= 0) {
+    final permanent = _outboxPermanent;
+    if (!offline && pending <= 0 && failed <= 0 && permanent <= 0) {
       return const SizedBox.shrink();
     }
     return OutboxBar(
       failed: _outboxFailed,
       pending: _outboxCount,
+      permanent: _outboxPermanent,
+      permanentReason: _outboxPermanentReason,
       // الشريط كان بيقول «مستنية النت» على أي طابور، حتى والنت شغال
       // والرسايل بتتبعت بحد سرعة السيرفر (٣٠/دقيقة).
       offline: offline,
@@ -9867,6 +9915,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             // labelLarge بتاع الثيم والستايل العربي، والـlerp بين inherit
             // مختلفين بيرمي assertion في الاختبارات. InkWell بنص صريح
             // بيعمل نفس الحاجة من غير أي حركة على الستايل.
+            // design-lint: ok (هدف «فهمت» 42×26 — أطول عنصر في صف البانر،
+            // و٤٨ بيطوّل البانر ٢٢px عشان رقم)
             InkWell(
               onTap: () => unawaited(_dismissVoiceHint()),
               borderRadius: BorderRadius.circular(Corners.small),
@@ -9925,6 +9975,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             ),
             // InkWell بنص صريح بدل TextButton: نفس سبب تلميح التسجيل
             // (الـlerp بين ستايلات inherit مختلفة بيرمي assertion).
+            // design-lint: ok (هدف «فهمت» 42×26 — أطول عنصر في صف البانر،
+            // و٤٨ بيطوّل البانر ٢٢px عشان رقم)
             InkWell(
               onTap: () => setState(() => _micBlocked = false),
               borderRadius: BorderRadius.circular(Corners.small),
@@ -11555,10 +11607,19 @@ class OutboxBar extends StatelessWidget {
     required this.onRetry,
     required this.onRetryPending,
     this.offline = false,
+    this.permanent = 0,
+    this.permanentReason,
   });
 
   final int failed;
   final int pending;
+
+  /// رسايل رفضها السيرفر رفض دائم (محظور، مش عضو، مش مسموح):
+  /// إعادة المحاولة مستحيلة النجاح، فمالهاش زرار خالص.
+  final int permanent;
+
+  /// سبب الرفض الدائم بلغة المستخدم — بيتعرض جنب «مش هينفع تبعتها».
+  final String? permanentReason;
 
   /// الشبكة واقعة فعلًا؟ لو لأ، الطابور بيتبعت دلوقتي (بحد سرعة السيرفر)،
   /// والنص لازم يقول كده بدل ما يقول «مستنية النت» والنت شغال.
@@ -11581,6 +11642,18 @@ class OutboxBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
+          if (permanent > 0)
+            _row(
+              context,
+              icon: Icons.block_rounded,
+              color: context.colors.danger,
+              // «مش هينفع تبعتها» + السبب، ومن غير زرار: إعادة المحاولة
+              // هتترفض بنفس السبب كل مرة (كان فيه «حاول تاني» هنا).
+              label: permanentReason == null || permanentReason!.isEmpty
+                  ? 'مش هينفع تبعتها'
+                  : 'مش هينفع تبعتها — $permanentReason',
+              maxLines: 2,
+            ),
           if (failed > 0)
             _row(
               context,
@@ -11645,6 +11718,7 @@ class OutboxBar extends StatelessWidget {
     required Color color,
     required String label,
     Widget? action,
+    int maxLines = 1,
   }) {
     return Center(
       child: Row(
@@ -11655,7 +11729,7 @@ class OutboxBar extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               style: context.typography.meta.copyWith(color: color),
             ),

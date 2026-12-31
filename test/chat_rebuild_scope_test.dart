@@ -136,6 +136,10 @@ void main() {
         ],
       },
     );
+    // «آخر ظهور» لازم يكون معروف: `_peerPresenceVisible` بيقفل لما
+    // `lastSeenOf` ترجع null (تفسيرها إن الطرف مخبّي حضوره)، وساعتها
+    // الشاشة بتخفي «متصل الآن» **بالتصميم** (`chat_screen.dart:8094`).
+    repo.lastSeen['friend'] = DateTime.now().subtract(const Duration(minutes: 5));
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
