@@ -415,8 +415,9 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                 RsListTile(
                   key: const Key('chat_info_encryption'),
                   leadingIcon: Icons.verified_user_outlined,
-                  title: 'دردشة مشفرة',
-                  subtitle: 'إيقاف التشفير',
+                  title: 'تشفير النقل',
+                  // subtitle اتشال: «إيقاف التشفير» كانت بتوحي بتحكم
+                  // مفيش، والضغط بيعرض توضيح بس.
                   onTap: () => _explain(
                     'التشفير',
                     'رسايل المحادثة دي متشفّرة أثناء النقل، ومحدش بيقدر '

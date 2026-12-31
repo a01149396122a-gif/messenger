@@ -482,6 +482,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// هل أنا حاظر الطرف التاني في محادثة فردية.
   bool _otherBlocked = false;
 
+  /// السيرفر جاوب على سؤال الحضور؟ (null بعده = ممنوع، مش «لسه»)
+  bool _presenceKnown = false;
+
   /// المشرفين بس اللي بيبعتوا في المجموعة دي وأنا مش منهم؟
   @override
   bool get _adminsOnlyForMe =>
@@ -1813,18 +1816,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   /// بتصلّح أي فقاعة «بتتبعت» ما بقاش لها مالك.
   ///
-  /// الفقاعة المؤقتة حالتها مملوكة لمسار الإرسال: رد النداء، أو echo حيّ،
-  /// أو مراجعة الطابور. لو التلاتة ضاعوا (طلب علّق بعد ما السيرفر حفظ
-  /// الرسالة، إشارة ما وصلتش، التفريغ اتعلّق، أو الطابور اتمسح) الفقاعة
-  /// كانت تفضل ساعة للأبد — والمستخدم يفتكر إن الرسالة لسه في السكة أو إنها
-  /// وصلت وهي أصلًا ما وصلتش. الدالة دي بتسأل السيرفر عن الحقيقة:
-  ///   - الصف موجود ⟹ الرسالة اتأكدت: بتتحول لرسالة عادية بتكاتها.
-  ///   - مش موجود والطابور مفيهوش حاجة ليها ⟹ ما اتبعتتش خلاص: بتتعلم
-  ///     فاشلة بزر «حاول تاني» بدل ساعة كدّابة.
-  ///   - مش موجود ولسه في الطابور ⟹ مستنية النت فعلًا: الساعة صح.
-  ///
-  /// السؤال بيفشل (شبكة/صلاحيات) = «مش عارف»، مش «مش موجود»: بنسيبها زي
-  /// ما هي ونحاول في الدورة الجاية.
+  /// لو رد النداء والـecho والطابور ضاعوا كلهم، الفقاعة كانت تفضل ساعة
+  /// للأبد. بنسأل السيرفر: الصف موجود ⟹ اتأكدت؛ مش موجود ومش في الطابور
+  /// ⟹ فاشلة بزر «حاول تاني»؛ مش موجود ولسه في الطابور ⟹ الساعة صح.
+  /// فشل السؤال = «مش عارف»، مش «مش موجود».
   Future<void> _reconcilePending() async {
     if (_reconciling || _outgoing.isEmpty || !mounted) return;
     final candidates = <ChatMessage>[];
@@ -8090,6 +8085,12 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// حالة الطرف التاني الجاهزة للعرض في العنوان.
   PresenceStatus get _otherPresence => presenceStatusOf(_otherLastSeen);
 
+  /// مسموح ليّا أشوف حضور الطرف التاني؟ `_liveOnline` جاي من قناة presence
+  /// من العميل ومش عارف حاجة عن الحظر؛ `chat_presence` على السيرفر بتحجب
+  /// آخر ظهور عن المحظور في أي اتجاه، فـnull بعد أول سؤال = ممنوع.
+  bool get _peerPresenceVisible =>
+      !_otherBlocked && !(_presenceKnown && _otherLastSeen == null);
+
   /// سطر الحالة القصير في الهيدر: «متصل الآن» أو «آخر ظهور» + وقت قصير.
   ///
   /// التاريخ الكامل (يوم/شهر/سنة) كان بيطلع «آخر ظهور 2/1/2020» ويفيض
@@ -8097,7 +8098,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// فاضي بدل نص مقطوع.
   String get _shortPresenceLabel {
     final uid = _otherUid;
-    if (uid != null && _liveOnline.value.contains(uid)) return 'متصل الآن';
+    if (uid != null && _peerPresenceVisible && _liveOnline.value.contains(uid)) {
+      return 'متصل الآن';
+    }
     final presence = _otherPresence;
     if (!presence.known) return '';
     if (presence.online) return 'متصل الآن';
@@ -8124,8 +8127,11 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     if (uid == null || uid.isEmpty) return;
     try {
       final at = await widget.repository.lastSeenOf(widget.chat.id, uid);
-      if (mounted && at != _otherLastSeen) {
-        setState(() => _otherLastSeen = at);
+      if (mounted && (at != _otherLastSeen || !_presenceKnown)) {
+        setState(() {
+          _otherLastSeen = at;
+          _presenceKnown = true;
+        });
       }
     } catch (error, stack) {
       // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
@@ -8472,12 +8478,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   }
 
   /// الفقاعة + زر التحويل العائم + شريحة التفاعل المعلّقة على طرفها.
-  ///
-  /// زر التحويل بيتحط **بره** الفقاعة على الناحية اللي في نص الشات، زي
-  /// اللقطتين: الأيقونة 51×35px = 19.5×13.4dp (فمقاسها 20dp)، ومتوسّطة
-  /// رأسيًا على الفقاعة. المسافة 38–39px = 15dp بين حرف الفقاعة والأيقونة
-  /// بتطلع من هامش الفقاعة نفسه (15dp للصادر و12dp للوارد) — فمفيش فاصل
-  /// زيادة في الـRow.
+  /// الزر بره الفقاعة على ناحية نص الشات (20dp، متوسّط رأسيًا)، والمسافة
+  /// 15dp بتطلع من هامش الفقاعة نفسه — مفيش فاصل زيادة في الـRow.
   /// صورتين ورا بعض من نفس المرسل في نفس الدقيقة، بدون كابشن ولا رد ولا
   /// تفاعل: دول ألبوم واحد وبيترسموا في صف واحد (زي واتساب).
   ///
@@ -10631,8 +10633,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   bool get _headerOnline {
     if (widget.chat.isGroup) return false;
     final uid = _otherUid;
-    if (uid != null && _liveOnline.value.contains(uid)) return true;
-    return _otherPresence.online;
+    if (uid != null && _peerPresenceVisible && _liveOnline.value.contains(uid)) {
+      return true;
+    }
+    return _peerPresenceVisible && _otherPresence.online;
   }
 
   /// سطر الحالة تحت الاسم في الهيدر.
@@ -10962,11 +10966,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       albumPartnerOf[b.id] = a.id;
       i++; // الصورة اللي بعدها بقت جزء من المجموعة
     }
-    // مفتاح الصف ← ترتيبه في القايمة. findChildIndexCallback بيدور
-    // على الصف بمفتاحه في O(1) بدل ما يلف على القايمة كلها.
-    //
-    // المفتاح **مش** `id`: الرسالة المتفائلة بتتعمل بـ`id: 'local-$clientMsgId'`
-    // (شوف `_showPendingUpload`)، فلحظة تأكيدها الـid بيتغيّر لـUUID السيرفر
+    // مفتاح الصف ← ترتيبه، لـfindChildIndexCallback في O(1). المفتاح مش
+    // `id`: الفقاعة المتفائلة بـ`local-$clientMsgId` وبتتغيّر لـUUID السيرفر
     // ⟹ المفتاح يتغيّر ⟹ Flutter يرمي الـElement والـState ويعيد بناء الصف.
     // ده كان بيوقّف مؤشر الصوت ويقفّز الشريط مع وصول أي رسالة جديدة.
     // `clientMsgId` ثابت من أول لحظة للتأكيد، فهو الهوية الصح للصف.
@@ -11737,17 +11738,11 @@ class _WhatsAppBubblePainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.tailSide != tailSide;
 }
 
-/// علامة القراءة: مسارين بيتـرسموا بالكود، مش أيقونة من خط.
-///
-/// أيقونة الخط بتترسم على 12px وبعدها تتكبّر، فبتطلع خطين رفيعين ونقطة
-/// غريبة — «شخبطة» مش صح. هنا المسار هندسي: نزلة قصيرة من فوق، وبعدها
-/// طلعة طويلة، بنهايات وزوايا مدوّرة، وسُمك 1.4dp، ومثبّت على بكسلات
-/// الجهاز عشان ما يطلعش blur.
-/// هيكل تحميل لفقاعات المحادثة: بيظهر بدل الفراغ لحد ما أول صفحة توصل.
-///
-/// ساكن عن قصد (زي ChatListSkeleton): أنيميشن مالوش نهاية بيمنع
-/// pumpAndSettle في التستات، والشكل لوحده كفاية إن المستخدم يفهم إن في
-/// رسايل بتيجي — بدل ما يشوف «مفيش رسايل» وهي موجودة.
+/// علامة القراءة: مسار هندسي بالكود مش أيقونة خط (الخط بيرسم على 12px
+/// ويتكبّر فيطلع شخبطة)، بسُمك 1.4dp ومثبّت على بكسلات الجهاز.
+/// هيكل تحميل فقاعات المحادثة: ساكن عن قصد (زي ChatListSkeleton) — أنيميشن
+/// مالوش نهاية بيمنع pumpAndSettle، والشكل كفاية إن المستخدم يفهم إن في
+/// رسايل بتيجي بدل «مفيش رسايل» وهي موجودة.
 class _ChatSkeleton extends StatelessWidget {
   const _ChatSkeleton();
 

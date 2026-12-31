@@ -146,8 +146,10 @@ class _BusinessAccountCardState extends State<BusinessAccountCard> {
               ),
               const SizedBox(height: Space.u12),
               Text(
-                'رسايل ومكالمات $_name مشفرة تمامًا بين الطرفين. '
-                'محدش يقدر يقراها، ولا رسايل نفسها.',
+                // «مشفرة تمامًا بين الطرفين» وعد E2E، والرسايل مش E2E:
+                // بتتحفظ على السيرفر والقراءة متحكمة بـRLS بس. الصح إن
+                // اللي بيننا وبين السيرفر متشفّر أثناء النقل.
+                'رسايل ومكالمات $_name بتوصل مشفّرة أثناء النقل.',
                 style: context.typography.body.copyWith(
                   color: context.colors.textSecondary,
                 ),

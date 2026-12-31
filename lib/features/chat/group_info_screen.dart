@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/chat_list_cache.dart';
 import '../../data/auth_service.dart';
 import 'cached_media_image.dart';
 import '../../data/chat_exit_cleanup.dart';
@@ -864,6 +865,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     await _runMemberCall(action, member);
   }
 
+  /// بيثبّت الأعضاء الحاليين في كاش القايمة بعد أي تغيير دور/مالك/إزالة.
+  ///
+  /// من غيره الكاش بيفضل بأدوار قديمة، والشاشة بتفتح بيه قبل ما السيرفر
+  /// يرد — فتظهر نسختين متضادتين (مالك قديم + مالك جديد).
+  Future<void> _cacheMembers() async {
+    await ChatListCache.instance
+        .upsert(widget.me.id, _chat.copyWith(members: _members));
+  }
+
   /// تسليم الملكية: النداء للسيرفر ثم إعادة قراءة المحادثة عشان الأدوار
   /// تتحدّث من المصدر (أنا بقيت أدمن، وهو بقى المالك).
   Future<void> _transferOwnership(ChatMemberInfo member) async {
@@ -877,6 +887,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       if (!mounted) return;
       await _refreshChat();
       if (!mounted) return;
+      unawaited(_cacheMembers());
       _toast('اتسلّمت الملكية لـ ${_nameOf(member)}');
     } catch (error) {
       _toast(_errorText(error));
@@ -927,6 +938,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           }
         });
       }
+      // مش بنستنى الكتابة على الديسك: تحديث الكاش مش جزء من العملية،
+      // والمستخدم مش لازم يستنى الـisolate عشان يشوف «تم».
+      unawaited(_cacheMembers());
       _toast('تم');
     } catch (e) {
       debugPrint('memberAction($action) فشل: $e');
@@ -1227,7 +1241,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         // «أي حد يقدر يضيف» إعداد حقيقي على السيرفر (`anyoneCanAdd`)،
         // وكان الحقل موجود في الموديل ومحدش بيقراه: المدخلين دول كانوا
         // على `_isAdmin` بس، فالإعداد كان ميت في الواجهة.
-        if (_isAdmin || _chat.anyoneCanAdd) ...<Widget>[
+        // المحفوظات مش مجموعة: زرار «إضافة» كان بيظهر لصاحب المحفوظات
+        // (هو owner)، ولو ضاف حد السيرفر كان بيقبله — والعضو الجديد
+        // بيشوف كل اللي الشخص حفظه لنفسه. الحماية على السيرفر في
+        // patch_188، وده نفس المنع في الواجهة.
+        if (!_saved && (_isAdmin || _chat.anyoneCanAdd)) ...<Widget>[
           const SizedBox(width: GroupTabsMetrics.circleGap),
           _CircleAction(
             icon: Icons.person_add_alt_1,

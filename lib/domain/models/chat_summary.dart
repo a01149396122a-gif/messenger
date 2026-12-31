@@ -166,6 +166,7 @@ class ChatSummary {
     this.disappearingSeconds = 0,
     this.sendPermission,
     this.addPermission,
+    this.isSaved = false,
   });
 
   final String id;
@@ -209,6 +210,13 @@ class ChatSummary {
   /// `null` = العمود مش على السيرفر، فالصف بيختفي.
   final String? addPermission;
 
+  /// المحادثة دي «الرسائل المحفوظة»؟ جاي من `chats.is_saved` (patch_188).
+  ///
+  /// قبل كده كان التفريق بمقارنة العنوان (`SavedChat.isSaved`)، والعنوان
+  /// مش إشارة موثوقة: أي حد يقدر يسمي جروب «الرسائل المحفوظة».
+  /// `false` معناها إما مش محفوظات أو النسخة على السيرفر لسه من غير العمود.
+  final bool isSaved;
+
   /// الإعداد ده متاح على السيرفر؟
   bool get hasAddPermission => addPermission != null;
 
@@ -238,6 +246,7 @@ class ChatSummary {
   /// نسخة معدّلة من الصف من غير رجوع للسيرفر: القايمة بتحدّث
   /// «مقروء» أو «مكتوم» في مكانها بدل ما تعيد تحميل كل حاجة.
   ChatSummary copyWith({
+    List<ChatMemberInfo>? members,
     String? title,
     int? seq,
     String? lastMessageText,
@@ -253,7 +262,7 @@ class ChatSummary {
         id: id,
         type: type,
         title: title ?? this.title,
-        members: members,
+        members: members ?? this.members,
         myRole: myRole,
         seq: seq ?? this.seq,
         lastMessageText: lastMessageText ?? this.lastMessageText,
@@ -266,6 +275,7 @@ class ChatSummary {
         disappearingSeconds: disappearingSeconds ?? this.disappearingSeconds,
         sendPermission: sendPermission ?? this.sendPermission,
         addPermission: addPermission ?? this.addPermission,
+        isSaved: isSaved,
       );
 
   bool get canWrite => myRole != ChatRole.reader;
@@ -374,6 +384,7 @@ class ChatSummary {
       disappearingSeconds: (map['disappearing_seconds'] as num?)?.toInt() ?? 0,
       sendPermission: map['send_permission'] as String?,
       addPermission: map['add_permission'] as String?,
+      isSaved: map['is_saved'] == true,
     );
   }
 }

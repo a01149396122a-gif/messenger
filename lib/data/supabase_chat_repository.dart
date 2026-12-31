@@ -55,7 +55,31 @@ const String kChatListColumns = 'id,type,title,'
     'photo_url,members,my_role,seq,last_message_at,'
     'last_message_text,last_message_type,last_sender_id,'
     'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
+    'send_permission,add_permission,disappearing_seconds,is_saved';
+
+/// نفس الأعمدة من غير `is_saved` — قبل `patch_188`.
+///
+/// `is_saved` اتضاف للـview مع ترحيل القاعدة. لو نسخة التطبيق وصلت جهاز
+/// قبل الترحيل، أي قراءة بـ`is_saved` بترجع 400 والليست بتفضل فاضية عند
+/// المستخدم. القراءة بترجع للقايمة دي مرة واحدة وتفضل عليها.
+const String kChatListColumnsLegacy = 'id,type,title,'
+    'photo_url,members,my_role,seq,last_message_at,'
+    'last_message_text,last_message_type,last_sender_id,'
+    'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
     'send_permission,add_permission,disappearing_seconds';
+
+/// هل الـview على القاعدة فيه `is_saved`؟ بيتحوّل لـfalse أول مرة القراءة
+/// ترفض العمود، وبيفضل كده للجلسة كلها (مفيش 400 مع كل تحميل).
+bool _chatListHasIsSaved = true;
+
+/// هل الخطأ معناه إن العمود `is_saved` لسه مش موجود على القاعدة؟
+bool isMissingIsSavedColumn(Object error) {
+  if (error is! PostgrestException) return false;
+  final String text = '${error.message} ${error.details ?? ''} '
+      '${error.hint ?? ''}'.toLowerCase();
+  return text.contains('is_saved') &&
+      (text.contains('does not exist') || text.contains('could not find'));
+}
 // **ممنوع ترجع `display_name`/`avatar_url`/`username`/`user_id`/`role` هنا.**
 // دي مش أعمدة في الـview `chat_list` — مكانها جوه `members` JSON (كل عضو
 // ليه كائن) و`role` اسمه في الـview `my_role`. PostgREST بيرفض الاستعلام
@@ -991,21 +1015,29 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
             ? 'none'
             : (hadMemCursor ? 'mem' : 'seek');
         // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
-        var query = _db.from('chat_list').select(kChatListColumns);
-        if (cursor != null) {
-          // keyset: أصغر من (last_message_at, id) — نفس ترتيب القايمة،
-          // فالصفحة بتكمّل من آخر صف اتشاف مهما اتحركت المحادثات.
-          query = query.or(
-            'last_message_at.lt.${cursor.at},'
-            'and(last_message_at.eq.${cursor.at},id.lt.${cursor.id})',
-          );
+        // الأعمدة بتتبني جوه read عشان لو `is_saved` مش على القاعدة
+        // نعيد بنفس الفلاتر والترتيب بالأعمدة القديمة.
+        Future<List<Map<String, dynamic>>> build(String cols) {
+          var query = _db.from('chat_list').select(cols);
+          if (cursor != null) {
+            // keyset: أصغر من (last_message_at, id) — نفس ترتيب القايمة،
+            // فالصفحة بتكمّل من آخر صف اتشاف مهما اتحركت المحادثات.
+            query = query.or(
+              'last_message_at.lt.${cursor.at},'
+              'and(last_message_at.eq.${cursor.at},id.lt.${cursor.id})',
+            );
+          }
+          final ordered = query
+              .order('last_message_at', ascending: false)
+              // ترتيب كامل: من غير الـid المحادثات اللي ليها نفس
+              // last_message_at (دقيقة واحدة في الداتابيز) بتيجي بترتيب
+              // غير ثابت، فحدود الصفحات بتتحرك من طلب لطلب.
+              .order('id', ascending: false);
+          return (cursor != null
+                  ? ordered.limit(limit)
+                  : ordered.range(offset, offset + limit - 1))
+              .timeout(const Duration(seconds: 15)); // design-lint: ok (مهلة شبكة)
         }
-        final ordered = query
-            .order('last_message_at', ascending: false)
-            // ترتيب كامل: من غير الـid المحادثات اللي ليها نفس
-            // last_message_at (دقيقة واحدة في الداتابيز) بتيجي بترتيب
-            // غير ثابت، فحدود الصفحات بتتحرك من طلب لطلب.
-            .order('id', ascending: false);
         // حد السرعة على القراءة (٥٣٤٠٠/429) مش فشل: بنستنى المدة اللي
         // السيرفر طلبها (بس مش أكتر من ثانيتين في مسار واجهة) وبنحاول
         // مرة واحدة. قبل كده كان بيطلع للمستخدم كبانر خطأ — وده اللي كان
@@ -1014,14 +1046,16 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         // بيسيب `_chatsInFlight` ماسك المفتاح للأبد، فكل تحديث بعد كده
         // بيرجع نفس الـfuture المعلّق. المهلة على الـfuture نفسه قبل
         // `await` — لو اتحطت بعد الـawait مابتعملش حاجة.
-        Future<List<Map<String, dynamic>>> read() => (cursor != null
-                ? ordered.limit(limit)
-                : ordered.range(offset, offset + limit - 1))
-            .timeout(const Duration(seconds: 15)); // design-lint: ok (مهلة شبكة)
+        Future<List<Map<String, dynamic>>> read([String? cols]) =>
+            build(cols ?? (_chatListHasIsSaved ? kChatListColumns : kChatListColumnsLegacy));
         List<Map<String, dynamic>> rows;
         try {
           rows = await read();
         } catch (e) {
+          if (_chatListHasIsSaved && isMissingIsSavedColumn(e)) {
+            _chatListHasIsSaved = false;
+            rows = await read(kChatListColumnsLegacy);
+          } else {
           final SendRateLimit? rate = SendRateLimit.from(e);
           if (rate == null) rethrow;
           final Duration wait = rate.retryAfter > const Duration(seconds: 2)
@@ -1029,6 +1063,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
               : rate.retryAfter;
           await Future<void>.delayed(wait);
           rows = await read();
+          }
         }
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
         _logReadDiagnostic(
@@ -1058,11 +1093,24 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<ChatSummary?> loadChat(String chatId) async {
-    final row = await _db
-        .from('chat_list')
-        .select(kChatListColumns)
-        .eq('id', chatId)
-        .maybeSingle();
+    Map<String, dynamic>? row;
+    try {
+      row = await _db
+          .from('chat_list')
+          .select(
+              _chatListHasIsSaved ? kChatListColumns : kChatListColumnsLegacy)
+          .eq('id', chatId)
+          .maybeSingle();
+    } catch (e) {
+      if (!_chatListHasIsSaved || !isMissingIsSavedColumn(e)) rethrow;
+      // نسخة جديدة على قاعدة لسه من غير العمود: نكمّل بالأعمدة القديمة.
+      _chatListHasIsSaved = false;
+      row = await _db
+          .from('chat_list')
+          .select(kChatListColumnsLegacy)
+          .eq('id', chatId)
+          .maybeSingle();
+    }
     if (row == null) return null;
     return ChatSummary.fromMap(Map<String, dynamic>.from(row));
   }

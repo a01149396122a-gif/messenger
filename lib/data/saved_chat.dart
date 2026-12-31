@@ -64,6 +64,9 @@ class SavedChat {
 
   /// هل المحادثة دي هي المحفوظات؟
   static bool isSaved(ChatSummary chat, String meId) {
+    // العلامة من السيرفر (`chats.is_saved`, patch_188) هي الحقيقة لما
+    // تكون موجودة. العنوان و`_ids` بديل للنسخ اللي لسه من غير العمود.
+    if (chat.isSaved) return true;
     if (!chat.isGroup) return false;
     if (chat.members.length != 1) return false;
     if (chat.members.first.userId != meId) return false;

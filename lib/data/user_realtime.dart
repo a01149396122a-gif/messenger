@@ -169,6 +169,18 @@ class UserRealtime {
                   _chatChanges.add(payloadOf(event));
                 }
               })
+          // نفس القناة، عكس الحدث: المحادثة دي بقت مش بتاعتي (اتشلت من
+          // مجموعة). `chat_changed` مش بتوصل للعضو اللي اتشال — التريجر
+          // بيبعت على قناة المحادثة، واللي مبقاش عضو مبقاش يستقبل عليها.
+          // القايمة بتقرا الصف بعد الإشارة، و`loadChat` بترجّع null، فالصف
+          // بيتشال. (شوف: supabase/patch_187_member_removed_signal.sql)
+          .onBroadcast(
+              event: 'chat_removed',
+              callback: (event) {
+                if (generation == _generation) {
+                  _chatChanges.add(payloadOf(event));
+                }
+              })
           .subscribe((status, _) {
         if (generation != _generation) return;
         if (status == RealtimeSubscribeStatus.subscribed) {
