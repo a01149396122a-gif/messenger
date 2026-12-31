@@ -500,6 +500,48 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   @override
   final Map<String, GlobalKey> _bubbleKeys = <String, GlobalKey>{};
 
+  /// آخر نسخة من صف المحادثة وصلت من الريل تايم.
+  ///
+  /// الهيدر كان بيقرا من `widget.chat` — كائن ثابت بيتسلّم وقت الفتح — فأي
+  /// تغيير من حد تاني (اسم المجموعة، عضو اتضاف/اتشال، الصورة) مكانش
+  /// بيوصل، والهيدر يفضل على القديم. القايمة بتسمع `chat_changes` من زمان
+  /// (`chat_list_screen.dart:295`)؛ الشاشة المفتوحة مكانتش بتسمع.
+  ChatSummary? _liveChat;
+
+  StreamSubscription<Map<String, dynamic>>? _chatChangeSub;
+
+  /// الصف اللي الهيدر بيقرا منه: الأحدث لو وصل، وإلا اللي اتسلّم وقت الفتح.
+  ChatSummary get _chatView => _liveChat ?? widget.chat;
+
+  @override
+  void initState() {
+    super.initState();
+    _chatChangeSub = UserRealtime.instance.chatChanges.listen((event) {
+      final Object? id = event['chat_id'];
+      if (id is! String || id != widget.chat.id) return;
+      unawaited(_refreshLiveChat());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_chatChangeSub?.cancel());
+    _chatChangeSub = null;
+    super.dispose();
+  }
+
+  /// قراءة الصف بعد إشارة التغيير. الفشل صامت: الهيدر يفضل على آخر نسخة
+  /// معروفة بدل ما الشاشة ترمي أو تعرض خطأ لتحديث هيدر.
+  Future<void> _refreshLiveChat() async {
+    try {
+      final ChatSummary? fresh = await widget.repository.loadChat(widget.chat.id);
+      if (!mounted || fresh == null) return;
+      setState(() => _liveChat = fresh);
+    } catch (_) {
+      // شبكة وقعت لحظة: الإشارة الجاية هتعيد المحاولة.
+    }
+  }
+
   /// وضع البحث جوه المحادثة: شريط في الهيدر بسهمين وعدّاد، زي الـAPK.
   bool _searchMode = false;
 
@@ -3136,7 +3178,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// بعد مغادرة ناجحة أنا مش عضو، فالمجموع الصح هو اللي بعده — الهيدر
   /// كان بيفضل يقول العدد القديم (٢ بعد ما بقيت ١).
   int get _visibleMemberCount {
-    final int total = widget.chat.members.length;
+    final int total = _chatView.members.length;
     if (!_leftGroup) return total;
     return total > 0 ? total - 1 : 0;
   }
@@ -10476,11 +10518,11 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// قبل كده كانت النقطة بتطلع جنب دايرة فاضية لما مفيش صورة، فتبان
   /// نقطة خضرا طايرة لوحدها.
   Widget _headerAvatar(AppChatColors c) {
-    final uid = widget.chat.otherUid(widget.me.id);
+    final uid = _chatView.otherUid(widget.me.id);
     // الجروب: صورة الجروب (ومعاها التغيير المحلي). الفردية: صورة الطرف التاني.
-    final path = widget.chat.isGroup
-        ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
-        : widget.chat.otherAvatar(widget.me.id);
+    final path = _chatView.isGroup
+        ? (_photoChanged ? _photoOverride : _chatView.photoUrl)
+        : _chatView.otherAvatar(widget.me.id);
     // المحفوظات مش مجموعة: الهيدر بيرسم علامة المحفوظات زي القايمة — أيقونة
     // مجموعة على محادثة مع نفسك بتوحي إن فيها ناس.
     if (_isSavedChat) {
@@ -10911,7 +10953,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     if (_disappearingSeconds > 0) {
       return 'الرسائل تختفي بعد ${disappearingLabel(_disappearingSeconds)}';
     }
-    return widget.chat.isGroup
+    return _chatView.isGroup
         // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
         // لفوق، والاتنين «عضوان».
         // بعد المغادرة العدد القديم بيكدب (كنت لسه محسوب). الشات بيقفل،
@@ -11012,7 +11054,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final AppChatColors c = AppChatColors.of(context);
     final double top = MediaQuery.paddingOf(context).top;
     final bool selecting = _selecting;
-    final String title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
+    final String title = _titleOverride ?? _chatView.titleFor(widget.me.id);
     return PreferredSize(
       preferredSize: Size.fromHeight(
         _headerScale * ChatHeaderMetrics.barHeight + top,
@@ -11071,7 +11113,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                         // المحادثة كانت بتقعد في نص هيدر التحديد بين «محدد» والأزرار.
                         initials: selecting
                             ? null
-                            : widget.chat.titleFor(widget.me.id),
+                            : _chatView.titleFor(widget.me.id),
                         leading: selecting ? _cancelSelectionButton(c) : null,
                         onTitleTap: selecting
                             ? null
