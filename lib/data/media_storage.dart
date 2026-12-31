@@ -643,7 +643,149 @@ class B2MediaStorage implements MediaStorage {
     ).timeout(functionTimeout);
   }
 
-  Future<MediaUrl?> readUrl(String path) async {
+  // ===== تجميع طلبات اللينك في نداء واحد =====
+  //
+  // كل فقاعة ميديا كانت بتعمل نداء `media-read-url` لوحدها: فتحة محادثة
+  // فيها ٨ صور = ٨ نداءات، كل واحد من ٦٥٧ لـ٢٤٦٨ مللي (اتقاس على 341)،
+  // ~١٤.٨ ثانية شغل مجمّع. الطلبات دي بتوصل في نفس اللحظة (الفقاعات بتبني
+  // مع بعض)، فبنجمعها في نافذة قصيرة وبعدها نداء واحد بـ`paths`.
+  //
+  // **اللي بيتوفّر بالظبط:** المصادقة (`getUser`) وفحص `is_allowed` وفحص
+  // عضوية كل المحادثات — مرة واحدة للمجموعة بدل مرة لكل مسار. اللي لسه
+  // بيتنفّذ لكل مسار: `media_slot_for` (نداء قاعدة، مش شبكة خارجية) والتوقيع
+  // (`aws4fetch`، كريبتو محلي). التوفير الحقيقي هو ما بيتشال من رحلة الشبكة
+  // والـcold start بتاع الدالة، مش إن الشغل كله بقى واحد.
+  //
+  // الفشل معزول: مسار مالوش لينك في الرد (أو النداء المجمّع نفسه مش منشور
+  // على السيرفر) بيرجع للمسار الفردي بالحرف — نفس الأخطاء ونفس الرسائل
+  // اللي العميل متعوّد عليها.
+  static const Duration batchWindow = Duration(milliseconds: 25);
+  static const int batchMaxPaths = 20;
+
+  final Map<String, Completer<MediaUrl?>> _pendingUrls =
+      <String, Completer<MediaUrl?>>{};
+  Timer? _batchTimer;
+
+  /// خطّافات للاختبارات بس: بدل النداء المجمّع الحقيقي وبدل المسار الفردي.
+  /// الإنتاج مبيلمسهمش (بيفضلوا null).
+  @visibleForTesting
+  Future<Map<String, MediaUrl>> Function(List<String> paths)?
+      debugInvokeReadUrls;
+
+  @visibleForTesting
+  Future<MediaUrl?> Function(String path)? debugReadUrlSingle;
+
+  @override
+  Future<MediaUrl?> readUrl(String path) {
+    // المفتاح مقصوص زي ما السيرفر بيقصّ المسار قبل ما يقارن: مسار فيه
+    // مسافة زيادة كان بيبقى نداء تاني لنفس الملف.
+    final key = path.trim();
+    final pending = _pendingUrls[key];
+    if (pending != null) return pending.future;
+    final completer = Completer<MediaUrl?>();
+    _pendingUrls[key] = completer;
+    _batchTimer ??= Timer(batchWindow, () {
+      _batchTimer = null;
+      unawaited(_flushUrlBatch());
+    });
+    return completer.future;
+  }
+
+  /// بتقفل **كل** Completer في الدفعة، مهما حصل: أي استثناء برّه مسار
+  /// المسار الفردي (فك رد، ساعة، أي حاجة) كان بيسيب الفقاعات بتلف للأبد
+  /// بدل ما تفشل وتقول حاجة.
+  Future<void> _flushUrlBatch() async {
+    final batch = Map<String, Completer<MediaUrl?>>.from(_pendingUrls);
+    _pendingUrls.clear();
+    if (batch.isEmpty) return;
+    var resolved = const <String, MediaUrl>{};
+    try {
+      resolved = await _invokeReadUrls(batch.keys.toList());
+    } catch (_) {
+      resolved = const <String, MediaUrl>{};
+    }
+    try {
+      for (final entry in batch.entries) {
+        final done = resolved[entry.key];
+        if (done != null) {
+          if (!entry.value.isCompleted) entry.value.complete(done);
+          continue;
+        }
+        unawaited(_resolveOne(entry.key, entry.value));
+      }
+    } catch (error, stack) {
+      // مستحيل تقريبًا، بس لو حصل: مفيش Completer بيفضل مفتوح.
+      for (final completer in batch.values) {
+        if (!completer.isCompleted) completer.completeError(error, stack);
+      }
+    }
+  }
+
+  Future<void> _resolveOne(String path, Completer<MediaUrl?> completer) async {
+    try {
+      final hook = debugReadUrlSingle;
+      final media = hook != null ? await hook(path) : await _readUrlSingle(path);
+      if (!completer.isCompleted) completer.complete(media);
+    } catch (error, stack) {
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    }
+  }
+
+  /// النداء المجمّع: لينك لكل مسار نجح. أي فشل (نسخة قديمة من الدالة،
+  /// شبكة، ٤٠١) بيرجّع خريطة فاضية وكل مسار يمشي لوحده.
+  Future<Map<String, MediaUrl>> _invokeReadUrls(List<String> paths) async {
+    final hook = debugInvokeReadUrls;
+    if (hook != null) return hook(paths);
+    final out = <String, MediaUrl>{};
+    for (var start = 0; start < paths.length; start += batchMaxPaths) {
+      final int end = start + batchMaxPaths < paths.length
+          ? start + batchMaxPaths
+          : paths.length;
+      out.addAll(await _invokeReadUrlChunk(paths.sublist(start, end)));
+    }
+    return out;
+  }
+
+  Future<Map<String, MediaUrl>> _invokeReadUrlChunk(List<String> chunk) async {
+    final body = <String, dynamic>{'paths': chunk};
+    FunctionResponse response;
+    try {
+      response = await _client.functions
+          .invoke('media-read-url', body: body)
+          .timeout(functionTimeout);
+      if (response.status == 401) {
+        final refreshed = await _client.auth.refreshSession();
+        if (refreshed.session != null) {
+          response = await _client.functions
+              .invoke('media-read-url', body: body)
+              .timeout(functionTimeout);
+        }
+      }
+    } catch (_) {
+      return const <String, MediaUrl>{};
+    }
+    if (response.status != 200) return const <String, MediaUrl>{};
+    final data = response.data;
+    if (data is! Map || data['results'] is! List) {
+      return const <String, MediaUrl>{};
+    }
+    final out = <String, MediaUrl>{};
+    for (final row in data['results'] as List) {
+      if (row is! Map) continue;
+      final path = row['path'];
+      final url = row['url'];
+      if (path is! String || url is! String || url.isEmpty) continue;
+      out[path] = MediaUrl.signed(
+        url: url,
+        provider: 'b2',
+        clock: clock,
+        lifetime: readUrlLifetime,
+      );
+    }
+    return out;
+  }
+
+  Future<MediaUrl?> _readUrlSingle(String path) async {
     FunctionResponse response;
     try {
       response = await _invokeReadUrl(path);

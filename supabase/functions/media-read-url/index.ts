@@ -16,6 +16,18 @@
 // of falling through. Thumbs are handled everywhere paths are.
 //
 // Multi-account (2026-12-21): the signature uses the account the object was reserved on.
+//
+// Batch mode (2026-12-31): `{paths: [...]}` (max 20) signs many objects in one
+// invocation. Measured on build 341: one call takes ~1.1s end to end from a
+// browser (server execution ~260-330ms per the dashboard logs; the rest is the
+// gateway round trip and preflight). Six media bubbles on a chat open were six
+// separate calls, each with its own OPTIONS + POST and four sequential internal
+// round trips (auth.getUser → is_allowed → chat_members → media_slot_for).
+//
+// **Deploy order matters:** publish this function BEFORE the client build that
+// sends `paths`. An old function answers a `paths` body with 400 bad_path, and
+// the client then falls back to one call per path — correct, but slower than
+// today (one extra failed request per batch window).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 
@@ -143,15 +155,234 @@ async function hasLiveMessageForPath(
   return false;
 }
 
+const MAX_BATCH_PATHS = 20;
+
+/// حساب التخزين اللي عليه الملف، لكل مسار — بكاش محدود العمر والحجم.
+///
+/// «المسار بيتكتب مرة واحدة وحسابه ما بيتغيّرش» **مش مضمون**: مسار اتمسح
+/// واترفع تاني ممكن يقع على حساب تاني. كاش بلا صلاحية معناه لينك موقّع على
+/// bucket غلط ← ٤٠٤ متكرر لحد ما الـisolate يتجدّد. فالصاحية قصيرة (نفس عمر
+/// اللينك الموقّع)، وفيه سقف للمداخل عشان الذاكرة ما تنموش في isolate طويل.
+const SLOT_TTL_MS = 15 * 60 * 1000;
+const SLOT_CACHE_MAX = 2000;
+type SlotEntry = { slot: number; at: number };
+const slotCache = new Map<string, SlotEntry>();
+
+function cachedSlot(path: string): number | null {
+  const hit = slotCache.get(path);
+  if (!hit) return null;
+  if (Date.now() - hit.at > SLOT_TTL_MS) {
+    slotCache.delete(path);
+    return null;
+  }
+  return hit.slot;
+}
+
+function rememberSlot(path: string, slot: number): void {
+  if (slotCache.size >= SLOT_CACHE_MAX && !slotCache.has(path)) {
+    // Map بيحافظ على ترتيب الإدخال، فأول مفتاح هو الأقدم.
+    const oldest = slotCache.keys().next();
+    if (!oldest.done) slotCache.delete(oldest.value);
+  }
+  slotCache.set(path, { slot, at: Date.now() });
+}
+
+type AuthResult =
+  | { ok: true; admin: any; uid: string }
+  | { ok: false; response: Response };
+
+/// مصادقة واحدة مشتركة بين المسار الفردي ومسار الدفعة: توكن صالح، حساب
+/// مفعّل. أي فشل بيرجع الرد الجاهز بنفس الأكواد اللي العميل بيعرفها.
+async function authenticate(req: Request): Promise<AuthResult> {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+  if (!token) return { ok: false, response: json({ error: "not_signed_in" }, 401) };
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: who } = await admin.auth.getUser(token);
+  const uid = who?.user?.id;
+  if (!uid) return { ok: false, response: json({ error: "not_signed_in" }, 401) };
+  // الحساب لازم يكون مفعّل (مش مجرد مسجّل).
+  const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
+  if (allowedFlag !== true) {
+    return { ok: false, response: json({ error: "invite_required" }, 403) };
+  }
+  return { ok: true, admin, uid };
+}
+
+type BatchItem = {
+  path: string;
+  kind: string;
+  chatId: string;
+  ownerId: string;
+};
+
+/// لينك موقّع لعدد مسارات في نداء واحد.
+///
+/// نفس قواعد المسار الفردي بالحرف (شكل المسار، العضوية أو رسالة محوّلة،
+/// صورة الحالة، حساب التخزين)، بس العضوية بتتسأل مرة واحدة لكل المحادثات
+/// اللي في الدفعة بدل نداء لكل مسار. أي مسار فاشل بيرجع `error` خاص بيه
+/// في مكانه، والباقي بيكمّل.
+async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<Response> {
+  const results: Array<Record<string, unknown>> = [];
+  const items: BatchItem[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of rawPaths) {
+    const parsed = parseObjectPath(raw);
+    if (!parsed.ok) {
+      results.push({ path: raw, error: "bad_path", reason: parsed.reason });
+      continue;
+    }
+    if (seen.has(parsed.path)) continue;
+    seen.add(parsed.path);
+    const seg = parsed.seg;
+    const kind = seg[0];
+    let chatId = "", ownerId = "";
+    if (kind === "chat" && seg.length === 4 && seg[1] && seg[2] && seg[3]) {
+      chatId = seg[1]; ownerId = seg[2];
+    } else if ((kind === "status" || kind === "avatar") && seg.length === 3 && seg[1] && seg[2]) {
+      ownerId = seg[1];
+    } else {
+      results.push({ path: parsed.path, error: "bad_path", reason: "unknown_shape" });
+      continue;
+    }
+    items.push({ path: parsed.path, kind, chatId, ownerId });
+  }
+
+  // العضوية مرة واحدة: كل المحادثات اللي في الدفعة في استعلام واحد.
+  const chatIds = [...new Set(items.filter((item) => item.kind === "chat" && item.chatId).map((item) => item.chatId))];
+  const memberChats = new Set<string>();
+  if (chatIds.length > 0) {
+    const { data: rows } = await admin
+      .from("chat_members").select("chat_id").eq("user_id", uid).in("chat_id", chatIds);
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (typeof row.chat_id === "string") memberChats.add(row.chat_id);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+
+  // كل مسار بيتحل **بالتوازي** مش واحد ورا التاني: `media_slot_for` نداء قاعدة
+  // لكل مسار، ولو مشيوا متتاليين الدفعة بتدفع نفس الزمن اللي كانت بتدفعه
+  // النداءات المنفصلة. التوازي هو اللي بيحوّل المكسب من «شيلنا preflights»
+  // لـ«شيلنا الرحلات نفسها».
+  const resolved = await Promise.all(items.map(async (item) => {
+    if (item.kind === "chat" && !memberChats.has(item.chatId)) {
+      const forwarded = await hasLiveMessageForPath(admin, uid, item.path);
+      if (!forwarded) return { path: item.path, error: "not_a_member" };
+    }
+
+    if (item.kind === "status") {
+      const { data: st } = await admin
+        .from("statuses").select("id")
+        .eq("media_path", item.path).eq("user_id", item.ownerId)
+        .gt("expires_at", nowIso).limit(1).maybeSingle();
+      if (!st) return { path: item.path, error: "status_not_found" };
+      if (uid !== item.ownerId) {
+        const { data: canSee } = await admin.rpc("can_see_status_for", { p_viewer: uid, p_author: item.ownerId });
+        if (canSee !== true) return { path: item.path, error: "not_allowed" };
+      }
+    }
+
+    let slot = DEFAULT_SLOT;
+    const cached = cachedSlot(item.path);
+    if (cached !== null) {
+      slot = cached;
+    } else {
+      const { data: slotRow, error: slotErr } = await admin.rpc("media_slot_for", { p_path: item.path });
+      if (slotErr) {
+        console.log(JSON.stringify({ event: "media_slot_lookup_failed", path: item.path, error: slotErr.message }));
+        return { path: item.path, error: "slot_lookup_failed" };
+      }
+      if (typeof slotRow === "number") slot = slotRow;
+      rememberSlot(item.path, slot);
+    }
+
+    const signWith = async (slotNo: number) => {
+      const creds = credsFor(slotNo);
+      if (!creds) throw new Error("storage_not_configured");
+      return await awsFor(creds).sign(`${baseFor(creds)}/${item.path}?X-Amz-Expires=${TTL_SECONDS}`, {
+        method: "GET",
+        aws: { signQuery: true },
+      });
+    };
+
+    let signed: { url: string } | null = null;
+    try {
+      signed = await signWith(slot);
+    } catch (error) {
+      const reason = String(error);
+      if (reason.includes("storage_not_configured")) {
+        return { path: item.path, error: "storage_not_configured", slot };
+      }
+      // فشل التوقيع: الكاش ممكن يكون بايت (مسار اتمسح واترفع تاني على حساب
+      // تاني). بنمسح المدخل، بنقرا الـslot من القاعدة من جديد، وبنحاول مرة
+      // واحدة بس — مش حلقة.
+      slotCache.delete(item.path);
+      try {
+        const retry = await admin.rpc("media_slot_for", { p_path: item.path });
+        if (!retry.error) {
+          const fresh = typeof retry.data === "number" ? retry.data : DEFAULT_SLOT;
+          rememberSlot(item.path, fresh);
+          slot = fresh;
+          signed = await signWith(fresh);
+        }
+      } catch (_) {
+        // هنسقط للخطأ تحت
+      }
+      if (signed === null) {
+        console.log(JSON.stringify({ event: "media_sign_failed", path: item.path, error: reason }));
+        return { path: item.path, error: "sign_failed" };
+      }
+    }
+
+    if (signed === null) {
+      return { path: item.path, error: "sign_failed" };
+    }
+    return {
+      path: item.path,
+      provider: "b2",
+      method: "GET",
+      key: item.path,
+      url: signed.url,
+      expires_at: new Date(Date.now() + TTL_SECONDS * 1000).toISOString(),
+    };
+  }));
+
+  results.push(...resolved);
+  return json({ results });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
-  if (!token) return json({ error: "not_signed_in" }, 401);
+  const auth = await authenticate(req);
+  if (!auth.ok) return auth.response;
+  const { admin, uid } = auth;
 
-  let body: { path?: string };
+  let body: { path?: string; paths?: unknown };
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
+
+  // ===== وضع الدفعة =====
+  // فتحة محادثة فيها ميديا كانت بتعمل نداء لكل ملف (اتقاس على 341:
+  // ٨ نداءات، من ٦٥٧ لـ٢٤٦٨ مللي للواحد). نفس الفحوصات بالحرف، بس
+  // المصادقة وفحص العضوية مرة واحدة للمجموعة، والفشل معزول لكل مسار:
+  // مسار فاشل مايفشّلش الباقي.
+  // اللي بيتوفّر: getUser + is_allowed + عضوية كل المحادثات. اللي لسه لكل
+  // مسار: media_slot_for (نداء قاعدة) والتوقيع (كريبتو محلي).
+  if (Array.isArray(body.paths)) {
+    const paths = body.paths.filter((p): p is string => typeof p === "string");
+    if (paths.length === 0) return json({ error: "bad_path", reason: "empty" }, 400);
+    if (paths.length > MAX_BATCH_PATHS) {
+      return json({ error: "too_many_paths", max: MAX_BATCH_PATHS }, 400);
+    }
+    return await serveBatch(admin, uid, paths);
+  }
+
   const parsed = parseObjectPath(body.path);
   if (!parsed.ok) return json({ error: "bad_path", reason: parsed.reason }, 400);
   const path = parsed.path;
@@ -170,17 +401,6 @@ Deno.serve(async (req) => {
       expected: "chat/<chat_id>/<user_id>/<file> · status/<uid>/<file> · avatar/<uid>/<file>",
     }, 400);
   }
-
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-
-  const { data: who } = await admin.auth.getUser(token);
-  const uid = who?.user?.id;
-  if (!uid) return json({ error: "not_signed_in" }, 401);
-  // الحساب لازم يكون مفعّل (مش مجرد مسجّل).
-  const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
-  if (allowedFlag !== true) return json({ error: "invite_required" }, 403);
 
   if (kind === "status") {
     // صورة الحالة: لازم تكون حالة نشطة بنفس المسار لصاحب الفولدر،
