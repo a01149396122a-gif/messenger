@@ -360,9 +360,21 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     ]);
     final row = rows[0];
     if (row == null) return null;
+    final avatar = rows[1]?['avatar_url'];
+    // كاش مسار الصورة بيتغذّى من نفس القراءة: بعد الإقلاع بكام مية مللي
+    // الطلب التاني لمسار صورتي كان بيروح لـ`profiles_public` تاني
+    // (قياس ٣١ ديسمبر: قراءتين لنفس الصف في نفس الإقلاع). القيمة دي هي
+    // هي، والقيمة بتتشال بـ`forgetAvatarPath` مع بث تغيير الصورة زي ما
+    // كانت.
+    if (avatar is String) {
+      _avatarPathRecent[uid] = (
+        at: DateTime.now(),
+        path: avatar.isEmpty ? null : avatar,
+      );
+    }
     return AppUser.fromMap(<String, dynamic>{
       ...row,
-      'avatar_url': rows[1]?['avatar_url'],
+      'avatar_url': avatar,
     });
   }
 
