@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# فحص دخاني على محاكي أندرويد حقيقي — التطبيق يفتح، أول فريم يرسم،
+# مفيش استثناء. من غير أي حساب أو سر.
+#
+# ليه ملف مش سكربت inline في الـworkflow: `reactivecircus/android-emulator-runner`
+# بينفّذ الـ`script` **سطر سطر في `sh -c` منفصل**، فالمتغيّرات مش بتعيش من
+# سطر لسطر. اتقاس فعلًا:
+#   [command]/usr/bin/sh -c OUT="${GITHUB_WORKSPACE:-$PWD}/emulator-smoke"
+#   [command]/usr/bin/sh -c echo "OUT=[$OUT]"
+#   OUT=[]
+#   mkdir: cannot create directory '': No such file or directory
+# ملف واحد بيتنفّذ في شيل واحد = مفيش المشكلة دي.
+set -uo pipefail
+
+OUT="${GITHUB_WORKSPACE:-$PWD}/emulator-smoke"
+echo "GITHUB_WORKSPACE=[${GITHUB_WORKSPACE:-}] PWD=[$PWD]"
+echo "OUT=[$OUT]"
+mkdir -p "$OUT"
+
+adb devices | tee "$OUT/devices.txt"
+
+# --reporter expanded: بنشوف كل خطوة في اللوج مش نقطة بتلف.
+timeout 900 flutter test integration_test/smoke_boot_test.dart \
+  -d emulator-5554 --reporter expanded > "$OUT/smoke.log" 2>&1
+rc=$?
+echo "flutter test exit=$rc"
+cat "$OUT/smoke.log"
+
+adb -s emulator-5554 exec-out screencap -p > "$OUT/smoke.png" 2>/dev/null || true
+adb -s emulator-5554 logcat -d -t 400 > "$OUT/logcat.txt" 2>/dev/null || true
+ls -l "$OUT" || true
+
+exit "$rc"
