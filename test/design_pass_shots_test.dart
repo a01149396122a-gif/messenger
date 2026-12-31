@@ -274,13 +274,14 @@ ChatSummary _chatSummary() => ChatSummary(
 FakeRepository _chatRepo() {
   final base = DateTime(2026, 12, 20, 10, 24);
   ChatMessage msg(String id, int seq, String text,
-          {String sender = 'friend', int minutes = 0}) =>
+          {String sender = 'friend', int minutes = 0, String? replyTo}) =>
       ChatMessage(
         id: id,
         chatId: 'chat-1',
         seq: seq,
         senderId: sender,
         content: text,
+        replyTo: replyTo,
         createdAt: base.add(Duration(minutes: minutes)),
       );
   final repo = FakeRepository(
@@ -295,6 +296,13 @@ FakeRepository _chatRepo() {
         msg('m4', 4, 'ربنا يكرمك. هتيجي القعدة بكره؟', sender: 'me', minutes: 6),
         msg('m5', 5, 'أكيد، نتقابل بكره الساعة ٧', minutes: 7),
         msg('m6', 6, 'تمام، نتقابل بكره', sender: 'me', minutes: 8),
+        // رسالتين باقتباس — واحدة واردة وواحدة صادرة. بلوك الاقتباس ليه
+        // خلفية جوه الفقاعة، وكانت في الوارد تقريبًا نفس لون الفقاعة
+        // (تباين 1.05:1) فمكانش بيبان كسطح خالص.
+        msg('m7', 7, 'دي رسالة واردة باقتباس، عشان بلوك الاقتباس يبان',
+            minutes: 9, replyTo: 'm6'),
+        msg('m8', 8, 'وردي أنا كمان باقتباس على نفس الرسالة',
+            sender: 'me', minutes: 10, replyTo: 'm5'),
       ],
     },
   );
@@ -434,6 +442,9 @@ void main() {
 
   const sizes = <String, Size>{
     '320': Size(320, 640),
+    // 360dp: أكتر مقاس شائع على أندرويد، وجهاز عبدالله (Infinix HOT 60
+    // Pro) غالبًا عليه. 320 أصغر منه بكتير فالتخطيط الفعلي مش بيتقاس.
+    '360': Size(360, 800),
     '412': Size(412, 915),
     '820': Size(820, 1180),
   };

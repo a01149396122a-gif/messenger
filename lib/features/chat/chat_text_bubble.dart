@@ -529,7 +529,10 @@ class ChatReactionChips extends StatelessWidget {
               fontSize: withCount ? 10 : 13, // design-lint: ok (مقاس الشيب الصغير)
               fontWeight: FontWeight.w600,
               height: 1.0,
-              color: c.reactionText,
+              // الشريحة المختارة نصها `reactionSelectedText` (onPrimary):
+              // النص الأساسي على الأخضر الفاتح كان 1.70:1 — تحت 4.5 بكتير.
+              // التوكن كان موجود ومش مستخدم. عليه 8.96:1.
+              color: selected ? c.reactionSelectedText : c.reactionText,
             ),
           ),
         ),
