@@ -25,7 +25,7 @@
 --   patch_062_read_receipts     — كود ميت، مفيش أي عميل بينادي الدالتين
 --   patch_182_delivery_on_push  — دالة مكتوبة ومش مستخدمة (patch_183 بيغطيها)
 --
--- ملاحظة على patch_091: نُفّذت **نسخة موجّهة** — revoke على التلات `tg_*` بس.
+-- ملاحظة على patch_091: نُفّذت **نسخة موجّهة** — revoke على الأربع `tg_*` (منهم `allow_new_signup`).
 -- الملف الأصلي بيلغي الصلاحية عن كل حاجة ما عدا `username_available`، وده
 -- هيكسر `app_update_feed` اللي `tool/verify_update_feed.sh` بيناديها بالـanon key.
 -- ============================================================
@@ -108,7 +108,7 @@ insert into public.schema_migrations(version, note) values
 ('patch_088_forwarded_media_read','marker-verified backfill 2026-12-31'),
 ('patch_089_rls_initplan','applied 2026-12-21; drift fixed 2026-12-31 by agent: 5 newer policies wrapped in (select auth.uid())'),
 ('patch_090_function_search_path','verified 2026-12-31 live: ar_norm, tg_call_session_touch, phone_mac all have proconfig'),
-('patch_091_security_definer_execute','applied 2026-12-31 targeted: revoked anon EXECUTE on 3 tg_* only; app_update_feed + allow_new_signup left callable on purpose'),
+('patch_091_security_definer_execute','applied 2026-12-31 targeted: revoked anon EXECUTE on 4 tg_* (incl. allow_new_signup); app_update_feed left callable on purpose'),
 ('patch_092_profiles_public_invoker','marker-verified backfill 2026-12-31'),
 ('patch_093_chat_media_mime_allowlist','verified 2026-12-31 live: chat-media has 16 allowed mime types'),
 ('patch_094_realtime_private_topics','marker-verified backfill 2026-12-31'),
