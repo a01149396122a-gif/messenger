@@ -44,3 +44,18 @@ poll_vote               # RPC: التصويت الآمن (عضوية + خيار 
 tg_broadcast_poll_vote  # بث تغيّر الأصوات على قناة المحادثة
 poll_changed            # اسم حدث البث اللي الشاشة بتسمعه
 pollVotesLabel          # صيغة عدد الأصوات بالعربي («٣ أصوات»)
+
+# ——— تشخيص الإشعارات (CORE-03) ———
+evaluatePushLayers      # الطبقات الخمسة بحالتها الحقيقية (مش تخمين)
+PushHealthLayer         # أسماء الطبقات: توكن/خلفية/بانر/فتح/رد
+PushHealthLedger        # سجل الأحداث الحقيقية اللي الشاشة بتقراه
+readPushObservations    # قراءة الجهاز والسيرفر للطبقات
+recordBackgroundRun     # معالج FCM سجّل إنه اتنفّذ والتطبيق مقفول
+messagesChannelBlocked  # شانل الرسايل نفسه مقفول من إعدادات النظام
+recordOpen              # نتيجة آخر دوسة على إشعار (وصلت ولا لأ)
+recordReply             # نتيجة آخر رد سريع من الإشعار
+
+# ——— المايك في المكالمات (CORE-04) ———
+_cancelCallTimers       # كل مؤقتات المكالمة في مكان واحد
+_cancelListeningTimers  # مؤقتات الاستماع (مالهاش علاقة بنهاية المكالمة)
+debugOnMediaReleased    # خطّاف التست: مسار إغلاق الاتصال والمايك

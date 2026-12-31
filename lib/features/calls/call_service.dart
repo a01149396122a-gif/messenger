@@ -573,6 +573,12 @@ class CallService {
     _states.add(next);
   }
 
+  /// خطّاف اختبار: بيتنادى بعد ما الاتصال والستريمات يتقفلوا في
+  /// [_releasePeer]، عشان التست يثبت إن مسار الإغلاق اتنفّذ من غير بلجن
+  /// WebRTC (اللي مش بيتولد في بيئة تست).
+  @visibleForTesting
+  void Function()? debugOnMediaReleased;
+
   /// مايك المتصل فشل بعد ما الرنين اتبعت (الجلسة لسه قايمة).
   bool get mediaFailed => _mediaFailed;
 
@@ -941,10 +947,21 @@ class CallService {
   }
 
   Future<void> stopListening() async {
-    _bootWatchTimer?.cancel();
-    _bootWatchTimer = null;
-    _incomingTimer?.cancel();
-    _incomingTimer = null;
+    // مكالمة شغالة وقت الخروج من الحساب: المايك والاتصال لازم يتقفلوا.
+    //
+    // قبل كده الدالة دي كانت بتقفل الاشتراكات بس، والمستخدم اللي بيعمل خروج
+    // وهو في مكالمة كان بيسيب المايك مفتوح والاتصال شغال لحد ما العملية
+    // تتقفل — والشاشة اتشالت من غير ما حد يقفل حاجة.
+    final bool hadCall = _state.phase != CallPhase.idle &&
+        _state.phase != CallPhase.ended;
+    _cancelCallTimers();
+    await _releasePeer();
+    if (hadCall) {
+      _setState(const CallUiState(phase: CallPhase.ended, note: 'انتهت المكالمة'));
+    }
+    _call = null;
+    _reset();
+    _cancelListeningTimers();
     await _incomingSub?.cancel();
     _incomingSub = null;
     await _reconnectSub?.cancel();
@@ -3244,20 +3261,7 @@ class CallService {
             status == 'missed' ||
             status == 'failed');
 
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    _ringTimer?.cancel();
-    _connectTimer?.cancel();
-    _turnEscalationTimer?.cancel();
-    _turnEscalationTimer = null;
-    _dropTimer?.cancel();
-    _durationTimer?.cancel();
-    _usageTimer?.cancel();
-    _usageTimer = null;
-    _mediaChoiceTimer?.cancel();
-    _mediaChoiceTimer = null;
+    _cancelCallTimers();
 
     // الشاشة الأول، والشبكة بعدها: لو الكتابة علّقت (شبكة واقعة) الشاشة
     // كانت تفضل على «بيرن…» وزرار الإلغاء مايعملش حاجة.
@@ -3463,6 +3467,7 @@ class CallService {
     } catch (error) {
       debugPrint('[call] $error');
     }
+    debugOnMediaReleased?.call();
   }
 
   /// [taken] القناة اللي الإنهاء خدها معاه؛ من غيره بناخد الحالية.
@@ -3485,25 +3490,47 @@ class CallService {
     _emit(const CallUiState(phase: CallPhase.idle));
   }
 
-  void _reset() {
+  /// كل مؤقتات المكالمة الواحدة في مكان واحد.
+  ///
+  /// ليه؟ `_reset` كانت بتعدّد المؤقتات بإيديها ونسيت `_mediaChoiceTimer`،
+  /// فمؤقت اختيار المايك (٣٠ ثانية) كان بيفضل شغال بعد ما الشاشة تتفك
+  /// وتنادي `continueWithoutMic` على مكالمة خلصت. القايمة هنا هي المصدر
+  /// الوحيد: `test/call_media_release_test.dart` بيفشل لو اتضاف مؤقت
+  /// جديد ومااتحطش في واحدة من الدالتين.
+  void _cancelCallTimers() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _ringTimer?.cancel();
-    _connectTimer?.cancel();
-    _turnEscalationTimer?.cancel();
-    _dropTimer?.cancel();
-    _durationTimer?.cancel();
     _ringTimer = null;
+    _connectTimer?.cancel();
     _connectTimer = null;
+    _turnEscalationTimer?.cancel();
     _turnEscalationTimer = null;
+    _dropTimer?.cancel();
     _dropTimer = null;
+    _durationTimer?.cancel();
     _durationTimer = null;
     _iceFlush?.cancel();
     _iceFlush = null;
     _usageTimer?.cancel();
     _usageTimer = null;
+    _mediaChoiceTimer?.cancel();
+    _mediaChoiceTimer = null;
+  }
+
+  /// مؤقتات الاستماع للمكالمات الجاية: بتتقفل مع `stopListening` بس، مش مع
+  /// نهاية مكالمة (وإلا التطبيق ما بقاش يسمع مكالمات جاية بعد أول مكالمة).
+  void _cancelListeningTimers() {
+    _bootWatchTimer?.cancel();
+    _bootWatchTimer = null;
+    _incomingTimer?.cancel();
+    _incomingTimer = null;
+  }
+
+  void _reset() {
+    _cancelCallTimers();
     _lastRelayBytes = 0;
     _mediaFailed = false;
     _accepting = false;

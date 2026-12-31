@@ -34,6 +34,7 @@ import 'notifications/native_notification_presenter.dart';
 import 'notifications/notification_presenter.dart';
 import 'notifications/notification_presenter_selector.dart';
 import 'outbox.dart';
+import 'push_health_ledger.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
 import 'profile_cache.dart';
@@ -211,6 +212,32 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// هل شانل الرسايل نفسه مقفول من إعدادات النظام؟ `null` = مش مقاس.
+  ///
+  /// إذن الإشعارات حاجة والشانل حاجة تانية: أندرويد بيسمح للتطبيق يعرض
+  /// إشعارات، والمستخدم بيقفل الشانل لوحده من شاشة النظام. قبل كده كنا
+  /// بنقول «الإذن ممنوح» والتطبيق بيبعت إشعارات مش ظاهرة خالص.
+  Future<bool?> messagesChannelBlocked() async {
+    if (kIsWeb) return null;
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      final channels = await android?.getNotificationChannels();
+      if (channels == null || channels.isEmpty) return null;
+      final ours = channels
+          .where((AndroidNotificationChannel c) => c.id.startsWith(_channelId))
+          .toList();
+      if (ours.isEmpty) return null;
+      return ours.every(
+        (AndroidNotificationChannel c) => c.importance == Importance.none,
+      );
+    } catch (error) {
+      debugPrint('[push-health] channels: $error');
+      return null;
+    }
+  }
+
   // ================= جسر الإشعارات الأصلي =================
 
   Future<void>? _drainingNativeActions;
@@ -297,6 +324,7 @@ class NotificationService with WidgetsBindingObserver {
               );
               await _appliedActions.markApplied(action.actionId);
               await _nativeBridge.ackPendingAction(action.actionId);
+              unawaited(PushHealthLedger.instance.recordReply(ok: false));
               return;
             }
             final queued = await Outbox.instance.enqueue(
@@ -308,6 +336,9 @@ class NotificationService with WidgetsBindingObserver {
               ),
               expectedUserId: uid,
             );
+            // الرد السريع ده هو الطبقة الخامسة: تسجيل النتيجة هنا هو
+            // الدليل الوحيد إن الإجراء شغال فعلًا من الإشعار.
+            unawaited(PushHealthLedger.instance.recordReply(ok: queued));
             if (!queued) return;
           case NativePendingAction.markRead:
             final chat = await repository.loadChat(action.chatId);
@@ -328,7 +359,11 @@ class NotificationService with WidgetsBindingObserver {
             final age = DateTime.now().millisecondsSinceEpoch - action.createdAtMs;
             if (age <= const Duration(minutes: 5).inMilliseconds) {
               final opener = _nativeChatOpener;
-              if (opener == null || !await opener(action.chatId)) return;
+              // «وصلت» = الشاشة فتحت المحادثة فعلًا. لو القفل مقفول أو
+              // المحادثة مش موجودة، الفتح ما حصلش وبنقول كده.
+              final reached = opener != null && await opener(action.chatId);
+              unawaited(PushHealthLedger.instance.recordOpen(reached: reached));
+              if (!reached) return;
             }
           default:
             return;

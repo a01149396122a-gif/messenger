@@ -27,6 +27,7 @@ import '../../domain/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/user_realtime.dart';
 import '../../data/permission_service.dart';
+import '../../data/push_health_ledger.dart';
 import '../../data/push_service.dart';
 import '../../data/status_repository.dart';
 import '../../data/supabase_status_repository.dart';
@@ -345,7 +346,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(IncomingIntentService.instance.bind());
     // روابط المحادثة على الويب: /#/chat/<id> بيفتح المحادثة زي الإشعار.
     _webLinksSub = web_links.WebLinks.instance.opens.listen(
-      (String chatId) => unawaited(_openFromPush(chatId)),
+      (String chatId) =>
+          unawaited(_openFromPush(chatId, fromNotification: false)),
     );
     // دعوة مجموعة على الويب: /#/join/<code> — نفس مسار اللينك الجاي
     // من أندرويد.
@@ -1718,21 +1720,36 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
-  Future<void> _openFromPush(String chatId) async {
+  ///
+  /// [fromNotification] بيفرّق بين دوسة على إشعار ولينك محادثة على الويب:
+  /// الطبقة الرابعة في شاشة التشخيص بتحكي عن الدوسة على الإشعار بس، فلينك
+  /// مايسجّلش فيها دليل نجاح ولا فشل.
+  Future<void> _openFromPush(
+    String chatId, {
+    bool fromNotification = true,
+  }) async {
+    final bool? reached = await _openChatFromPush(chatId);
+    // null = الفتح اتأجّل (التطبيق مقفول) — مش فشل ومش نجاح.
+    if (reached == null || !fromNotification) return;
+    await PushHealthLedger.instance.recordOpen(reached: reached);
+  }
+
+  /// نفس الفتح، بس بيرجّع وصلت ولا لأ. `null` = اتأجّل لحد ما القفل يتفتح.
+  Future<bool?> _openChatFromPush(String chatId) async {
     // والتطبيق مقفول: بنأجّل الفتح لحد ما المستخدم يفتح القفل. الفتح
     // هنا معناه تعليم الرسايل مقروءة، وده مش صح قبل ما يشوفها.
     if (AppLockService.instance.isLocked) {
       _lockedPendingChat = chatId;
-      return;
+      return null;
     }
     final chats = _chats;
     // المحادثة غالبًا موجودة في اللي معانا — بنفتحها على طول.
     if (chats != null) {
       for (final chat in chats) {
         if (chat.id == chatId) {
-          if (!mounted) return;
+          if (!mounted) return false;
           await _open(chat);
-          return;
+          return true;
         }
       }
     }
@@ -1743,11 +1760,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     try {
       chat = await widget.repository.loadChat(chatId);
     } catch (_) {
-      return;
+      return false;
     }
-    if (chat == null) return; // اتشالت أو مش عضو فيها
-    if (!mounted) return;
+    if (chat == null) return false; // اتشالت أو مش عضو فيها
+    if (!mounted) return false;
     await _open(chat);
+    return true;
   }
 
   /// تفعيل كود دعوة من القايمة الفاضية (التطبيق invite-only).

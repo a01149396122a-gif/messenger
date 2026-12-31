@@ -16,6 +16,7 @@ import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notified_log.dart';
 import 'push_diagnostics.dart';
+import 'push_health_ledger.dart';
 import 'push_payload.dart';
 
 /// تسجيل توكن الإشعارات.
@@ -30,6 +31,10 @@ class PushService {
   static final PushService instance = PushService._();
 
   bool _started = false;
+
+  /// اتجرّب تسجيل توكن من الأساس؟ (`false` = التطبيق لسه ما وصلش لشاشة
+  /// المحادثات، فمفيش حاجة نقيسها — مش «مفيش توكن»).
+  bool _attempted = false;
 
   /// مستمعات لازم تتلغي مع unregister، وإلا كل دخول بيضيف مستمع جديد.
   final List<StreamSubscription<dynamic>> _subs = <StreamSubscription<dynamic>>[];
@@ -141,7 +146,16 @@ class PushService {
     ));
   }
 
+  /// آخر توكن اتعامل معاه التطبيق. `null` مع [attempted] = التطبيق حاول
+  /// ومفيش توكن — عيب، مش «مش مقاس».
+  String? get currentToken => _token;
+
+  /// هل جرّبنا نسجّل توكن؟ شاشة التشخيص بتفرّق بيه بين «لسه ما اتحاولناش»
+  /// و«حاولنا وفشلنا».
+  bool get attempted => _attempted;
+
   Future<void> start(String userId, ChatRepository repository) async {
+    _attempted = true;
     // **مش `if (_started) return;`** — ده كان بيخلّي أول حساب بس في العملية
     // هو اللي بيسجّل توكن. لو المستخدم بدّل الحساب من غير ما العملية تتقفل
     // (والخروج مش دايمًا بينادي `unregister`)، الحساب التاني كان يرجع من
@@ -432,6 +446,10 @@ class PushService {
 /// الأعلى ومتسجل في main قبل runApp، وإلا أندرويد مش هيقدر ينادي عليه.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
+  // أول سطر عن قصد: ده الدليل الوحيد إن المعالج اشتغل والتطبيق مقفول.
+  // شاشة التشخيص بتقرا الوقت ده، ولو مفيش صف بتقول «مفيش تنفيذ مسجل»
+  // بدل ما تدّي «تمام» من غير دليل.
+  await PushHealthLedger.instance.recordBackgroundRun();
   // مكالمة واردة والتطبيق مقفول أو في الخلفية: النظام مش بيعرض حاجة لوحده،
   // فبنعرضها إحنا من خلال واجهة المكالمة (شاشة القفل).
   if (message.data['type'] == 'incoming_call') {
