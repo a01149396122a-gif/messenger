@@ -14,6 +14,15 @@ import 'offline_error.dart';
 import 'request_timeout.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
+/// أقل طول لكلمة السر — **سياسة السيرفر**، مش رأي الواجهة.
+///
+/// السيرفر بيرفض أي كلمة سر أقل من ٨ (رسالة Supabase:
+/// `password should be at least 8 characters`). العميل كان بيقول ٦ في
+/// خمس مواضع، فاللي بيكتب ٦ أو ٧ بيعمل بالظبط اللي الرسالة بتقوله
+/// ويفضل مرفوض — من غير ما يعرف ليه. اتقاس على الباك اند الحقيقي:
+/// `123456` و`Audit26` اترفضوا، و`Audit202` عدّى.
+const int kMinPasswordLength = 8;
+
 class AuthService {
   AuthService({SupabaseClient? client}) : _client = client;
 
@@ -482,7 +491,9 @@ class AuthService {
       if (msg.contains('already registered') || msg.contains('already been registered')) {
         return 'الإيميل ده متسجل قبل كده.';
       }
-      if (msg.contains('password should be at least')) return 'كلمة السر قصيرة، خليها ٦ حروف على الأقل.';
+      if (msg.contains('password should be at least')) {
+      return 'كلمة السر قصيرة، خليها $kMinPasswordLength حروف على الأقل.';
+    }
       if (msg.contains('invalid format') || msg.contains('unable to validate email')) {
         return 'صيغة الإيميل مش صحيحة.';
       }

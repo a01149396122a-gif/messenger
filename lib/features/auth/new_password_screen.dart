@@ -124,7 +124,10 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                         ),
                       ),
                       validator: (value) {
-                        if ((value ?? '').length < 6) return 'كلمة السر قصيرة';
+                        if ((value ?? '').length < kMinPasswordLength) {
+                          return 'كلمة السر قصيرة، خليها '
+                              '$kMinPasswordLength حروف على الأقل';
+                        }
                         return null;
                       },
                     ),

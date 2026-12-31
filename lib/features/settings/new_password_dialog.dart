@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/auth_service.dart';
 import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 
@@ -14,7 +15,7 @@ import '../../theme/tokens.dart';
 /// القواعد: الحد الأدنى [minLength]، الحقلين لازم يتطابقوا، والحفظ
 /// متعطّل طول ما فيه حقل فاضي.
 class NewPasswordDialog extends StatefulWidget {
-  const NewPasswordDialog({super.key, this.minLength = 6});
+  const NewPasswordDialog({super.key, this.minLength = kMinPasswordLength});
 
   /// أقل طول مقبول. الرقم ده هو نفس اللي بيتفرض في `_changePassword`.
   final int minLength;
@@ -130,7 +131,7 @@ class _NewPasswordDialogState extends State<NewPasswordDialog> {
 /// يفتح الدايلوج ويرجّع كلمة السر الجديدة، أو `null` لو المستخدم لغى.
 Future<String?> showNewPasswordDialog(
   BuildContext context, {
-  int minLength = 6,
+  int minLength = kMinPasswordLength,
 }) {
   return showAppDialog<String>(
     context: context,

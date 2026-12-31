@@ -597,7 +597,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             decoration: settingsFieldDecoration(
                               context,
                               labelText: 'كلمة السر',
-                              hintText: '٦ حروف على الأقل',
+                              hintText: '٨ حروف على الأقل',
                               // زر العين 48×48 أيقونة 20.
                               suffixIcon: SizedBox(
                                 width: Sizes.touchTargetMin,
@@ -635,8 +635,9 @@ class _SignInScreenState extends State<SignInScreen> {
                               // المرجع، والقيد هنا كان بيمنع الطلب من
                               // الوصول للسيرفر أصلاً لحساب بكلمة سر أقدم
                               // من ٦ حروف.
-                              if (_isSignUp && (v ?? '').length < 6) {
-                                return 'كلمة السر قصيرة';
+                              if (_isSignUp && (v ?? '').length < kMinPasswordLength) {
+                                return 'كلمة السر قصيرة، خليها '
+                                    '$kMinPasswordLength حروف على الأقل';
                               }
                               return null;
                             },

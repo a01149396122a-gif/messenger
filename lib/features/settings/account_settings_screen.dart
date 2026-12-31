@@ -157,8 +157,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Future<void> _changePassword() async {
     final result = await showNewPasswordDialog(context);
     if (!mounted || result == null || result.isEmpty) return;
-    if (result.length < 6) {
-      _toast('كلمة السر قصيرة');
+    if (result.length < kMinPasswordLength) {
+      _toast('كلمة السر قصيرة، خليها $kMinPasswordLength حروف على الأقل');
       return;
     }
     setState(() => _busy = true);

@@ -204,8 +204,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       setState(() => _error = 'الكود ٦ أرقام');
       return;
     }
-    if (password.length < 6) {
-      setState(() => _error = 'كلمة السر الجديدة ٦ حروف على الأقل');
+    if (password.length < kMinPasswordLength) {
+      setState(() => _error =
+          'كلمة السر الجديدة $kMinPasswordLength حروف على الأقل');
       return;
     }
     setState(() {

@@ -60,7 +60,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('new-password')),
-      'secret1',
+      'secret12',
     );
     await tester.enterText(
       find.byKey(const ValueKey<String>('new-password-confirm')),
@@ -122,11 +122,11 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('new-password')),
-      'secret1',
+      'secret12',
     );
     await tester.enterText(
       find.byKey(const ValueKey<String>('new-password-confirm')),
-      'secret1',
+      'secret12',
     );
     await tester.pumpAndSettle();
 
@@ -134,6 +134,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('تغيير كلمة السر'), findsNothing);
-    expect(returned, 'secret1');
+    expect(returned, 'secret12');
   });
 }
