@@ -10286,7 +10286,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// و«إرسال رابط المكالمة» و«مكالمة جماعية جديدة» (مفيش مكالمات جماعية
   /// ولا روابط مكالمات في التطبيق).
   List<PopupMenuEntry<String>> _chatMenuItems() => <PopupMenuEntry<String>>[
-        _menuItem('info', 'معلومات جهة الاتصال'),
+        _menuItem('info',
+            widget.chat.isGroup ? 'معلومات المجموعة' : 'معلومات جهة الاتصال'),
         _menuItem('search', 'بحث'),
         _menuItem('select', 'تحديد الرسائل'),
         const PopupMenuDivider(height: 1),

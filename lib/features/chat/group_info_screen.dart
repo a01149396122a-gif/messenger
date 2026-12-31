@@ -1604,8 +1604,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ),
           GroupRow(
             icon: Icons.verified_user_outlined,
-            title: 'دردشة مشفرة',
-            subtitle: 'إيقاف التشفير',
+            title: 'تشفير النقل',
+            // subtitle اتشال: «إيقاف التشفير» كانت بتوحي بتحكم مفيش،
+            // والضغط بيعرض توضيح بس. نفس اللي اتعمل في chat_info_screen.
             onTap: () => _explain(
               'التشفير',
               'رسايل المحادثة دي متشفّرة أثناء النقل، ومحدش بيقدر يقراها '
