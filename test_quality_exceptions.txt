@@ -144,3 +144,9 @@ test/chat_scroll_measure_cache_test.dart | يتحقق إن ١٢ فريم سكر�
 test/chat_expiring_gate_test.dart | يثبت اتجاهين لبوابة الميديا المنتهية: صفر إعادة حساب للقايمة بدون رسالة منتهية، وإعادة حساب فعلي مع رسالة واحدة — قيم رجوع بس، مفيش فعل واجهة
 test/group_system_text_test.dart | يستدعي systemRowText/isMemberChange على نصوص ثابتة ويقارن الناتج — دالة نصية بحتة، مفيش واجهة ولا حدث.
 test/peer_name_cache_test.dart | يتحقق من حفظ وقراءة أسماء الكاش في SharedPreferences ومن مسار الاسم في CallService — تخزين محلي بحت، مفيش واجهة.
+test/avatar_change_photo_test.dart | يقارن حالة الصورة (مفيش/قديمة/جديدة) بعد استدعاء المنطق مباشرة — مفيش ضغط ولا تنقّل، بيقيس القرار مش الواجهة.
+test/boot_snapshot_auth_retry_test.dart | يصنّف أكواد الخطأ (42501/401) في مسار إعادة المحاولة وقت الإقلاع — منطق حالة بحت، مفيش واجهة.
+test/group_members_cache_test.dart | upsert/قراءة كاش المحادثات والأدوار — تخزين محلي، مفيش واجهة.
+test/link_wrap_test.dart | يقارن النص المعروض باللينك الأصلي (فواصل/بايتات صفرية) — دالة تنسيق نص بحتة.
+test/permanent_send_rejection_test.dart | يصنّف رفض RLS (42501/403) كرفض دائم مقابل مؤقت — منطق تصنيف أخطاء، مفيش واجهة.
+test/status_viewer_canvas_contrast_test.dart | يقيس نسبة تباين ألوان كانفاس العارض — حساب ألوان، مفيش تفاعل.
