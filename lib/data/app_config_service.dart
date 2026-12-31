@@ -172,8 +172,18 @@ class AppConfigService {
     final String role = client.auth.currentSession?.user.role ?? 'anon';
     debugPrint('app_config: role=$role');
     try {
-      final row =
-          await client.from('app_config').select().eq('id', 1).maybeSingle();
+      // أعمدة مسمّاة، مش `select()`:
+      // سياسة `app_config` هي `using (true)` لكل `authenticated` (تدقيق
+      // RLS ٣١ ديسمبر) — يعني أي مستخدم مسجّل بيقرا الصف كله. `select()`
+      // بترجّع **كل** الأعمدة، فأي عمود سرّي يتضاف للجدول بعد كده هيطلع
+      // لكل المستخدمين تلقائيًا. دي الأعمدة اللي `AppConfig.fromJson`
+      // بيقراها بالحرف.
+      final row = await client
+          .from('app_config')
+          .select('latest_build, latest_version, min_supported_build, '
+              'download_url, download_sha256, download_size, release_notes')
+          .eq('id', 1)
+          .maybeSingle();
       if (row == null) return null;
       return AppConfig.fromJson(row);
     } catch (e) {
