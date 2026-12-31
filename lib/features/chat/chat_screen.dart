@@ -820,13 +820,13 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   static const bool kChunkedCacheDecode =
       bool.fromEnvironment('CHUNKED_CACHE_DECODE', defaultValue: true);
 
-  /// الشغل المؤجّل بيمشي لما الشرطين يتحققوا: أول فريم اترسم، واستعلام
-  /// الرسايل طلع. الاتنين مش مضمون ترتيبهم: الاستعلام بيعتمد على الكاش
-  /// (يعني ممكن يتأخر عن الفريم)، والفريم ممكن يتأخر لو الكاش كبير.
   @override
   void _maybeStartDeferred() {
-    if (_deferredStarted || !_firstFramePainted || !_messagesRequested) return;
-    if (!mounted) return;
+    if (_deferredStarted || !_firstFramePainted || !_messagesRequested || !mounted) return;
+    if (!_firstPageArrived) {
+      _deferredWait ??= Timer(const Duration(milliseconds: 1200), _deferredFallback); // design-lint: ok (مهلة، مش حركة)
+      return;
+    }
     _startDeferredWork();
   }
 
