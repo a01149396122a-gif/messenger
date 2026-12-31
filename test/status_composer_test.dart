@@ -404,3 +404,4 @@ int textFieldSemantics(WidgetTester tester) {
 
   visit(root);
   return count;
+}
