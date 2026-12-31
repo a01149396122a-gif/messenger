@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -19,10 +21,16 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('التطبيق بيفتح وأول فريم بيرسم', (WidgetTester tester) async {
-    await app.main();
+    // **مش بنستنى `main()`:** الإقلاع بيعمل تهيئة شبكة/تخزين غير متزامنة
+    // وممكن ما ترجعش أبدًا في بيئة الاختبار — وده بالظبط اللي حصل في
+    // تشغيل المحاكي الرابع: `flutter test exit=124` (الـ`timeout 900` قتله)
+    // بعد ما قعد ١٥ دقيقة على تست واحد.
+    // `runApp` بيتنده جوه `main` قبل أي `await` طويل، فالفريم الأول بيرسم
+    // و`main` بتكمل في الخلفية.
+    unawaited(app.main());
 
-    // الإقلاع فيه شغل شبكة/تخزين غير متزامن: بنسيب فريمات كفاية بدل
-    // `pumpAndSettle` (اللي بيعلّق لو فيه مؤشر تحميل دايم).
+    // الإقلاع فيه شغل غير متزامن: بنسيب فريمات كفاية بدل `pumpAndSettle`
+    // (اللي بيعلّق لو فيه مؤشر تحميل دايم).
     for (int i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 250));
     }
