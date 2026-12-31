@@ -20,6 +20,15 @@ Future<bool> shareMedia({
 
 Future<bool> shareText(String text) async => false;
 
+/// غير الويب: نفس سلوك `shareMedia` — false، والشاشة بتقول السبب.
+Future<bool> shareMediaMultiple({
+  required List<String> paths,
+  required List<String> urls,
+  required List<String> fileNames,
+  String? text,
+}) async =>
+    false;
+
 
 /// غير الويب: مفيش تاب جديد. الزرار مش بيظهر أصلًا (شوف media_viewer).
 Future<bool> openMediaInNewTab(String url) async => false;

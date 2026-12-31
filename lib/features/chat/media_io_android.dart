@@ -122,6 +122,28 @@ Future<bool> shareMedia({
 }) =>
     _android.share(path: filePath, fileName: fileName, text: text);
 
+
+/// مشاركة أكتر من ملف. لو القناة ما عندهاش `shareMediaMultiple` (نسخة
+/// APK قديمة أو Kotlin مش متصرّف) بترجّع `false` — واللي بينادي بيرجع
+/// للمسار القديم (ملف واحد) ومعاه رسالة واضحة، مش بيسيب المستخدم في نص
+/// الطريق.
+Future<bool> shareMediaMultiple({
+  required List<String> paths,
+  required List<String> urls,
+  required List<String> fileNames,
+  String? text,
+}) async {
+  if (!_supported || paths.isEmpty) return false;
+  if (paths.length < 2) {
+    return share(path: paths.first, fileName: fileNames.first, text: text);
+  }
+  return _call('shareMediaMultiple', <String, Object?>{
+    'paths': paths,
+    'names': fileNames,
+    'text': text,
+  });
+}
+
 Future<bool> shareText(String text) => _android.shareText(text);
 
 

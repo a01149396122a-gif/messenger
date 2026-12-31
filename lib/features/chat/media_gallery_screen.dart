@@ -21,6 +21,7 @@ import '../settings/settings_widgets.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_header.dart';
 import '../../design/widgets/app_menu.dart';
+import 'share_plan.dart';
 import 'media_io_stub.dart'
     if (dart.library.js_interop) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
@@ -234,6 +235,19 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     return null;
   }
 
+  /// الرسايل المحددة بترتيب الاختيار.
+  List<ChatMessage> get _selectedMessages {
+    final List<ChatMessage> out = <ChatMessage>[];
+    for (final String id in _selected) {
+      for (final entry in _loaded.entries) {
+        for (final ChatMessage message in entry.value) {
+          if (message.id == id) out.add(message);
+        }
+      }
+    }
+    return out;
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -246,10 +260,25 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   /// التلاتة اتبعتوا. دعم أكتر من ملف شغل أكبر (`shareMedia` بتاخد ملف
   /// واحد)، فبنقول للمستخدم بدل ما نسكت.
   Future<void> _shareSelected() async {
-    // العدّاد معروف على طول، فالتنبيه بيطلع قبل أي تجهيز للملف: المستخدم
-    // بيعرف إن المشاركة لعنصر واحد من غير ما يستنى تحميل.
-    if (_selected.length > 1) {
-      _toast('المشاركة لعنصر واحد بس — بشارك الأول');
+    // أكتر من عنصر: بنحاول المسار الجديد (ملفات متعددة). لو المنصة مش
+    // داعماه، بنرجع للمسار القديم **ومعاه رسالة واضحة** — مش بنسكت.
+    final SharePlan? plan = SharePlan.from(_selectedMessages);
+    if (plan != null && plan.isMultiple) {
+      final List<String> urls = kIsWeb
+          ? <String>[
+              for (final String p in plan.paths)
+                await MediaService.instance.signedUrl(p),
+            ]
+          : <String>[];
+      if (!mounted) return;
+      final bool ok = await media_io.shareMediaMultiple(
+        paths: plan.paths,
+        urls: urls,
+        fileNames: plan.names,
+      );
+      if (ok) return;
+      if (!mounted) return;
+      _toast('مشاركة أكتر من عنصر مش متاحة هنا — بشارك الأول');
     }
     final path = _firstSelected?.attachmentPath;
     if (path == null) {

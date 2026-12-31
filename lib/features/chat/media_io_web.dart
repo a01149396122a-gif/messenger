@@ -181,6 +181,48 @@ Future<bool> shareMedia({
   return false;
 }
 
+/// مشاركة أكتر من ملف على الويب: `navigator.share({files: [...]})`.
+///
+/// نفس قاعدة `shareMedia` بالحرف: الملف نفسه مش اللينك (لينك موقّع عمره
+/// ١٥ دقيقة، واللي بيستقبله بيفتحه بعد شوية ويلاقيه ميت). بنجيب بايتس كل
+/// عنصر، ولو واحد منهم ما جاش بترجّع `false` — واللي بينادي بيرجع للمسار
+/// القديم ومعاه رسالة، مش بيشارك نص الطقم في السكوت.
+Future<bool> shareMediaMultiple({
+  required List<String> paths,
+  required List<String> urls,
+  required List<String> fileNames,
+  String? text,
+}) async {
+  final navigator = web.window.navigator;
+  if (!navigator.has('share')) return false;
+  if (urls.length < 2) return false;
+  final List<JSAny> files = <JSAny>[];
+  for (int i = 0; i < urls.length; i++) {
+    final String url = urls[i];
+    final Uint8List? bytes = _shareBytes[url] ?? await _fetchBytes(url);
+    if (bytes == null) return false;
+    files.add(web.File(
+      <JSAny>[bytes.toJS].toJS,
+      i < fileNames.length ? fileNames[i] : 'file-$i',
+      web.FilePropertyBag(type: 'application/octet-stream'),
+    ));
+  }
+  try {
+    final data = <String, Object>{
+      'files': files.toJS,
+      if (text != null && text.isNotEmpty) 'text': text,
+    }.jsify();
+    final result = navigator.callMethod<JSAny?>('share'.toJS, data);
+    if (result.isA<JSPromise>()) {
+      await (result as JSPromise).toDart;
+    }
+    return true;
+  } catch (error) {
+    if (error.toString().contains('AbortError')) return true;
+    return false;
+  }
+}
+
 /// الويب: مشاركة نص/لينك عبر `navigator.share`، بنفس قاعدة `shareMedia`.
 Future<bool> shareText(String text) async {
   final navigator = web.window.navigator;
