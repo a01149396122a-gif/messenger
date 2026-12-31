@@ -1,5 +1,5 @@
 {
  "ref": "HEAD",
- "files": "test/wa_chatlist_search_shots_test.dart test/qa_search_links_shots.dart test/settings_shots_test.dart test/file_send_pending_shot_test.dart test/shots/adv_search_bar_shots_test.dart",
- "note": "stability-3"
+ "files": "test/design_pass_shots_test.dart",
+ "note": "fonts-ci-check"
 }
