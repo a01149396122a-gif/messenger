@@ -108,6 +108,42 @@ jobs:
   # البوابة السريعة: تستات اللي استيرادتها بتوصل لملف متغيّر بس.
   # سقف ١٥ دقيقة، والـpush الجديد بيلغي القديم.
   # ============================================================
+  # بوابة ترجمة إلزامية: `flutter analyze` بيفحص **أنواع**، مش بيربط.
+  # كوميت `43ced1c1` عدّى analyze (App lock check = success) وكسر
+  # `:app:compileFlutterBuildDebug` بأخطاء زي `Undefined name '_supported'`
+  # و`String?` مش `String` — والبناء هو اللي مسكهم. البوابة اللي بتقول
+  # «أخضر» وبناء أندرويد مكسور أسوأ من بوابة حمرا.
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: android-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: assembleDebug (ترجمة أندرويد)
+        run: |
+          set -o pipefail
+          # السقف بيطبع آخر ٥٠ سطر قبل ما يقتل: سقف من غير لوج = عمى.
+          timeout 1200 flutter build apk --debug 2>&1 | tee /tmp/build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            echo "::group::آخر ٥٠ سطر من لوج البناء"
+            tail -50 /tmp/build.log
+            echo "::endgroup::"
+          fi
+          exit "$rc"
+
   fast:
     needs: select
     if: needs.select.result == 'success' && needs.select.outputs.mode == 'targeted' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')

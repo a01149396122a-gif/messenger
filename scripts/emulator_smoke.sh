@@ -31,7 +31,7 @@ adb devices | tee "$OUT/devices.txt"
   done
 ) &
 HB=$!
-trap 'kill "$HB" 2>/dev/null || true' EXIT
+trap 'rc=$?; kill "$HB" 2>/dev/null || true; if [ "$rc" -ne 0 ] && [ -f "$OUT/smoke.log" ]; then echo "::group::آخر ٥٠ سطر قبل الخروج ($rc)"; tail -50 "$OUT/smoke.log"; echo "::endgroup::"; fi' EXIT
 
 # --reporter expanded: بنشوف كل خطوة في اللوج مش نقطة بتلف.
 # سقف أقصر: آخر تشغيلين قعدوا ١٣–١٥ دقيقة على نفس العملية (`dart:flutter_tools`)
