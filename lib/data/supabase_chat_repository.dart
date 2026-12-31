@@ -1451,6 +1451,14 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   final Map<String, Future<ProfileCard?>> _profileCardInFlight =
       <String, Future<ProfileCard?>>{};
 
+  /// خطّاف للاختبارات: بدل النداء الحقيقي على `readable_profile_card`.
+  ///
+  /// محاكاة postgrest في تست محتاجة نسخة مطابقة من الـclient الداخلي، وكل
+  /// تحديث بيكسرها. الخطّاف بيسيب الـclient الحقيقي برّه التست، والتست
+  /// بيقيس اللي إحنا عايزينه: النداء اتعمل مرة ولا مرتين. في الإنتاج `null`.
+  @visibleForTesting
+  static Future<Object?> Function(String uid)? debugProfileCardRpc;
+
   @override
   Future<ProfileCard?> profileCard(String uid) {
     if (uid.isEmpty) return Future<ProfileCard?>.value(null);
@@ -1470,7 +1478,10 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   Future<ProfileCard?> _profileCard(String uid) async {
     try {
-      final rows = await _db.rpc('readable_profile_card', params: {'p_user': uid});
+      final hook = SupabaseChatRepository.debugProfileCardRpc;
+      final rows = hook != null
+          ? await hook(uid)
+          : await _db.rpc('readable_profile_card', params: {'p_user': uid});
       if (rows is List && rows.isNotEmpty) {
         return ProfileCard.fromMap(Map<String, dynamic>.from(rows.first as Map));
       }
