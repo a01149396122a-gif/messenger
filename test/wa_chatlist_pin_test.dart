@@ -5,7 +5,6 @@ import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_palette.dart';
-import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/design/widgets/rs_avatar.dart';
