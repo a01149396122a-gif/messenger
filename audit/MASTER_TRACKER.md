@@ -595,6 +595,13 @@ Duration voicePlaybackEnd({Duration? real, required Duration stored}) {
 - **«رسالة النظام من غير اسم»** — غلط على الكود الحالي: `message.dart:304` بيقرا `sender_id`، و`memberById` بحث خطّي. السبب كان نسخة ويب قديمة ناقصة مفاتيح `systemRowText`.
 - **«كسر اللينك بعد `https://`»** — اتصلح فعلًا على ٣٦٤ (مقيس من فريق التجريب).
 - **«الضغط على ملصق في شاشة الحزمة»** — كان حقيقيًا: مفيش `onTap` خالص.
+- **«فهرسين `messages ((metadata ->> 'path'))` ناقصين»** — غلط، واتأكد بالقياس على القاعدة الحيّة:
+  `messages_media_path_idx` و`messages_media_thumb_idx` **موجودين**، و`EXPLAIN` بيقول
+  `Index Scan using messages_media_path_idx … shared hit=3 … Execution Time: 0.193 ms`.
+  الريبو (`patch_125`) بيقول إنهم ناقصين، **والقاعدة هي الصح — الريبو مش مصدر حق عن حالة القاعدة.**
+- **«زرار الكتم معطّل/ميت قبل جهوزية الصوت»** — مش ميت: `CallService.toggleMute`
+  بيقول للمستخدم السبب ويدلّه على «جرّب المايك تاني» اللي موجود فعلًا في الشاشة
+  (`call_screen.dart:460`). **قرار متعمد: يفضل شغال ويشرح** — والتست اتعدّل عليه.
 
 ### دروس اتأكدت بالقياس (مش رأي)
 
