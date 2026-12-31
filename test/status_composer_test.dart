@@ -374,4 +374,34 @@ int textFieldSemantics(WidgetTester tester) {
 
   visit(root);
   return count;
+
+  testWidgets('«معاينة» في وضع الصورة بتشيل أدوات التحرير', (tester) async {
+    // العيب: زرار «معاينة» كان بيقلّب `_previewing` بس شجرة وضع الصورة
+    // مكانتش بتقراه — الزرار ميّت في وضع الصورة.
+    final repository = FakeStatusRepository();
+    final media = StatusMediaBytes(
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      ),
+      name: 'صورة.png',
+      mime: 'image/png',
+    );
+    await pumpComposer(tester, repository,
+        pickMedia: ({bool video = false}) async => media);
+    await tester.tap(find.byTooltip('إضافة صورة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byTooltip('استبدال الملف'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('معاينة'));
+    await tester.pump();
+    expect(find.byTooltip('استبدال الملف'), findsNothing,
+        reason: 'المعاينة بتخفي أدوات التحرير');
+    expect(find.byType(TextField), findsNothing);
+
+    await tester.tap(find.byTooltip('معاينة'));
+    await tester.pump();
+    expect(find.byTooltip('استبدال الملف'), findsOneWidget,
+        reason: 'الرجوع من المعاينة بيرجّع الأدوات');
+  });
 }

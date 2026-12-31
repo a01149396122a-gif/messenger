@@ -671,7 +671,11 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             ),
           ),
         ),
-        Padding(
+        // **المعاينة في وضع الصورة كانت زرار ميّت**: `_previewing` بيتقلّب
+        // بس الشجرة في وضع الصورة مكانتش بتقراه، فالزرار مبيعملش أي حاجة
+        // ظاهرة. المعاينة = الميديا لوحدها من غير أدوات التحرير.
+        if (!_previewing)
+          Padding(
           padding: const EdgeInsets.fromLTRB(
               Space.u12, Space.u8, Space.u12, Space.u12),
           child: Row(
