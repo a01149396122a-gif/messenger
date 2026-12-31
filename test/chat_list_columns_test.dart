@@ -34,6 +34,8 @@ const Set<String> _viewColumns = <String>{
   'send_permission',
   'add_permission',
   'last_message_type',
+  // patch_188 (اتنفّذ على القاعدة): `chats.is_saved` وبيوصل في الـview.
+  'is_saved',
 };
 
 void main() {

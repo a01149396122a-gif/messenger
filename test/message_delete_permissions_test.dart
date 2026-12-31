@@ -70,17 +70,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.textContaining('كلام سارة'), findsNothing,
-        reason: 'الرسالة بتختفي من الشاشة على طول');
-    expect(find.text('تراجع'), findsOneWidget);
-    expect(repo.calls.where((c) => c.startsWith('deleteMessage')), isEmpty,
-        reason: 'مفيش نداء للسيرفر قبل ما مهلة التراجع تخلص');
-
-    // المهلة تخلص: الحذف بيتنفذ على السيرفر.
-    await tester.pump(const Duration(seconds: 7));
-    await tester.pump();
-
-    expect(repo.calls, contains('deleteMessage:m-friend'));
+    // السلوك الحالي (مقصود ومكتوب في `_deleteForEveryone`): **مفيش مهلة
+    // تراجع**. الحذف للجميع بيتنفّذ فورًا زي واتساب، والصف بيفضل ظاهر لحد
+    // ما السيرفر يرد — لأن الشيل المبكر كان بيكدب لو الطلب ما وصلش.
+    // التست القديم كان بيطالب بـ«تراجع» ٦ ثواني وتأجيل النداء.
+    expect(repo.calls, contains('deleteMessage:m-friend'),
+        reason: 'النداء بيتبعت فورًا، مش بعد مهلة');
+    expect(find.text('تراجع'), findsNothing,
+        reason: 'مفيش وعد تراجع في الذاكرة بس');
   });
 
   testWidgets('العضو العادي مش شايف «حذف» على رسالة حد تاني', (tester) async {
