@@ -229,6 +229,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   static String _webKey(String path, String? bucket) =>
       bucket == null ? path : '$bucket|$path';
 
+  /// عدد محاولات جلب اللينك الموقّع قبل ما نقول للمستخدم «تعذّر التحميل».
+  ///
+  /// العيب اللي الرقم ده بيقفله: أول ما الرسالة تظهر، `signedUrl` بترجع null
+  /// (الجلسة لسه بتترمّم، أو الـRPC لسه في السكة)، و`_load` كانت ترجّع
+  /// مصدر فاضي — وده كان بيترجم فورًا لمربع «صورة مكسورة» ~٤ ثواني قبل
+  /// اللودر والفريم. المستخدم بيشوف «التطبيق فشل» في كل رسالة ميديا.
+  /// المحاولة التانية بتخلي الحالة «بيحمّل» (لودر) لحد ما يبقى فيه فشل
+  /// حقيقي.
+  static const int signedUrlAttempts = 2;
+  static const Duration signedUrlRetryDelay =
+      Duration(milliseconds: 400); // design-lint: ok (مهلة شبكة، مش حركة)
+
   Future<String?> _webUrl(String path, String? bucket) async {
     _registerClearOnce();
     final key = _webKey(path, bucket);
@@ -236,7 +248,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     if (cached != null && !cached.expired) {
       return cached.url;
     }
-    final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
+    final String? url = await signedUrlWithRetry(_signedUrl, path, bucket);
     if (url != null) {
       // سقف قبل الإضافة: أقدم مدخل بيمشي الأول.
       while (_webUrls.length >= maxCachedWebUrls) {
@@ -251,6 +263,38 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       );
     }
     return url;
+  }
+
+  /// اللينك الموقّع مع محاولة تانية قبل الاستسلام.
+  ///
+  /// مفصولة عن النداء نفسه عشان الاختبار يثبت السلوك (محاولة أولى فاضية ←
+  /// محاولة تانية) من غير شبكة ولا متصفح.
+  @visibleForTesting
+  static Future<String?> signedUrlWithRetry(
+    Future<String?> Function(String path, String? bucket) call,
+    String path,
+    String? bucket, {
+    int attempts = signedUrlAttempts,
+    Duration delay = signedUrlRetryDelay,
+  }) async {
+    String? url;
+    for (var attempt = 1; attempt <= attempts; attempt++) {
+      url = await call(path, bucket);
+      if (url != null && url.isNotEmpty) return url;
+      if (attempt < attempts) await Future<void>.delayed(delay);
+    }
+    return url;
+  }
+
+  /// نداء اللينك الموقّع. `@visibleForTesting` عشان الاختبار يقدر يحقن
+  /// فشل أول محاولة ونجاح التانية من غير شبكة ولا جلسة.
+  @visibleForTesting
+  static Future<String?> Function(String path, String? bucket)? debugSignedUrl;
+
+  Future<String?> _signedUrl(String path, String? bucket) {
+    final override = debugSignedUrl;
+    if (override != null) return override(path, bucket);
+    return MediaService.instance.signedUrl(path, bucketId: bucket);
   }
 
   // Stickers are part of the existing sticker picker, not message attachments.
