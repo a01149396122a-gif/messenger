@@ -223,6 +223,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// الشبكة: أول ما النت يرجع بنحاول نبعت المستني فورًا، مش نستنى المؤقت.
   StreamSubscription<bool>? _networkSub;
   Timer? _changesDebounce;
+
+  /// فيه تغييرات اتأجلت والشات كان مفتوح. بتستهلكها أول قراءة ناجحة
+  /// للقايمة — مش مؤقت بيلف.
+  bool _changesPending = false;
   StreamSubscription<Map<String, dynamic>>? _messageChanges;
   StreamSubscription<Map<String, dynamic>>? _chatListChanges;
   StreamSubscription<String>? _reconnections;
@@ -476,6 +480,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _scheduleChatChanges() {
     _changesDebounce?.cancel();
+    // أي حدث جديد معناه إن القايمة بقت ظاهرة (أو الشات اتقفل) — التحديث
+    // المؤجل بقى مش محتاج علم.
+    _changesPending = false;
     // ١٫٥ ثانية مش ٢٥٠ مللي: الرد على كل رسالة كان بيبعت قراءة صف
     // للمحادثة دي (`chat_list?...&id=eq.`)؛ النافذة الأطول بتجمّع دفعة
     // الرسايل المتتابعة في قراءة واحدة.
@@ -499,10 +506,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         NotificationService.instance.activeChatId != null) {
       // مش بنفضّي المجموعة: التحديث بيتأجل مش بيتشال. الرجوع بيعمل
       // `_load(silent: true)`، وأي حدث جديد بعد الرجوع بيلقط الباقي.
-      // وكمان بنعيد الجدولة: لو الشات اتقفل وما جاش حدث جديد، التحديث
-      // المؤجل كان بيفضل مستني للأبد. المحاولة نفسها محلية (بترجع من فوق
-      // قبل أي شبكة) فمفيش طلب زيادة.
-      _scheduleChatChanges();
+      //
+      // **مفيش إعادة جدولة.** المحاولة الأولى كانت بتعيد الجدولة كل ١٫٥
+      // ثانية، فشات مفتوح ساعة = ٢٤٠٠ دورة مؤقت (محلية، بس مؤقت بيلف
+      // للأبد)، وأي تست بيفتح شات ويسيبه بيكسر `!timersPending`. بدلها
+      // علم واحد: التحديث مستحق، واللي بيستهلكه هو أول حدث جديد أو
+      // الرجوع للقايمة — وده بيحصل أصلًا في `_load(silent: true)`.
+      _changesPending = true;
       return;
     }
     _applyingChanges = true;
@@ -1952,6 +1962,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     } finally {
       if (generation == _fullLoadGeneration) {
         _fullLoadInFlight = false;
+        // القراءة الكاملة دي شالت اللي كان مستحق: التحديث المؤجل اللي
+        // اتسجّل والشات مفتوح (شوف `_applyChatChanges`) بيتستهلك هنا —
+        // مفيش مؤقت بيلف، ومفيش طلب زيادة.
+        _changesPending = false;
         if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
       }
     }
