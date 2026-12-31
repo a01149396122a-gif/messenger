@@ -523,11 +523,30 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   ],
                 ),
               ),
-            Expanded(child: _pad(context)),
-                // سطر الأزرار يثبت على حافة الشاشة بهامش ثابت؛ النسبة
-                // القديمة كانت تسيبه عائمًا كل ما الشاشة طولت.
-                // المواصفة: حشوة أفقية sm–md (12) ورأسية u12.
-            _actions(context),
+            // اللوحة وسطر الأزرار في نفس العمود: الزرار ملزوق تحت آخر صف
+            // بمسافة u16، والفراغ الباقي كله بينزل تحت الزرار بدل ما
+            // يتحشر بين اللوحة والزرار (كان بيعمل ~٢٩٠px فراغ على ٤١٢).
+            Expanded(
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  // سطر الأزرار ارتفاعه ثابت (دايرة 48 + حشوة u16 فوق وتحت)،
+                  // فبنطرحه من المساحة المتاحة قبل ما نوزّع الصفوف.
+                  final double rowHeight = ((constraints.maxHeight -
+                              _actionsHeight) /
+                          CallTokens.dialpadRows)
+                      .clamp(0.0, CallTokens.dialpadKeyHeight);
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: <Widget>[
+                      _pad(context, rowHeight),
+                      _actions(context),
+                      // الفراغ الفاضي تحت الزرار، مش بين الزرار واللوحة.
+                      const Spacer(),
+                    ],
+                  );
+                },
+              ),
+            ),
           ],
         ),
           ),
@@ -591,54 +610,48 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     );
   }
 
-  Widget _pad(BuildContext context) {
-    // صفوف بارتفاع ثابت 88dp — نفس `DialpadButton` في الـAPK. استخدمت
-    // Column بدل GridView عشان الارتفاع يفضل 88 بالظبط مش بيتوزّع على
-    // المساحة الفاضية.
+  /// ارتفاع سطر الأزرار: دايرة الاتصال 48dp + حشوة u16 فوق وتحت.
+  static const double _actionsHeight = CallTokens.dialerKeyCircle + 32;
+
+  Widget _pad(BuildContext context, double rowHeight) {
+    // صفوف بارتفاع ثابت 88dp — نفس `DialpadButton` في الـAPK. الارتفاع
+    // بييجي محسوب من الأب (المتاح ناقص سطر الأزرار) عشان الزرار يلزق
+    // تحت آخر صف، والقياس نفسه ما اتغيّرش.
     // الأرقام لازم تفضل 1-2-3 من الشمال لليمين مهما كانت لغة الواجهة:
     // الذاكرة العضلية للمستخدم مبنية على الترتيب ده، وفي RTL كان بيطلع
     // 3-2-1 وده بيكسر الاتصال من اللوحة.
-    // الارتفاع المثالي 88dp، لكن لو الشاشة قصيرة (بعد حقل 26% وصف
-    // الأزرار 90%) الصفوف بتقصر بالتساوي بدل ما تعمل overflow.
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double rowHeight =
-            (constraints.maxHeight / CallTokens.dialpadRows)
-                .clamp(0.0, CallTokens.dialpadKeyHeight);
-        return Directionality(
-          textDirection: TextDirection.ltr,
-          child: Column(
-      // الصفوف بتلزق في القاع جنب زرار الاتصال: كانت بتفضل فوق وتسيب
-      // فراغ ميت كبير بين آخر صف والزرار على أي شاشة أطول من اللوحة.
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: <Widget>[
-        for (int row = 0; row < CallTokens.dialpadRows; row++)
-          SizedBox(
-            height: rowHeight,
-            child: Row(
-              children: <Widget>[
-                for (int col = 0; col < CallTokens.dialpadCols; col++)
-                  Expanded(
-                    key: Key(
-                        'dial-key-${_letters[row * CallTokens.dialpadCols + col][0]}'),
-                    child: _DialKey(
-                      digit: _letters[row * CallTokens.dialpadCols + col][0],
-                      letters: _letters[row * CallTokens.dialpadCols + col][1],
-                      onTap: () =>
-                          _append(_letters[row * CallTokens.dialpadCols + col][0]),
-                      onLongPress:
-                          _letters[row * CallTokens.dialpadCols + col][0] == '0'
-                              ? _longPressZero
-                              : null,
+    // الارتفاع المثالي 88dp، لكن لو الشاشة قصيرة الصفوف بتقصر بالتساوي
+    // بدل ما تعمل overflow.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: <Widget>[
+          for (int row = 0; row < CallTokens.dialpadRows; row++)
+            SizedBox(
+              height: rowHeight,
+              child: Row(
+                children: <Widget>[
+                  for (int col = 0; col < CallTokens.dialpadCols; col++)
+                    Expanded(
+                      key: Key(
+                          'dial-key-${_letters[row * CallTokens.dialpadCols + col][0]}'),
+                      child: _DialKey(
+                        digit: _letters[row * CallTokens.dialpadCols + col][0],
+                        letters: _letters[row * CallTokens.dialpadCols + col][1],
+                        onTap: () => _append(
+                            _letters[row * CallTokens.dialpadCols + col][0]),
+                        onLongPress:
+                            _letters[row * CallTokens.dialpadCols + col][0] == '0'
+                                ? _longPressZero
+                                : null,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-      ],
-          ),
-        );
-      },
+        ],
+      ),
     );
   }
 
@@ -819,11 +832,42 @@ class _DialerTabs extends StatelessWidget {
   static const double _tabLabelSize = 15;
   static const double _tabIndicator = 3;
 
+  /// أرضية حجم خط التاب. التلات تابات بيتوزّعوا بالتساوي، ولو النص مش
+  /// داخل الحاجة بتصغّر لحد 11sp وبعدها بس بتقصّر. 11sp أصغر من نص
+  /// واتساب، بس لسه مقروء — أقل من كده مش مقروء، وساعتها القص أهون.
+  static const double _tabLabelMin = 11;
+  static const double _tabLabelPad = 4;
+
   static const List<String> _labels = <String>[
     'المفتاح',
     'الأحدث',
     'جهات الاتصال',
   ];
+
+  /// أكبر حجم خط (≤ [_tabLabelSize]) بيدخل [label] في [maxWidth] من غير
+  /// قص. القياس بـ`TextPainter` بنفس `textScaler` بتاع النظام وبنفس
+  /// [style] اللي هيتكتب بيها (عيلة الخط والوزن)، عشان التكبير (١.٣)
+  /// يتحسب قبل ما نقرر — مش بعد ما النص يتقصّر.
+  static double _labelSize(
+    BuildContext context,
+    String label,
+    double maxWidth,
+    TextStyle style,
+  ) {
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    for (double size = _tabLabelSize; size > _tabLabelMin; size -= 0.5) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: label, style: style.copyWith(fontSize: size)),
+        textDirection: TextDirection.rtl,
+        maxLines: 1,
+        textScaler: scaler,
+      )..layout();
+      final bool fits = painter.width <= maxWidth;
+      painter.dispose();
+      if (fits) return size;
+    }
+    return _tabLabelMin;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -831,45 +875,67 @@ class _DialerTabs extends StatelessWidget {
     return Container(
       height: _tabsHeight,
       color: c.surface,
-      child: Row(
-        children: <Widget>[
-          for (int i = 0; i < _labels.length; i++)
-            Expanded(
-              child: InkWell(
-                key: Key('dialer-tab-$i'),
-                onTap: () => onChanged(i),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          _labels[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: _tabLabelSize,
-                            fontWeight: i == index
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: i == index
-                                ? c.textPrimary
-                                : c.textSecondary,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // كل تاب بياخد تلت العرض بالتساوي، والنص بياخد اللي فاضل بعد
+          // الحشوة. على ٣٢٠ مع تكبير ١.٣ «جهات الاتصال» كان بيتقصّر
+          // لـ«جهات ال...»؛ دلوقتي الخط بيصغّر الأول (لحد [_tabLabelMin]).
+          final double slotWidth = constraints.maxWidth / _labels.length;
+          final double labelWidth = slotWidth - _tabLabelPad * 2;
+          return Row(
+            children: <Widget>[
+              for (int i = 0; i < _labels.length; i++)
+                Expanded(
+                  child: InkWell(
+                    key: Key('dialer-tab-$i'),
+                    onTap: () => onChanged(i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        Expanded(
+                          child: Center(
+                            child: Builder(
+                              builder: (BuildContext context) {
+                                // الستايل الافتراضي (جواه عيلة الخط) + وزن
+                                // ولون التاب، والقرار على الحجم بنفس الستايل.
+                                final TextStyle style =
+                                    DefaultTextStyle.of(context).style.merge(
+                                  TextStyle(
+                                    fontWeight: i == index
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: i == index
+                                        ? c.textPrimary
+                                        : c.textSecondary,
+                                  ),
+                                );
+                                return Text(
+                                  _labels[i],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: style.copyWith(
+                                    fontSize: _labelSize(context, _labels[i],
+                                        labelWidth, style),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                         ),
-                      ),
+                        // الخط تحت التاب النشط.
+                        Container(
+                          height: _tabIndicator,
+                          width: double.infinity,
+                          color: i == index ? c.primary : Colors.transparent,
+                        ),
+                      ],
                     ),
-                    // الخط تحت التاب النشط.
-                    Container(
-                      height: _tabIndicator,
-                      width: double.infinity,
-                      color: i == index ? c.primary : Colors.transparent,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

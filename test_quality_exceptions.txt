@@ -142,3 +142,5 @@ test/voice_mic_denied_test.dart | تست وحدات على مسار إذن ال�
 test/link_text_test.dart | تست وحدات على splitLinks(): تقسيم نص لروابط — دالة نقية، مفيش ودجت ولا فعل واجهة.
 test/chat_scroll_measure_cache_test.dart | يتحقق إن ١٢ فريم سكرول مابيعملوش إعادة بناء قايمة ولا لفّة autoplay لكل فريم، وإن قياس النص بيتخزّن في الكاش — قيم رجوع بس، مفيش فعل واجهة
 test/chat_expiring_gate_test.dart | يثبت اتجاهين لبوابة الميديا المنتهية: صفر إعادة حساب للقايمة بدون رسالة منتهية، وإعادة حساب فعلي مع رسالة واحدة — قيم رجوع بس، مفيش فعل واجهة
+test/group_system_text_test.dart | يستدعي systemRowText/isMemberChange على نصوص ثابتة ويقارن الناتج — دالة نصية بحتة، مفيش واجهة ولا حدث.
+test/peer_name_cache_test.dart | يتحقق من حفظ وقراءة أسماء الكاش في SharedPreferences ومن مسار الاسم في CallService — تخزين محلي بحت، مفيش واجهة.
