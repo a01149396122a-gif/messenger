@@ -84,8 +84,8 @@ class _LivingBorderState extends State<LivingBorder>
   /// في نص الدورة.
   void _sync() {
     if (_shouldRun && Fx.continuous) {
-      if (!_rot.isAnimating) _rot.repeat();
-      if (!_breath.isAnimating) _breath.repeat();
+      if (!_rot.isAnimating) _rot.repeat(); // design-polish: ok (لمعان/تنفّس متكرر بطلب عبدالله — 0013/0014)
+      if (!_breath.isAnimating) _breath.repeat(); // design-polish: ok (لمعان/تنفّس متكرر بطلب عبدالله — 0013/0014)
     } else if (_shouldRun) {
       if (!_rot.isAnimating) _rot.forward(from: 0);
       if (!_breath.isAnimating) _breath.forward(from: 0);

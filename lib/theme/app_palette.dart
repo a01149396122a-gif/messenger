@@ -435,7 +435,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     badge: Color(0xFF00B58E),
     link: Color(0xFF35D6B2),
     wallpaper: Color(0xFF070A0D),
-    doodleTint: Color(0x00FFFFFF),
+    doodleTint: Color(0x0AFFFFFF),
     extra: Color(0xFF0B1116),
   );
 

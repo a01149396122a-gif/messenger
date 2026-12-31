@@ -62,7 +62,7 @@ class _LaserProgressBarState extends State<LaserProgressBar>
 
   void _sync() {
     if (_shouldRun) {
-      if (!_c.isAnimating) _c.repeat();
+      if (!_c.isAnimating) _c.repeat(); // design-polish: ok (لمعان/تنفّس متكرر بطلب عبدالله — 0013/0014)
     } else {
       if (_c.isAnimating) _c.stop();
       _c.value = 0;

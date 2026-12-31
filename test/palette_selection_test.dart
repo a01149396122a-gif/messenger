@@ -75,7 +75,9 @@ void main() {
 
     // إعادة تشغيل: الحالة بترجع للافتراضي والتحميل بيقرا المحفوظ.
     PaletteStore.reset();
-    expect(PaletteStore.current.value.name, 'waDark');
+    // الافتراضي اتغيّر لـluxury (palette_store.dart:19) — التست بيثبت إن
+    // إعادة التشغيل بترجّع الافتراضي، مش إن الافتراضي اسمه waDark.
+    expect(PaletteStore.current.value.name, 'luxury');
     await PaletteStore.load();
     expect(PaletteStore.current.value.name, 'imperialOled',
         reason: 'التحميل عند بدء التطبيق لازم يرجّع اختيار المستخدم');

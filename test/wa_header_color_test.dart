@@ -10,6 +10,7 @@ import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/design/widgets/app_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -173,9 +174,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
   setUp(() {
+    // الباليت الافتراضية بقت luxury (palette_store.dart:19) — والتست ده بيقيس
+    // علاقة واتساب (هيدر = لون ورق الشات) على waDark. بنثبّت الباليتة صراحةً
+    // بدل ما نعتمد على الافتراضي، فالعلاقة تفضل متحققة مهما اتغيّر الافتراضي.
+    PaletteStore.current.value = AppPalette.waDark;
     SharedPreferences.setMockInitialValues(<String, Object>{
       'battery_exemption_prompt_v1': true,
     });
+  });
+
+  tearDown(() {
+    // ما نسرّبش الباليتة لباقي الملفات في نفس الـisolate.
+    PaletteStore.current.value = AppPalette.luxury;
   });
 
   testWidgets('هيدر الشات بلون ورق الشات مش لون أعلى', (WidgetTester tester) async {

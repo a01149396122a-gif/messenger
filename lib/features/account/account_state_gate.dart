@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/settings/timeouts.dart';
 import '../../data/account_state.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
@@ -53,7 +54,7 @@ class _AccountStateGateState extends State<AccountStateGate> {
         try {
           await auth.onAuthStateChange
               .firstWhere((AuthState e) => e.session != null)
-              .timeout(const Duration(seconds: 20));
+              .timeout(Timeouts.sessionWait);
         } catch (_) {
           return;
         }
