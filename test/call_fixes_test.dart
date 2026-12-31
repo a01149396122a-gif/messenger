@@ -103,15 +103,15 @@ void main() {
           onOpenSettings: () {},
           onClose: () {},
         ));
+    // قرار متعمد (٣١ ديسمبر): الزرار **مش** بيتقفل قبل جهوزية التراك.
+    // الضغط بيوصل لـ`CallService.toggleMute` اللي بيقول للمستخدم بالحرف
+    // «المايك مش شغال في المكالمة دي — دوس جرّب المايك تاني»، والزرار اللي
+    // بيقوله موجود فعلًا في نفس الشاشة. زرار مقفول من غير سبب أوضح بصريًا
+    // وأسوأ من زرار بيشرح — وميترجعش للسلوك القديم بالغلط.
     await tester.tap(find.byIcon(Icons.mic_rounded));
     await tester.pump();
-    expect(muted, isFalse, reason: 'الزرار معطّل لحد ما الصوت يجهز');
-    final InkWell ink = tester.widget<InkWell>(find
-        .ancestor(
-            of: find.byIcon(Icons.mic_rounded).first,
-            matching: find.byType(InkWell))
-        .first);
-    expect(ink.onTap, isNull);
+    expect(muted, isTrue,
+        reason: 'الضغطة بتوصل للخدمة اللي بتشرح السبب، مش بتضيع');
   });
 
   testWidgets('F4 باد جوّه المكالمة بيفتح وبياخد أرقام',
