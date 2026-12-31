@@ -328,12 +328,63 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   // ================= بروفايل =================
 
+  /// قراءات الإقلاع الأربعة في نداء واحد (`boot_extras`، patch_185).
+  ///
+  /// النداء بيتبعت مرة واحدة للجلسة، وأول واحد محتاجه بيبدأه: البروفايل،
+  /// أو المحظورين، أو إعدادات الخصوصية. مفيش نداء زيادة لو الدالة مش
+  /// موجودة على القاعدة — كل مستدعي بيرجع لقراءته القديمة زي ما هي.
+  Future<Map<String, dynamic>?>? _bootExtras;
+  String? _bootExtrasUid;
+  /// البروفايل بيتاخد من اللقطة **مرة واحدة بس**: تحديث البروفايل بعد
+  /// أول إطار لازم يروح للسيرفر، مش يقرا نفس اللقطة القديمة.
+  bool _profileFromExtras = false;
+
+  Future<Map<String, dynamic>?> _bootExtrasOnce() {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return Future<Map<String, dynamic>?>.value(null);
+    if (_bootExtrasUid != me) {
+      _bootExtrasUid = me;
+      _bootExtras = _fetchBootExtras();
+      _profileFromExtras = false;
+    }
+    return _bootExtras!;
+  }
+
+  Future<Map<String, dynamic>?> _fetchBootExtras() async {
+    try {
+      final result = await _db.rpc('boot_extras');
+      final row = (result is List && result.isNotEmpty) ? result.first : result;
+      if (row is! Map) return null;
+      return Map<String, dynamic>.from(row);
+    } catch (e) {
+      // الدالة مش على القاعدة (نسخة أقدم من الترحيل) أو شكل رد غير متوقع:
+      // كل مستدعي بيرجع لقراءته القديمة.
+      if (e is PostgrestException) {
+        if (e.code == 'PGRST202' || e.code == '42883') return null;
+        if (e.message.contains('boot_extras')) return null;
+      }
+      return null;
+    }
+  }
+
   @override
   Future<AppUser?> getProfile(String uid) async {
     // الأعمدة الحساسة (last_seen_at / avatar_url / about) صلاحية قراءتها
     // مسحوبة من `profiles` في patch_060، فبنقراها من `profiles_public`:
     // الـview بتحجب القيمة بـcan_see_profile_field، وصاحب الصورة بيشوفها.
     final own = uid == _db.auth.currentUser?.id;
+
+    // لقطة الإقلاع فيها صفّي أنا كامل (profiles + profiles_public): بتشيل
+    // قراءتين من الإقلاع. مرة واحدة بس — التحديث بعد أول إطار بيروح
+    // للسيرفر.
+    if (own && !_profileFromExtras) {
+      final extras = await _bootExtrasOnce();
+      final mine = extras?['me'];
+      if (mine is Map) {
+        _profileFromExtras = true;
+        return AppUser.fromMap(Map<String, dynamic>.from(mine));
+      }
+    }
 
     final Future<Map<String, dynamic>?> publicRow = _db
         .from('profiles_public')
@@ -1205,6 +1256,16 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    // لقطة الإقلاع فيها صف الخصوصية بتاعي: بتشيل قراءة رابعة من الإقلاع.
+    final extras = await _bootExtrasOnce();
+    final cached = extras?['privacy'];
+    if (cached is Map && cached.isNotEmpty) {
+      final settings = PrivacySettings.fromMap(Map<String, dynamic>.from(cached));
+      PrivacyPresenceCache.instance.updateFrom(settings);
+      unawaited(AutoDownloadSettings.instance
+          .seedFromLegacy(settings.mediaAutoDownload));
+      return settings;
+    }
     final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
     final settings = PrivacySettings.fromMap(row);
     PrivacyPresenceCache.instance.updateFrom(settings);
@@ -1412,6 +1473,13 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     }
   }
 
+  /// `chat_ceilings` مش على القاعدة (نسخة أقدم من patch_186).
+  bool _isMissingChatCeilings(Object error) {
+    if (error is! PostgrestException) return false;
+    if (error.code == 'PGRST202' || error.code == '42883') return true;
+    return error.message.contains('chat_ceilings');
+  }
+
   bool _isMissingMarkChatRead(Object error) {
     if (error is! PostgrestException) return false;
     if (error.code == 'PGRST202' || error.code == '42883') return true;
@@ -1480,6 +1548,28 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<ReceiptCeilings> fetchCeilings(String chatId) async {
+    // نداء واحد بدل اتنين (`chat_ceilings`، patch_186). القيم متحقَّقة
+    // على القاعدة: ٣ محادثات رجّعت نفس أرقام الدالتين القديمتين بالحرف
+    // (٨/٤ · ١/١ · ٣٨/٣٨). لو الدالة مش موجودة بنرجع للمسار القديم.
+    try {
+      final rows = await _db
+          .rpc('chat_ceilings', params: <String, dynamic>{'p_chat': chatId});
+      if (rows is List) {
+        if (rows.isEmpty || rows.first is! Map) {
+          // مش عضو أو المحادثة مش موجودة: نفس نتيجة المسار القديم.
+          return const ReceiptCeilings(delivered: 0, read: 0);
+        }
+        final row = Map<String, dynamic>.from(rows.first as Map);
+        final delivered = (row['delivered'] as num?)?.toInt() ?? 0;
+        final read = (row['read_seq'] as num?)?.toInt() ?? 0;
+        return ReceiptCeilings(
+          delivered: delivered < 0 ? 0 : delivered,
+          read: read < 0 ? 0 : read,
+        );
+      }
+    } catch (e) {
+      if (!_isMissingChatCeilings(e)) rethrow;
+    }
     try {
       final results = await Future.wait<Object?>(<Future<Object?>>[
         _db.rpc('chat_delivery_ceiling', params: <String, dynamic>{'p_chat': chatId}),
@@ -3305,6 +3395,14 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<List<String>> myBlockedIds() async {
+    final extras = await _bootExtrasOnce();
+    final blocked = extras?['blocked'];
+    if (blocked is List) {
+      return <String>[
+        for (final id in blocked)
+          if (id is String) id,
+      ];
+    }
     try {
       final rows = await _db.from('blocked_users').select('blocked_id');
       return <String>[
