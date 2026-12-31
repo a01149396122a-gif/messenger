@@ -26,7 +26,13 @@ class _CountingClient extends http.BaseClient {
     return http.StreamedResponse(
       Stream<List<int>>.value(body),
       200,
-      headers: <String, String>{'content-type': 'application/json'},
+      headers: <String, String>{
+        // postgrest بيقرا الهيدرين دول من كل رد، وغياب `content-range`
+        // كان بيرمي `Null check operator used on a null value` جوه
+        // `postgrest_builder.dart` قبل ما التست يوصل لأي تأكيد.
+        'content-type': 'application/json; charset=utf-8',
+        'content-range': '0-0/0',
+      },
     );
   }
 
