@@ -26,10 +26,12 @@ class GroupNameScreen extends StatefulWidget {
   final String chatId;
   final String currentName;
 
-  /// أقصى طول لاسم المجموعة عند واتساب = ١٠٠ حرف. العدّاد في الفريم
-  /// (`g_074`) رقم واحد «٦٩» = **المتبقي** من ١٠٠، مش الطول. (٢٥ دي حد
-  /// اسم البروفايل، مش اسم المجموعة.)
-  static const int maxLength = 100;
+  /// أقصى طول لاسم المجموعة — **ثابت واحد لكل المسارات**: الإنشاء، قائمة
+  /// ⋮ جوه الشات، وشاشة معلومات المجموعة. قبل كده كان ٢٥ / ٦٠ / ١٠٠.
+  ///
+  /// القيمة ٢٥ بقرار الوالد (مطابقة واتساب). العدّاد في الفريم (`g_074`)
+  /// بيعرض **المتبقي**، مش الطول.
+  static const int maxLength = 25;
 
   static Route<String?> route({
     required ChatRepository repository,
