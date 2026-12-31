@@ -357,23 +357,6 @@ void main() {
     expect(find.byTooltip('استبدال الملف'), findsOneWidget);
     expect(find.byTooltip('شيل الصورة'), findsOneWidget);
   });
-}
-
-/// عدد عقود «حقل نص» في شجرة الوصول الحالية.
-int textFieldSemantics(WidgetTester tester) {
-  final root = tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
-  if (root == null) return 0;
-  var count = 0;
-  void visit(SemanticsNode node) {
-    if (node.getSemanticsData().hasFlag(SemanticsFlag.isTextField)) count++;
-    node.visitChildren((child) {
-      visit(child);
-      return true;
-    });
-  }
-
-  visit(root);
-  return count;
 
   testWidgets('«معاينة» في وضع الصورة بتشيل أدوات التحرير', (tester) async {
     // العيب: زرار «معاينة» كان بيقلّب `_previewing` بس شجرة وضع الصورة
@@ -405,3 +388,19 @@ int textFieldSemantics(WidgetTester tester) {
         reason: 'الرجوع من المعاينة بيرجّع الأدوات');
   });
 }
+
+/// عدد عقود «حقل نص» في شجرة الوصول الحالية.
+int textFieldSemantics(WidgetTester tester) {
+  final root = tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
+  if (root == null) return 0;
+  var count = 0;
+  void visit(SemanticsNode node) {
+    if (node.getSemanticsData().hasFlag(SemanticsFlag.isTextField)) count++;
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(root);
+  return count;
