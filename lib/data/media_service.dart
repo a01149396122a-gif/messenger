@@ -1245,8 +1245,17 @@ class MediaService {
             .createSignedUrl(path, 900);
       }
       final media = await activeMediaStorage.readUrl(path);
+      if (media == null) {
+        // null من غير سبب = مش قادرين نعرف هو سباق جلسة ولا فشل RPC ولا
+        // مسار مش موجود. السطر ده هو اللي بيخلي السبب يتقال في اللوج.
+        debugPrint('[media] signedUrl null (no reason) for $path');
+      }
       return media?.url;
-    } catch (_) {
+    } catch (error) {
+      // الـnull الصامت كان بيخلّي «صورة مكسورة» تظهر من غير أي أثر يقول
+      // ليه. السبب بيتطبع هنا (المسار + نوع الخطأ) وبيرجع null زي الأول
+      // عشان المسارات اللي فوق تفضل شغالة.
+      debugPrint('[media] signedUrl failed for $path → $error');
       return null;
     }
   }
