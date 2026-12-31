@@ -1934,9 +1934,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           onTap: canEdit ? _changePhoto : null,
         ),
         if (canEdit)
+          // ركن صندوق الصورة: برّه الدايرة بفاصل صغير، وجوه الحدود عشان
+          // تفضل قابلة للضغط (نفس قاعدة شارة البروفايل).
           PositionedDirectional(
-            bottom: -Space.u2,
-            end: -Space.u2,
+            bottom: 0,
+            end: 0,
             child: AvatarEditBadge(
               onTap: _changePhoto,
               ringColor: context.colors.surface,

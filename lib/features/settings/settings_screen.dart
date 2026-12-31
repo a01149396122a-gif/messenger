@@ -539,15 +539,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                           // شارة الكاميرا: بتقول إن الصورة قابلة للتغيير
-                          // من غير ما تحتاج تجرب. ٣٢dp مش ٤٨ — الأفاتار
-                          // هنا ٨٤dp، والشارة ٤٨ كانت هتبقى أكتر من نصه.
+                          // من غير ما تحتاج تجرب. ٢٤dp (افتراضي المكوّن)
+                          // وفي ركن الصندوق — برّه الدايرة، مش فوق الصورة.
                           PositionedDirectional(
                             bottom: 0,
                             end: 0,
                             child: AvatarEditBadge(
                               onTap: _openProfile,
                               ringColor: context.colors.surface,
-                              size: Space.u32,
                               tooltip: 'تغيير الصورة',
                             ),
                           ),
