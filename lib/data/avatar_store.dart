@@ -148,7 +148,13 @@ class AvatarStore {
   /// وبنحتفظ بالنتيجة. النداءات المتزامنة بتتجمّع في نفس الـ future.
   Future<String?> resolveUser(String uid) async {
     if (uid.isEmpty) return null;
-    if (_userPaths.containsKey(uid)) return _userPaths[uid];
+    // المسار المعروف بيوقف السؤال — لكن **null مش مسار**. القيمة null
+    // معناها «آخر مرة سألنا كان مفيش صورة»، وممكن يكون الشخص حطّ صورة
+    // بعدها. اعتبارها إجابة نهائية هو اللي كان بيخلي صور الناس ما تظهرش
+    // خالص: القايمة بتتخزن على الجهاز، والشخص يحط صورة، والتطبيق يفضل
+    // يعرض الأيقونة الافتراضية للأبد من غير ما يسأل تاني.
+    final String? known = _userPaths[uid];
+    if (known != null) return known;
     final existing = _inflight[uid];
     if (existing != null) return existing;
     final repository = _repository;
@@ -158,8 +164,11 @@ class AvatarStore {
       try {
         final path = await repository.publicAvatarPath(uid);
         if (scope != _scope) return null;
-        // ممكن الـ realtime يكون وصل أحدث وهي في الطريق
-        if (!_userPaths.containsKey(uid)) {
+        // ممكن الـ realtime يكون وصل أحدث وهي في الطريق — فبنحترم أي مسار
+        // موجود. لكن **null المحفوظ مش مسار**: معناه «آخر مرة كان مفيش
+        // صورة»، فالسؤال اللي جاي لازم يكتب النتيجة الجديدة، وإلا الصورة
+        // الجديدة تضيع والإجابة تفضل null للأبد.
+        if (_userPaths[uid] == null) {
           _userPaths[uid] = path;
           // اللي اتعلم من الشبكة بيتحفظ زي اللي اتعلم من الداتا، عشان
           // الـreload الجاي ما يسألش تاني.
@@ -230,8 +239,17 @@ class AvatarStore {
   }
 
   void _persist() {
-    final String users = jsonEncode(_userPaths);
-    final String chats = jsonEncode(_chatPaths);
+    // بنحفظ المسارات بس. «مفيش صورة» مش حقيقة دائمة: لو اتخزنت، التطبيق
+    // بيفتح تاني ويلاقي null محفوظ فمايسألش السيرفر أبدًا، وصورة الشخص
+    // اللي حطها بعد كده ما تظهرش.
+    final String users = jsonEncode(<String, String>{
+      for (final MapEntry<String, String?> entry in _userPaths.entries)
+        if (entry.value != null) entry.key: entry.value!,
+    });
+    final String chats = jsonEncode(<String, String>{
+      for (final MapEntry<String, String?> entry in _chatPaths.entries)
+        if (entry.value != null) entry.key: entry.value!,
+    });
     _writeChain = _writeChain.then((_) async {
       try {
         final SharedPreferences prefs = await SharedPreferences.getInstance();
