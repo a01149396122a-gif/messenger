@@ -86,7 +86,7 @@ bool isMissingIsSavedColumn(Object error) {
 // **كله** (٤٠٠، كود 42703) لو عمود واحد مش موجود، فطلب `display_name` كان
 // بيضرب `loadChats` بالكامل: شيت التحويل ما بيفتحش، وبانر «حصل خطأ غير
 // متوقع» في مسارات تانية، وترقيم القايمة واقف عند اللي جاله من
-// `boot_snapshot` (١٠ صفوف).
+// `boot_snapshot` (٤٠ صفوف).
 
 class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository {
   SupabaseChatRepository({SupabaseClient? client})
@@ -362,6 +362,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   /// البروفايل بيتاخد من اللقطة **مرة واحدة بس**: تحديث البروفايل بعد
   /// أول إطار لازم يروح للسيرفر، مش يقرا نفس اللقطة القديمة.
   bool _profileFromExtras = false;
+
+  /// إبطال لقطة `boot_extras` بعد أي كتابة بتغيّر محتواها.
+  ///
+  /// اللقطة كانت بتتصفّر بس لما الـuid يتغير، فحظر حد أو تغيير إعداد
+  /// خصوصية جوه الجلسة كان بيسيب `myBlockedIds()` وقايمة الحجب وقيم
+  /// الخصوصية على حالة بداية الجلسة لحد إعادة التشغيل.
+  void _invalidateBootExtras() {
+    _bootExtras = null;
+  }
 
   Future<Map<String, dynamic>?> _bootExtrasOnce() {
     final me = _db.auth.currentUser?.id;
@@ -1342,6 +1351,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
+    _invalidateBootExtras();
     PrivacyPresenceCache.instance.updateFrom(PrivacySettings.fromMap(row));
     unawaited(AutoDownloadSettings.instance
         .seedFromLegacy(PrivacySettings.fromMap(row).mediaAutoDownload));
@@ -3416,6 +3426,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'blocker_id': me,
       'blocked_id': uid,
     });
+    _invalidateBootExtras();
   }
 
   @override
@@ -3427,6 +3438,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         .delete()
         .eq('blocker_id', me)
         .eq('blocked_id', uid);
+    _invalidateBootExtras();
   }
 
   @override
