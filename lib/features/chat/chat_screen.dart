@@ -130,6 +130,7 @@ import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
 import 'contact_info_screen.dart';
+import '../contacts/contacts_discovery.dart';
 import 'poll_bubble.dart';
 import 'poll_create_screen.dart';
 import 'poll_voters_sheet.dart';
@@ -8151,6 +8152,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         uid: uid,
         blocked: _otherBlocked,
         mutedUntil: _flags.mutedUntil,
+        phoneLoader: () => ContactsDiscovery.instance.phoneForUser(uid),
         onToggleBlock: () async {
           await _toggleBlock();
           return _otherBlocked;

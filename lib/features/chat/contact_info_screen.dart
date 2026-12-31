@@ -37,6 +37,7 @@ class ContactInfoScreen extends StatefulWidget {
     this.blocked = false,
     this.onToggleBlock,
     this.phone,
+    this.phoneLoader,
     this.mutedUntil,
     this.now,
   });
@@ -57,6 +58,10 @@ class ContactInfoScreen extends StatefulWidget {
   /// رقم التليفون لو المصدر عنده واحد. فاضي = الصف مش بيترسم.
   final String? phone;
 
+  /// مصدر الرقم وقت الفتح (دفتر الجهاز من الذاكرة). بيرجع null لو مفيش
+  /// رقم — وساعتها الصف مش بيترسم. الرقم ما بيتحفظش هنا خالص.
+  final Future<String?> Function()? phoneLoader;
+
   /// حالة الكتم الحالية من [ChatFlags] — الشاشة اللي فتحتنا هي اللي معاها.
   final DateTime? mutedUntil;
 
@@ -69,6 +74,7 @@ class ContactInfoScreen extends StatefulWidget {
 
 class _ContactInfoScreenState extends State<ContactInfoScreen> {
   ProfileCard? _card;
+  String? _phone;
   bool _blocked = false;
   DateTime? _mutedUntil;
   bool _busy = false;
@@ -77,8 +83,23 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
   void initState() {
     super.initState();
     _blocked = widget.blocked;
+    _phone = widget.phone;
     _mutedUntil = widget.mutedUntil;
     unawaited(_loadCard());
+    unawaited(_loadPhone());
+  }
+
+  Future<void> _loadPhone() async {
+    if ((_phone ?? '').isNotEmpty) return;
+    final loader = widget.phoneLoader;
+    if (loader == null) return;
+    try {
+      final String? phone = await loader();
+      if (!mounted || phone == null || phone.trim().isEmpty) return;
+      setState(() => _phone = phone.trim());
+    } catch (_) {
+      // مفيش دفتر أو الإذن مقفول: الصف ما بيظهرش، والصفحة زي ما هي.
+    }
   }
 
   Future<void> _loadCard() async {
@@ -219,7 +240,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final String? phone = widget.phone?.trim();
+    final String? phone = _phone?.trim();
     final bool hasPhone = phone != null && phone.isNotEmpty;
     return Scaffold(
       appBar: const SettingsAppBar('معلومات جهة الاتصال'),
