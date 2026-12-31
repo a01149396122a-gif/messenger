@@ -121,8 +121,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_gif')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('gif-tile-g1')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    // لوحة الـGIF بتقفل بأنيميشن، **وبلاطة الـGIF نفسها بتحمّل نفس رابط
+    // المعاينة** (`gif_panel.dart:206-208`). القياس قبل ما اللوحة تقفل
+    // بيلاقي اتنين: البلاطة اللي لسه بتختفي، والفقاعة. بنستنى القفل.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const ValueKey<String>('gif-tile-g1')), findsNothing,
+        reason: 'لوحة الـGIF لازم تكون اتقفلت قبل ما نعدّ المعاينات');
 
     final Finder preview = find.byWidgetPredicate(
       (Widget widget) =>
