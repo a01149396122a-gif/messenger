@@ -1073,9 +1073,10 @@ class _CircleButton extends StatelessWidget {
     final Color fillOut = enabled ? fill : fill.withValues(alpha: CallTokens.disabledButtonAlpha);
     final Color fgOut = enabled ? fg : fg.withValues(alpha: CallTokens.disabledButtonAlpha);
 
-    // الاسم تحت الدايرة جزء من الزرار: قبل كده كان للنظر بس، والدوس عليه
-    // مكانش بيعمل حاجة — مساحة ميتة تحت كل زرار مكالمة. الدايرة جواها
-    // InkWell بيعمل الـripple، والـGestureDetector ده بيمسك الاسم.
+    // أيقونة بس، من غير نص تحت الدايرة — زي الـAPK (0x7f0701d3 وما حواليه)
+    // وزي المرجع. النص اللي كان هنا رجع في `9ad62295` وكسر
+    // `wa_call_screen_numbers_test`؛ اتشال تاني في `رجوع عن الريجريشن`.
+    // الاسم لسه بيتقرا لقارئ الشاشة من الـ`Semantics` فوق.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
@@ -1120,24 +1121,6 @@ class _CircleButton extends StatelessWidget {
             ),
           ),
         ),
-        ),
-        // الاسم تحت الدايرة زي واتساب: الدايرة لوحدها مش بتقول الزرار
-        // بيعمل إيه (سهم مقطوع = رفض؟ إلغاء؟). النص مخفي عن قارئ الشاشة
-        // لأن الاسم متحطوط في Semantics فوق أصلًا.
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(top: Space.u8),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: context.texts.bodySmall?.copyWith(
-                color: CallTokens.callStatusText,
-                height: 1.2,
-              ),
-            ),
-          ),
         ),
       ],
       ),
