@@ -1,4 +1,4 @@
 {
  "ref": "HEAD",
- "files": "test/account_gate_v2_test.dart test/audit/account_gate_audit_test.dart test/audit/regression_all_test.dart"
+ "files": "test/push_health_test.dart test/notifications_health_screen_test.dart test/call_media_release_test.dart test/call_fixes_test.dart"
 }
