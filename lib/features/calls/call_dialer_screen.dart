@@ -15,6 +15,9 @@ import '../settings/settings_widgets.dart';
 import 'call_button.dart' show VoiceCall;
 import '../contacts/contacts_store.dart';
 import 'favourites_store.dart';
+import 'call_history_screen.dart';
+import 'call_repository.dart';
+import 'new_call_screen.dart';
 
 /// نتيجة البحث عن رقم: مين صاحبه وأي محادثة نبدأ منها المكالمة.
 class DialerTarget {
@@ -62,7 +65,11 @@ class CallDialerScreen extends StatefulWidget {
     this.favouritesStore,
     this.callFavourite,
     this.clipboard,
+    this.historyRepository,
   });
+
+  /// سجل المكالمات في تاب «الأحدث» — بيتحقن في التست بدل الشبكة.
+  final CallRepository? historyRepository;
 
   /// بيحوّل الرقم المكتوب لهدف مكالمة. الافتراضي: بصمة الرقم → مطابقة
   /// جهات الاتصال → فتح محادثة مباشرة. التست بيحقن نسخته.
@@ -94,6 +101,21 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
   List<AppContact> _matches = const <AppContact>[];
   List<FavouriteCall> _favourites = const <FavouriteCall>[];
   bool _favouriteBusy = false;
+
+  /// تاب شاشة المكالمة الجديدة: 0 المفتاح، 1 الأحدث، 2 جهات الاتصال.
+  int _tab = 0;
+
+  /// التابات اللي اتفتحت مرة واحدة على الأقل: البناء كسول عشان سجل
+  /// المكالمات ما يعملش استعلام وهو مش ظاهر.
+  final Set<int> _opened = <int>{0};
+
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    setState(() {
+      _tab = index;
+      _opened.add(index);
+    });
+  }
 
   /// مفاتيح اللوحة زي الـAPK: `one..nine`, `star`, `zero`, `pound`.
   /// `0` و`*` و`#` من غير سطر حروف (`has_letters=false` في الـAPK).
@@ -300,19 +322,104 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     }
   }
 
+  /// واتساب: وانت بتكتب رقم الزرار بيتحوّل سهم، والسهم بيفتح اختيار
+  /// المكالمة قبل ما يتصل. مكالمات الفيديو مش موجودة في التطبيق أصلاً،
+  /// فمفيش زرار ليها — زرار مش شغال ممنوع.
+  Future<void> _openCallSheet() async {
+    if (_number.isEmpty || _busy) return;
+    final String? action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      builder: (BuildContext sheetContext) {
+        final c = sheetContext.colors;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16, 0, Space.u16, Space.u8),
+                child: Text(
+                  _number,
+                  key: const Key('call-sheet-number'),
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: CallTokens.dialerNumberSize,
+                    fontWeight: FontWeight.w400,
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: const Key('call-sheet-voice'),
+                leading: Icon(Icons.call_rounded, color: c.success),
+                title: const Text('مكالمة صوتية'),
+                onTap: () => Navigator.of(sheetContext).pop('voice'),
+              ),
+              ListTile(
+                key: const Key('call-sheet-cancel'),
+                leading: Icon(Icons.close_rounded, color: c.textSecondary),
+                title: const Text('إلغاء'),
+                onTap: () => Navigator.of(sheetContext).pop(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted || action != 'voice') return;
+    await _call();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      // شريط زي واتساب بالظبط: رجوع + عنوان، مفيش أيقونات زيادة
-      // (`WDSToolbar` في `res/idj.xml`). جهات الاتصال ليها تاب، ونغمة
-      // الرنين في إعدادات المكالمات، والمفضلة من شريط المفضلة تحت الرقم.
+      // شريط زي واتساب: رجوع + عنوان، والتابات تحته زي شاشة «مكالمة
+      // جديدة» في واتساب أندرويد.
       appBar: SettingsAppBar('لوحة الأرقام'),
-      // عمود بعرض أقصى ومتوسّط: على الشاشات العريضة لوحة الأرقام كانت
-      // بتتفرد على العرض كله (٤ أعمدة متباعدة على ١٢٨٠). نفس سقف عمود
-      // النماذج (`Layout.maxWidthForm`).
-      body: Center(
+      body: Column(
+        children: <Widget>[
+          _DialerTabs(index: _tab, onChanged: _selectTab),
+          Expanded(child: _tabBody(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabBody(BuildContext context) {
+    return IndexedStack(
+      index: _tab,
+      children: <Widget>[
+        _keypadBody(context),
+        // «الأحدث» و«جهات الاتصال» بيعيدوا استخدام الشاشتين الموجودتين
+        // جوّه التاب — مش نسخة تانية منهم. والبناء كسول: تاب ما اتفتحش
+        // ما بيتحمّلش، فسجل المكالمات ما بيعملش استعلام وهو مش ظاهر.
+        if (_opened.contains(1))
+          CallHistoryScreen(
+            embedded: true,
+            showBack: false,
+            repository: widget.historyRepository,
+          )
+        else
+          const SizedBox.shrink(),
+        if (_opened.contains(2))
+          NewCallScreen(embedded: true, contacts: widget.contacts)
+        else
+          const SizedBox.shrink(),
+      ],
+    );
+  }
+
+  Widget _keypadBody(BuildContext context) {
+    final c = context.colors;
+    // عمود بعرض أقصى ومتوسّط: على الشاشات العريضة لوحة الأرقام كانت
+    // بتتفرد على العرض كله (٤ أعمدة متباعدة على ١٢٨٠). نفس سقف عمود
+    // النماذج (`Layout.maxWidthForm`).
+    return Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
           child: SafeArea(
@@ -425,8 +532,7 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
         ),
           ),
         ),
-      ),
-    );
+      );
   }
 
   /// شريط المفضلة: أفاتار + اسم، ودوسة واحدة بتبدأ مكالمة.
@@ -556,7 +662,12 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                     color: c.textSecondary,
                   ),
           ),
-          _CallKey(busy: _busy, enabled: _number.isNotEmpty, onTap: _call),
+          _CallKey(
+            busy: _busy,
+            enabled: _number.isNotEmpty,
+            typed: _number.isNotEmpty,
+            onTap: _openCallSheet,
+          ),
           // النجمة: إضافة الرقم للمفضلة. بتظهر بس لما فيه رقم، وبتشتغل
           // بس لما الرقم يتحوّل لحساب حقيقي — مفيش إضافة وهمية.
           SizedBox(
@@ -646,18 +757,23 @@ class _DialKey extends StatelessWidget {
   }
 }
 
-/// زرار الاتصال الأخضر.
+/// زرار الاتصال الأخضر: دايرة تليفون والرقم فاضي، وسهم وانت بتكتب —
+/// زي واتساب، والسهم بيفتح اختيار المكالمة.
 class _CallKey extends StatelessWidget {
   const _CallKey({
     required this.busy,
     required this.enabled,
     required this.onTap,
+    this.typed = false,
   });
 
   final bool busy;
 
   /// الرقم فاضي = الزرار معطّل وباهت، مش زرار فعّال بيرجع بصمت.
   final bool enabled;
+
+  /// فيه رقم مكتوب = سهم بدل دايرة التليفون.
+  final bool typed;
   final VoidCallback onTap;
 
   @override
@@ -677,7 +793,7 @@ class _CallKey extends StatelessWidget {
             width: CallTokens.dialerKeyCircle,
             height: CallTokens.dialerKeyCircle,
             child: Icon(
-              Icons.call_rounded,
+              typed ? Icons.arrow_forward_rounded : Icons.call_rounded,
               size: CallTokens.callIconSize,
               color: enabled
                   ? context.colors.onSuccess
@@ -685,6 +801,75 @@ class _CallKey extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// تابات شاشة «مكالمة جديدة» زي واتساب أندرويد: نص بس، والتاب النشط
+/// تحته خط. نفس نمط تابات معلومات الجروب الموجودة في التطبيق.
+class _DialerTabs extends StatelessWidget {
+  const _DialerTabs({required this.index, required this.onChanged});
+
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  /// مقاسات التابات (اتفاقية واتساب أندرويد: شريط 48dp، نص 15sp، خط 3dp).
+  static const double _tabsHeight = 48;
+  static const double _tabLabelSize = 15;
+  static const double _tabIndicator = 3;
+
+  static const List<String> _labels = <String>[
+    'المفتاح',
+    'الأحدث',
+    'جهات الاتصال',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      height: _tabsHeight,
+      color: c.surface,
+      child: Row(
+        children: <Widget>[
+          for (int i = 0; i < _labels.length; i++)
+            Expanded(
+              child: InkWell(
+                key: Key('dialer-tab-$i'),
+                onTap: () => onChanged(i),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          _labels[i],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: _tabLabelSize,
+                            fontWeight: i == index
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: i == index
+                                ? c.textPrimary
+                                : c.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    // الخط تحت التاب النشط.
+                    Container(
+                      height: _tabIndicator,
+                      width: double.infinity,
+                      color: i == index ? c.primary : Colors.transparent,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

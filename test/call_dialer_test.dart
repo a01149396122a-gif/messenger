@@ -97,6 +97,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('اتصل'));
     await tester.pumpAndSettle();
+    // واتساب: السهم بيفتح اختيار المكالمة الأول، والاتصال بيتم من جوّه.
+    await tester.tap(find.text('مكالمة صوتية'));
+    await tester.pumpAndSettle();
     expect(asked, '15');
     // مفيش مطابقة: رسالة واضحة بدل ما الزرار يعمل حاجة في صمت.
     expect(find.text('مفيش حد على Kokly بالرقم ده'), findsOneWidget);

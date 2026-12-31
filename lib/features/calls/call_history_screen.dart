@@ -11,6 +11,7 @@ import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_fab.dart';
+import '../../design/widgets/app_field.dart';
 import '../../design/widgets/app_header.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart';
@@ -54,7 +55,12 @@ class CallHistoryScreen extends StatefulWidget {
     this.enableNotifications,
     this.favouritesStore,
     this.startCall,
+    this.embedded = false,
   });
+
+  /// الشاشة محطوطة جوّه تاب في شاشة المكالمة الجديدة: مفيش هيدر ولا
+  /// زر عائم (التاب هو اللي بيدير الشريط)، والبحث بينزل فوق القايمة.
+  final bool embedded;
 
   /// سهم الرجوع في الهيدر.
   ///
@@ -827,7 +833,9 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     final searchingText = _query.trim().isNotEmpty;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: SettingsAppBar(
+      appBar: widget.embedded
+          ? null
+          : SettingsAppBar(
         'سجل المكالمات',
         back: widget.showBack,
         // خانة البحث في الهيدر نفسه، زي الإعدادات وقايمة المحادثات.
@@ -878,7 +886,9 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       // نفس الزر العائم بتاع قائمة المحادثات (`AppFab`): قبل كده كان
       // `FloatingActionButton` خام، فكان بياخد لون M3 التلقائي (أخضر
       // باهت) ويطلع بشكل تاني خالص لنفس الدور.
-      floatingActionButton: AppFab(
+      floatingActionButton: widget.embedded
+          ? null
+          : AppFab(
         label: 'لوحة الأرقام',
         icon: Icons.dialpad_rounded,
         onPressed: () => Navigator.of(context).push(
@@ -888,6 +898,22 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       body: DesktopSettingsBody(
         child: Column(
           children: <Widget>[
+            // جوّه تاب مفيش هيدر، فالبحث اللي كان أيقونة في الهيدر بينزل
+            // هنا بنفس الكنترولر والحالة — مش نسخة تانية من البحث.
+            if (widget.embedded)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16, Space.u8, Space.u16, Space.u8),
+                child: AppField(
+                  key: const Key('embedded-history-search'),
+                  controller: _searchController,
+                  hintText: 'دوّر بالاسم أو المعرّف',
+                  leadingIcon: Icons.search,
+                  semanticLabel: 'بحث في المكالمات',
+                  minHeight: Space.u40,
+                  onChanged: _onQueryChanged,
+                ),
+              ),
             if (_notificationsOff && !_bannerDismissed) _notificationsBanner(),
             // المفضلة فوق القايمة، زي واتساب: ناس بنتصل بيهم كتير.
             //

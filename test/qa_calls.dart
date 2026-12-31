@@ -117,6 +117,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('اتصل'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('مكالمة صوتية'));
+    await tester.pumpAndSettle();
     expect(find.text('مفيش حد على Kokly بالرقم ده'), findsOneWidget);
   });
 

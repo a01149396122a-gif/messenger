@@ -98,6 +98,51 @@ void main() {
     }
   });
 
+  // عيب ٥: الزرار كان ثابت دايرة تليفون. واتساب: دايرة تليفون والرقم
+  // فاضي، وسهم وانت بتكتب، والسهم بيفتح اختيار المكالمة قبل ما يتصل.
+  testWidgets('زرار الاتصال بيتحول سهم ويفتح اختيار المكالمة',
+      (WidgetTester tester) async {
+    String? asked;
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: CallDialerScreen(
+        resolve: (String n) async {
+          asked = n;
+          return null;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // فاضي: دايرة تليفون ومفيش سهم.
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing,
+        reason: 'السهم ظاهر والرقم فاضي');
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    // فيه رقم: سهم بدل دايرة التليفون.
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget,
+        reason: 'الزرار فضل دايرة تليفون بعد كتابة رقم');
+    await tester.tap(find.bySemanticsLabel('اتصل'));
+    await tester.pumpAndSettle();
+    // السهم بيفتح الاختيار ومش بيتصل لوحده.
+    expect(asked, isNull, reason: 'السهم اتصل على طول من غير اختيار');
+    expect(find.text('مكالمة صوتية'), findsOneWidget,
+        reason: 'مفيش اختيار مكالمة صوتية في الشيت');
+    expect(find.text('مكالمة فيديو'), findsNothing,
+        reason: 'زرار فيديو من غير مكالمات فيديو = زرار ميت');
+    await tester.tap(find.text('مكالمة صوتية'));
+    await tester.pumpAndSettle();
+    expect(asked, '5', reason: 'الاختيار الصوتي ماوصلش الرقم للمُحلّل');
+  });
+
   // عيب ٦: مفيش عنصر مقصوص على حرف الشاشة.
   testWidgets('كل مفاتيح اللوحة جوّه الشاشة من الشمال واليمين',
       (WidgetTester tester) async {
