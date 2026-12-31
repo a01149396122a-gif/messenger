@@ -61,9 +61,7 @@ ChatMessage _sticker() => ChatMessage(
 
 final Finder _stickerFinder = find.byWidgetPredicate(
   (Widget widget) =>
-      widget is Image &&
-      widget.image is AssetImage &&
-      (widget.image as AssetImage).assetName == _stickerAsset,
+      widget is Image && stickerAssetOf(widget.image)?.assetName == _stickerAsset,
 );
 
 final Finder _pillFinder = find.byWidgetPredicate(
@@ -139,4 +137,12 @@ void main() {
     expect(pill.right - textRect.right, greaterThanOrEqualTo(4),
         reason: 'الحشو الأفقي ضيق على الوقت والتك');
   });
+}
+
+/// الأصل جوه مزوّد الصورة: الملصق بيتفك بحجم الرسم، فالمزوّد بقى
+/// `ResizeImage` حوالين `AssetImage` بدل `AssetImage` مباشرة. بنفك الغلاف
+/// عشان التست يفضل بيقيس «الملصق ده معروض» مش شكل الـwidget.
+AssetImage? stickerAssetOf(ImageProvider provider) {
+  if (provider is ResizeImage) return stickerAssetOf(provider.imageProvider);
+  return provider is AssetImage ? provider : null;
 }

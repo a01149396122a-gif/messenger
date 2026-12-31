@@ -984,7 +984,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         ? Icon(Icons.emoji_emotions_outlined,
             size: Sizes.iconMd, color: context.colors.textSecondary)
         : imagePath.startsWith('assets/')
-            ? Image.asset(imagePath, fit: BoxFit.cover)
+            ? Image(
+                // أيقونة الحزمة ٢٨dp: بلا فك بالمقاس كانت بتفك صورة
+                // الحزمة كاملة لكل تاب ظاهر.
+                image: assetDecoded(
+                  imagePath,
+                  logicalWidth: StickerPanelMetrics.packIconSize,
+                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                ),
+                fit: BoxFit.cover,
+              )
             : CachedMediaImage(
                 path: imagePath,
                 bucket: StickerImportService.bucket,
@@ -1551,19 +1560,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final double imageSide = StickerPanelMetrics.gridCellSide(
       math.min(MediaQuery.sizeOf(context).width, Layout.maxWidthSheet),
     );
-    final int cacheSide = math.max(
-      1,
-      (imageSide * MediaQuery.devicePixelRatioOf(context)).round(),
-    );
-    // على الويب المتصفح هو اللي بيتحكم في الفك، و`ResizeImage` ممنوع هناك.
-    ImageProvider tileImage(ImageProvider raw) => kIsWeb
-        ? raw
-        : ResizeImage(
-            raw,
-            width: cacheSide,
-            height: cacheSide,
-            policy: ResizeImagePolicy.fit,
-          );
+    // حساب واحد لكل صور العرض المحلي في الريبو (`decodedProvider`):
+    // كان الحساب ده مكرّر هنا وفي الفقاعة وأيقونة التاب، وكل واحد بيحسبه
+    // بطريقته. `CachedMediaImage` بيفك بنفسه (وعلى الويب ممنوع تمريره).
+    ImageProvider tileImage(ImageProvider raw) => decodedProvider(
+          raw,
+          logicalWidth: imageSide,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        );
     final String label = index != null && total != null
         ? 'ملصق ${Ar.number(index + 1)} من ${Ar.number(total)}'
         : 'ملصق';

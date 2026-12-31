@@ -6393,8 +6393,16 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           width: boxWidth,
           height: boxHeight,
           child: path.startsWith('assets/')
-              ? Image.asset(
-                  path,
+              ? Image(
+                  // الفك بحجم المربع × كثافة الشاشة، مش بحجم ملف الملصق:
+                  // `width`/`height` على `Image.asset` بيحددوا مكان الرسم
+                  // بس، والملصق كان بيتفك كامل (٥١٢×٥١٢) لكل فقاعة.
+                  image: assetDecoded(
+                    path,
+                    logicalWidth: boxWidth,
+                    logicalHeight: boxHeight,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                  ),
                   width: boxWidth,
                   height: boxHeight,
                   fit: BoxFit.contain,

@@ -51,10 +51,21 @@ class StickerPackPreviewScreen extends StatelessWidget {
                     'من ${Ar.number(pack.stickers.length)}';
                 return RepaintBoundary(
                   child: sticker.path.startsWith('assets/')
-                      ? Image.asset(
-                          sticker.path,
-                          fit: BoxFit.contain,
-                          semanticLabel: label,
+                      ? LayoutBuilder(
+                          builder: (BuildContext context, BoxConstraints c) {
+                            final double side =
+                                c.maxWidth.isFinite ? c.maxWidth : 64;
+                            return Image(
+                              image: assetDecoded(
+                                sticker.path,
+                                logicalWidth: side,
+                                devicePixelRatio:
+                                    MediaQuery.devicePixelRatioOf(context),
+                              ),
+                              fit: BoxFit.contain,
+                              semanticLabel: label,
+                            );
+                          },
                         )
                       : CachedMediaImage(
                           path: sticker.path,

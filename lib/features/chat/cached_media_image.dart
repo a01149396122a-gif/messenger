@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -12,6 +13,45 @@ import '../../data/media_download_preferences.dart';
 import '../../data/media_storage.dart';
 import '../../data/wall_clock.dart';
 import '../../theme/tokens.dart';
+
+/// الغلاف المشترك لفك صور العرض المحلي (أصل أو ملف) بحجم الرسم × كثافة
+/// الشاشة.
+///
+/// `Image.asset(width:, height:)` بيحدد **مكان الرسم** بس: الصورة بتتفك
+/// بحجمها الأصلي في الرام وبعدين تتصغّر. ملصق ٥١٢×٥١٢ = ~١ ميجا لكل ملصق
+/// ظاهر. `ResizeImage` بتخلّي الفك نفسه على المقاس المطلوب.
+///
+/// `policy: fit` مش `exact`: ملصق مش مربع (٥١٢×٢٥٦) ما يتفعصش مربع قبل
+/// `BoxFit.contain`. على الويب المتصفح هو اللي بيتحكم في الفك.
+ImageProvider decodedProvider(
+  ImageProvider raw, {
+  required double logicalWidth,
+  double? logicalHeight,
+  required double devicePixelRatio,
+}) {
+  if (kIsWeb) return raw;
+  final double h = logicalHeight ?? logicalWidth;
+  return ResizeImage(
+    raw,
+    width: math.max(1, (logicalWidth * devicePixelRatio).round()),
+    height: math.max(1, (h * devicePixelRatio).round()),
+    policy: ResizeImagePolicy.fit,
+  );
+}
+
+/// نفس [decodedProvider] لمسار أصل في الـAPK.
+ImageProvider assetDecoded(
+  String path, {
+  required double logicalWidth,
+  double? logicalHeight,
+  required double devicePixelRatio,
+}) =>
+    decodedProvider(
+      AssetImage(path),
+      logicalWidth: logicalWidth,
+      logicalHeight: logicalHeight,
+      devicePixelRatio: devicePixelRatio,
+    );
 
 /// بُعد فك الترميز بالبكسل الفعلي = المقاس المنطقي المعروض × كثافة الشاشة.
 ///
