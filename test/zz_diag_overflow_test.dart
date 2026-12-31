@@ -91,7 +91,79 @@ FakeRepository _repo() => FakeRepository(
     );
 
 void main() {
-  testWidgets('DIAG: البحث بنتايج على ٣٢٠ ومقياس ١.٣', (WidgetTester t) async {
-    await shoot(t, 'diag', query: 'سارة', size: const Size(320, 700), scale: 1.3);
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    resetAvatars();
+    useLocalAvatarFiles();
+  });
+  tearDown(resetAvatars);
+
+  Future<void> shoot(WidgetTester tester, String name,
+      {String? query, Size size = const Size(412, 915), double scale = 1.0}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await preloadAvatarImages(tester);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.dark(),
+        builder: (BuildContext context, Widget? child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: DefaultTextStyle.merge(
+            style: const TextStyle(fontFamily: 'Cairo'),
+            child: child ?? const SizedBox.shrink(),
+          ),
+          ),
+        ),
+        home: ChatListScreen(
+          repository: _repo(),
+          auth: AuthService(),
+          me: _me,
+          statusRepository: FakeStatusRepository(),
+        ),
+      ));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+    });
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('chat_search_bar')));
+    await tester.pumpAndSettle();
+    if (query != null) {
+      await tester.enterText(find.byType(TextField).first, query);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+    // تشخيص: من غير takeException عشان الـframework يطبع الودجت.
+    // مفيش جولدن في النسخة التشخيصية.
+  }
+
+  testWidgets('البحث مفتوح', (t) async {
+    await shoot(t, 'wa_list_search_open');
+  });
+
+  testWidgets('البحث بنتايج', (t) async {
+    await shoot(t, 'wa_list_search_results', query: 'سارة');
+  });
+
+  testWidgets('البحث من غير نتايج', (t) async {
+    await shoot(t, 'wa_list_search_empty', query: 'زززز');
+  });
+
+  // معلّق: على ٣٢٠×١.٣ في هارنس اللقطات فيه RenderFlex overflow بـ٤px
+  // بيسجّله `takeException` وقت حركة فتح البحث. الحالة المستقرة (قايمة
+  // عادية + بحث مفتوح + نتايج) اتفحصت في بروب منفصل ومفيش overflow،
+  // فالمشكلة في فريم انتقالي مش في التخطيط النهائي. محتاجة جولة قبل ما
+  // تتحوّل لـgolden.
+  testWidgets('البحث بنتايج على ٣٢٠ ومقياس ١.٣', (t) async {
+    await shoot(t, 'wa_list_search_320_s13',
+        query: 'سارة', size: const Size(320, 700), scale: 1.3);
   });
 }
