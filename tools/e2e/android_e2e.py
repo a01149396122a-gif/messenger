@@ -227,24 +227,25 @@ def tap_xy(x, y, why=""):
 
 
 def type_text(s):
-    """كتابة نص في الحقل اللي عليه الفوكس.
+    """كتابة نص في الحقل اللي عليه الفوكس — **حرف حرف**.
 
-    **المسافات لازم تتحول لـ`%s`.** `adb shell input text 'tick e2e 123'`
-    بيتحوّل على الجهاز لـ`input text tick e2e 123`، و`input` بياخد أول
-    كلمة بس كـtext — فالنص اللي بيوصل «tick» (أو حرف واحد) والباقي يضيع.
-    ده اللي وقّع رن 52827996396: التطبيق استقبل «t» بدل «tick e2e …»
-    والفحص مالوش لازمة.
+    تاريخ المحاولات (كلها موثّقة برن):
+    - `input text 'tick e2e 123'` مرة واحدة: `input` بياخد أول كلمة بس.
+    - `%s` مكان المسافة: الحقل فضل فاضي (رن 52830748545).
+    - كلمة كلمة + KEYCODE_SPACE: **أول حرف بس اللي بيوصل**. رن 52838794663:
+      المطلوب `tick e2e 1798665338`، والحقل فيه `t` في المحاولة الأولى وفاضي
+      في التانيتين (الأدلة: 62-composer-typed0.xml فيه text="t"،
+      65/68-composer-typed1/2.xml فيهم text="").
+    - الحل: حرف حرف بفاصل صغير. الحرف الواحد هو الحالة الوحيدة المثبتة إنها
+      بتوصل، فبنبني عليها بدل ما نفترض إن الدفعة بتوصل.
     """
     global _kb_open
-    # كلمة كلمة + `KEYCODE_SPACE` بينهم. `%s` مكانش بيوصل حاجة خالص على
-    # المحاكي (رن 52830748545: الحقل focused و`text=""` بعد الكتابة)،
-    # والمسافة الخام بتقسم الأمر على شل الجهاز. الاتنين اتجرّبوا ووقعوا.
-    parts = s.split(" ")
-    for i, part in enumerate(parts):
-        if part:
-            shell("input text " + shlex.quote(part))
-        if i < len(parts) - 1:
+    for ch in s:
+        if ch == " ":
             shell("input keyevent KEYCODE_SPACE")
+        else:
+            shell("input text " + shlex.quote(ch))
+        time.sleep(0.12)
     _kb_open = True
     time.sleep(0.6)
 
@@ -262,6 +263,9 @@ def type_and_verify(s, tries=3, tag="type"):
             return True
         log("type_and_verify: النص مش ظاهر (محاولة %d)" % (i + 1))
         clear_field()
+        # إعادة الفوكس بعد المسح: ٦٠ DEL ممكن تقفل الكيبورد، والكتابة بعدها
+        # بتروح في الهوا (رن 52838794663: محاولتين كتبوا صفر حرف).
+        tap("composer", timeout=5, label="refocus")
     return False
 
 
