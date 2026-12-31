@@ -11,6 +11,7 @@ import '../../data/stickers/saf_import_service.dart';
 import '../../data/wastickers_import_service.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
+import 'chat_formatting.dart';
 import '../../theme/tokens.dart';
 
 /// «استيراد ملصقات» من مجلد واتساب.
@@ -162,6 +163,50 @@ class _StickerFolderImportScreenState extends State<StickerFolderImportScreen> {
     }
   }
 
+  /// عدد الملفات اللي اتخطّت في كل الحزم المعروضة.
+  ///
+  /// المستخدم بيشوف «الملف مش مقروء» في سطر الحزمة ومش عارف يعمل إيه —
+  /// طريق مسدود. السطر اللي تحت القايمة بيديه الحلول، وبيظهر بس لما يكون
+  /// فيه ملفات متخطّية فعلًا (مفيش زرار فاضي).
+  int get _skippedTotal =>
+      _groups.fold<int>(0, (int sum, SafPackGroup group) => sum + group.skipped);
+
+  /// حلول الملف اللي مش مقروء. شيت بسيطة، مش شاشة كاملة.
+  Future<void> _showUnreadableHelp() {
+    return showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.colors.card,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('الملف مش مقروء', style: context.texts.titleMedium),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'لو الحزمة جاية من تطبيق تاني، جرّب تشاركها من التطبيق نفسه، '
+                'أو تصدّرها كملف .wastickers وتبعتها لرسايل.',
+                style: context.texts.bodyMedium?.copyWith(
+                  color: context.colors.textSecondary,
+                ),
+              ),
+              SizedBox(height: context.spacing.lg),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(sheet).pop(),
+                  child: const Text('تمام'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -229,6 +274,29 @@ class _StickerFolderImportScreenState extends State<StickerFolderImportScreen> {
                     enabled: !_busy,
                     onImport: () => _importGroup(group),
                   ),
+                ),
+              if (_skippedTotal > 0)
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        countLabel(
+                          _skippedTotal,
+                          one: 'ملف مش مقروء',
+                          two: 'ملفين مش مقروءين',
+                          few: 'ملفات مش مقروءة',
+                          many: 'ملف مش مقروء',
+                        ),
+                        style: context.texts.bodyMedium?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _showUnreadableHelp,
+                      child: const Text('إيه أعمل؟'),
+                    ),
+                  ],
                 ),
             ],
           ],
