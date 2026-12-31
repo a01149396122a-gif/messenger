@@ -255,7 +255,14 @@ void main() {
       await tapMessageMenuLabel(tester, 'رد على الرسالة');
 
       // شريط الرد فوق خانة الكتابة.
-      expect(find.text('رد على سارة'), findsOneWidget);
+      // واتساب ما بيعرضش «رد على …» كنص ظاهر: الكارت فيه خط جانبي واسم
+      // ونص. الوصف اللي قارئ الشاشة بيقوله هو الـSemantics label.
+      expect(
+        find.byWidgetPredicate((Widget w) =>
+            w is Semantics && w.properties.label == 'رد على سارة'),
+        findsOneWidget,
+        reason: 'شريط الرد مالوش وصف للقارئ الصوتي',
+      );
 
       await tester.enterText(find.byType(TextField).first, 'ردي');
       await tester.pump();

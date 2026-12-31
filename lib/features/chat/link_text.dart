@@ -16,6 +16,22 @@ class LinkRun {
   final String text;
   final bool isLink;
 
+  /// نص اللينك للعرض على الشاشة — مش نفس [text] اللي بيتفتح.
+  ///
+  /// محرّك تخطيط النص في فلاتر بيسمح بكسر السطر بعد `/`، فـ`https://`
+  /// كانت بتنتهي وحدها وباقي اللينك ينزل سطر جديد. بنحط **WORD JOINER**
+  /// (U+2060) بعد `://` فيقفل فرصة الكسر عند النقطة دي بس، ويسيبها
+  /// متاحة عند `/` و`.` جوّه الـpath زي ما المستخدم متوقع.
+  ///
+  /// الحرف ده للعرض بس: [text] اللي بيتفتح في المتصفح بيفضل نضيف.
+  String get displayText {
+    if (!isLink) return text;
+    final int scheme = text.indexOf('://');
+    if (scheme < 0) return text;
+    final int at = scheme + 3;
+    return '${text.substring(0, at)}\u2060${text.substring(at)}';
+  }
+
   @override
   String toString() => '${isLink ? 'link' : 'text'}($text)';
 }

@@ -38,4 +38,23 @@ void main() {
     final runs = splitLinks('https://a.co و https://b.co');
     expect(runs.map((r) => r.isLink).toList(), <bool>[true, false, true]);
   });
+
+  test('displayText بيحط WORD JOINER بعد الـscheme عشان اللينك ما يتكسرش',
+      () {
+    final List<LinkRun> runs = splitLinks('شوف https://example.com/page وبعدين');
+    final LinkRun link = runs.firstWhere((LinkRun r) => r.isLink);
+
+    // اللي بيتفتح في المتصفح نضيف: مفيش أي حرف مخفي جواه.
+    expect(link.text, 'https://example.com/page');
+    expect(link.text.contains('\u2060'), isFalse);
+
+    // اللي بيتعرض فيه WORD JOINER بعد `://` بس — مش في أي مكان تاني.
+    expect(link.displayText, 'https://\u2060example.com/page');
+    expect('\u2060'.allMatches(link.displayText).length, 1);
+  });
+
+  test('النص العادي مالوش WORD JOINER', () {
+    final List<LinkRun> runs = splitLinks('كلام عادي');
+    expect(runs.single.displayText, 'كلام عادي');
+  });
 }

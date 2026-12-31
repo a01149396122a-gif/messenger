@@ -6659,10 +6659,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       text = target.content;
     }
     final c = AppChatColors.of(context);
-    // كارت الرد فوق صندوق الكتابة، زي واتساب: خلفية + شريط لون جانبي +
-    // اسم المرسل + نص الرسالة + ✕ واضح. قبل كده كان سطر عريان من غير
-    // كارت، والـ✕ أيقونة رمادية صغيرة مالهاش وجود بصري.
-    return Padding(
+    // كارت الرد فوق صندوق الكتابة زي واتساب: خلفية + شريط جانبي + اسم + نص + ✕.
+    final Widget card = Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         Space.u8,
         Space.u8,
@@ -6740,18 +6738,20 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         ),
       ),
     );
+    // وصف للقارئ الصوتي: من غيره بيسيب «رد على مين».
+    return Semantics(
+        container: true,
+        label: 'رد على ${widget.chat.nameOf(target.senderId)}',
+        child: card);
   }
 
   /// المنتقي مفتوح دلوقتي، ولسه مستنيين ردّه (الويب).
   Completer<void>? _webPickerReturn;
 
-  /// بنستنى المنتقي مع حاجز أمان.
-  ///
-  /// على الويب المنتقي مدخل ملف في المتصفح: لو المستخدم قفله من غير اختيار،
-  /// مفيش حدث `change` بيوصل والـFuture بيفضل معلّق. الحل: أول ما الصفحة
-  /// ترجع للفوكس (`resumed`) والـfuture لسه معلّق، بنعتبر العملية خلصت —
-  /// مع مهلة قصيرة (٣٠٠ مللي) عشان الاختيار اللي بيوصل بعد الفوكس بلحظة
-  /// ما يضيعش. وعلى أندرويد/غيره المنتقي بيرجع `null` عادي، فمفيش حارس
+  /// بنستنى المنتقي مع حاجز أمان: على الويب لو المستخدم قفل مدخل الملف من
+  /// غير اختيار مفيش `change` بيوصل، فالـFuture بيفضل معلّق. بنعتبره خلص لما
+  /// الصفحة ترجع للفوكس (`resumed`) مع مهلة ٣٠٠ مللي. أندرويد بيرجع `null`
+  /// عادي، فمفيش حارس
   /// زيادة — بس مهلة ٣٠ ثانية كشبكة أمان.
   Future<T?> _awaitPicker<T>(Future<T?> future) async {
     final Future<T?> guarded;

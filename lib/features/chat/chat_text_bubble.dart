@@ -639,7 +639,9 @@ class _LinkTextState extends State<_LinkText> {
         for (final LinkRun run in runs)
           if (run.isLink)
             TextSpan(
-              text: run.text,
+              // displayText فيها WORD JOINER بعد `://` عشان اللينك ما
+              // يتكسرش بعد الـscheme. الـrecognizer بياخد text النضيف.
+              text: run.displayText,
               style: widget.linkStyle,
               recognizer: _recognizerFor(run.text),
             )
