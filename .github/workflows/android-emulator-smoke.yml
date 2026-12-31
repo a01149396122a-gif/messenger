@@ -69,7 +69,13 @@ jobs:
             # اللوج واللقطة في $GITHUB_WORKSPACE مش /tmp: آخر تشغيل كتبهم في
             # /tmp وملف الـartifact ما اتلقاش بعد السكربت، فضاع اللوج
             # الحقيقي وما عرفناش سبب الفشل.
-            OUT="$GITHUB_WORKSPACE/emulator-smoke"
+            # `$GITHUB_WORKSPACE` فاضي جوه سكربت الـemulator action —
+            # آخر تشغيل فشل على `mkdir: cannot create directory ''` قبل
+            # ما التست يشتغل أصلًا. بنبني المسار من `pwd` (اللي هو
+            # الـworkspace) وبنطبع القيمتين عشان يبانوا في اللوج.
+            echo "GITHUB_WORKSPACE=[$GITHUB_WORKSPACE] PWD=[$PWD]"
+            OUT="${GITHUB_WORKSPACE:-$PWD}/emulator-smoke"
+            echo "OUT=[$OUT]"
             mkdir -p "$OUT"
             adb devices | tee "$OUT/devices.txt"
             # --reporter expanded: بنشوف كل خطوة في اللوج مش نقطة بتلف.
