@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design/app_design.dart' show activeDesign, setMotionEnabled;
+import '../../fx/fx_level.dart';
 
 /// جودة تسجيل الرسالة الصوتية.
 ///
@@ -193,8 +194,7 @@ class AppSettingsStore {
   final ValueNotifier<bool> enterSends = ValueNotifier<bool>(defaultEnterSends);
 
   /// مستهلك: `ChatComposerBar` → `TextField.spellCheckConfiguration`.
-  final ValueNotifier<bool> spellCheck =
-      ValueNotifier<bool>(defaultSpellCheck);
+  final ValueNotifier<bool> spellCheck = ValueNotifier<bool>(defaultSpellCheck);
 
   /// مستهلك: `EmojiTextReplacement` في `chat_composer_bar.dart`.
   final ValueNotifier<bool> emojiReplacement =
@@ -209,8 +209,7 @@ class AppSettingsStore {
       ValueNotifier<bool>(defaultAutodownloadWifi);
 
   /// مستهلك: `MediaCache.maxBytes` / `MediaCache.trimToBytes`.
-  final ValueNotifier<int> cacheMaxMb =
-      ValueNotifier<int>(defaultCacheMaxMb);
+  final ValueNotifier<int> cacheMaxMb = ValueNotifier<int>(defaultCacheMaxMb);
 
   /// مستهلك: `NotificationService.suppressForActiveChat`.
   final ValueNotifier<bool> dynamicNotifications =
@@ -266,7 +265,8 @@ class AppSettingsStore {
       bitrateMode.value = _parseBitrate(prefs.getString(keyBitrateMode));
       hapticsEnabled.value =
           prefs.getBool(keyHapticsEnabled) ?? defaultHapticsEnabled;
-      reduceMotion.value = prefs.getBool(keyReduceMotion) ?? defaultReduceMotion;
+      reduceMotion.value =
+          prefs.getBool(keyReduceMotion) ?? defaultReduceMotion;
       enterSends.value = prefs.getBool(keyEnterSends) ?? defaultEnterSends;
       spellCheck.value = prefs.getBool(keySpellCheck) ?? defaultSpellCheck;
       emojiReplacement.value =
@@ -435,6 +435,10 @@ class AppSettingsStore {
 
   void _applyMotion() {
     setMotionEnabled(!reduceMotion.value);
+    // مفتاح «تقليل الحركة» هو مصدر الحقيقة للحركة، فلازم يوصّل
+    // بالصمّام كمان مش بالـdesign بس. شغّال = الحركة تقف خالص
+    // (مش تخف)؛ مقفول = الحركة الكاملة.
+    Fx.set(reduceMotion.value ? FxLevel.off : FxLevel.full);
   }
 
   /// تبديل الثيم بيعمل نسخة `AppDesign` جديدة (و`motionEnabled` فيها true)،
@@ -512,7 +516,6 @@ class AppSettingsStore {
     setMotionEnabled(!defaultReduceMotion);
   }
 }
-
 
 /// شكل إشعار المكالمة الواردة.
 ///

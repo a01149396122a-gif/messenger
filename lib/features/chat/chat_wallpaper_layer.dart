@@ -52,7 +52,8 @@ class ChatWallpaperLayer extends StatelessWidget {
             DoodleWallpaper(
               color: Theme.of(context).brightness == Brightness.dark
                   ? const Color(0xFFFFFFFF) // design-lint: ok (حبر النقش)
-                      .withValues(alpha: Sizes.doodleAlphaDark)
+                      .withValues(
+                          alpha: context.p.doodleAlpha ?? Sizes.doodleAlphaDark)
                   : chat.incomingText.withValues(alpha: Sizes.doodleAlphaLight),
             ),
           ],
@@ -92,12 +93,16 @@ class ChatWallpaperLayer extends StatelessWidget {
         return _dimmed(
           context,
           CustomPaint(
-            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: Sizes.doodleAlphaCustom)),
+            painter: _DoodlePainter(
+                base,
+                context.colors.onMedia
+                    .withValues(alpha: Sizes.doodleAlphaCustom)),
             child: const SizedBox.expand(),
           ),
         );
       case WallpaperKind.customLocal:
-        return _dimmed(context, _CustomImage(sha256: wallpaper.sha256, store: store));
+        return _dimmed(
+            context, _CustomImage(sha256: wallpaper.sha256, store: store));
     }
   }
 
@@ -115,7 +120,8 @@ class ChatWallpaperLayer extends StatelessWidget {
         child,
         IgnorePointer(
           child: ColoredBox(
-            color: context.colors.mediaScrim.withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
+            color: context.colors.mediaScrim
+                .withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
           ),
         ),
       ],
@@ -130,7 +136,8 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return null;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return null;
-    return Color(0xFF000000 | value); // design-lint: ok (بناء لون من HEX المستخدم) (بناء لون من HEX المستخدم)
+    return Color(0xFF000000 |
+        value); // design-lint: ok (بناء لون من HEX المستخدم) (بناء لون من HEX المستخدم)
   }
 
   static Color _parse(String? hex, Color fallback) {
@@ -139,7 +146,8 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return fallback;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return fallback;
-    return Color(0xFF000000 | value); // design-lint: ok (بناء لون من HEX المستخدم)
+    return Color(
+        0xFF000000 | value); // design-lint: ok (بناء لون من HEX المستخدم)
   }
 }
 

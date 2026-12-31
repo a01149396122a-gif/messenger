@@ -13,7 +13,6 @@ class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
   @override
-
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
@@ -119,6 +118,7 @@ class AppearanceScreen extends StatelessWidget {
 /// الألوان نفسها **مش** هنا: بتتقرا من `AppPalette` نفسها (نفس اللي
 /// التطبيق بيرسم بيها)، فمفيش نسخة تانية تتفرّع.
 const Map<String, String> paletteLabels = <String, String>{
+  'luxury': 'زمردي',
   'waDark': 'واتساب داكن',
   'waOled': 'أسود صافي',
   'imperialOled': 'إمبراطوري',
@@ -126,7 +126,8 @@ const Map<String, String> paletteLabels = <String, String>{
 };
 
 const Map<String, String> paletteDescriptions = <String, String>{
-  'waDark': 'الأخضر الكلاسيكي على خلفية داكنة — الافتراضي',
+  'luxury': 'الزمردي على أسود عميق — الافتراضي',
+  'waDark': 'الأخضر الكلاسيكي على خلفية داكنة',
   'waOled': 'أسود OLED كامل، بيوفر بطارية على شاشات OLED',
   'imperialOled': 'أسود أعمق مع أخضر زمردي ولمسة ذهبية',
   'golden': 'فقاعات كريمي ولمسة ذهبية على خلفية داكنة',
@@ -157,7 +158,9 @@ class _PaletteCard extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: Space.u72),
           padding: const EdgeInsets.all(Space.u12),
           decoration: BoxDecoration(
-            color: selected ? context.colors.accentGoldSubtle : context.colors.card,
+            color: selected
+                ? context.colors.accentGoldSubtle
+                : context.colors.card,
             borderRadius: BorderRadius.circular(Radii.r16),
             border: Border.all(
               color: selected

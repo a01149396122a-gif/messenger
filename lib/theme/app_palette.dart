@@ -42,16 +42,16 @@ class ChatThemeSlots {
   final Color extra;
 
   Map<String, Color> get asMap => <String, Color>{
-    'accent': accent,
-    'badge': badge,
-    'link': link,
-    'bubbleIn': bubbleIn,
-    'bubbleOut': bubbleOut,
-    'wallpaper': wallpaper,
-    'doodleTint': doodleTint,
-    'surface': surface,
-    'extra': extra,
-  };
+        'accent': accent,
+        'badge': badge,
+        'link': link,
+        'bubbleIn': bubbleIn,
+        'bubbleOut': bubbleOut,
+        'wallpaper': wallpaper,
+        'doodleTint': doodleTint,
+        'surface': surface,
+        'extra': extra,
+      };
 
   @override
   bool operator ==(Object other) =>
@@ -94,6 +94,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.tickSent,
     required this.scrim,
     this.doodle = false,
+    this.doodleAlpha,
     this.metaOut,
     this.metaIn,
     this.dateChip,
@@ -192,7 +193,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// نسبة القناة الخضرا 67/77 = 0.87، يعني شفافية ~0.13. كان 0x33 (٢٠٪).
   static const Color _quoteOverlay = Color(0x22000000);
 
-
   /// نقش رموز باهت على خلفية الشات.
   ///
   /// مفتوح في waDark (خلفية #0B141A، شفافية [Sizes.doodleAlphaDark])،
@@ -200,6 +200,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// عشان الأسود الخالص ما يتنقّطش.
   final bool doodle;
 
+  /// شفافية النقش. `null` = القيمة الافتراضية ([Sizes.doodleAlphaDark]).
+  ///
+  /// الباليتات الأغمق من واتساب محتاجة نقش أخف: نفس نسبة الأبيض على
+  /// خلفية أغمق بتبان أقوى، فالنقش بيطغى على المحتوى.
+  final double? doodleAlpha;
 
   /// واتساب داكن كلاسيكي — طبق الأصل.
   static const AppPalette waDark = AppPalette(
@@ -386,7 +391,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
     extra: Color(0xFF1A1710),
   );
 
-
   /// لوحة الفخامة — مواصفة صاحب المشروع (بروتوكول الليل، UI-01).
   ///
   /// القيم الخمسة اللي في المواصفة **بالظبط**:
@@ -416,12 +420,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
     // ٤.٩:١ على الفقاعة المرسلة #0E2E28 (كانت ٤.٠٣ قبل التفتيح).
     metaOut: Color(0xFF7E9A95),
     metaIn: Color(0xFF94A3AA),
-    textMuted: Color(0xFF5E6D75),
+    // ٣.٧٠:١ على الخلفية كانت أقل من ٤.٥ — والباليت القديم كان ٤.٠٠:١
+    // يعني الجديد نزّلها. #7A8A93 بيعدّي على التلات خلفيات:
+    // ٥.٥٦ على #070A0D · ٥.٠٢ على #11181D · ٤.٥٣ على #182229.
+    // (الاقتراح #6B7B84 كان بيعدّي على الخلفية بس — ٤.٠٩ على السطح.)
+    textMuted: Color(0xFF7A8A93),
     reactionBg: Color(0xFF162027),
     tickRead: Color(0xFF00B58E),
     tickSent: Color(0xFF94A3AA),
     scrim: Color(0xB8000000),
-    doodle: false,
+    doodle: true,
+    doodleAlpha: 0.055,
     dateChip: Color(0xFF11181D),
     badge: Color(0xFF00B58E),
     link: Color(0xFF35D6B2),
@@ -432,18 +441,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// كل البريستات المتاحة، بترتيب العرض.
   static const List<AppPalette> presets = <AppPalette>[
+    luxury,
     waDark,
     golden,
     waOled,
     imperialOled,
   ];
-
-  /// البريستات اللي المستخدم بيشوفها في «المظهر».
-  ///
-  /// `luxury` **مش** فيهم عن قصد: هو الافتراضي، بس لسه مالوش اسم عربي
-  /// معتمد من صاحب المشروع — ولو دخل القايمة من غير اسم هيظهر
-  /// «luxury» بحروف لاتينية في واجهة عربية. يتحط هنا أول ما يتسمى.
-  static const List<AppPalette> selectable = presets;
 
   static AppPalette byName(String? name) {
     if (name == luxury.name) return luxury;
@@ -456,17 +459,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// السلوتم التسعة بترتيب themes.md، مع القيم الافتراضية لأي سلوت
   /// مش متحدد في البريست.
   ChatThemeSlots get slots => ChatThemeSlots(
-    accent: accent,
-    badge: badge ?? accent,
-    link: link ?? tickRead,
-    bubbleIn: bubbleIn,
-    bubbleOut: bubbleOut,
-    wallpaper: wallpaper ?? bg,
-    doodleTint: doodleTint ??
-        (doodle ? const Color(0x0AFFFFFF) : const Color(0x00FFFFFF)),
-    surface: surface,
-    extra: extra ?? elevated,
-  );
+        accent: accent,
+        badge: badge ?? accent,
+        link: link ?? tickRead,
+        bubbleIn: bubbleIn,
+        bubbleOut: bubbleOut,
+        wallpaper: wallpaper ?? bg,
+        doodleTint: doodleTint ??
+            (doodle ? const Color(0x0AFFFFFF) : const Color(0x00FFFFFF)),
+        surface: surface,
+        extra: extra ?? elevated,
+      );
 
   /// الجسر الوحيد بين الباليت وبين الشاشات اللي بتقرا AppChatColors.
   ///
@@ -507,8 +510,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       // الهيدر مش شفاف زي الكومبوزر: في waDark الـ`bar` شفاف تمامًا
       // (بالقصد، عشان النقشة تبان ورا الكبسولة)، وتمريره للهيدر كان بيخلي
       // هيدر أي شاشة مش بتمرّر لون بيتسكرول تحته المحتوى ويعدّي من وراه.
-      topBarBg: header ??
-          ((bar != null && bar!.a == 0) ? surface : (bar ?? surface)),
+      topBarBg:
+          header ?? ((bar != null && bar!.a == 0) ? surface : (bar ?? surface)),
       inputBarBg: bar ?? surface,
       barDivider: divider,
       inputFieldBg: field ?? elevated,
@@ -560,6 +563,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? link,
     Color? wallpaper,
     Color? doodleTint,
+    bool? doodle,
+    double? doodleAlpha,
     Color? bubbleOutText,
     Color? bar,
     Color? field,
@@ -596,6 +601,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
         link: link ?? this.link,
         wallpaper: wallpaper ?? this.wallpaper,
         doodleTint: doodleTint ?? this.doodleTint,
+        // `doodle` و`doodleAlpha` كانوا ناقصين من copyWith: أي نسخة
+        // معدّلة من باليت كانت بتطفي النقش من غير ما حد يقصد.
+        doodle: doodle ?? this.doodle,
+        doodleAlpha: doodleAlpha ?? this.doodleAlpha,
         // التلاتة دول كانوا ناقصين من copyWith: أي نسخة معدّلة من باليت
         // كانت بترجّع لون النص على الفقاعة والخلفيات لـnull، فينزل النص
         // أبيض على فقاعة كريمي أو العكس.
@@ -631,18 +640,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
       tickRead: Color.lerp(tickRead, other.tickRead, t)!,
       tickSent: Color.lerp(tickSent, other.tickSent, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
-      metaOut: Color.lerp(metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
-      metaIn: Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
-      dateChip: Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
+      metaOut: Color.lerp(
+          metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
+      metaIn:
+          Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
+      dateChip:
+          Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
       dateChipText: Color.lerp(dateChipText ?? textSecondary,
           other.dateChipText ?? other.textSecondary, t),
       badge: Color.lerp(badge ?? accent, other.badge ?? other.accent, t),
       link: Color.lerp(link ?? tickRead, other.link ?? other.tickRead, t),
       wallpaper: Color.lerp(wallpaper ?? bg, other.wallpaper ?? other.bg, t),
-      doodleTint: Color.lerp(
-          doodleTint ?? const Color(0x00FFFFFF),
-          other.doodleTint ?? const Color(0x00FFFFFF),
-          t),
+      doodleTint: Color.lerp(doodleTint ?? const Color(0x00FFFFFF),
+          other.doodleTint ?? const Color(0x00FFFFFF), t),
       bubbleOutText: Color.lerp(bubbleOutText, other.bubbleOutText, t),
       bar: Color.lerp(bar, other.bar, t),
       field: Color.lerp(field, other.field, t),
