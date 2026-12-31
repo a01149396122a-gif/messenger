@@ -1317,8 +1317,16 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// بطاقة بروفايل مخصّصة لـuid. الافتراضي تحت بيرجّع 'friend' لأي حد مش
+  /// أنا — يعني يوزرنيم مش مطابق لعضو المحادثة. التست اللي بيسأل عن
+  /// اليوزرنيم الحقيقي بيحطها هنا.
+  final Map<String, ProfileCard> profileCards = <String, ProfileCard>{};
+
+  @override
   Future<ProfileCard?> profileCard(String uid) async {
     calls.add('profileCard:$uid');
+    final ProfileCard? override = profileCards[uid];
+    if (override != null) return override;
     return ProfileCard(
       id: uid,
       username: uid == me.id ? me.username : 'friend',

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/presence_status.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/profile_card.dart';
@@ -138,13 +139,11 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
     if (card == null || !card.canSeeLastSeen) return null;
     final at = card.lastSeenAt;
     if (at == null) return null;
-    final DateTime now = widget.now ?? DateTime.now();
-    final Duration diff = now.difference(at);
-    if (diff.inMinutes < 1) return 'متصل الآن';
-    if (diff.inHours < 1) return 'آخر ظهور قبل ${Ar.number(diff.inMinutes)} دقيقة';
-    if (diff.inDays < 1) return 'آخر ظهور قبل ${Ar.number(diff.inHours)} ساعة';
-    if (diff.inDays < 7) return 'آخر ظهور قبل ${Ar.number(diff.inDays)} يوم';
-    return 'آخر ظهور ${Ar.date(at)}';
+    // نفس مُنسّق الهيدر بالحرف. النسخة اللي كانت هنا كانت بتكتب «قبل ٧
+    // دقيقة» — جمع غلط في العربي — وبتختلف عن الهيدر في نفس اللحظة.
+    final PresenceStatus status =
+        presenceStatusOf(at, now: widget.now, visible: true);
+    return status.known ? status.label : null;
   }
 
   String get _muteLabel {

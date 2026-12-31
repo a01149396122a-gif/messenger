@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
+import 'package:messenger/domain/models/profile_card.dart';
 import 'package:messenger/data/presence_status.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -194,6 +195,14 @@ void main() {
     // بره نافذة الاتصال (٦ دقايق) — ٥ كان جوّاها فبيطلع «متصل الآن».
     repo.lastSeen['friend'] =
         DateTime.now().subtract(const Duration(minutes: 7));
+    // بطاقة البروفايل الحقيقية بتيجي من السيرفر؛ الـfake الافتراضي بيرجّع
+    // 'friend' كيوزرنيم لأي حد مش أنا، وده مش عضو المحادثة ('sara').
+    repo.profileCards['friend'] = ProfileCard(
+      id: 'friend',
+      username: 'sara',
+      displayName: 'سارة',
+      lastSeenAt: DateTime.now().subtract(const Duration(minutes: 7)),
+    );
 
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
@@ -204,7 +213,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('@sara'), findsOneWidget);
-    expect(find.text('آخر ظهور قبل ٧ دقايق'), findsNWidgets(2));
+    // الهيدر بقى offstage بعد ما الصفحة اتعملها push، و`find` بيتخطاه —
+    // فالسطر اللي بنشوفه هو بتاع صفحة المعلومات (نفس النص بعد ما الصفحة
+    // بقت على presenceStatusOf).
+    expect(find.text('آخر ظهور قبل ٧ دقايق'), findsOneWidget);
   });
 
   testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {
