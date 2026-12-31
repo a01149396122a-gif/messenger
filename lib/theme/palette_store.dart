@@ -16,7 +16,7 @@ class PaletteStore {
 
   /// الباليت الحالية. أي ويدجت عايز يتبني من جديد لما تتغير يسمع هنا.
   static final ValueNotifier<AppPalette> current =
-      ValueNotifier<AppPalette>(AppPalette.waDark);
+      ValueNotifier<AppPalette>(AppPalette.luxury);
 
   static bool _loaded = false;
 
@@ -46,6 +46,6 @@ class PaletteStore {
   @visibleForTesting
   static void reset() {
     _loaded = false;
-    current.value = AppPalette.waDark;
+    current.value = AppPalette.luxury;
   }
 }

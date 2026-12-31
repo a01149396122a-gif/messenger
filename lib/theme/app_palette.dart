@@ -386,8 +386,53 @@ class AppPalette extends ThemeExtension<AppPalette> {
     extra: Color(0xFF1A1710),
   );
 
+
+  /// لوحة الفخامة — مواصفة صاحب المشروع (بروتوكول الليل، UI-01).
+  ///
+  /// القيم الخمسة اللي في المواصفة **بالظبط**:
+  /// خلفية #070A0D · أسطح #11181D · حد 1px #14FFFFFF ·
+  /// فقاعة مرسلة #0E2E28 · زمردي #00B58E.
+  ///
+  /// الباقي مشتق منها مش مخترع: كل درجة سطح أعلى بـ~٧ في السطوع،
+  /// والنصوص اتظبطت على أقل سطح بيظهر عليه النص مش على الخلفية.
+  /// الزمردي **لمسة** مش خلفية — المواصفة بتقول مايغطّيش أكتر من ١٥٪
+  /// من الشاشة، فهو للتيك والبادج والزرار الأساسي بس.
+  static const AppPalette luxury = AppPalette(
+    name: 'luxury',
+    brightness: Brightness.dark,
+    bg: Color(0xFF070A0D),
+    surface: Color(0xFF11181D),
+    elevated: Color(0xFF182229),
+    bubbleOut: Color(0xFF0E2E28),
+    bubbleIn: Color(0xFF11181D),
+    accent: Color(0xFF00B58E),
+    accentSoft: Color(0x2800B58E),
+    gold: Color(0xFFD4AF37),
+    danger: Color(0xFFFF5C6B),
+    // حد الـ1px اللي في المواصفة — نفس القيمة، بيستخدم فاصل وحدود.
+    divider: Color(0x14FFFFFF),
+    textPrimary: Color(0xFFF1F5F6),
+    textSecondary: Color(0xFF94A3AA),
+    // ٤.٩:١ على الفقاعة المرسلة #0E2E28 (كانت ٤.٠٣ قبل التفتيح).
+    metaOut: Color(0xFF7E9A95),
+    metaIn: Color(0xFF94A3AA),
+    textMuted: Color(0xFF5E6D75),
+    reactionBg: Color(0xFF162027),
+    tickRead: Color(0xFF00B58E),
+    tickSent: Color(0xFF94A3AA),
+    scrim: Color(0xB8000000),
+    doodle: false,
+    dateChip: Color(0xFF11181D),
+    badge: Color(0xFF00B58E),
+    link: Color(0xFF35D6B2),
+    wallpaper: Color(0xFF070A0D),
+    doodleTint: Color(0x00FFFFFF),
+    extra: Color(0xFF0B1116),
+  );
+
   /// كل البريستات المتاحة، بترتيب العرض.
   static const List<AppPalette> presets = <AppPalette>[
+    luxury,
     waDark,
     golden,
     waOled,
@@ -398,7 +443,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     for (final AppPalette p in presets) {
       if (p.name == name) return p;
     }
-    return waDark;
+    return luxury;
   }
 
   /// السلوتم التسعة بترتيب themes.md، مع القيم الافتراضية لأي سلوت
