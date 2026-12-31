@@ -3712,7 +3712,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // كبسولة عن قصد (قاعدة الاستدارة): 12 للأزرار اللي بتحمل نص،
           // وكبسولة للأيقونة والشيبس والحبوب. شريط البحث حبّة مش زرار نص
           // — وواتساب بيسيبه كبسولة كمان.
-          borderRadius: BorderRadius.circular(Radii.pill),
+          // حد شعرة واحد: هو اللي بيدي إحساس «سطح» بدل «بقعة لون».
+          // اللون من الباليت (#14FFFFFF) مش قيمة مكتوبة هنا.
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            side: BorderSide(
+              color: context.colors.border,
+              width: Sizes.borderWidth,
+            ),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: const Key('chat_search_bar'),
