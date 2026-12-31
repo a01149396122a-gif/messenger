@@ -86,3 +86,45 @@ List<LinkRun> splitLinks(String text) {
 }
 
 bool _isBreak(String ch) => ch == ' ' || ch == '\n' || ch == '\t' || ch == '\r';
+
+/// فاصل صفري العرض: بيسمح للسطر ينكسر عنده من غير ما يبان في النص.
+const String _softBreak = '\u200B';
+
+/// `word joiner`: بيمنع الكسر بين الحرفين اللي حواليه (عكس الفاصل الصفري).
+const String _noBreak = '\u2060';
+
+/// نص اللينك جاهز للعرض بحيث السطر ينكسر في مكان معقول.
+///
+/// المشكلة: `Text` بيعتبر `//` نقطة كسر، فلينك طويل كان بيطلع
+/// `https://` في سطر و`example.com/page` في السطر اللي بعده. الفواصل
+/// الصفرية عند `/` و`.` بتخلّي الكسر يحصل جوه المسار بدل ما يحصل بعد
+/// الـscheme — والـscheme نفسه بيفضل ملزوق (مفيش فاصل جوه `https://`).
+///
+/// النص ده للعرض بس: الفتح والقصة بيستخدموا [LinkRun.text] الأصلي.
+String breakableLinkText(String link) {
+  if (link.isEmpty) return link;
+  // بداية الجزء اللي يجوز نكسر فيه: بعد الـscheme أو بعد `www.`.
+  int start;
+  final int scheme = link.indexOf('://');
+  if (scheme >= 0) {
+    start = scheme + 3;
+  } else if (link.toLowerCase().startsWith('www.')) {
+    start = 4;
+  } else {
+    start = 0;
+  }
+  final StringBuffer out = StringBuffer();
+  for (int i = 0; i < link.length; i++) {
+    final String ch = link[i];
+    out.write(ch);
+    if (i < start) {
+      // جوه الـscheme: `word joiner` بين كل حرفين. `//` في `https://`
+      // نقطة كسر في قواعد لف السطور، والفاصل الصفري **بيضيف** نقطة كسر
+      // مش بيشيلها — الـword joiner هو اللي بيمنعها.
+      if (i < start - 1) out.write(_noBreak);
+    } else if (i < link.length - 1 && (ch == '/' || ch == '.')) {
+      out.write(_softBreak);
+    }
+  }
+  return out.toString();
+}

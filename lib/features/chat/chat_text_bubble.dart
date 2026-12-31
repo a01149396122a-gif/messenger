@@ -643,8 +643,10 @@ class _LinkTextState extends State<_LinkText> {
           if (run.isLink)
             TextSpan(
               // displayText فيها WORD JOINER بعد `://` عشان اللينك ما
-              // يتكسرش بعد الـscheme. الـrecognizer بياخد text النضيف.
-              text: run.displayText,
+              // يتكسرش بعد الـscheme. وbreakableLinkText بتحط فواصل صفرية
+              // عند `/` و`.` في المسار، فالسطر بينكسر جوه المسار بدل ما
+              // `https://` يقف لوحده. الـrecognizer بياخد text النضيف.
+              text: breakableLinkText(run.displayText),
               style: widget.linkStyle,
               recognizer: _recognizerFor(run.text),
             )
