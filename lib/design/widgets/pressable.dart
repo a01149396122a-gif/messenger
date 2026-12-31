@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../fx/fx_level.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../theme/design_tokens.dart';
@@ -150,10 +152,19 @@ class _PressableState extends State<Pressable> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _down ? (widget.scale ?? motion.pressedScale) : 1,
-        // النزول في pressIn (100ms) من لحظة اللمس، والرجوع في fast.
-        duration: _down ? motion.pressIn : motion.fast,
-        curve: motion.standardCurve,
+        // الصمّام: لو الحركة مقفولة، الزرار بيفضل ساكن — الشكل زي ما هو،
+        // الحركة بس اللي بتقف.
+        scale: (Fx.enabled && _down)
+            ? (widget.scale ?? motion.pressedScale)
+            : 1,
+        // micro-pop: النزول سريع (٩٠ms) والرجوع ١٨٠ms بمنحنى بيعدّي
+        // الهدف شوية ويرجع — النبضة الخفيفة اللي بتتحس من غير ما تبان.
+        duration: !Fx.enabled
+            ? Duration.zero
+            : (_down
+                ? const Duration(milliseconds: 90)
+                : const Duration(milliseconds: 180)),
+        curve: _down ? motion.standardCurve : Curves.easeOutBack,
         child: content,
       ),
     );

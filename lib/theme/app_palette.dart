@@ -432,14 +432,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// كل البريستات المتاحة، بترتيب العرض.
   static const List<AppPalette> presets = <AppPalette>[
-    luxury,
     waDark,
     golden,
     waOled,
     imperialOled,
   ];
 
+  /// البريستات اللي المستخدم بيشوفها في «المظهر».
+  ///
+  /// `luxury` **مش** فيهم عن قصد: هو الافتراضي، بس لسه مالوش اسم عربي
+  /// معتمد من صاحب المشروع — ولو دخل القايمة من غير اسم هيظهر
+  /// «luxury» بحروف لاتينية في واجهة عربية. يتحط هنا أول ما يتسمى.
+  static const List<AppPalette> selectable = presets;
+
   static AppPalette byName(String? name) {
+    if (name == luxury.name) return luxury;
     for (final AppPalette p in presets) {
       if (p.name == name) return p;
     }
