@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
