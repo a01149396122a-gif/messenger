@@ -1,4 +1,4 @@
 {
- "ref": "HEAD",
- "files": "test/push_health_test.dart test/notifications_health_screen_test.dart test/call_media_release_test.dart test/call_fixes_test.dart"
+ "ref": "ui/chat-colors-346",
+ "files": "test/call_fixes_test.dart"
 }
