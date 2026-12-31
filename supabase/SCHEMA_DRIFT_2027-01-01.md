@@ -1,5 +1,33 @@
 # Schema drift — ٢٠٢٧-٠١-٠١
 
+**الحالة: اتقفل.** كل دالة لايف في `public` بقى ليها تعريف في الفرع.
+
+## اللي اتعمل
+اتجمعت الـ٣٤ دالة اللي كانت لايف بس من القاعدة نفسها (`pg_get_functiondef` حرفي
++ `proacl` الحقيقي) في patches متسلسلة:
+
+| patch | المحتوى |
+|---|---|
+| `patch_192_media_read_batch.sql` | `media_read_batch` |
+| `patch_193_live_functions_chat.sql` | leave_chat · rename_username · list_blocked_users · message_preview · chat_ceilings · chat_open_state · toggle_status_reaction · ar_norm |
+| `patch_194_live_functions_mark_read.sql` | mark_read_batch · mark_delivered_batch · mark_chats_read · mark_read_with_ceiling |
+| `patch_195_live_functions_boot.sql` | boot_snapshot · boot_extras |
+| `patch_196_live_functions_media.sql` | media_reserved_bytes · sweep_expired_media · sweep_open_calls · retry_push · upload_start_rate_ok |
+| `patch_197_live_functions_link_preview.sql` | get_link_preview · link_preview_hash · link_preview_key |
+| `patch_198_live_functions_flags.sql` | allow_new_signup · app_update_feed · app_remote_config_guard_secrets · publish_app_update · profile_avatar_url · profile_last_seen_at |
+| `patch_199_live_triggers.sql` | tg_broadcast_typing · tg_call_blocked · tg_call_set_duration · tg_messages_unread_count · tg_sticker_pack_limit |
+| `patch_200_stickers_content_hash.sql` | عمود `stickers.content_hash` + `stickers_pack_hash_idx` |
+
+**التحقق:** أعدت المقارنة بعد الإضافة — **صفر** دالة لايف من غير تعريف في الفرع
+(بعد استبعاد دوال إكستنشن pg_trgm).
+
+## لسه مسجّل هنا (مش اتشال، بقرار)
+معرّفة في الفرع ومش لايف: `mark_delivered_server`, `settings_own_read_progress`,
+`settings_visible_receipt`. مش هنشيلها — ممكن تكون لسه متكتبتش أو اتشالت بقصد؛
+الشيل محتاج موافقة.
+
+---
+## الطريقة الأصلية (للمرجع)
 الطريقة: قايمة دوال `public` من القاعدة اللايف (`pg_proc`) اتقارنت بأي
 `create [or replace] function` في `supabase/*.sql` على فرع **audit/prod-readiness**
 (١٧٦ دالة معرّفة في الريبو، ٢٣٨ دالة لايف منها ~٥٥ دوال من إكستنشن pg_trgm).
