@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -68,11 +70,43 @@ class AccountStateService {
       state.value = next;
       return next;
     } catch (e) {
+      // 42501 معناها إن النداء طلع بدور `anon`: التوكن لسه ما اتحمّلش
+      // (إعادة تشغيل أو تجديد توكن). دي مش حاجة نبلّغ عنها — بنستنى
+      // `onAuthStateChange` وبنسأل تاني.
+      if (_notReady(e)) {
+        _retryWhenSignedIn();
+        return state.value;
+      }
       // الدالة مش منشورة أو مفيش نت: مش بنقفل التطبيق على المستخدم بسبب
       // فحص إداري فشل — بس بنسجّل السبب بدل ما نبلعه.
       debugPrint('my_account_state: القراءة فشلت: $e');
       return state.value;
     }
+  }
+
+  /// النداء طلع قبل ما التوكن يتحمّل؟ (anon مش عنده EXECUTE على الدالة)
+  static bool _notReady(Object error) {
+    if (error is PostgrestException) {
+      return error.code == '42501' || error.code == '401';
+    }
+    return false;
+  }
+
+  StreamSubscription<AuthState>? _authSub;
+
+  /// إعادة السؤال لما الجلسة تبقى جاهزة. مرة واحدة: لو فشل تاني، الشاشة
+  /// فيها زرار «حدّث» أصلاً.
+  void _retryWhenSignedIn() {
+    if (_authSub != null) return;
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((s) {
+      final ready = s.event == AuthChangeEvent.signedIn ||
+          s.event == AuthChangeEvent.tokenRefreshed ||
+          s.event == AuthChangeEvent.initialSession;
+      if (!ready) return;
+      unawaited(_authSub?.cancel() ?? Future<void>.value());
+      _authSub = null;
+      unawaited(refresh());
+    });
   }
 
   /// للتست: تثبيت الحالة من غير شبكة.
