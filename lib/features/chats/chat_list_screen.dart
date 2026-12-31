@@ -223,10 +223,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// الشبكة: أول ما النت يرجع بنحاول نبعت المستني فورًا، مش نستنى المؤقت.
   StreamSubscription<bool>? _networkSub;
   Timer? _changesDebounce;
-
-  /// فيه تغييرات اتأجلت والشات كان مفتوح. بتستهلكها أول قراءة ناجحة
-  /// للقايمة — مش مؤقت بيلف.
-  bool _changesPending = false;
   StreamSubscription<Map<String, dynamic>>? _messageChanges;
   StreamSubscription<Map<String, dynamic>>? _chatListChanges;
   StreamSubscription<String>? _reconnections;
@@ -480,13 +476,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _scheduleChatChanges() {
     _changesDebounce?.cancel();
-    // أي حدث جديد معناه إن القايمة بقت ظاهرة (أو الشات اتقفل) — التحديث
-    // المؤجل بقى مش محتاج علم.
-    _changesPending = false;
-    // ١٫٥ ثانية مش ٢٥٠ مللي: الرد على كل رسالة كان بيبعت قراءة صف
-    // للمحادثة دي (`chat_list?...&id=eq.`)؛ النافذة الأطول بتجمّع دفعة
-    // الرسايل المتتابعة في قراءة واحدة.
-    _changesDebounce = Timer(const Duration(milliseconds: 1500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    _changesDebounce = Timer(const Duration(milliseconds: 250), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_applyChatChanges());
     });
   }
@@ -498,21 +488,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // على شاشة محدش شايفها. القياس: ٤ قراءات من النوع ده في دقيقة واحدة
     // وإحنا جوه شات، كل واحدة ٣١٠–٣٧٥ مللي. بنأجّلها لحد الرجوع، ولحظة
     // الرجوع `_load(silent: true)` بتجيب القايمة كلها أصلاً.
-    // شات مفتوح فوق القايمة: `ModalRoute.isCurrent` لوحدها مش كفاية —
-    // القياس على الويب بيّن قراءة `chat_list?...&id=eq.` بعد كل رسالة
-    // وإحنا جوّه الشات. الشات بيسجّل نفسه في `NotificationService`، فده
-    // أوضح إشارة على إن القايمة مش ظاهرة.
-    if (!(ModalRoute.of(context)?.isCurrent ?? true) ||
-        NotificationService.instance.activeChatId != null) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
       // مش بنفضّي المجموعة: التحديث بيتأجل مش بيتشال. الرجوع بيعمل
       // `_load(silent: true)`، وأي حدث جديد بعد الرجوع بيلقط الباقي.
-      //
-      // **مفيش إعادة جدولة.** المحاولة الأولى كانت بتعيد الجدولة كل ١٫٥
-      // ثانية، فشات مفتوح ساعة = ٢٤٠٠ دورة مؤقت (محلية، بس مؤقت بيلف
-      // للأبد)، وأي تست بيفتح شات ويسيبه بيكسر `!timersPending`. بدلها
-      // علم واحد: التحديث مستحق، واللي بيستهلكه هو أول حدث جديد أو
-      // الرجوع للقايمة — وده بيحصل أصلًا في `_load(silent: true)`.
-      _changesPending = true;
       return;
     }
     _applyingChanges = true;
@@ -1962,10 +1940,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     } finally {
       if (generation == _fullLoadGeneration) {
         _fullLoadInFlight = false;
-        // القراءة الكاملة دي شالت اللي كان مستحق: التحديث المؤجل اللي
-        // اتسجّل والشات مفتوح (شوف `_applyChatChanges`) بيتستهلك هنا —
-        // مفيش مؤقت بيلف، ومفيش طلب زيادة.
-        _changesPending = false;
         if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
       }
     }
