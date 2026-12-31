@@ -44,7 +44,16 @@ class AccountStateService {
     // قبل الجلسة الطلب بيطلع بمفتاح anon و`my_account_state` ممنوحة
     // لـ`authenticated` بس، فبيرجع 42501 والحالة تفضل active للأبد —
     // يعني شاشة «الحساب موقوف» ما كانتش بتظهر أبدًا.
-    if (Supabase.instance.client.auth.currentSession == null) {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      return state.value;
+    }
+    // جلسة موجودة بس الدور لسه `anon` (توكن بيترفّر، أو استعادة جلسة في
+    // نص الطريق): النداء بيرجع 42501 ويفضل يترمي كل مرة. تدقيق RLS على
+    // القاعدة الحقيقية (٣١ ديسمبر) أكد: `my_account_state` ممنوحة
+    // لـ`authenticated` بس — `anon_can_execute = false`. فبنستنى الدور
+    // يبقى authenticated بدل ما نبعت طلب مضمون إنه يفشل.
+    if (session.user.role != 'authenticated') {
       return state.value;
     }
     debugPrint(
