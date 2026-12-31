@@ -235,11 +235,19 @@ def main():
     out = A.shell("dumpsys notification --noredact", timeout=60).stdout or ""
     shown = ("%s" % A.PKG) in out
     A.log("S9: إشعار ظاهر في الشريط:", shown)
-    if after_notif and before and after_notif != before:
+    # `after_notif = None` معناها **الفقاعة مش موجودة على شاشة A**، مش إن
+    # العلامة ما اتغيّرتش: `tick_hash` بترجّع None لو البحث عن نص الرسالة في
+    # شجرة الـUI رجع فاضي. خلط الحالتين بيخلي الرن يقول «mark_delivered مش
+    # بيتبعت» وهو ما قارنش حاجة أصلًا — وده اللي حصل في رن 52838794663.
+    if after_notif is None:
+        A.fail("S9-notif-closed",
+               "الفقاعة مش موجودة على شاشة A بعد الإشعار (before=%s) — "
+               "مفيش مقارنة علامة أصلًا" % before)
+    elif before and after_notif != before:
         A.ok("S9-notif-closed")
     else:
         A.fail("S9-notif-closed",
-               "العلامة ما اتغيّرتش من الإشعار (before=%s after=%s) — "
+               "العلامة ما اتغيّرتش من الإشعار والفقاعة موجودة (before=%s after=%s) — "
                "mark_delivered مش بيتبعت من مسار الإشعار" % (before, after_notif))
 
     # ── B: يقرا ────────────────────────────────────────────────────────

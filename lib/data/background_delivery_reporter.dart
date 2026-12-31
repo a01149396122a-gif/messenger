@@ -14,9 +14,12 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show DartPluginRegistrant;
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase_config.dart';
@@ -61,13 +64,95 @@ class BackgroundDeliveryReporter {
 
   static Future<Object?> _rpcMarkDelivered(String chatId, int seq) async {
     final SupabaseClient? client = await _ensureClient();
-    // null معناه «مفيش جلسة في الـisolate ده» — ده مش نجاح. زمان كانت
-    // بترجّع null بهدوء و`report` بتعتبرها نجاح.
-    if (client == null) throw StateError('no_session');
-    return client.rpc(
-      'mark_delivered',
-      params: <String, dynamic>{'p_chat': chatId, 'p_seq': seq},
+    if (client != null) {
+      return client.rpc(
+        'mark_delivered',
+        params: <String, dynamic>{'p_chat': chatId, 'p_seq': seq},
+      );
+    }
+    // **مفيش جلسة جوه الـisolate.** ده مش معناه إن البلاغ مستحيل: الجلسة
+    // المحفوظة على الجهاز فيها `access_token` صالح، ومنقدرش نستخدمه عن
+    // طريق الـSDK لأن SDK بيجدّد لوحده (والتجديد في الـisolate الخلفي
+    // بيلغي جلسة التطبيق الرئيسي — شوف [_ensureClient]).
+    //
+    // فبنستخدم التوكن المحفوظ زي ما هو على نداء REST واحد. منتهي = مفيش
+    // بلاغ (ومش بنجدّد)، والنتيجة بتتسجل في العدّاد فتبان في شاشة التشخيص.
+    final String? token = await _storedAccessToken();
+    if (token == null) throw StateError('no_session');
+    return _postRpc(token, chatId, seq);
+  }
+
+  /// مفتاح الجلسة اللي SDK بيحفظه: `sb-<project-ref>-auth-token`.
+  @visibleForTesting
+  static String get sessionStorageKey =>
+      'sb-${Uri.parse(SupabaseConfig.supabaseUrl).host.split('.').first}-auth-token';
+
+  /// التوكن الصالح من نص الجلسة المحفوظ. `null` = مفيش، أو منتهي، أو مش
+  /// مقروء — والتلاتة معناهم «منبعتش بلاغ» مش «نبعت بتوكن غلط».
+  @visibleForTesting
+  static String? accessTokenFromStored(String? raw, {DateTime? now}) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final Object? token = decoded['access_token'];
+      if (token is! String || token.isEmpty) return null;
+      final Object? expiresAt = decoded['expires_at'];
+      if (expiresAt is num) {
+        final DateTime expiry = DateTime.fromMillisecondsSinceEpoch(
+          expiresAt.toInt() * 1000,
+          isUtc: true,
+        );
+        final DateTime moment = (now ?? DateTime.now()).toUtc();
+        // هامش دقيقة: توكن بيموت والطلب في الطريق = 401.
+        if (!expiry.isAfter(moment.add(const Duration(seconds: 60)))) {
+          return null;
+        }
+      }
+      return token;
+    } catch (error) {
+      debugPrint('background delivery: قراءة الجلسة فشلت: $error');
+      return null;
+    }
+  }
+
+  static Future<String?> _storedAccessToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return accessTokenFromStored(prefs.getString(sessionStorageKey));
+    } catch (error) {
+      debugPrint('background delivery: مفيش تخزين: $error');
+      return null;
+    }
+  }
+
+  /// نداء REST مباشر لـ`mark_delivered` بتوكن محفوظ (من غير SDK ومن غير
+  /// تجديد). بيرمي لو الرد مش 2xx عشان [_report] يعدّها فشل.
+  @visibleForTesting
+  static Future<int> Function(String token, String chatId, int seq)? debugPostRpc;
+
+  static Future<Object?> _postRpc(String token, String chatId, int seq) async {
+    final post = debugPostRpc;
+    if (post != null) {
+      final int status = await post(token, chatId, seq);
+      if (status < 200 || status >= 300) throw StateError('rpc_$status');
+      return status;
+    }
+    final Uri uri =
+        Uri.parse('${SupabaseConfig.supabaseUrl}/rest/v1/rpc/mark_delivered');
+    final http.Response response = await http.post(
+      uri,
+      headers: <String, String>{
+        'apikey': SupabaseConfig.supabaseAnonKey,
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(<String, dynamic>{'p_chat': chatId, 'p_seq': seq}),
     );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('rpc_${response.statusCode}');
+    }
+    return response.statusCode;
   }
 
   /// الـisolate الخلفي بيبدأ من غير Supabase؛ بنعمله تهيئة مرة واحدة.
