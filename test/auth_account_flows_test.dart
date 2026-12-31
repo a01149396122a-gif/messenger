@@ -307,9 +307,9 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
+          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret12');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'أكد كلمة السر'), 'secret1');
+          find.widgetWithText(TextFormField, 'أكد كلمة السر'), 'secret12');
       await tester.pump();
     }
 
@@ -380,7 +380,7 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
+          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret12');
       // زرار «دخول» تحت الشاشة على 600px بعد ما الفورم كبر.
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pump();
@@ -414,7 +414,7 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
+          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret12');
       // زرار «دخول» تحت الشاشة على 600px بعد ما الفورم كبر.
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pump();
