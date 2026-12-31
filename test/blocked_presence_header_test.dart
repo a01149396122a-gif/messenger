@@ -76,6 +76,9 @@ void main() {
 
     expect(find.text('متصل الآن'), findsNothing,
         reason: '«متصل الآن» بان رغم إن السيرفر حجب آخر ظهوره');
+    // ومش بس ما بنعرضش: ما بنبعتش وجودنا كمان.
+    expect(repo.presenceOf(chat.id).announce, isFalse,
+        reason: 'وجودنا لسه بيتبعت لطرف مايشوفش حضورنا');
   });
 
   testWidgets('آخر ظهور مسموح: «متصل الآن» بيبان', (WidgetTester tester) async {

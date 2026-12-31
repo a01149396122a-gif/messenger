@@ -8089,9 +8089,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// حالة الطرف التاني الجاهزة للعرض في العنوان.
   PresenceStatus get _otherPresence => presenceStatusOf(_otherLastSeen);
 
-  /// مسموح ليّا أشوف حضور الطرف التاني؟ `_liveOnline` جاي من قناة presence
-  /// من العميل ومش عارف حاجة عن الحظر؛ `chat_presence` على السيرفر بتحجب
-  /// آخر ظهور عن المحظور في أي اتجاه، فـnull بعد أول سؤال = ممنوع.
+  /// مسموح ليّا أشوف حضور الطرف التاني؟ `_liveOnline` من قناة presence
+  /// الخام ومش عارف حظر؛ `chat_presence` بتحجب، فـnull بعد أول سؤال = ممنوع.
   bool get _peerPresenceVisible =>
       !_otherBlocked && !(_presenceKnown && _otherLastSeen == null);
 
@@ -8137,6 +8136,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           _presenceKnown = true;
         });
       }
+      _presence?.setAnnounce(_peerPresenceVisible); // مايشوفش حضورنا ⟹ مانبعتش وجودنا
     } catch (error, stack) {
       // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
       // ما يملاش التقارير بنفس السطر كل ثانية.

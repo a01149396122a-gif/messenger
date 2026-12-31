@@ -1465,6 +1465,12 @@ class FakeRepository implements ChatRepository {
 class FakePresence implements ChatPresence {
   FakePresence(this.chatId);
 
+  /// إعلان حضورنا — بيتقفل لما الطرف التاني مايشوفش حضورنا.
+  bool announce = true;
+
+  @override
+  void setAnnounce(bool value) => announce = value;
+
   final String chatId;
 
   final Set<String> _online = <String>{};
