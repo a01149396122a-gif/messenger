@@ -1,4 +1,4 @@
 {
  "ref": "HEAD",
- "files": "test/chat_scroll_perf_test.dart test/fx/fx_level_test.dart"
+ "files": "test/status_mine_stale_reload_test.dart test/status_tray_test.dart"
 }
