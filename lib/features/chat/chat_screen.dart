@@ -11174,7 +11174,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                                           ),
                                           SizedBox(height: context.spacing.sm),
                                           Text(
-                                            'مفيش رسايل لسه — ابدأ الكلام',
+                                            'مفيش رسايل لسه. ابدأ الكلام',
                                             style: TextStyle(
                                               color:
                                                   context.colors.textDisabled,

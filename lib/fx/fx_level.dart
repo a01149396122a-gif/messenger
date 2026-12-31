@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/perf_log.dart';
@@ -36,30 +38,72 @@ class Fx {
   /// متوسط الفريم اللي فوقه بنطفي الحركة خالص. ٤٠ مللي = ٢٥ إطار/ث.
   static const int _verySlowFrameMs = 40;
 
+  /// عدد القياسات البطيئة **الورا بعض** اللي بعدها بننزل مستوى.
+  static const int _consecutiveNeeded = 3;
+
+  /// أو: عدد القياسات البطيئة في آخر [_window] بغض النظر عن الترتيب.
+  static const int _inWindowNeeded = 5;
+  static const Duration _window = Duration(seconds: 10);
+
+  static int _consecutiveSlow = 0;
+  static final List<DateTime> _slowHits = <DateTime>[];
+
   /// بيقرا الأداء الفعلي ويظبط المستوى.
   ///
   /// بيتنادى بعد ما التطبيق يشتغل شوية — مش في أول إقلاع، لأن أول
   /// ثانية دايمًا بطيئة (تحميل الخطوط والكاش) ومش مقياس عادل.
   ///
-  /// بيرجع المستوى اللي استقر عليه عشان اللي بينادي يقدر يسجّله.
-  static Future<FxLevel> applyPerf() async {
+  /// **التدهور محتاج دليل متكرر، مش قياس واحد:** إطار بطيء واحد
+  /// (إشعار، جدولة نظام، تجميع) مش معناه إن الجهاز تعبان. بننزل
+  /// بس لو [\_consecutiveNeeded] قياسات ورا بعض، أو [\_inWindowNeeded]
+  /// في آخر [\_window].
+  static Future<FxLevel> applyPerf({@visibleForTesting int? frameOverride}) async {
     try {
-      final int? frame = await PerfLog.average('frame_ms');
+      final int? frame = frameOverride ?? await PerfLog.average('frame_ms');
       if (frame == null) return level.value;
-      if (frame >= _verySlowFrameMs) {
-        level.value = FxLevel.off;
-      } else if (frame >= _slowFrameMs) {
-        level.value = FxLevel.balanced;
-      } else if (level.value == FxLevel.off) {
+
+      final DateTime now = DateTime.now();
+      _slowHits.removeWhere(
+          (DateTime t) => now.difference(t) > _window);
+
+      if (frame >= _slowFrameMs) {
+        _consecutiveSlow++;
+        _slowHits.add(now);
+      } else {
+        _consecutiveSlow = 0;
+      }
+
+      final bool enoughEvidence = _consecutiveSlow >= _consecutiveNeeded ||
+          _slowHits.length >= _inWindowNeeded;
+
+      if (frame >= _verySlowFrameMs && enoughEvidence) {
+        _move(FxLevel.off, frame);
+      } else if (frame >= _slowFrameMs && enoughEvidence) {
+        _move(FxLevel.balanced, frame);
+      } else if (level.value == FxLevel.off && frame < _slowFrameMs) {
         // الجهاز اتحسّن (سخّن أو قفل تطبيقات): نرجّعه لـbalanced،
         // ومش لـfull — الرجوع الكامل محتاج قرار من المستخدم.
-        level.value = FxLevel.balanced;
+        _move(FxLevel.balanced, frame);
       }
       return level.value;
     } catch (_) {
       // مفيش قياس متاح: نسيب المستوى زي ما هو بدل ما نخمّن.
       return level.value;
     }
+  }
+
+  /// بينقل المستوى ويسجّل النقلة في PerfLog.
+  ///
+  /// التسجيل مش رفاهية: من غيره التدهور بيحصل والتطبيق بيبان «ساكن»
+  /// ومحدش يعرف ليه.
+  static void _move(FxLevel next, int frameMs) {
+    if (next == level.value) return;
+    final FxLevel from = level.value;
+    level.value = next;
+    _consecutiveSlow = 0;
+    _slowHits.clear();
+    // الاسم بيقول الاتجاه، والرقم بيقول متوسط الفريم وقتها.
+    unawaited(PerfLog.record('fx_${from.name}_to_${next.name}', frameMs));
   }
 
   /// المستخدم بيقدر يثبّت المستوى بنفسه؛ الاختيار ده بيكسب على القياس.
@@ -72,5 +116,9 @@ class Fx {
   static bool get continuous => level.value == FxLevel.full;
 
   @visibleForTesting
-  static void reset() => level.value = FxLevel.balanced;
+  static void reset() {
+    level.value = FxLevel.balanced;
+    _consecutiveSlow = 0;
+    _slowHits.clear();
+  }
 }

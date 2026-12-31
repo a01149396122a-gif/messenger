@@ -5,7 +5,9 @@ import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_palette.dart';
+import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/design/widgets/rs_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,6 +98,10 @@ FakeRepository _repo() => FakeRepository(
 const double _w = 412;
 
 Future<void> _pump(WidgetTester tester) async {
+  // التست ده بيقيس ألوان **بريست واتساب الداكن** بالأرقام، فلازم يثبّته.
+  // الافتراضي بقى `luxury`، ومن غير التثبيت التست بيقيس باليت تانية
+  // ويقول إن الألوان غلط وهي صح.
+  PaletteStore.current.value = AppPalette.waDark;
   SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(_w, 915);
   tester.view.devicePixelRatio = 1.0;
