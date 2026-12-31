@@ -1,1 +1,1 @@
-{"ref": "audit/prod-readiness", "files": "test/permanent_send_rejection_test.dart test/permanent_rejection_no_retry_test.dart test/touch_target_audit_test.dart test/wa_chatlist_header_pin_test.dart test/chat_search_bar_test.dart test/chat_rebuild_scope_test.dart test/chat_cache_start_test.dart test/cache_decode_isolate_test.dart test/chat_redesign_test.dart test/profile_signout_test.dart"}
+{"ref": "HEAD", "files": "test/chat_redesign_test.dart"}
