@@ -17,6 +17,7 @@ import '../settings/settings_widgets.dart';
 import 'group_info_screen.dart' show atHandle;
 import 'group_invite_sheet.dart';
 import 'group_photo.dart';
+import 'group_name_screen.dart';
 
 /// أرقام شاشة «مجموعة جديدة» — كلها من layouts الـAPK.
 ///
@@ -878,7 +879,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             // الاسم اتقفل على السيرفر وقت الإنشاء؛ تعديله هنا بعد كده
             // بيدّي عنوان مش مطابق للمجموعة اللي اتفتحت.
             enabled: !_locked,
-            maxLength: 25,
+            maxLength: GroupNameScreen.maxLength,
             onChanged: (_) => setState(() => _error = null),
             decoration: const InputDecoration(
               labelText: 'اسم المجموعة',

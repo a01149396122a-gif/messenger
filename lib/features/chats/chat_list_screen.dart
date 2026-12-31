@@ -1530,6 +1530,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return true;
   }
 
+  /// تجميعة البحث العام: البحث بيدوّر في **كل** المحادثات، مش في القايمة
+  /// المفلترة. كان بيستخدم `_filtered`، فالبحث وأنت على شريحة «غير مقروءة»
+  /// بيرجّع ٢ من ٩، والمحادثة المؤرشفة مكانتش بتتلاقى بالاسم خالص.
+  ///
+  /// المقفولة والمحظورة لسه مستبعدة: دي حجب، مش فلتر عرض.
+  List<ChatSummary> _searchPool(List<ChatSummary> chats) {
+    return chats.where((ChatSummary c) {
+      if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
+      if (c.isGroup || _blocked.isEmpty) return true;
+      for (final id in c.memberIds) {
+        if (id != widget.me.id && _blocked.contains(id)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
   List<ChatSummary> _filtered(List<ChatSummary> chats) {
     final visible = chats.where(_visibleInList).toList()
       ..removeWhere((ChatSummary c) {
@@ -4370,7 +4386,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// شاشة نتايج البحث (ك-٣): أقسام بعناوين صغيرة رمادية — «الدردشات»
   /// الأول، وبعدها «المجموعات المشتركة»، وبعدهم الرسايل اللي فيها الكلمة.
   Widget _buildSearchResults(List<ChatSummary> chats, String query) {
-    final List<ChatSummary> matches = _filtered(chats);
+    final List<ChatSummary> matches = _searchPool(chats);
     final List<ChatSummary> direct = <ChatSummary>[
       for (final ChatSummary c in matches)
         if (!c.isGroup) c,
