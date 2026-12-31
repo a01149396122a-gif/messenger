@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_waveforms/audio_waveforms.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
@@ -82,8 +83,13 @@ class VoiceWaveform extends StatefulWidget {
 
   /// إعادة عيّنة: بنقسّم الـ٤٨ عيّنة الأصلية على عدد الأعمدة المطلوب
   /// وناخد متوسط كل جزء — فالموجة بتفضل بنفس الشكل وبتتقاس على العرض.
+  /// عدد مرات الحساب الفعلي (مش كل نداء): التست بيقيس إن `build` مابيعيدهوش.
+  @visibleForTesting
+  static int debugResamples = 0;
+
   static List<double> resample(List<double> source, int count) {
     if (source.isEmpty || count <= 0 || source.length == count) return source;
+    debugResamples++;
     final out = <double>[];
     for (var i = 0; i < count; i++) {
       final start = (i * source.length / count).floor();
@@ -129,6 +135,24 @@ class VoiceWaveform extends StatefulWidget {
 
 class _VoiceWaveformState extends State<VoiceWaveform> {
   List<double>? _samples;
+
+  /// نتيجة إعادة العيّنة محفوظة: `build` بيشتغل مع كل تحديث موضع (٤–٥
+  /// مرات في الثانية أثناء التشغيل)، و`resample` كانت بتلف على ٤٨ عيّنة
+  /// وتعمل ليستة جديدة كل مرة — نفس المدخل ونفس العرض، نفس النتيجة.
+  List<double>? _resampled;
+  List<double>? _resampledFrom;
+  int? _resampledFor;
+
+  List<double> _samplesFor(List<double> raw, int count) {
+    if (identical(_resampledFrom, raw) && _resampledFor == count) {
+      return _resampled!;
+    }
+    final List<double> out = VoiceWaveform.resample(raw, count);
+    _resampledFrom = raw;
+    _resampledFor = count;
+    _resampled = out;
+    return out;
+  }
 
   /// آخر موضع طلبناه بالسحب: بنمنع نداء seek لكل بكسل (بيكسّر الصوت).
   Duration? _lastSeek;
@@ -211,7 +235,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
     final raw = _samples;
     final samples = raw == null
         ? null
-        : VoiceWaveform.resample(raw, VoiceWaveform.barsForWidth(widget.width));
+        : _samplesFor(raw, VoiceWaveform.barsForWidth(widget.width));
     final progress = widget.total.inMilliseconds <= 0
         ? 0.0
         : (widget.position.inMilliseconds / widget.total.inMilliseconds)

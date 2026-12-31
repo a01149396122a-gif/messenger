@@ -195,6 +195,21 @@ class ChatScreen extends StatefulWidget {
   @visibleForTesting
   static int debugDisplayBuilds = 0;
 
+  /// تشخيص: كم مرة اتعمل `TextPainter.layout()` لقياس نص في فقاعة.
+  static int debugTextMeasures = 0;
+
+  /// تشخيص: كم مرة القياس جه من الكاش بدل `TextPainter` جديد.
+  static int debugTextMeasureHits = 0;
+
+  /// تشخيص: كم مرة `_refreshAutoplay` لفّ على الرسايل.
+  static int debugAutoplaySweeps = 0;
+
+  /// كاش قياسات النص: عرض الوقت و«تم تعديل» والاقتباس.
+  ///
+  /// `TextPainter.layout()` بيشغّل تشكيل HarfBuzz للعربي على الـUI thread،
+  /// و`_metaWidth`/`_quoteMinWidth` بينادوه **جوه `build()`** لكل فقاعة —
+  /// يعني مع كل فريم سكرول، لكل فقاعة ظاهرة، لنفس النصوص بالظبط.
+
   const ChatScreen({
     super.key,
     required this.repository,
@@ -257,6 +272,9 @@ bool kChunkedDecodeAwaitFrame = true;
 class _ChatScreenState extends _ChatBubbleCoreBase
     with _ChatBoot, _ChatBubbleCore, WidgetsBindingObserver, RouteAware,
         _ChatSendPipeline {
+  final Map<String, double> _measureCache = <String, double>{};
+  static const int _measureCacheMax = 256;
+
 
   /// شريحة التفاعل المعلّقة: شيب صغير لازق في حرف الفقاعة السفلي —
   /// نصه العلوي جوه الفقاعة وجزء كبير منه تحت الحرف، زي واتساب.
@@ -2262,17 +2280,32 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// منه يشتغل من غير صوت. اللي خرج من الشاشة بيتوقف، ومفيش صوت بيشتغل
   /// لوحده — المستخدم هو اللي بيدوس عشان يسمع.
   @override
-  void _scheduleAutoplay() {
+  /// آخر مرة لفّينا على الرسايل ندور على فيديو باين.
+  DateTime _autoplayAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// أقل فاصل بين لفتين. كل بناء للشات كان بيجدول لفة، وكل لفة بتلف على
+  /// كل الرسايل وتعمل `localToGlobal` لكل فيديو — على ١٢٠Hz ده عشرات
+  /// النداءات في الفريم من غير أي تغيير في اللي باين.
+  static const Duration _autoplayMinGap = Duration(milliseconds: 200); // design-lint: ok (توقيت، مش حركة)
+
+  void _scheduleAutoplay({bool force = false}) {
     if (_autoplayScheduled || !mounted) return;
+    if (!force &&
+        DateTime.now().difference(_autoplayAt) < _autoplayMinGap) {
+      return;
+    }
     _autoplayScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _autoplayScheduled = false;
-      if (mounted) _refreshAutoplay();
+      if (!mounted) return;
+      _autoplayAt = DateTime.now();
+      _refreshAutoplay();
     });
   }
 
   void _refreshAutoplay() {
     if (!mounted) return;
+    ChatScreen.debugAutoplaySweeps++;
     final Size screen = MediaQuery.sizeOf(context);
     // الحزام اللي بنعتبره «باين»: نص الشاشة الأوسط. فيديو تحت الهيدر أو
     // تحت الكومبوزر مش محسوب.
@@ -8278,22 +8311,54 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   }
 
   /// عرض الميتا اللي محتاجينه في آخر سطر: الوقت + مسافة + التكات.
+  /// عرض نص مفرد من الكاش بدل `TextPainter` جديد كل بناء.
+  ///
+  /// المفتاح فيه كل حاجة بتأثر على العرض: النص، الحجم، العائلة، الوزن،
+  /// تباعد الحروف، ومقياس خط النظام. اللون مش داخل لأنه مش بيأثر.
+  double _measureText(
+    String text,
+    TextStyle style, {
+    required TextDirection direction,
+    required TextScaler scaler,
+    int maxLines = 1,
+  }) {
+    final String key = '$text|${style.fontSize}|${style.fontFamily}|'
+        '${style.fontWeight?.index}|${style.letterSpacing}|'
+        '${scaler.scale(10)}|${direction.name}|$maxLines';
+    final double? hit = _measureCache.remove(key);
+    if (hit != null) {
+      ChatScreen.debugTextMeasureHits++;
+      _measureCache[key] = hit; // آخر استخدام = آخر الترتيب
+      return hit;
+    }
+    ChatScreen.debugTextMeasures++;
+    final TextPainter tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: maxLines,
+    )..layout();
+    final double width = tp.width;
+    tp.dispose();
+    _measureCache[key] = width;
+    if (_measureCache.length > _measureCacheMax) {
+      _measureCache.remove(_measureCache.keys.first);
+    }
+    return width;
+  }
+
   double _metaWidth(ChatMessage message,
       {required bool mine, required BuildContext ctx}) {
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: _clock(message.createdAt),
-        style: DefaultTextStyle.of(ctx)
-            .style
-            .merge(_metaStyle(AppChatColors.of(ctx), mine: mine)),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(ctx),
-    )..layout();
-    final double clockWidth = tp.width;
-    // TextPainter بيمسك Paragraph أصلي (native) لازم يتقفل. من غير
-    // dispose كان بيتراكم مع كل رسالة بتترسم، والرام بتكبر مع السكرول.
-    tp.dispose();
+    // من الكاش: نفس الساعة/النمط بيتقاس مرة واحدة، مش مرة لكل فقاعة في
+    // كل فريم سكرول (TextPainter.layout = تشكيل عربي على الـUI thread).
+    final double clockWidth = _measureText(
+      _clock(message.createdAt),
+      DefaultTextStyle.of(ctx)
+          .style
+          .merge(_metaStyle(AppChatColors.of(ctx), mine: mine)),
+      direction: TextDirection.ltr,
+      scaler: MediaQuery.textScalerOf(ctx),
+    );
     double width = clockWidth + 2; // عرض الأرقام في Cairo أوسع شوية من الحساب
     // الرسالة المحذوفة للجميع مالهاش «تم تعديل»: السيرفر بيسجّل
     // deleted_at بس، وedited_at بيفضل null، فالشارة كانت بتطلع على
@@ -10994,8 +11059,21 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// - التفاعلات: الألبوم بيفصل لما صورة عليها تفاعل.
   /// - الرسايل المؤقتة: بتتضاف فوق الكل.
   /// - [_displayEpoch]: الباقي (تعديل، إرجاع، حالة فقاعة).
+  /// فيه رسالة ليها وقت انتهاء؟ بس ساعتها الثانية بتفرق في العرض.
+  bool _hasExpiringMessages() {
+    for (final ChatMessage m in _bySeq.values) {
+      if (m.expiresAt != null) return true;
+    }
+    return false;
+  }
+
   _DisplayKey _displayKeyNow() => (
-        second: WallClock.now().millisecondsSinceEpoch ~/ 1000,
+        // الثانية كانت دايمًا جزء من المفتاح، فالكاش بيتكسر كل ثانية
+        // و`_computeDisplay` بتلف على كل الرسايل — وده تقطيع مستمر في
+        // السكرول من غير أي تغيير حقيقي على الشاشة.
+        second: _hasExpiringMessages()
+            ? WallClock.now().millisecondsSinceEpoch ~/ 1000
+            : 0,
         count: _bySeq.length,
         first: _bySeq.isEmpty ? 0 : _bySeq.firstKey()!,
         last: _bySeq.isEmpty ? 0 : _bySeq.lastKey()!,

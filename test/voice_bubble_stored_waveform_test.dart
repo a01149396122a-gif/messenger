@@ -172,4 +172,39 @@ void main() {
       reason: 'الفقاعة نزّلت ملف الصوت من غير ما المستخدم يدوس تشغيل',
     );
   });
+
+  testWidgets('تحديث الموضع مابيعيدش حساب الموجة', (WidgetTester tester) async {
+    // الموجة بتترسم مع كل تحديث موضع (٤–٥ مرات في الثانية أثناء التشغيل).
+    // `resample` كانت بتلف على العيّنات وتعمل ليستة جديدة في كل بناء،
+    // والمدخل والعرض ما بيتغيّروش.
+    final List<int> stored = <int>[for (int i = 0; i < 48; i++) 40 + (i % 5) * 10];
+    Widget wave(Duration position) => wrap(
+          VoiceWaveform(
+            path: '',
+            stored: stored,
+            position: position,
+            total: const Duration(seconds: 12),
+            onSeek: (_) {},
+            width: 60,
+            height: 26,
+          ),
+        );
+
+    await tester.pumpWidget(wave(Duration.zero));
+    await tester.pump();
+    // نصفّر بعد أول بناء: القياس على إعادة البناء بس.
+    VoiceWaveform.debugResamples = 0;
+
+    for (int i = 1; i <= 8; i++) {
+      await tester.pumpWidget(wave(Duration(milliseconds: 250 * i)));
+      await tester.pump();
+    }
+
+    expect(
+      VoiceWaveform.debugResamples,
+      0,
+      reason: '${VoiceWaveform.debugResamples} إعادة حساب للموجة في ٨ تحديثات '
+          'موضع بنفس العرض — النتيجة كانت بتتحسب من الأول كل بناء',
+    );
+  });
 }
