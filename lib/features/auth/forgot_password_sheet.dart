@@ -111,7 +111,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       setState(() {
         _codeSent = true;
         _sendFailures = 0;
-        _info = resend ? 'بعتنا كود جديد على $email.' : null;
+        // محايد: السيرفر بيرجّع نجاح حتى لو الإيميل مش متسجل، فمينفعش
+        // نقول «اتبعت على …» — ده بيأكد إن الإيميل ده مسجل.
+        _info = resend ? AuthService.recoveryNeutral : null;
         if (resend) _code.text = '';
       });
       _startCooldown();
@@ -367,8 +369,11 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 ),
               ],
             ] else ...<Widget>[
+              // محايد زي [AuthService.recoveryNeutral]: Supabase بيرجّع نجاح
+              // لإيميل مش متسجل كمان، فالنص مايقولش إن الإيميل ده متسجل.
               Text(
-                'الكود اتبعت على ${_email.text.trim()}. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.',
+                'لو الإيميل ده متسجل عندنا، هيوصلك كود ٦ أرقام. '
+                'لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.',
                 style: context.texts.bodySmall,
               ),
               SizedBox(height: context.spacing.md),
