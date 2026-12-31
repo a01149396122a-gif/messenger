@@ -172,6 +172,7 @@ import 'widgets/message_context_overlay.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 import '../../core/haptics/app_haptics.dart';
+import 'group_name_screen.dart';
 part 'chat_boot.dart';
 part 'chat_send_pipeline.dart';
 part 'chat_bubble_core.dart';
@@ -12114,7 +12115,8 @@ class _RenameGroupDialogState extends State<_RenameGroupDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        maxLength: 60,
+        // حد واحد لاسم المجموعة في كل المسارات (GroupNameScreen.maxLength).
+        maxLength: GroupNameScreen.maxLength,
         decoration: const InputDecoration(labelText: 'الاسم'),
       ),
       actions: [
