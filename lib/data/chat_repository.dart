@@ -435,6 +435,17 @@ abstract class ChatRepository {
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.
   Future<int> markRead({required String chatId, required int seq});
 
+  /// زي [markRead] بس بترجّع كمان سقف المحادثة (`chats.seq`) من نفس النداء.
+  ///
+  /// بيرجّع `null` لما المسار مش مدعوم (الدالة مش على القاعدة، أو تنفيذ
+  /// مش Supabase زي الـfakes في التستات) — وساعتها اللي بينادي بيرجع
+  /// لـ[markRead] + قراءة الصف زي الأول بالحرف.
+  Future<({int applied, int seq})?> markReadWithCeiling({
+    required String chatId,
+    required int seq,
+  }) =>
+      Future<({int applied, int seq})?>.value(null);
+
   /// بيعلّم المحادثة كلها مقروءة من غير ما العميل يبعت رقم (patch_155).
   ///
   /// بيرجّع آخر رقم اتسجل، أو `-1` لو الدالة مش موجودة على القاعدة (نسخة

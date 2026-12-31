@@ -1386,6 +1386,32 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     }
   }
 
+  @override
+  Future<({int applied, int seq})?> markReadWithCeiling({
+    required String chatId,
+    required int seq,
+  }) async {
+    try {
+      final result = await _db.rpc('mark_read_with_ceiling', params: {
+        'p_chat': chatId,
+        'p_seq': seq,
+      });
+      final row = (result is List && result.isNotEmpty) ? result.first : result;
+      if (row is! Map) return null;
+      final applied = row['applied'];
+      final chatSeq = row['chat_seq'];
+      if (applied is! num || chatSeq is! num) return null;
+      return (applied: applied.toInt(), seq: chatSeq.toInt());
+    } catch (e) {
+      // الدالة مش على القاعدة (نسخة أقدم من الترحيل): المسار القديم.
+      if (e is PostgrestException) {
+        if (e.code == 'PGRST202' || e.code == '42883') return null;
+        if (e.message.contains('mark_read_with_ceiling')) return null;
+      }
+      rethrow;
+    }
+  }
+
   bool _isMissingMarkChatRead(Object error) {
     if (error is! PostgrestException) return false;
     if (error.code == 'PGRST202' || error.code == '42883') return true;
