@@ -53,6 +53,23 @@
   <link rel="dns-prefetch" href="https://mgfjceiordojeptwtspy.supabase.co">
 
   <style>
+    /* خط التطبيق نفسه لشاشة التحميل اللي في HTML. قبل كده كانت بتعتمد على
+       خطوط النظام («Noto Sans Arabic» …)، ولو الجهاز مش فيه خط عربي —
+       زي كروم بلا خطوط عربية أو أي متصفح على لينكس نضيف — النص بيطلع
+       مربعات. الملفين دول متعمولهم preload فوق، فالخط بيبقى جاهز قبل
+       أول رسم. */
+    @font-face {
+      font-family: 'CairoBoot';
+      src: url('assets/assets/fonts/cairo/Cairo-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'CairoBoot';
+      src: url('assets/assets/fonts/cairo/Cairo-SemiBold.ttf') format('truetype');
+      font-weight: 600 700;
+      font-display: block;
+    }
     /* شاشة تحميل فورية من HTML: بترسم قبل ما أي حاجة من Flutter تنزل.
        نفس لون التطبيق الداكن عشان مفيش وميض أبيض. */
     :root { color-scheme: dark; }
@@ -110,7 +127,12 @@
       border-top-color: #00A884;
       animation: spin 900ms linear infinite;
     }
-    #boot .hint { font-size: 14px; color: #8FA0A8; text-align: center; max-width: 280px; line-height: 1.7; }
+    /* النص العربي في غلاف التحميل بياخد خط التطبيق نفسه، مش خط النظام:
+       نفس سبب الـ@font-face فوق. */
+    #boot .hint {
+      font-family: 'CairoBoot', system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+      font-size: 14px; color: #8FA0A8; text-align: center; max-width: 280px; line-height: 1.7;
+    }
     #boot .retry {
       display: none;
       margin-top: 4px;
@@ -148,7 +170,10 @@
   <div id="boot" role="status" aria-live="polite">
     <div class="logo">Kokly</div>
     <div class="ring"></div>
-    <div class="hint" id="boot-hint">بنجهّز التطبيق…</div>
+    <!-- فاضي في الحالة العادية: التطبيق بيرسم نفس الجملة بعد أول إطار،
+         فكانت بتظهر مرتين ورا بعض. السطر بيتملي من الـJS في حالات
+         البطء/الفشل بس (شوف boot-guard تحت). اللوجو والسبينر كفاية. -->
+    <div class="hint" id="boot-hint"></div>
     <button class="retry" id="boot-retry" onclick="bootRetry()">جرّب تاني</button>
   </div>
 
