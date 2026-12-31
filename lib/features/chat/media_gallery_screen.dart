@@ -845,6 +845,32 @@ class _GalleryTabState extends State<_GalleryTab>
                   color: context.colors.textDisabled,
                 ),
               )
+            // الملصق مساره أصل مدمج (`assets/stickers/…`) مش ملف على
+            // التخزين/الشبكة. `CachedMediaImage` بتحاول تجيبه من التخزين،
+            // فبتفشل دايمًا — عشان كده تاب «ملصقات» كان بيقول «تعذّر
+            // التحميل» وإعادة المحاولة بتفشل لنفس السبب. بنرسمه زي فقاعة
+            // الملصق في الشات بالظبط: `assetDecoded` من الأصول.
+            else if (thumbPath.startsWith('assets/'))
+              LayoutBuilder(
+                builder: (context, tile) => Image(
+                  image: assetDecoded(
+                    thumbPath,
+                    logicalWidth: tile.maxWidth,
+                    logicalHeight: tile.maxHeight,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                  ),
+                  width: tile.maxWidth,
+                  height: tile.maxHeight,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => ColoredBox(
+                    color: context.colors.card,
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      color: context.colors.textDisabled,
+                    ),
+                  ),
+                ),
+              )
             else
               LayoutBuilder(
                 builder: (context, tile) => CachedMediaImage(
