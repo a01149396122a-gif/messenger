@@ -773,6 +773,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                 item: item,
                 key: ValueKey<String>(item.id),
                 paused: _paused,
+                muted: _authorMuted,
                 onVideoDuration: (duration) =>
                     _applyVideoDuration(item.id, duration),
               ),
@@ -878,8 +879,12 @@ class _StatusCanvas extends StatelessWidget {
     super.key,
     required this.item,
     this.paused = false,
+    this.muted = false,
     this.onVideoDuration,
   });
+
+  /// كاتم صاحب الحالة: صوت الفيديو يفضل مقفول.
+  final bool muted;
 
   final StatusItem item;
 
@@ -899,6 +904,7 @@ class _StatusCanvas extends StatelessWidget {
         child: StatusVideo(
           path: item.mediaPath!,
           play: !paused,
+          muted: muted,
           onDuration: onVideoDuration,
         ),
       );

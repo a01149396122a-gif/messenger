@@ -173,6 +173,14 @@ class _StatusImageState extends State<StatusImage> {
 }
 
 /// فيديو حالة من B2: بيجيب لينك القراءة ثم يشغّله، وبيوقف لما يتقفل.
+/// صوت فيديو الحالة: ٠ على الويب (شرط التشغيل التلقائي في المتصفح) أو لما
+/// المستخدم كاتم صاحب الحالة، و١ غير كده.
+///
+/// مفصولة عن المشغل عشان الاختبار يثبت القرار من غير فيديو ولا منصة.
+@visibleForTesting
+double statusVideoVolume({required bool web, required bool muted}) =>
+    (web || muted) ? 0.0 : 1.0;
+
 class StatusVideo extends StatefulWidget {
   const StatusVideo({
     super.key,
@@ -181,9 +189,19 @@ class StatusVideo extends StatefulWidget {
     this.onReady,
     this.onDuration,
     this.play = true,
+    this.muted = false,
   });
 
   final String path;
+
+  /// كتم صوت فيديو الحالة.
+  ///
+  /// كان الصوت **مكتوم على كل المنصات دايمًا** (`setVolume(0)` من غير شرط)،
+  /// فحالة فيديو بصوت كانت بتتفرج من غير صوت ومفيش أي زرار يشغّله.
+  /// الكتم دلوقتي بيحصل لحاجتين بس: (١) على الويب، لأن المتصفح بيمنع
+  /// التشغيل التلقائي بالصوت قبل أي تفاعل — والكتم هو اللي بيخلي الفيديو
+  /// يشتغل أصلًا، (٢) لما المستخدم يكون كاتم صاحب الحالة (`_authorMuted`).
+  final bool muted;
   final StatusMedia? media;
 
   /// false = فريم ثابت (مصغّر في الشريط) من غير تشغيل.
@@ -247,12 +265,20 @@ class _StatusVideoState extends State<StatusVideo> {
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     try {
       await controller.initialize();
-      await controller.setLooping(true);
+      // **مش بيلف**: العارض بيمشي على مدة الفيديو الحقيقية وبيعدّي للي بعده
+      // لما الشريط يخلص. اللوب كان بيخلي الفيديو يرجع من الأول والشريط
+      // مكمّل — يعني آخر جزء من الفيديو مبيتعرضش خالص.
+      await controller.setLooping(false);
       if (widget.play) {
-        // مكتوم قبل التشغيل: المتصفح بيمنع التشغيل التلقائي بالصوت قبل أي
-        // تفاعل، فالفيديو كان بيقف على أول فريم.
-        await controller.setVolume(0);
-        prepareVideoElementForAutoplay();
+        await controller.setVolume(statusVideoVolume(
+          web: kIsWeb,
+          muted: widget.muted,
+        ));
+        if (kIsWeb) {
+          // على الويب الكتم شرط للتشغيل التلقائي: المتصفح بيمنع الصوت قبل
+          // أي تفاعل، فالفيديو كان بيقف على أول فريم.
+          prepareVideoElementForAutoplay();
+        }
         try {
           await controller.play();
         } catch (_) {
