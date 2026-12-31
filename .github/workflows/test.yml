@@ -232,7 +232,14 @@ jobs:
     # غير الـpush — فالحالتين مع بعض كانوا بيسقطوا الوظيفة. الرن كان بيخلص
     # **success من غير ما يشغّل ولا تست**، وأنا شفت ده بعيني في 52708301876.
     # دلوقتي: mode=all بيشغّل السويت الكاملة مهما كان الحدث.
-    if: needs.select.result == 'success' && (needs.select.outputs.mode == 'all' || (github.event_name != 'push' && inputs.test_base == ''))
+    # **مش على push.** القياس: run 53034733106 — `full` اتعمل له schedule
+    # الساعة ٢٠:٣٨:٤١ واتلغى ٢٠:٣٩:٣٣ (٥٢ ثانية، صفر خطوات) في نفس لحظة
+    # الـpush. مجموعة الـjob نفسها `cancel-in-progress: false` فمش هي
+    # اللي لغته — الـrun نفسه بيتلغى لما يجي push جديد.
+    # السويت الكاملة بتشتغل بالـschedule الليلي وبالـdispatch وبالـPR،
+    # والـpush بيمشي بـfast (اللي هو أسرع وأرخص). كده مفيش نتيجة كاملة
+    # بتضيع في نصها.
+    if: needs.select.result == 'success' && github.event_name != 'push' && (needs.select.outputs.mode == 'all' || inputs.test_base == '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
