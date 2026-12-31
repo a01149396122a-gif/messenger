@@ -10314,6 +10314,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   List<PopupMenuEntry<String>> _chatMenuItems() => <PopupMenuEntry<String>>[
         _menuItem('info',
             widget.chat.isGroup ? 'معلومات المجموعة' : 'معلومات جهة الاتصال'),
+        // سجل مكالمات المحادثة دي. الشاشة والمعالج (`case 'callHistory'`)
+        // كانوا موجودين ومفيش بند بيوصلهم — الحاجة اللي المستخدم بيشوفها
+        // كانت ناقصة. مكانه جنب «المعلومات» زي واتساب.
+        _menuItem('callHistory', 'سجل المكالمات'),
         _menuItem('search', 'بحث'),
         _menuItem('select', 'تحديد الرسائل'),
         const PopupMenuDivider(height: 1),
