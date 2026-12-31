@@ -135,30 +135,85 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
 
   Future<void> _loadContacts() async {
     final loader = widget.contactsLoader;
-    if (loader == null && !await ContactsConsent.isEnabled()) {
-      // الإذن لسه ما اتطلبش: الشاشة بتفتح على البحث باليوزرنيم، وفيها
-      // زرار واضح لقراءة الدفتر. طلب الإذن جوه التحميل كان بيخلّي
-      // الشاشة واقفة على سبينر وحوار في نفس الوقت.
-      if (mounted) setState(() => _loading = false);
+    if (loader != null) {
+      List<ContactMatch> injected = const <ContactMatch>[];
+      try {
+        if (!mounted) return;
+        injected = await loader(context);
+      } catch (_) {
+        injected = const <ContactMatch>[];
+      }
+      if (!mounted) return;
+      setState(() {
+        _contacts = injected;
+        _loading = false;
+      });
       return;
     }
+
+    // ١) اللي بينهم وبيني محادثة بالفعل — محلي وفوري، وبيشتغل على الويب
+    // ومن غير إذن. قبل كده الشاشة كانت بترجع فاضية **قبل** ما تسأل خالص،
+    // فالقايمة كانت تفضل فاضية والإضافة باليوزرنيم بس.
+    List<ContactMatch> list = await _fromExistingChats();
+    if (!mounted) return;
+    setState(() {
+      _contacts = list;
+      _loading = false;
+    });
+
+    // ٢) مطابقة دفتر التليفونات (لو الإذن متاح) بتزوّد فوق القايمة من غير
+    // ما تعطّلها: الشاشة بتفتح بالأصحاب اللي عندهم محادثة على طول.
+    if (!await ContactsConsent.isEnabled()) return;
+    if (!mounted) return;
     try {
-      // `context` هنا بعد await فوق؛ الشاشة ممكن تكون اتقفلت.
-      if (!mounted) return;
-      final list = loader != null ? await loader(context) : await _loadFromPhone();
-      if (!mounted) return;
-      setState(() {
-        _contacts = list;
-        _loading = false;
-      });
+      final ContactsDiscoveryResult result =
+          await ContactsDiscovery.instance.run(
+        repo: widget.repository,
+        uid: widget.me.id,
+      );
+      if (!mounted || result.matches.isEmpty) return;
+      setState(() => _contacts = _mergeContacts(_contacts, result.matches));
     } catch (_) {
-      if (!mounted) return;
-      // دفتر التليفونات مش متاح: الشاشة بتفضل شغالة بالبحث باليوزرنيم
-      // بدل ما تقفل الطريق على المستخدم.
-      setState(() {
-        _contacts = const <ContactMatch>[];
-        _loading = false;
-      });
+      // المطابقة فشلت: القايمة اللي ظاهرة هي اللي بتفضل.
+    }
+  }
+
+  /// دمج قايمتين من غير تكرار، واللي في [first] بيفضل في مكانه.
+  static List<ContactMatch> _mergeContacts(
+    List<ContactMatch> first,
+    List<ContactMatch> second,
+  ) {
+    final Set<String> seen = <String>{for (final c in first) c.userId};
+    return <ContactMatch>[
+      ...first,
+      for (final c in second)
+        if (seen.add(c.userId)) c,
+    ];
+  }
+
+  /// اللي بينهم وبيني محادثة بالفعل — مصدر بديل للأصحاب لما المطابقة ترجع
+  /// فاضية (ويب من غير دفتر، أو إذن التليفونات مقفول).
+  Future<List<ContactMatch>> _fromExistingChats() async {
+    try {
+      final List<ChatSummary> chats =
+          await widget.repository.loadChats(limit: 50);
+      final Set<String> seen = <String>{widget.me.id};
+      final List<ContactMatch> out = <ContactMatch>[];
+      for (final ChatSummary chat in chats) {
+        if (chat.type != ChatType.direct) continue;
+        for (final ChatMemberInfo member in chat.members) {
+          if (!seen.add(member.userId)) continue;
+          out.add(ContactMatch(
+            userId: member.userId,
+            username: member.username,
+            displayName: member.displayName,
+            contactName: member.displayName,
+          ));
+        }
+      }
+      return out;
+    } catch (_) {
+      return const <ContactMatch>[];
     }
   }
 
@@ -189,7 +244,20 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     await ContactsConsent.enable();
     if (!mounted) return;
     setState(() => _loading = true);
-    await _loadContacts();
+    // الموافقة اتاخدت: نقرا الدفتر فعلًا، مش المطابقة المحفوظة.
+    List<ContactMatch> list = const <ContactMatch>[];
+    try {
+      list = await _loadFromPhone();
+    } catch (_) {
+      list = const <ContactMatch>[];
+    }
+    if (!mounted) return;
+    if (list.isEmpty) list = await _fromExistingChats();
+    if (!mounted) return;
+    setState(() {
+      _contacts = list;
+      _loading = false;
+    });
   }
 
   /// نفس مصدر «من الأصحاب» في قايمة المحادثات: الدفتر المحفوظ الأول،

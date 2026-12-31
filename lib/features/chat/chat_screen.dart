@@ -3129,12 +3129,12 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           });
           return;
         case 'search':
-          // شريط البحث في الهيدر، مش الشيت القديم: كان فيه اتنين بحث،
-          // واحد في أيقونة الهيدر وواحد في القائمة — والقائمة كانت بتفتح
-          // الشيت القديم. دلوقتي الاتنين بيوصلوا لنفس الشريط.
+          // شريط البحث في الهيدر مش الشيت القديم: كان فيه اتنين بحث، والقائمة
+          // كانت بتفتح الشيت القديم. دلوقتي الاتنين بيوصلوا لنفس الشريط.
           _enterSearchMode();
           return;
         case 'info':
+          if (widget.chat.isGroup) { await _openGroupInfo(); return; }
           await Navigator.of(context).push(AppPageRoute<void>(
             builder: (_) => ChatInfoScreen(
               repository: widget.repository,

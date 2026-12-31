@@ -9,6 +9,9 @@ import '../../data/auth_service.dart';
 import 'cached_media_image.dart';
 import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
+import '../../data/app_lock_service.dart';
+import '../../data/chat_lock_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
 import '../../data/saved_chat.dart';
@@ -200,6 +203,7 @@ class GroupRow extends StatelessWidget {
     this.onTap,
     this.color,
     this.showChevron = true,
+    this.trailing,
   });
 
   final IconData icon;
@@ -208,6 +212,9 @@ class GroupRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
   final bool showChevron;
+
+  /// بديل الشيفرون: مفتاح تشغيل/إيقاف في الصف اللي بيغيّر قيمة.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -269,7 +276,9 @@ class GroupRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (showChevron)
+              if (trailing != null)
+                trailing!
+              else if (showChevron)
                 Icon(
                   Icons.chevron_right,
                   size: GroupInfoMetrics.icon,
@@ -386,6 +395,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   );
   bool _busy = false;
 
+  /// قفل الدردشة وإمكانية رؤية الوسائط — كانوا في شاشة «معلومات المحادثة»
+  /// التانية بس، فلما المجموعة بقى ليها شاشة واحدة كانوا بيضيعوا.
+  bool _locked = false;
+  bool _mediaVisible = true;
+  static const String _mediaVisibleKey = 'chat_media_visible_v1';
+
   /// بحث محلي في الأعضاء (تاب الأعضاء).
   bool _searching = false;
   String _memberQuery = '';
@@ -469,6 +484,47 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (_chat.isGroup && _isOwner) unawaited(_loadTransferAvailability());
     if (_chat.isGroup && _isOwner) unawaited(_loadDeleteAvailability());
     unawaited(_loadMediaPreview());
+    unawaited(_loadLocalSettings());
+  }
+
+  /// قفل الدردشة ورؤية الوسائط من مخازنهم المحلية.
+  Future<void> _loadLocalSettings() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await ChatLockStore.instance.load();
+      if (!mounted) return;
+      setState(() {
+        _locked = ChatLockStore.instance.contains(_chat.id);
+        _mediaVisible = prefs.getBool(_mediaVisibleKey) ?? true;
+      });
+    } catch (_) {
+      // مفيش تخزين (اختبار/منصة غريبة): القيم الافتراضية هي اللي بتتعرض.
+    }
+  }
+
+  Future<void> _setLocalBool(String key, bool value) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(key, value);
+    } catch (_) {
+      // الحفظ فشل: الشاشة اتغيّرت بالفعل، والسطر ده بيمنع انهيارها.
+    }
+  }
+
+  void _explain(String title, String body) {
+    showAppDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// بيقرا المحادثة من نفس المصدر اللي الهيدر بيقرا منه، فالشاشة بتعرض
@@ -1493,6 +1549,51 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               subtitle: ChatSendPermission.label(_chat.addPermission),
               onTap: _busy ? null : _pickAddPermission,
             ),
+          GroupRow(
+            icon: _locked ? Icons.lock_outline_rounded : Icons.lock_open_outlined,
+            title: 'قفل الدردشة',
+            subtitle: 'تختفي من الشاشة الرئيسية وتتفتح بالرقم السري',
+            showChevron: false,
+            onTap: () => setState(() => _locked = !_locked),
+            trailing: Switch(
+              value: _locked,
+              onChanged: (bool v) {
+                setState(() => _locked = v);
+                unawaited(ChatLockStore.instance.setLocked(_chat.id, v));
+                if (v && !AppLockService.instance.hasPin) {
+                  _explain(
+                    'قفل الدردشة',
+                    'المحادثة هتختفي من القايمة الرئيسية، وهتلاقيها تحت '
+                        '«المحادثات المقفولة». عشان القفل يمنع حد غيرك، '
+                        'فعّل قفل التطبيق برقم سري من الإعدادات.',
+                  );
+                }
+              },
+            ),
+          ),
+          GroupRow(
+            icon: Icons.visibility_outlined,
+            title: 'إمكانية رؤية الوسائط',
+            showChevron: false,
+            onTap: () => setState(() => _mediaVisible = !_mediaVisible),
+            trailing: Switch(
+              value: _mediaVisible,
+              onChanged: (bool v) {
+                setState(() => _mediaVisible = v);
+                unawaited(_setLocalBool(_mediaVisibleKey, v));
+              },
+            ),
+          ),
+          GroupRow(
+            icon: Icons.verified_user_outlined,
+            title: 'دردشة مشفرة',
+            subtitle: 'إيقاف التشفير',
+            onTap: () => _explain(
+              'التشفير',
+              'رسايل المحادثة دي متشفّرة أثناء النقل، ومحدش بيقدر يقراها '
+                  'غيرك انت والطرف التاني.',
+            ),
+          ),
           GroupRow(
             icon: Icons.timer_outlined,
             title: 'الرسائل ذاتية الاختفاء',
