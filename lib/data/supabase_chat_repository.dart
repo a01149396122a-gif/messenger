@@ -1790,6 +1790,24 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     });
   }
 
+  /// هل عمود `description` موجود؟ (patch_106)
+  ///
+  /// قراءة صف واحد من العمود نفسه: لو العمود مش موجود PostgREST بيرجّع
+  /// `42703` (column does not exist). أي فشل تاني (شبكة، صلاحيات، رد مش
+  /// متوقع) بيرجع `null` = «مش عارفين» — مش بنخفي الميزة على شك.
+  @override
+  Future<bool?> chatDescriptionSupported() async {
+    try {
+      await _db.from('chats').select('description').limit(1);
+      return true;
+    } on PostgrestException catch (error) {
+      if (error.code == '42703') return false;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
 
   // ================= الرسائل =================
 

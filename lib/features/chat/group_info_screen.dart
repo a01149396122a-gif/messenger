@@ -438,6 +438,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
+  /// هل ميزة الوصف موجودة على السيرفر؟ (`patch_106`)
+  ///
+  /// `null` = لسه ما اتسألناش أو مش عارفين: بنعرض اللينك زي الأول.
+  /// `false` = العمود مش موجود، فالصف مابيتعرضش خالص — بدل زرار بيفشل
+  /// ويسكت. بيرجع يتعرض لوحده أول ما الباتش يتطبق.
+  bool? _descriptionAvailable;
+
   bool get _isAdmin => _chat.isAdmin;
 
   /// المالك هو الوحيد اللي يقدر يمسّ أدمن تاني (الداتابيز بترفض غير كده:
@@ -481,6 +488,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     unawaited(_refreshChat());
     unawaited(_loadFlags());
     if (_chat.isGroup) unawaited(_loadDescription());
+    if (_chat.isGroup) unawaited(_loadDescriptionSupport());
     if (_chat.isGroup && _isAdmin) unawaited(_loadInviteState());
     if (_chat.isGroup && _isOwner) unawaited(_loadTransferAvailability());
     if (_chat.isGroup && _isOwner) unawaited(_loadDeleteAvailability());
@@ -624,6 +632,26 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       // يقدر يكتب واحد جديد.
       if (!isOfflineError(error)) {
         CrashReporting.record(error, stack, reason: 'groupInfo.description');
+      }
+    }
+  }
+
+  /// هل ميزة الوصف موجودة على السيرفر؟ (`patch_106`)
+  ///
+  /// بنسأل مرة واحدة عند فتح الشاشة، وبنفس نمط `_loadInviteState`: سؤال
+  /// وجود مش سؤال صلاحية، والفشل ما بيمنعش الشاشة — بيفضل «مش عارفين».
+  Future<void> _loadDescriptionSupport() async {
+    try {
+      final supported = await widget.repository.chatDescriptionSupported();
+      if (!mounted || supported == null) return;
+      setState(() => _descriptionAvailable = supported);
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(
+          error,
+          stack,
+          reason: 'groupInfo.descriptionSupport',
+        );
       }
     }
   }
@@ -1195,6 +1223,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
     // مفيش وصف: اللينك للأدمن بس — العضو مالوش حاجة يعملها هنا.
     if (!_isAdmin) return const SizedBox.shrink();
+    // الميزة مش موجودة على السيرفر: مفيش لينك بيفتح على الفشل.
+    if (_descriptionAvailable == false) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: Space.u8),
       child: InkWell(
@@ -1975,7 +2005,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             value: 'name',
             child: Text('تعديل الاسم'),
           ),
-        if (_chat.isGroup && _isAdmin)
+        if (_chat.isGroup && _isAdmin && _descriptionAvailable != false)
           const PopupMenuItem<String>(
             value: 'desc',
             child: Text('تعديل الوصف'),
