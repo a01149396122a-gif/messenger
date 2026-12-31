@@ -156,6 +156,8 @@ async function hasLiveMessageForPath(
 }
 
 const MAX_BATCH_PATHS = 20;
+/// أقصى حجم لجسم الطلب (بيتقرا قبل المصادقة).
+const MAX_BODY_BYTES = 64 * 1024;
 
 /// حساب التخزين اللي عليه الملف، لكل مسار — بكاش محدود العمر والحجم.
 ///
@@ -294,11 +296,12 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
   // الحساب المفعّل: نفس فحص `is_allowed` اللي اتخطّى في `authenticate`،
   // بس من نتيجة الدفعة نفسها (`allowed` مشتركة لكل الصفوف). مفيش صفوف ⇒
   // الجواب مش معروف، فبنسأل صريح بدل ما نفترض.
+  // fail-closed: أي صف بقيمة غير true (false أو null) = مرفوض. مفيش اعتماد على «المفروض».
   if (batchMap && batchMap.size > 0) {
     let anyRow = false;
     for (const row of batchMap.values()) {
       anyRow = true;
-      if (row.allowed === false) return json({ error: "invite_required" }, 403);
+      if (row.allowed !== true) return json({ error: "invite_required" }, 403);
     }
     if (!anyRow) {
       const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
@@ -452,8 +455,19 @@ Deno.serve(async (req) => {
 
   // الجسم بيتقرأ قبل المصادقة: وضع الدفعة بيتخطى نداء `is_allowed` المنفصل
   // (شوف `authenticate`)، ومحتاجين نعرف دفعة ولا مسار فردي قبل النداء.
+  // سقف الحجم قبل أي تحليل: الجسم بيتقرا قبل المصادقة، فطلب مجهول بجسم كبير
+  // مايكلّفش تحليل. الفحص على الهيدر الأول (رخيص) وبعدين على البايتات نفسها.
+  const declaredLen = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+    return json({ error: "payload_too_large", max: MAX_BODY_BYTES }, 413);
+  }
+  let rawBody = "";
+  try { rawBody = await req.text(); } catch { return json({ error: "bad_body" }, 400); }
+  if (rawBody.length > MAX_BODY_BYTES) {
+    return json({ error: "payload_too_large", max: MAX_BODY_BYTES }, 413);
+  }
   let body: { path?: string; paths?: unknown };
-  try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
+  try { body = JSON.parse(rawBody); } catch { return json({ error: "bad_json" }, 400); }
 
   const auth = await authenticate(req, { skipAllowed: Array.isArray(body.paths) });
   if (!auth.ok) return auth.response;
