@@ -1136,7 +1136,7 @@ class CallService {
       // النص زي ما هو، وبنسيب «جرّب تاني» و«ابعت رسالة صوتية» بره — الاتنين
       // هيترفضوا بنفس السبب.
       final blocked = isBlockedCallError(error);
-      if (blocked) _notify(blockedCallText);
+      if (blocked) _notify(callUnavailableText);
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
@@ -1299,6 +1299,13 @@ class CallService {
   /// نفسها مرفوضة في الاتجاهين.
   static const String blockedCallText = 'مش مسموح تعمل مكالمة مع المستخدم ده';
 
+  /// اللي بيتقال للمستخدم لما السيرفر يرفض المكالمة.
+  ///
+  /// محايد عن قصد: الرفض ممكن يكون لأن *هو* حظر *المتصل*، ومفيش طريقة
+  /// يعرفها العميل — وقول «محظور» كان بيكشف حظر حد. الصمت أسوأ من كلمة
+  /// محايدة، والكذب أسوأ من الاتنين.
+  static const String callUnavailableText = 'المكالمة مش متاحة دلوقتي، جرّب بعدين';
+
   /// رفض السيرفر للمكالمة بسبب الحظر. بنطابق النص العربي نفسه (مش الكود
   /// لوحده): 42501 بيطلع كمان من RLS وملوش نفس المعنى.
   static bool isBlockedCallError(Object error) {
@@ -1316,8 +1323,8 @@ class CallService {
   /// بيبان للمستخدم. الرسالة دي بتقول السبب الحقيقي من غير ما تكشف تفاصيل
   /// تقنية زيادة.
   static String startErrorMessage(Object error) {
-    // الأول: نص السيرفر واضح ومفهوم، وأي تحويل تاني هيبقى أسوأ منه.
-    if (isBlockedCallError(error)) return blockedCallText;
+    // الرفض بسبب الحظر: رسالة محايدة (شوف [callUnavailableText]).
+    if (isBlockedCallError(error)) return callUnavailableText;
     final text = error.toString().toLowerCase();
     if (text.contains('mic_timeout') || text.contains('timeout')) {
       return 'الميكروفون مش بيرد — اسمح له أو اقفل أي برنامج تاني بيستخدمه';
