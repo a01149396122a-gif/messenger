@@ -3,6 +3,17 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// النداء طلع بدور `anon` قبل ما التوكن يتحمّل؟ (42501/401)
+///
+/// الدوال الممنوحة لـ`authenticated` بس (زي `my_account_state`) بترمي
+/// 42501 في الحالة دي — وده «لسه مش جاهز» مش عطل.
+bool isAuthNotReadyError(Object error) {
+  if (error is PostgrestException) {
+    return error.code == '42501' || error.code == '401';
+  }
+  return false;
+}
+
 /// حالة حساب المستخدم الحالي كما يعرفها السيرفر.
 enum AccountState {
   active('active'),
@@ -73,7 +84,7 @@ class AccountStateService {
       // 42501 معناها إن النداء طلع بدور `anon`: التوكن لسه ما اتحمّلش
       // (إعادة تشغيل أو تجديد توكن). دي مش حاجة نبلّغ عنها — بنستنى
       // `onAuthStateChange` وبنسأل تاني.
-      if (_notReady(e)) {
+      if (isAuthNotReadyError(e)) {
         _retryWhenSignedIn();
         return state.value;
       }
@@ -82,14 +93,6 @@ class AccountStateService {
       debugPrint('my_account_state: القراءة فشلت: $e');
       return state.value;
     }
-  }
-
-  /// النداء طلع قبل ما التوكن يتحمّل؟ (anon مش عنده EXECUTE على الدالة)
-  static bool _notReady(Object error) {
-    if (error is PostgrestException) {
-      return error.code == '42501' || error.code == '401';
-    }
-    return false;
   }
 
   StreamSubscription<AuthState>? _authSub;

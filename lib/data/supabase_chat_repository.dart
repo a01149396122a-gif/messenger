@@ -24,6 +24,7 @@ import 'wall_clock.dart';
 import '../domain/models/avatar_update.dart';
 import '../domain/models/business_profile.dart';
 import '../domain/models/chat_summary.dart';
+import 'account_state.dart';
 import 'contact_match_service.dart';
 import 'message_delivery.dart';
 import 'media_storage.dart' show activeMediaStorage;
@@ -1157,7 +1158,41 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     return _fetchBootSnapshot();
   }
 
+  /// نداء `boot_snapshot` بمعالجة «التوكن لسه ما اتحمّلش».
+  ///
+  /// الدالة على القاعدة **مش** `security definer` وبتنادي
+  /// `public.my_account_state()` جوّاها، واللي ممنوحة لـ`authenticated` بس.
+  /// فنداء بدور `anon` (أول ما التطبيق يقوم أو وسط تجديد توكن) بيرمي
+  /// `42501 permission denied for function my_account_state` — **والإقلاع
+  /// كله بيضيع**: القايمة والفلاجز والخصوصية، مش الحالة بس.
   Future<BootSnapshot?> _fetchBootSnapshot() async {
+    try {
+      return await _fetchBootSnapshotOnce();
+    } catch (e) {
+      if (!isAuthNotReadyError(e)) rethrow;
+      await _waitForSession();
+      return _fetchBootSnapshotOnce();
+    }
+  }
+
+  /// بنستنى الجلسة تبقى جاهزة قبل إعادة المحاولة (بسقف: الشاشة ليها
+  /// مسارها لو التأخير طال).
+  Future<void> _waitForSession() async {
+    if (_db.auth.currentSession != null) return;
+    try {
+      await _db.auth.onAuthStateChange
+          .firstWhere((AuthState s) =>
+              s.event == AuthChangeEvent.signedIn ||
+              s.event == AuthChangeEvent.tokenRefreshed ||
+              s.event == AuthChangeEvent.initialSession)
+          .timeout(const Duration(seconds: 5)); // design-lint: ok (مهلة شبكة)
+    } catch (_) {
+      // مفيش جلسة جاية: إعادة المحاولة تحت هتفشل بنفس الخطأ، والشاشة
+      // بتتعامل مع الغياب.
+    }
+  }
+
+  Future<BootSnapshot?> _fetchBootSnapshotOnce() async {
     // قياس النداء نفسه من جوه الكلاينت: `boot_list` بيقيس من أول `main`
     // لحد ما القايمة تجهز، فمش بيقول النداء خد قد إيه ولا الوقت ده راح
     // فين. الرقمين دول (النداء + الفك) بيحسموا هل الوقت شبكة/توكن ولا
