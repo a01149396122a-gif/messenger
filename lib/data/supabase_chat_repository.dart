@@ -1443,9 +1443,32 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         .single();
   }
 
+  /// بطاقة بروفايل شغالة لنفس المستخدم بترجّع نفس الـfuture.
+  ///
+  /// قياس ٣١ ديسمبر (بناء ٣٦٩، إرسال واحد): **نداءين** `readable_profile_card`
+  /// لنفس المستخدم في نفس المللي ثانية (٢٩٥ و٦٦٣ مللي) — واحد من الهيدر
+  /// وواحد من الفقاعة الجديدة. نفس نمط `_reactionsInFlight`.
+  final Map<String, Future<ProfileCard?>> _profileCardInFlight =
+      <String, Future<ProfileCard?>>{};
+
   @override
-  Future<ProfileCard?> profileCard(String uid) async {
-    if (uid.isEmpty) return null;
+  Future<ProfileCard?> profileCard(String uid) {
+    if (uid.isEmpty) return Future<ProfileCard?>.value(null);
+    final running = _profileCardInFlight[uid];
+    if (running != null) return running;
+    final future = _profileCard(uid);
+    _profileCardInFlight[uid] = future;
+    // `.then(...)` الأول بيمنع خطأ غير متداول من الـfuture المشتق، والتنظيف
+    // بيحصل في الحالتين.
+    future.then<void>((_) {}, onError: (Object _, StackTrace __) {}).whenComplete(() {
+      if (identical(_profileCardInFlight[uid], future)) {
+        _profileCardInFlight.remove(uid);
+      }
+    });
+    return future;
+  }
+
+  Future<ProfileCard?> _profileCard(String uid) async {
     try {
       final rows = await _db.rpc('readable_profile_card', params: {'p_user': uid});
       if (rows is List && rows.isNotEmpty) {

@@ -874,10 +874,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _diag('[mark_read] markAll done=$done stillUnread=$stillUnread');
     // النجاح لازم يعني إن كل اللي كان غير مقروء اتعلّم — مش اللي في
     // الصفحة الأولى بس (اللي فشل في صفحة تانية مايتقالش عليه «اتعلّمت»).
-    if (done > 0 && done >= attempted && stillUnread == 0) {
+    // اللي فاضل = اللي فشل في الدفعة، أو اللي لسه عليه شارة بعد التحديث
+    // (أكبر الاتنين). «done >= attempted» معناه الدفعة نجحت كلها.
+    final int left = done >= attempted ? stillUnread : attempted - done;
+    if (done > 0 && left == 0) {
       _toast('اتعلّمت مقروءة');
+    } else if (done > 0) {
+      // جزء نجح وجزء لأ: بنقول الأرقام. «مش قادر جرّب تاني» بعد ما علّم
+      // نصهم مش معلومة مفيدة.
+      _toast('اتعلّم ${Ar.number(done)} من ${Ar.number(attempted)} محادثة — '
+          'الباقي جرّب تاني');
     } else if (attempted > 0) {
-      // حاولنا وفيه لسه غير مقروء (أو مفيش ولا واحدة اتسجلت): ما نكدبش.
+      // حاولنا ومفيش ولا واحدة اتسجلت: ما نكدبش.
       _toast('مش قادر أعلّم كل حاجة مقروءة — جرّب تاني');
     } else if (_listFilter == ChatListFilter.unread) {
       _toast('مفيش حاجة غير مقروءة');
