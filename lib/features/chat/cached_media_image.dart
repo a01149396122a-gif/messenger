@@ -168,6 +168,26 @@ class CachedMediaImage extends StatefulWidget {
   @visibleForTesting
   static void debugClearWebUrls() => _CachedMediaImageState.clearWebUrls();
 
+  /// عدد محاولات جلب اللينك الموقّع (الشرح الكامل في الحالة).
+  static const int signedUrlAttempts = _CachedMediaImageState.signedUrlAttempts;
+
+  /// اللينك الموقّع مع محاولة تانية — الواجهة العامة للاختبار.
+  @visibleForTesting
+  static Future<String?> signedUrlWithRetry(
+    Future<String?> Function(String path, String? bucket) call,
+    String path,
+    String? bucket, {
+    int attempts = _CachedMediaImageState.signedUrlAttempts,
+    Duration delay = _CachedMediaImageState.signedUrlRetryDelay,
+  }) =>
+      _CachedMediaImageState.signedUrlWithRetry(
+        call,
+        path,
+        bucket,
+        attempts: attempts,
+        delay: delay,
+      );
+
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
 }
