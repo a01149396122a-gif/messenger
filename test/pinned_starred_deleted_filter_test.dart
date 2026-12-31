@@ -53,10 +53,36 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // المثبتة الظاهرة لازم تكون غير المحذوفة.
-    expect(find.text('رسالة عادية'), findsWidgets);
-    expect(find.text('—'), findsNothing,
-        reason: 'نص الرسالة المحذوفة مايظهرش في شريط المثبتات');
+    // الشريط نفسه موجود — ده اللي كان ناقص: التأكيد القديم كان بيعدي
+    // ولو الشريط اتشال بالكامل، لأن 'رسالة عادية' هي نفسها نص الفقاعة في
+    // قايمة الرسايل، و'—' مش موجودة أصلاً لو الشريط مش بيترسم.
+    final Finder bar = find
+        .ancestor(
+          of: find.byIcon(Icons.push_pin_rounded),
+          matching: find.byType(InkWell),
+        )
+        .first;
+    expect(find.byIcon(Icons.push_pin_rounded), findsOneWidget,
+        reason: 'شريط المثبتات لازم يترسم لما فيه رسالة مثبتة');
+    expect(bar, findsOneWidget);
+
+    // اللي جوه الشريط هو الرسالة غير المحذوفة، وبس.
+    expect(
+      find.descendant(of: bar, matching: find.text('رسالة عادية')),
+      findsOneWidget,
+      reason: 'الشريط بيعرض نص الرسالة المثبتة الحقيقية',
+    );
+    expect(
+      find.descendant(of: bar, matching: find.text('—')),
+      findsNothing,
+      reason: 'نص الرسالة المحذوفة مايظهرش في شريط المثبتات',
+    );
+    // مثبتة واحدة ظاهرة: عدّاد «٢ مثبتة» مايظهرش.
+    expect(
+      find.descendant(of: bar, matching: find.textContaining('مثبتة')),
+      findsNothing,
+      reason: 'المحذوفة اتشالت، فالمتبقي مثبتة واحدة والعدّاد مايظهرش',
+    );
     await tester.pump(const Duration(seconds: 91));
   });
 }

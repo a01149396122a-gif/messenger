@@ -38,6 +38,18 @@ AdminUser _user({
       reason: reason,
     );
 
+/// نفس الـfake بس بيعدّ الفحص، عشان التست يثبت إن الشاشة سألت فعلاً.
+class _CountingAdmin extends _FakeAdmin {
+  _CountingAdmin({super.admin = false});
+  int checks = 0;
+
+  @override
+  Future<bool> isAdmin() async {
+    checks++;
+    return super.isAdmin();
+  }
+}
+
 class _FakeAdmin implements AdminRepository {
   _FakeAdmin({this.admin = true});
 
@@ -385,9 +397,30 @@ void main() {
 
     testWidgets('الشاشة نفسها مخفية لو المستخدم مش أدمن',
         (WidgetTester tester) async {
-      await _pumpConsole(tester, _FakeAdmin(admin: false));
+      final _CountingAdmin admin = _CountingAdmin();
+      await _pumpConsole(tester, admin);
+
+      // الرفض الحقيقي: الشاشة اتبنت، والفحص خلص ورفض — مش شاشة واقعة ولا
+      // لودر لانهائي. التأكيد القديم كان سلبي بس، فكان بيعدي في الحالتين.
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AdminConsoleScreen), findsOneWidget,
+          reason: 'الشاشة بتتفتح وتقرر، مش بتقع');
+      expect(admin.checks, 1, reason: 'الفحص اتنفّذ مرة واحدة');
+      expect(find.byType(CircularProgressIndicator), findsNothing,
+          reason: 'الفحص خلص — مش لودر لانهائي');
+
+      // والنتيجة: مفيش تابات ولا محتوى اللوحة.
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('المستخدمين'), findsNothing);
+
+      // ضابط إيجابي في نفس التست: نفس الشاشة للأدمن بتفتح بتاباتها.
+      // بنفك الشجرة الأول: نفس نوع الودجت في نفس المكان بيعيد استخدام
+      // الـState، فـinitState (والفحص) مش بيتنفذ تاني.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await _pumpConsole(tester, _FakeAdmin());
+      expect(find.byType(TabBar), findsOneWidget,
+          reason: 'ضابط: نفس الشاشة للأدمن بتعرض التابات');
     });
   });
 

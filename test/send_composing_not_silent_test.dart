@@ -10,8 +10,15 @@ import 'fake_repository.dart';
 
 /// نص لسه بيتكوّن في الـIME: الضغط على «إرسال» كان بيرجع في سكوت — لا
 /// فقاعة ولا خطأ ولا حتى مسح للنص. دلوقتي بيثبّت التركيب ويبعت النص الكامل.
+///
+/// التأكيد القديم كان `find.text(النص)` بس. ده بيلاقي النص في **الكومبوزر**
+/// كمان، فلو الإرسال رجع في سكوت زي العيب الأصلي التست يفضل أخضر. هنا
+/// بنسأل عن التلاتة اللي بتفرّق: الكومبوزر فضي، والفقاعة جوه القايمة،
+/// والمستودع استلم النص كامل.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  const String full = 'رسالة بتركيب مفتوح';
 
   testWidgets('إرسال ونص الـIME بيتكوّن: الرسالة بتتبعت مش تختفي',
       (WidgetTester tester) async {
@@ -47,7 +54,7 @@ void main() {
 
     // تركيب مفتوح: النص موجود والـcomposing لسه شغال.
     tester.testTextInput.updateEditingValue(const TextEditingValue(
-      text: 'رسالة بتركيب مفتوح',
+      text: full,
       selection: TextSelection.collapsed(offset: 18),
       composing: TextRange(start: 0, end: 18),
     ));
@@ -56,8 +63,24 @@ void main() {
     await tester.tap(find.byIcon(Icons.send_rounded).last);
     await tester.pumpAndSettle();
 
-    expect(find.text('رسالة بتركيب مفتوح'), findsWidgets,
-        reason: 'الرسالة لازم تظهر كفقاعة، مش تضيع في سكوت');
+    // ١) الفقاعة بقت جوه قايمة الرسايل — مش نص سايب في الكومبوزر.
+    expect(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.text(full),
+      ),
+      findsOneWidget,
+      reason: 'الرسالة لازم تظهر كفقاعة جوه القايمة، مش تضيع في سكوت',
+    );
+
+    // ٢) الكومبوزر فضى بعد الإرسال.
+    final TextField composer = tester.widget<TextField>(field);
+    expect(composer.controller?.text ?? '', isEmpty,
+        reason: 'النص مش بيفضل في الكومبوزر بعد ما يتبعت');
+
+    // ٣) المستودع استلم النص الكامل، مش حرف من نص التركيب.
+    expect(repo.sent.map((ChatMessage m) => m.content), contains(full));
+
     await tester.pump(const Duration(seconds: 91));
   });
 }
