@@ -1,5 +1,1 @@
-{
- "ref": "HEAD",
- "files": "test/design_pass_shots_test.dart",
- "note": "fonts-ci-check"
-}
+{"ref": "HEAD", "files": "test/media_url_batch_test.dart test/sticker_message_gestures_test.dart test/chat_menu_scroll_test.dart test/chat_menu_info_screen_test.dart"}
