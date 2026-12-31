@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -82,7 +82,14 @@ class GifException implements Exception {
 class GifService {
   GifService._();
 
-  static final GifService instance = GifService._();
+  /// للاختبارات بس: الـconstructor الخاص بيمنع أي fake يرث من الكلاس، وكان
+  /// ده سبب إن مسار إرسال الـGIF مكانش قابل للتست من الأول.
+  @visibleForTesting
+  GifService.forTest();
+
+  /// مش `final`: التست بيحط fake ويرجّع الأصلي في `tearDown`.
+  @visibleForTesting
+  static GifService instance = GifService._();
 
   static const String _host = 'https://api.giphy.com/v1/gifs';
 

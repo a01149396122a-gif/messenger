@@ -346,7 +346,26 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       clientMsgId: clientMsgId,
       localStatus: MessageStatus.sending,
     );
-    _pendingImages[optimistic.id] = _PendingImage(
+    final String messageId = optimistic.id;
+    final int existing =
+        _outgoing.indexWhere((ChatMessage m) => m.clientMsgId == clientMsgId);
+    if (existing >= 0) {
+      // فقاعة بالـid ده موجودة بالفعل (الـGIF بيحطها بمعاينة بعيدة قبل
+      // التنزيل): بنكمّلها بالملف الحقيقي بدل ما نضيف فقاعة تانية.
+      final _PendingImage pending =
+          _pendingImages[messageId] ?? _PendingImage();
+      pending.bytes = media.bytes;
+      pending.path = media.localFile?.path;
+      pending.media = media;
+      pending.remotePreviewUrl = null;
+      _pendingImages[messageId] = pending;
+      setState(() {
+        _outgoing[existing] = optimistic;
+        _displayEpoch++;
+      });
+      return;
+    }
+    _pendingImages[messageId] = _PendingImage(
       bytes: media.bytes,
       path: media.localFile?.path,
       media: media,
@@ -6232,6 +6251,22 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             ColoredBox(color: context.colors.card),
       );
     }
+    final String? remote = pending.remotePreviewUrl;
+    if (remote != null && remote.isNotEmpty) {
+      // معاينة بعيدة (Giphy للـGIF): وهي بتتحمّل بنعرض الخلفية العادية،
+      // وفوقها دايرة النسبة اللي في `_pendingImageBubble` — فالمستخدم شايف
+      // لودر مش مربع مكسور. ولو فشلت تتحمّل (hotlink مرفوض أو اللينك واقع)
+      // بترجع نفس الخلفية، والفقاعة تفضل موجودة.
+      return Image.network(
+        remote,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        loadingBuilder: (BuildContext _, Widget child, ImageChunkEvent? p) =>
+            p == null ? child : ColoredBox(color: context.colors.card),
+        errorBuilder: (BuildContext _, Object __, StackTrace? ___) =>
+            ColoredBox(color: context.colors.card),
+      );
+    }
     return ColoredBox(color: context.colors.card);
   }
 
@@ -7940,10 +7975,28 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
       return;
     }
+    // الفقاعة **قبل** التنزيل: كانت بتستنى تنزيل الـGIF كامل من Giphy قبل
+    // ما تظهر أي حاجة (اتقاس: ٦.٩ ثانية لحد ما الـinsert رجع، والفقاعة
+    // فاضية ~١٠ ثواني). دلوقتي الفقاعة بمعاينة Giphy الصغيرة فورًا،
+    // والتنزيل والرفع في الخلفية، ولما الرفع يخلص الرسالة الحقيقية بتحل
+    // مكانها بنفس clientMsgId.
+    final String clientId = newClientMessageId();
+    _showPendingMedia(
+      clientMsgId: clientId,
+      type: 'image',
+      content: 'صورة',
+      remotePreview: gif.previewUrl,
+      metadata: <String, dynamic>{
+        'width': gif.width,
+        'height': gif.height,
+        'animated': true,
+      },
+    );
     final List<int> bytes;
     try {
       bytes = await GifService.instance.download(gif);
     } on GifException catch (error) {
+      _failGifSend(clientId);
       _toast(
         error.failure == GifFailure.offline
             ? 'مفيش نت — مش قادر أجيب الـGIF'
@@ -7951,6 +8004,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       );
       return;
     } catch (_) {
+      _failGifSend(clientId);
       _toast('مش قادر أجيب الـGIF — جرّب تاني');
       return;
     }
@@ -7966,7 +8020,16 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       width: gif.width,
       height: gif.height,
     );
-    await _sendMedia(media, caption: '');
+    await _sendMedia(media, caption: '', clientMsgId: clientId);
+  }
+
+  /// فشل تنزيل الـGIF: الفقاعة اللي ظهرت بمعاينة بعيدة بتتحول لحالة فشل
+  /// (وفيها «إعادة المحاولة» من مسار الصور اللي من غير مسار) بدل ما تفضل
+  /// معلّقة للأبد أو تختفي في صمت.
+  void _failGifSend(String clientId) {
+    if (!mounted) return;
+    _pendingImages.remove('local-$clientId')?.progress.dispose();
+    setState(() => _markOutgoing(clientId, MessageStatus.failed));
   }
 
 
@@ -12387,15 +12450,21 @@ class _SelectableMedia extends StatelessWidget {
 
 /// ملف صورة لسه بتترفع: البايتات على الويب، والمسار على الموبايل.
 class _PendingImage {
-  _PendingImage({this.bytes, this.path, this.media})
+  _PendingImage({this.bytes, this.path, this.media, this.remotePreviewUrl})
       : progress = ValueNotifier<double>(0),
         cancel = UploadCancelToken();
 
-  final Uint8List? bytes;
-  final String? path;
+  /// مش `final`: الـGIF بيبدأ بمعاينة بعيدة (رابط Giphy) قبل ما البايتات
+  /// توصل، وبعدين نفس الفقاعة بتاخد البايتات الحقيقية بدل ما تتشال وتتحط.
+  Uint8List? bytes;
+  String? path;
 
   /// الملف اللي بيترفع — بطاقة المستند بتقرا منه الاسم والنوع والحجم.
-  final PickedMedia? media;
+  PickedMedia? media;
+
+  /// معاينة بعيدة تتعرض لحد ما البايتات توصل (Giphy للـGIF). بتتفضّى أول ما
+  /// التنزيل يخلص، فالفقاعة بتبدّل للنسخة الحقيقية.
+  String? remotePreviewUrl;
 
   /// نسبة رفع الملف ده لوحده. قبل كده كانت نسبة واحدة للشات كله، فملفين
   /// بيترفعوا مع بعض كانوا بيعرضوا رقم واحد مش بتاعهم.

@@ -144,6 +144,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
     String? path,
     Uint8List? bytes,
     PickedMedia? media,
+    String? remotePreview,
   }) {
     final ChatMessage optimistic = ChatMessage(
       id: 'local-$clientMsgId',
@@ -161,6 +162,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       bytes: bytes,
       path: path,
       media: media,
+      remotePreviewUrl: remotePreview,
     );
     setState(() => _outgoing.insert(0, optimistic));
     _scrollToLatest();
