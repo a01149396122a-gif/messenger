@@ -315,7 +315,9 @@ void main() {
           createdAt: DateTime(2026, 12, 20),
           deletedAt: DateTime(2026, 12, 20),
         )),
-        'رسالة محذوفة',
+        // النص المعتمد في التطبيق هو `kDeletedMessageText` — كان التست
+        // متوقع نص قديم ('رسالة محذوفة') والكود صح.
+        kDeletedMessageText,
       );
       expect(
         ReplySnapshot.previewOf(ChatMessage(
