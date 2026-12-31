@@ -129,6 +129,7 @@ import 'chat_document_card.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
+import 'contact_info_screen.dart';
 import 'poll_bubble.dart';
 import 'poll_create_screen.dart';
 import 'poll_voters_sheet.dart';
@@ -8140,63 +8141,22 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // بنجيب آخر ظهور لحظة الفتح بدل ما نعرض قيمة ممكن يكون بقالها 30 ثانية.
     await _refreshPresence();
     if (!mounted) return;
-    final member = widget.chat.memberById(uid);
-    final name = widget.chat.nameOf(uid);
-    final presence = _otherPresence;
-    await showAppSheet<void>(
-      context: context,
-      backgroundColor: context.colors.card,
-      // على التابلت الشيت كان بيتحسب بعرض المحتوى (~108px) فالنص بيتقطع.
-      // حد أقصى 400 وعرض كامل لحد الحد ده.
-      constraints: const BoxConstraints(maxWidth: Layout.maxWidthSheet),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(Space.u20),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                UserAvatar(
-                  uid: uid,
-                  name: name,
-                  path: member?.avatarUrl,
-                  radius: 34,
-                ),
-                SizedBox(height: context.spacing.md),
-                Text(name, style: context.typography.chatTitle),
-                if (member != null && member.username.isNotEmpty) ...<Widget>[
-                  SizedBox(height: context.spacing.xs),
-                  Text(
-                    '@${member.username}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textDirection: TextDirection.ltr,
-                    style: context.typography.meta,
-                  ),
-                ],
-                if (presence.known) ...<Widget>[
-                  SizedBox(height: context.spacing.sm),
-                  Text(
-                    presence.label,
-                    style: context.typography.meta.copyWith(
-                      color: presence.online
-                          ? context.colors.primary
-                          : context.colors.textDisabled,
-                    ),
-                  ),
-                ],
-                SizedBox(height: context.spacing.lg),
-                TextButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: const Text('تمام'),
-                ),
-              ],
-            ),
-          ),
-        ),
+    // صفحة كاملة مش شيت: الشيت كان بيعرض الاسم و@ و«تمام» بس، فمفيش أي
+    // فعل ممكن المستخدم يعمله من هناك (واتساب بيفتح صفحة من هنا).
+    await Navigator.of(context).push(AppPageRoute<void>(
+      builder: (_) => ContactInfoScreen(
+        repository: widget.repository,
+        chat: widget.chat,
+        me: widget.me,
+        uid: uid,
+        blocked: _otherBlocked,
+        mutedUntil: _flags.mutedUntil,
+        onToggleBlock: () async {
+          await _toggleBlock();
+          return _otherBlocked;
+        },
       ),
-    );
+    ));
   }
 
   /// نص الرسالة، ومعاه "اقرأ المزيد" لو طويلة.
