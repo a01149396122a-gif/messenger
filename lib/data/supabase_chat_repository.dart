@@ -2927,12 +2927,46 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   /// كيلوبايت، وهو نص السقف اللي matchContacts بيسيبه هامش تحته.
   static const int _reactionBatch = 100;
 
+  /// نداء ردود فعل شغال بنفس (المحادثة + نفس الرسايل) بيرجّع نفس الـfuture.
+  ///
+  /// قياس ٣١ ديسمبر: إرسال رسالة واحدة كان بيطلع **نفس** طلب
+  /// `message_reactions` مرتين بنفس الـids بالحرف — واحد من
+  /// `_loadReactionsSoon` لما الرسالة ترجع من البث، وواحد من شغل ما بعد
+  /// الإرسال. الاتنين بيبدأوا قبل ما الأول يخلص، فالتاني طلب شبكة كامل
+  /// على الفاضي (والرد واحد). نفس نمط `publicAvatarPath`.
+  final Map<String, Future<Map<String, ReactionSummary>>> _reactionsInFlight =
+      <String, Future<Map<String, ReactionSummary>>>{};
+
   @override
   Future<Map<String, ReactionSummary>> loadReactions({
     required String chatId,
     required List<String> messageIds,
+  }) {
+    if (messageIds.isEmpty) {
+      return Future<Map<String, ReactionSummary>>.value(
+        <String, ReactionSummary>{},
+      );
+    }
+    final key = '$chatId|${(List<String>.from(messageIds)..sort()).join(",")}';
+    final running = _reactionsInFlight[key];
+    if (running != null) return running;
+    final future = _loadReactionsUncached(
+      chatId: chatId,
+      messageIds: messageIds,
+    );
+    _reactionsInFlight[key] = future;
+    future.whenComplete(() {
+      if (identical(_reactionsInFlight[key], future)) {
+        _reactionsInFlight.remove(key);
+      }
+    });
+    return future;
+  }
+
+  Future<Map<String, ReactionSummary>> _loadReactionsUncached({
+    required String chatId,
+    required List<String> messageIds,
   }) async {
-    if (messageIds.isEmpty) return <String, ReactionSummary>{};
     final me = _db.auth.currentUser?.id;
     // `in.(...)` بيتبني في الـURL: الشاشة بتبعت لحد kMaxHeldMessages (٢٠٠)
     // رسالة، يعني ~٧.٤ كيلوبايت + الترميز — قريب من سقف طول الـURL عند
