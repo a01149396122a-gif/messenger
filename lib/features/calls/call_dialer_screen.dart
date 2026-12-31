@@ -188,6 +188,14 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
     setState(() => _favourites = list);
   }
 
+  /// مسح الرقم كله (ضغطة مطوّلة على المسح) — زي واتساب.
+  void _clearNumber() {
+    if (_number.isEmpty) return;
+    AppHaptics.trigger(AppHaptic.medium);
+    setState(() => _number = '');
+    unawaited(_refreshMatches());
+  }
+
   void _backspace() {
     if (_number.isEmpty) return;
     AppHaptics.trigger(AppHaptic.selection);
@@ -670,11 +678,18 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             width: CallTokens.dialerBalanceGap,
             child: _number.isEmpty
                 ? null
-                : IconButton(
-                    tooltip: 'امسح',
-                    onPressed: _backspace,
-                    icon: const Icon(Icons.backspace_outlined),
-                    color: c.textSecondary,
+                // ضغطة: حرف واحد. ضغطة مطوّلة: الرقم كله — زي واتساب.
+                // `IconButton` مفيهاش إيماءة مطوّلة، فالـGestureDetector
+                // حوالينها بيمسكها.
+                : GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onLongPress: _clearNumber,
+                    child: IconButton(
+                      tooltip: 'امسح',
+                      onPressed: _backspace,
+                      icon: const Icon(Icons.backspace_outlined),
+                      color: c.textSecondary,
+                    ),
                   ),
           ),
           _CallKey(
