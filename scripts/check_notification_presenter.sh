@@ -30,8 +30,17 @@ if [ -n "$bad_plugin_show" ]; then
 fi
 
 # 2) النداء الأصلي لعرض رسالة بيتنادى من الـpresenter بس.
-bad_native=$(grep -rn --include='*.dart' "invokeMethod<Object?>(\s*$\|'showMessageNotification'" lib/ \
-  | grep -v '^lib/data/native_notification_bridge\.dart:' || true)
+#
+# بنفحص اسم الطريقة واسم القناة، مش `invokeMethod<Object?>(` العام: النمط
+# العام بيلقط أي نداء قناة متعدد السطور (زي `getStickerPack` في
+# sticker_repository.dart)، والبوابة كانت حمرا من ٢٦ ديسمبر بسبب false
+# positive واحد زي ده، يعني إشارة «أخضر» على الفرع مالهاش معنى.
+# سطور الكومنت مستبعدة: بذكر القناة بالاسم للشرح، مش نداء.
+bad_native=$(grep -rn --include='*.dart' \
+  -e "'showMessageNotification'" \
+  -e "rasayel/native_bridge" lib/ \
+  | grep -v '^lib/data/native_notification_bridge\.dart:' \
+  | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(///|//|\*)' || true)
 if [ -n "$bad_native" ]; then
   report "نداء مباشر على showMessageNotification برّه الجسر:"
   echo "$bad_native"
