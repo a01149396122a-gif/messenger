@@ -87,6 +87,69 @@ void main() {
     });
   });
 
+  group('حارس الملكية على الملفات الحرجة التانية', () {
+    /// (الملف، دوال التفكيك اللي المسار بيمر عليها).
+    ///
+    /// القاعدة: أي `Timer` أو `StreamSubscription` في الملف لازم يتلغي في
+    /// واحدة من الدوال دي — إما مباشرة (`_x?.cancel()`) أو عن طريق متغير
+    /// محلي (`final sub = _x; sub?.cancel()`) لأن النمط التاني مستخدم في
+    /// الريبو. مؤقت جديد بيتنسى = التست بيفشل.
+    const List<(String, List<String>)> files = <(String, List<String>)>[
+      (
+        'lib/features/chat/voice/voice_record_controller.dart',
+        <String>['void dispose() {', 'void _cancelPlatformListeners() {'],
+      ),
+      (
+        'lib/data/network_status.dart',
+        <String>['void _apply(bool value) {', 'void debugStopLatch() {'],
+      ),
+    ];
+
+    /// الملغي في واحد من الأجسام: مباشرة أو عبر alias.
+    bool cancelledIn(List<String> bodies, String field) {
+      final String direct =
+          '${RegExp.escape(field)}\\s*\\??\\.\\s*cancel\\s*\\(';
+      final String aliasAssign = '(\\w+)\\s*=\\s*${RegExp.escape(field)}\\s*;';
+      for (final String body in bodies) {
+        if (RegExp(direct).hasMatch(body)) return true;
+        for (final RegExpMatch m in RegExp(aliasAssign).allMatches(body)) {
+          final String alias = RegExp.escape(m.group(1)!);
+          if (RegExp('$alias\\s*\\??\\.\\s*cancel\\s*\\(').hasMatch(body)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    for (final (String path, List<String> teardown) in files) {
+      test('$path: كل مؤقت واشتراك مملوك لدالة تفكيك', () {
+        final String source = File(path).readAsStringSync();
+        final List<String> bodies =
+            teardown.map((String sig) => bodyOf(source, sig)).toList();
+
+        final List<String> fields = <String>[
+          ...RegExp(r'Timer\?\s+(_\w+)\s*;')
+              .allMatches(source)
+              .map((RegExpMatch m) => m.group(1)!),
+          ...RegExp(r'StreamSubscription<[^>]*>\?\s+(_\w+)\s*;')
+              .allMatches(source)
+              .map((RegExpMatch m) => m.group(1)!),
+        ];
+        expect(fields, isNotEmpty, reason: 'الفحص ده مالوش معنى من غير حقول');
+
+        for (final String field in fields) {
+          expect(
+            cancelledIn(bodies, field),
+            isTrue,
+            reason: '$path: $field مش بيتلغي في أي دالة تفكيك — بيفضل شغال '
+                'بعد ما الشاشة/الخدمة تخلص',
+          );
+        }
+      });
+    }
+  });
+
   group('المايك بيتقفل مع الخروج من الحساب وسط مكالمة', () {
     setUp(() {
       CallService.instance.debugOnMediaReleased = null;

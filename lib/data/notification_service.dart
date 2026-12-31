@@ -359,9 +359,12 @@ class NotificationService with WidgetsBindingObserver {
             final age = DateTime.now().millisecondsSinceEpoch - action.createdAtMs;
             if (age <= const Duration(minutes: 5).inMilliseconds) {
               final opener = _nativeChatOpener;
+              // مفيش شاشة مسجّلة لسه (بداية الإقلاع): مش «فشل» — إحنا أصلاً
+              // ما حاولناش، فالسجل ما يتكتبش والطبقة تفضل «مش مقاس».
+              if (opener == null) return;
               // «وصلت» = الشاشة فتحت المحادثة فعلًا. لو القفل مقفول أو
               // المحادثة مش موجودة، الفتح ما حصلش وبنقول كده.
-              final reached = opener != null && await opener(action.chatId);
+              final reached = await opener(action.chatId);
               unawaited(PushHealthLedger.instance.recordOpen(reached: reached));
               if (!reached) return;
             }
