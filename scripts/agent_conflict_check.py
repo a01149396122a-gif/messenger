@@ -86,6 +86,18 @@ def changed_files(base: str, ref: str) -> list[str]:
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
+def added_files(base: str, ref: str) -> set[str]:
+    """الملفات اللي **اتضافت** في المدى (A) — مش المعدّلة.
+
+    لقطة جديدة باينة في المراجعة (الملف كله جديد)، والخطر الحقيقي إن لقطة
+    **موجودة** تتغيّر من غير سبب. عشان كده `A` بتعدّي و`M`/`R`/`C` لسه
+    محتاجين `goldens-reason:`. التضييق ده معاه تست في
+    `test/agent_conflict_check_test.py` بيثبت إن المعدّلة لسه بتفشل.
+    """
+    out = git("diff", "--name-only", "--diff-filter=A", f"{base}...{ref}")
+    return {line.strip() for line in out.splitlines() if line.strip()}
+
+
 def specific_golden_reason(message: str) -> bool:
     """Only a named, useful reason can authorize a human golden commit."""
     matches = re.findall(r"(?im)^goldens-reason:\s*(.*?)\s*$", message)
@@ -230,13 +242,17 @@ def main() -> int:
     warnings: list[str] = []
 
     head_files = changed_files(args.base, args.head)
+    added = added_files(args.base, args.head)
     head_ranges = {f: changed_ranges(args.base, args.head, f) for f in head_files}
 
     # 1) الملفات الساخنة، اللقطات المرجعية، وتكرار الـimport
     hotspots_touched: list[str] = []
     for path in head_files:
         if path.startswith("test/shots/") and path.endswith(".png"):
-            if not golden_change_is_authorized(args.base, args.head, path):
+            if path in added:
+                # الإعفاء بيبان في اللوج، مش بيتخبى.
+                print(f"golden ADDED (new file, visible in review): {path}")
+            elif not golden_change_is_authorized(args.base, args.head, path):
                 errors.append(
                     f"FORBIDDEN golden update without update-goldens workflow or a specific "
                     f"goldens-reason commit line: {path} (KNOWN_BUGS #10)"
