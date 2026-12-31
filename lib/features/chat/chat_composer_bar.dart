@@ -9,6 +9,8 @@ import 'package:flutter/services.dart'
 import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../data/message_limits.dart';
+import '../../data/voice_service.dart';
+import '../../fx/laser_progress_bar.dart';
 import '../../fx/living_border.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
@@ -880,85 +882,111 @@ class ChatComposerBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Stack(
           children: <Widget>[
-            IconButton(
-              tooltip: 'احذف التسجيل',
-              onPressed: onCancelRecording,
-              icon: const Icon(Icons.delete_outline),
-              color: context.colors.danger,
-            ),
-            Expanded(
-              child: Container(
-                height: 44,
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-                decoration: BoxDecoration(
-                  color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(context.radii.lg),
+            Row(
+              children: <Widget>[
+                IconButton(
+                  tooltip: 'احذف التسجيل',
+                  onPressed: onCancelRecording,
+                  icon: const Icon(Icons.delete_outline),
+                  color: context.colors.danger,
                 ),
-                child: Row(
-                  children: <Widget>[
-                    // النقطة بتنوّر وتطفي طول التسجيل (صف ١٨).
-                    PulseDot(
-                      child: Icon(
-                        Icons.fiber_manual_record,
-                        size:
-                            12, // design-lint: ok (نقل حرفي لنقطة التسجيل من الشات)
-                        color: context.colors.danger,
-                      ),
+                Expanded(
+                  child: Container(
+                    height: 44,
+                    padding:
+                        EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                    decoration: BoxDecoration(
+                      color: c.inputFieldBg,
+                      borderRadius: BorderRadius.circular(context.radii.lg),
                     ),
-                    SizedBox(width: context.spacing.sm),
-                    Builder(
-                      builder: (BuildContext context) {
-                        final TextStyle style =
-                            context.typography.button.copyWith(
-                          color: context.colors.textPrimary,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        );
-                        final ValueListenable<int>? live = recordingSeconds;
-                        final String Function(int seconds)? format =
-                            recordingLabelBuilder;
-                        if (live == null || format == null) {
-                          return Text(recordingLabel, style: style);
-                        }
-                        return ValueListenableBuilder<int>(
-                          valueListenable: live,
-                          builder:
-                              (BuildContext context, int seconds, Widget? _) =>
+                    child: Row(
+                      children: <Widget>[
+                        // النقطة بتنوّر وتطفي طول التسجيل (صف ١٨).
+                        PulseDot(
+                          child: Icon(
+                            Icons.fiber_manual_record,
+                            size:
+                                12, // design-lint: ok (نقل حرفي لنقطة التسجيل من الشات)
+                            color: context.colors.danger,
+                          ),
+                        ),
+                        SizedBox(width: context.spacing.sm),
+                        Builder(
+                          builder: (BuildContext context) {
+                            final TextStyle style =
+                                context.typography.button.copyWith(
+                              color: context.colors.textPrimary,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            );
+                            final ValueListenable<int>? live = recordingSeconds;
+                            final String Function(int seconds)? format =
+                                recordingLabelBuilder;
+                            if (live == null || format == null) {
+                              return Text(recordingLabel, style: style);
+                            }
+                            return ValueListenableBuilder<int>(
+                              valueListenable: live,
+                              builder: (BuildContext context, int seconds,
+                                      Widget? _) =>
                                   Text(format(seconds), style: style),
-                        );
-                      },
+                            );
+                          },
+                        ),
+                        const Spacer(),
+                        // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم
+                        // مكتوب بالإيد بيتنسى لما السقف يتغيّر.
+                        Text(recordingLimitLabel,
+                            style: context.typography.meta),
+                      ],
                     ),
-                    const Spacer(),
-                    // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم
-                    // مكتوب بالإيد بيتنسى لما السقف يتغيّر.
-                    Text(recordingLimitLabel, style: context.typography.meta),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: Space.u8),
+                ChatCircleAction(
+                  onPressed: sendingVoice ? null : onFinishRecording,
+                  semanticLabel: 'إرسال التسجيل',
+                  child: sendingVoice
+                      ? SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth:
+                                2, // design-lint: ok (مؤشر صغير جوه الزر)
+                            color: context.colors.onAccentGold,
+                          ),
+                        )
+                      : Icon(
+                          Icons.send_rounded,
+                          size: _scaled(context, 22, maxFactor: 1.2),
+                          // نفس سبب الأيقونة فوق: السهم مايتقلبش تحت RTL.
+                          textDirection: TextDirection.ltr,
+                          color: c.sendBtnIcon,
+                        ),
+                ),
+              ],
             ),
-            const SizedBox(width: Space.u8),
-            ChatCircleAction(
-              onPressed: sendingVoice ? null : onFinishRecording,
-              semanticLabel: 'إرسال التسجيل',
-              child: sendingVoice
-                  ? SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
-                        color: context.colors.onAccentGold,
-                      ),
-                    )
-                  : Icon(
-                      Icons.send_rounded,
-                      size: _scaled(context, 22, maxFactor: 1.2),
-                      // نفس سبب الأيقونة فوق: السهم مايتقلبش تحت RTL.
-                      textDirection: TextDirection.ltr,
-                      color: c.sendBtnIcon,
-                    ),
+            // شعاع التسجيل: بيقول «بسجّل دلوقتي» مش «فاضل كام».
+            // بيرسم على الجزء اللي عدّى بس، والصمّام بيوقفه.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ValueListenableBuilder<int>(
+                valueListenable:
+                    recordingSeconds ?? const AlwaysStoppedAnimation<int>(0),
+                builder: (BuildContext context, int s, Widget? _) {
+                  final int cap = VoiceService.maxRecording.inSeconds;
+                  return LaserProgressBar(
+                    value: cap == 0 ? 0 : s / cap,
+                    color: context.colors.danger,
+                    height: 2,
+                  );
+                },
+              ),
             ),
           ],
         ),
