@@ -10,6 +10,7 @@ import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../profile/change_username_dialog.dart';
 import '../profile/delete_account_screen.dart';
+import 'new_password_dialog.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
 import '../../theme/tokens.dart';
@@ -154,14 +155,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
   /// تغيير كلمة السر من غير ما تسيب الشاشة (نفس مسار الاسترجاع).
   Future<void> _changePassword() async {
-    final result = await showAppDialog<String>(
-      context: context,
-      builder: (_) => const _SingleFieldDialog(
-        title: 'تغيير كلمة السر',
-        label: 'كلمة السر الجديدة',
-        obscure: true,
-      ),
-    );
+    final result = await showNewPasswordDialog(context);
     if (!mounted || result == null || result.isEmpty) return;
     if (result.length < 6) {
       _toast('كلمة السر قصيرة');
