@@ -451,7 +451,13 @@ class _SignInScreenState extends State<SignInScreen> {
                                         start: signUp ? Space.u4 : 0,
                                         end: signUp ? 0 : Space.u4,
                                       ),
-                                      child: InkWell(
+                                      // قارئ الشاشة: التابات كانت InkWell عريانة،
+                                      // فمش معلنة كأزرار ولا بتقول المختار منها إيه.
+                                      child: Semantics(
+                                        button: true,
+                                        selected: _isSignUp == signUp,
+                                        label: signUp ? 'إنشاء حساب' : 'تسجيل الدخول',
+                                        child: InkWell(
                                         borderRadius:
                                             BorderRadius.circular(Radii.r12),
                                         onTap: _busy || _isSignUp == signUp
@@ -493,7 +499,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                             ),
                                           ),
                                         ),
-                                      ),
+                                      )),
                                     ),
                                   ),
                               ],
