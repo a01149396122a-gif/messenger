@@ -3196,12 +3196,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         height: WaChip.height,
         child: ChoiceChip(
           showCheckmark: false,
-          side: BorderSide(
-            color: selected ? accent : context.colors.border,
-            width: Sizes.borderWidth,
-          ),
+          // المختار: تعبئة زمردية واضحة، مش إطار رفيع. الإطار الرفيع
+          // كان بيبان باهت على خلفية غامقة (ملاحظة المراجعة).
+          side: selected
+              ? BorderSide.none
+              : BorderSide(
+                  color: context.colors.border,
+                  width: Sizes.borderWidth,
+                ),
           backgroundColor: accent.withValues(alpha: 0),
-          selectedColor: accent.withValues(alpha: Opacities.a16),
+          selectedColor: accent.withValues(alpha: Opacities.a25),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
           ),

@@ -513,6 +513,12 @@ class AppTheme {
       fontFamily: appFont,
       fontFamilyFallback: fallbackFamilies,
       colorScheme: colorScheme,
+      // كبسولة التبويب المختار كانت بتطلع بالأخضر الواتسابي القديم لأن
+      // M3 بيشتقها من `secondaryContainer` اللي مش متحدد. نربطها
+      // بالأكسنت مباشرة عشان تبقى زمردية زي باقي التطبيق.
+      navigationBarTheme: NavigationBarThemeData(
+        indicatorColor: colors.primary,
+      ),
       scaffoldBackgroundColor: colors.surface,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
