@@ -355,4 +355,49 @@ void main() {
       expect(audioTrackEnabledFor(muted: false), isTrue);
     });
   });
+
+  group('مكالمة واردة من الريل تايم والتطبيق في الخلفية', () {
+    // العيب: مسار الريل تايم كان بيعرض شاشة جوه التطبيق بس، والسؤال على
+    // الجدول موقوف في الخلفية. النتيجة مكالمة بتضيع من غير إشعار.
+    test('في الخلفية: إشعار نظام لازم يظهر', () {
+      expect(
+        shouldShowSystemRing(foreground: false, callId: 'call-1'),
+        isTrue,
+      );
+    });
+
+    test('في المقدمة: مفيش إشعار نظام (الشاشة جوه التطبيق كفاية)', () {
+      expect(
+        shouldShowSystemRing(foreground: true, callId: 'call-1'),
+        isFalse,
+      );
+    });
+
+    test('نفس المكالمة اللي البوش عرضها: مفيش رنة تانية', () {
+      expect(
+        shouldShowSystemRing(
+          foreground: false,
+          callId: 'call-1',
+          alreadyShownFor: 'call-1',
+        ),
+        isFalse,
+      );
+      // مكالمة تانية بعدها لازم تظهر عادي.
+      expect(
+        shouldShowSystemRing(
+          foreground: false,
+          callId: 'call-2',
+          alreadyShownFor: 'call-1',
+        ),
+        isTrue,
+      );
+    });
+
+    test('مكالمة من غير رقم: مفيش إشعار', () {
+      expect(
+        shouldShowSystemRing(foreground: false, callId: ''),
+        isFalse,
+      );
+    });
+  });
 }

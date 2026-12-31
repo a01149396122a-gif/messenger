@@ -179,6 +179,21 @@ bool ringRowStale(
 }) =>
     now.difference(startedAt) > limit;
 
+/// لازم إشعار نظام للمكالمة الواردة اللي جت من الريل تايم؟
+///
+/// العيب اللي الدالة دي بتقفله: مسار الريل تايم كان بيعرض الشاشة اللي جوه
+/// التطبيق بس. والتطبيق في الخلفية، الشاشة دي مش حد شايفها — والسؤال على
+/// الجدول موقوف في الخلفية (ده مقصود، توفير بطارية)، فالمكالمة كانت بتضيع
+/// من غير أي إشعار. إشعار النظام (CallKit) كان بيتعرض من مسار البوش وحده.
+///
+/// [alreadyShownFor] بيمنع رنتين لنفس المكالمة لو البوش سبق وعرضها.
+bool shouldShowSystemRing({
+  required bool foreground,
+  required String callId,
+  String? alreadyShownFor,
+}) =>
+    !foreground && callId.isNotEmpty && callId != alreadyShownFor;
+
 /// نافذة القراءة السريعة لجدول المكالمات (بعد إعادة اتصال) لسه شغالة؟
 bool fastPollActive(DateTime? until, DateTime now) =>
     until != null && now.isBefore(until);
@@ -609,6 +624,9 @@ class CallService {
   Timer? _bootWatchTimer;
   String? _lastRungId;
   bool _foreground = true;
+
+  /// آخر مكالمة عملنا لها إشعار نظام من مسار الريل تايم (منع التكرار).
+  String? _systemRungId;
 
   /// قبول/رفض جاي من شاشة النظام قبل ما الجلسة تكون جاهزة (التطبيق كان
   /// مقفول). بيتنفّذ أول ما الاشتراك يبدأ، وإلا القبول بيضيع والمتصل يفضل
@@ -1418,6 +1436,22 @@ class CallService {
       // مستني أصلًا.
       if (call.isExpired) return;
       if (ringRowStale(call.startedAt, clock.now())) return;
+      // التطبيق في الخلفية: الشاشة اللي جوه التطبيق مش حد شايفها، ومفيش
+      // إشعار نظام من المسار ده — المكالمة كانت بتضيع. إشعار النظام هنا
+      // بنفس المسار اللي البوش بيستخدمه (شاشة القفل وأزرار القبول/الرفض).
+      if (shouldShowSystemRing(
+        foreground: _foreground,
+        callId: call.id,
+        alreadyShownFor: _systemRungId,
+      )) {
+        _systemRungId = call.id;
+        unawaited(CallKitService.instance.showIncoming(
+          callId: call.id,
+          chatId: call.chatId,
+          callerId: call.callerId,
+          callerName: PeerNameCache.instance.nameFor(call.callerId),
+        ));
+      }
       await handleIncoming(call);
     } catch (error) {
       debugPrint('[call] $error');
