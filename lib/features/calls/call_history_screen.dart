@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/crash_reporting.dart';
+
 import '../../core/errors/app_failure.dart';
 import '../../data/permission_service.dart';
 import '../../core/haptics/app_haptics.dart';
@@ -402,7 +404,10 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     _searchDispatches = 0;
     _searchGeneration++;
     final page = result.value!;
-    final mine = _repo.myUid ?? '';
+    // الجلسة ممكن ما تكونش رجعت لسه: `myUid` بيقرا `auth.currentUser`، ولو
+    // فاضي `peerOf('')` بيرجّع `callerId` — يعني الصف بيعرض **اسم المتصل**
+    // بدل الطرف التاني. فبنستنى الجلسة بدل ما نحسب غلط.
+    final mine = await _resolveMyUid();
     final filtered = _filterChat(page);
     if (!mounted) return;
     setState(() {
@@ -443,9 +448,35 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     }
   }
 
+  /// معرّف المستخدم الحالي، مع استنظار قصير لو الجلسة لسه ما رجعتش.
+  ///
+  /// من غير كده `peerOf('')` بيرجّع `callerId`، فالسجل يعرض اسم المتصل في
+  /// كل صف — عيب حقيقي مش مجرد اسم ناقص.
+  Future<String> _resolveMyUid() async {
+    const int attempts = 6;
+    for (int attempt = 0; attempt < attempts; attempt++) {
+      final String uid = _repo.myUid ?? '';
+      if (uid.isNotEmpty) return uid;
+      if (attempt < attempts - 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    }
+    return '';
+  }
+
   Future<void> _loadNames(List<CallSession> calls, String mine) async {
-    if (calls.isEmpty) return;
-    final names = await _repo.namesFor(calls.map((call) => call.peerOf(mine)));
+    // من غير `mine` مفيش طريقة نعرف مين الطرف التاني في المكالمة — أي اسم
+    // هنا هيبقى تخمين، فالأحسن نسيب الاسم العام بدل اسم غلط.
+    if (calls.isEmpty || mine.isEmpty) return;
+    final Map<String, String> names;
+    try {
+      names = await _repo.namesFor(calls.map((call) => call.peerOf(mine)));
+    } catch (error) {
+      // فشل الاستعلام (شبكة/صلاحيات) كان بيضيع بهدوء وكل الصفوف تبقى
+      // «مستخدم» من غير أثر نقدر نتتبعه. بنسجّل السبب ونكمل بالاسم العام.
+      CrashReporting.log('calls.history.names: $error');
+      return;
+    }
     if (!mounted) return;
     setState(() => _names = <String, String>{..._names, ...names});
   }

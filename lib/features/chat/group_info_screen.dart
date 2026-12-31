@@ -375,6 +375,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// عارضة الاسم القديم اللي كان متحفوظ في القايمة.
   late ChatSummary _chat = widget.chat;
 
+  /// «الرسائل المحفوظة» جروب بعضو واحد تقنيًا (شوف saved_chat.dart)، بس مش
+  /// مجموعة بالنسبة للمستخدم: «مغادرة المجموعة» و«إبلاغ عن المجموعة»
+  /// و«إدارة الأعضاء» وتغييرات الأعضاء مالهاش معنى في محادثة مع نفسك.
+  /// الحذف لسه متاح — هو اللي بيمسح المحفوظات.
+  bool get _saved => SavedChat.isSaved(_chat, widget.me.id);
+
   late List<ChatMemberInfo> _members = List<ChatMemberInfo>.from(
     _chat.members,
   );
@@ -1500,7 +1506,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             color: context.colors.danger,
             onTap: _busy ? null : _clearChatContent,
           ),
-          GroupRow(
+          if (!_saved)
+            GroupRow(
             icon: Icons.logout_rounded,
             title: 'مغادرة المجموعة',
             subtitle: canLeave
@@ -1523,7 +1530,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               showChevron: false,
               onTap: _busy ? null : _deleteGroup,
             ),
-          GroupRow(
+          if (!_saved)
+            GroupRow(
             icon: Icons.flag_outlined,
             title: 'إبلاغ عن المجموعة',
             subtitle: 'بيتبعت لفريق المراجعة',
@@ -1537,14 +1545,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         // ensureVisible، وأي كارت زيادة تحت القايمة بيخلّي الصف يلزق تحت
         // شريط التابات ويلتقط اللمسة الشريط مش الزر).
         GroupCard(children: <Widget>[
-          GroupRow(
+          if (!_saved)
+            GroupRow(
             key: const ValueKey<String>('group_member_changes_row'),
             icon: Icons.history,
             title: 'عرض تغييرات الأعضاء',
             subtitle: 'مين انضم، مين خرج، ومين بقى مشرف',
             onTap: () => _openMemberChanges(),
           ),
-          if (_isAdmin)
+          if (_isAdmin && !_saved)
             GroupRow(
               key: const ValueKey<String>('group_manage_members_row'),
               icon: Icons.manage_accounts_outlined,
