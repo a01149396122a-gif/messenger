@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'fx_level.dart';
@@ -39,10 +41,18 @@ class LivingBorder extends StatefulWidget {
 }
 
 class _LivingBorderState extends State<LivingBorder>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+    with TickerProviderStateMixin {
+  // لف الضوء — ٢.٥ ثانية.
+  late final AnimationController _rot = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2500),
+    duration: kRotatePeriod,
+  );
+
+  // التنفّس — ساعة مستقلة تمامًا، عشان ما يتزامنش مع اللفة وميبقاش
+  // فيه نطة سطوع لما اللفة تبدأ من الأول.
+  late final AnimationController _breath = AnimationController(
+    vsync: this,
+    duration: kBreathPeriod,
   );
 
   bool get _shouldRun => Fx.enabled && widget.active;
@@ -63,7 +73,8 @@ class _LivingBorderState extends State<LivingBorder>
   @override
   void dispose() {
     Fx.level.removeListener(_sync);
-    _c.dispose();
+    _rot.dispose();
+    _breath.dispose();
     super.dispose();
   }
 
@@ -73,12 +84,16 @@ class _LivingBorderState extends State<LivingBorder>
   /// في نص الدورة.
   void _sync() {
     if (_shouldRun && Fx.continuous) {
-      if (!_c.isAnimating) _c.repeat();
+      if (!_rot.isAnimating) _rot.repeat();
+      if (!_breath.isAnimating) _breath.repeat();
     } else if (_shouldRun) {
-      if (!_c.isAnimating) _c.forward(from: 0);
+      if (!_rot.isAnimating) _rot.forward(from: 0);
+      if (!_breath.isAnimating) _breath.forward(from: 0);
     } else {
-      if (_c.isAnimating) _c.stop();
-      _c.value = 0;
+      if (_rot.isAnimating) _rot.stop();
+      if (_breath.isAnimating) _breath.stop();
+      _rot.value = 0;
+      _breath.value = 0;
     }
   }
 
@@ -86,17 +101,19 @@ class _LivingBorderState extends State<LivingBorder>
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: AnimatedBuilder(
-        animation: _c,
+        animation: Listenable.merge(<Listenable>[_rot, _breath]),
         builder: (BuildContext context, Widget? child) {
           return CustomPaint(
             foregroundPainter: _LivingBorderPainter(
-              t: _c.value,
+              t: _rot.value,
+              b: _breath.value,
               color: widget.color,
               radius: widget.radius,
               width: widget.width,
               // الحركة بتحصل بس لما الصمّام يسمح؛ غير كده الحد ثابت
               // بشفافية كاملة.
               animated: _shouldRun,
+              full: Fx.level.value == FxLevel.full,
             ),
             child: child,
           );
@@ -107,6 +124,36 @@ class _LivingBorderState extends State<LivingBorder>
   }
 }
 
+/// لفة الضوء: ٢.٥ ثانية.
+const Duration kRotatePeriod = Duration(milliseconds: 2500);
+
+/// دورة التنفّس: ١.٦ ثانية.
+///
+/// **مش مضاعف للفة عن قصد** (٢.٥ ÷ ١.٦ = ١.٥٦٢٥). لو اتزامنوا، العين
+/// بتلاقي نمط ثابت والحركة تبقى ميكانيكية. النسبة غير البسيطة دي هي
+/// اللي بتدّي إحساس «حي».
+const Duration kBreathPeriod = Duration(milliseconds: 1600);
+
+/// شفافية الومضة عند لحظة [b] من **دورة التنفّس** (٠ لـ١).
+///
+/// `full` = ٠.٣٥ → ٠.٨٥ · `balanced` = ٠.٤٠ → ٠.٦٥.
+/// دورية بالظبط في [b]: القيمة عند ٠ = عند ١، فمفيش نطة.
+@visibleForTesting
+double sparkAlpha(double b, {bool full = true}) {
+  final double phase = 2 * math.pi * b;
+  // easeInOut على موجة جيبية → صعود وهبوط ناعم مش خطي.
+  final double s = Curves.easeInOut.transform(0.5 - 0.5 * math.cos(phase));
+  return full ? 0.35 + 0.50 * s : 0.40 + 0.25 * s;
+}
+
+/// طول الذيل (نسبة من المحيط) — بيطول لما اللمعان يقوى.
+@visibleForTesting
+double sparkTail(double b, {bool full = true}) {
+  final double s =
+      Curves.easeInOut.transform(0.5 - 0.5 * math.cos(2 * math.pi * b));
+  return full ? 0.10 + 0.16 * s : 0.06 + 0.08 * s;
+}
+
 class _LivingBorderPainter extends CustomPainter {
   _LivingBorderPainter({
     required this.t,
@@ -114,9 +161,18 @@ class _LivingBorderPainter extends CustomPainter {
     required this.radius,
     required this.width,
     required this.animated,
+    required this.b,
+    required this.full,
   });
 
   final double t;
+
+  /// لحظة التنفّس (٠ لـ١) — ساعة مستقلة عن لفة [t].
+  final double b;
+
+  /// `full` = تنفّس أقوى وذيل أطول.
+  final bool full;
+
   final Color color;
   final double radius;
   final double width;
@@ -125,8 +181,8 @@ class _LivingBorderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Rect rect = Offset.zero & size;
-    final RRect rrect =
-        RRect.fromRectAndRadius(rect.deflate(width / 2), Radius.circular(radius));
+    final RRect rrect = RRect.fromRectAndRadius(
+        rect.deflate(width / 2), Radius.circular(radius));
 
     if (!animated) {
       // الحركة مقفولة: حد زمردي واضح وساكن — مش باهت ومش مخفي.
@@ -144,15 +200,31 @@ class _LivingBorderPainter extends CustomPainter {
     // «تنفّس» مش لون ثابت بيلف.
     final double sweep = t * 6.283185307179586;
 
-    SweepGradient grad(double peak) => SweepGradient(
+    // الحد الهادي تحت كل حاجة: الومضة بتمشي فوقه، والحد نفسه مايختفيش
+    // في أي لحظة — لو اختفى، بيبان «ضوء بيلف» على فراغ مش حد حي.
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..color = color.withValues(alpha: 0.55),
+    );
+
+    final double peakA = sparkAlpha(b, full: full);
+    final double tail = sparkTail(b, full: full);
+
+    // ذيل المذنّب: بيصعد من الشفاف للقمة على طول [tail] وبعدين يقطع —
+    // فالنور بيبان في مقدمة الذيل. طوله بيتغيّر مع التنفّس.
+    SweepGradient grad(double a) => SweepGradient(
           startAngle: sweep,
           endAngle: sweep + 6.283185307179586,
           colors: <Color>[
-            color.withValues(alpha: 0.18),
-            color.withValues(alpha: peak),
-            color.withValues(alpha: 0.18),
+            color.withValues(alpha: 0),
+            color.withValues(alpha: 0),
+            color.withValues(alpha: a),
+            color.withValues(alpha: 0),
           ],
-          stops: const <double>[0, 0.5, 1],
+          stops: <double>[0, 0.86 - tail, 0.86, 0.87],
         );
 
     // هالة: نفس التدرّج بعرض أوسع وشفافية أقل. بتدي إحساس اللمعان من
@@ -165,7 +237,7 @@ class _LivingBorderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = width * 4
-        ..shader = grad(0.30).createShader(rect),
+        ..shader = grad(peakA * 0.375).createShader(rect),
     );
 
     // الحد نفسه: قمة اللمعان ٨٠٪.
@@ -174,11 +246,15 @@ class _LivingBorderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
-        ..shader = grad(0.80).createShader(rect),
+        ..shader = grad(peakA).createShader(rect),
     );
   }
 
   @override
   bool shouldRepaint(_LivingBorderPainter old) =>
-      old.t != t || old.animated != animated || old.color != color;
+      old.t != t ||
+      old.b != b ||
+      old.full != full ||
+      old.animated != animated ||
+      old.color != color;
 }
