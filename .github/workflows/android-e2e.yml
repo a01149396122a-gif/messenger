@@ -264,7 +264,12 @@ jobs:
           elif [ "$E2E_MODE" = "tick" ]; then
             adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
             adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
-            python3 tools/e2e/tick_demo.py
+            rc=0
+            python3 tools/e2e/tick_demo.py || rc=$?
+            if [ "$rc" = "2" ]; then
+              echo "::error::E2E INCONCLUSIVE — مفيش شجرة UI (المحاكي اختفى أو الـdump فشل). مش فشل تطبيق."
+            fi
+            exit "$rc"
           else
             adb install -r build/app/outputs/flutter-apk/app-release.apk
             python3 tools/e2e/android_e2e.py

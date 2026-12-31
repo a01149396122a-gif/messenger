@@ -146,6 +146,9 @@ def main():
     where = "S8-tick"
     A.log("=== tick demo start", time.strftime("%F %T"))
     A.adb("wait-for-device", timeout=300)
+    if not A.device_alive():
+        A.inconclusive("setup", "مفيش جهاز متصل قبل بداية السيناريو")
+        return
 
     # ── B: يدخل ويفتح المحادثة مع A، ويستنى ────────────────────────────
     dev(DEV_B)
@@ -194,7 +197,13 @@ def main():
             if sticker_send():
                 path = "sticker"
         if not path:
-            A.fail(where, "الكتابة ولا التسجيل ولا الملصق وصلوا")
+            # «مفيش مسار» مش بالضرورة فشل: لو الجهاز نفسه اختفى، النتيجة
+            # ملها معنى — رن 52949757065 طبع FAIL هنا والمحاكي كان مات
+            # (`device 'emulator-5554' not found` + كل الـdumps فشلت).
+            if not A.device_alive():
+                A.inconclusive(where, "المحاكي اختفى قبل ما الرسالة تتبعت — مفيش شجرة UI")
+            else:
+                A.fail(where, "الكتابة ولا التسجيل ولا الملصق وصلوا")
             return
         A.log("المسار البديل:", path)
         time.sleep(8)
@@ -284,4 +293,7 @@ if __name__ == "__main__":
     # كود الخروج من نتيجة السيناريو — مش من «الكود خلص».
     # قبل كده السيناريو كان بيطبع RESULT FAIL والوظيفة تطلع success،
     # وأي بوابة إصدار مبنية على الـworkflow ده كانت هتعدّي على فشل حقيقي.
+    # ٢ = INCONCLUSIVE (مفيش شجرة UI)، ١ = فشل حقيقي، ٠ = نجاح.
+    if A.INCONCLUSIVE:
+        sys.exit(2)
     sys.exit(1 if A.FAILS else 0)

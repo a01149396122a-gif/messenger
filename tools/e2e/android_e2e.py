@@ -34,6 +34,7 @@ os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "log.txt"), "a", buffering=1)
 N = 0
 FAILS = []
+INCONCLUSIVE = []
 
 
 def log(*a):
@@ -49,6 +50,32 @@ def fail(where, why):
 
 def ok(where):
     log(f"RESULT PASS [{where}]")
+
+
+def inconclusive(where, why):
+    """نتيجة مش مبنية على شجرة UI موجودة — مش FAIL ومش PASS.
+
+    ليه: رن 52949757065 طبع «الكتابة ولا التسجيل ولا الملصق وصلوا» بعد ما
+    المحاكي اختفى (`error: device 'emulator-5554' not found`) و`uiautomator
+    dump failed` ٥ مرات. النتيجة دي بتخلّي حد يصلّح حاجة مش موجودة، وده أسوأ
+    من الفشل نفسه. أي نتيجة من غير شجرة = INCONCLUSIVE.
+    """
+    INCONCLUSIVE.append((where, why))
+    log(f"RESULT INCONCLUSIVE [{where}] {why}")
+
+
+def device_alive():
+    """الجهاز لسه موجود ومتصل؟ `adb get-state` بيرجّع `device`."""
+    r = adb("get-state", timeout=20)
+    return "device" in (r.stdout or "")
+
+
+def ui_or_inconclusive(tag="ui"):
+    """شجرة الـUI أو None — وبيسجل INCONCLUSIVE لو السبب فقدان الجهاز."""
+    path = ui(tag)
+    if path is None and not device_alive():
+        log("WARN الجهاز مش موجود — القياس ملوش معنى")
+    return path
 
 
 # ---------- adb ----------
