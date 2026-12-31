@@ -56,7 +56,7 @@ class ChatCircleAction extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          boxShadow: shadow ?? context.shadows.goldGlow,
+          boxShadow: shadow ?? context.shadows.none,
         ),
         child: Pressable(
           haptic: PressHaptic.impact,

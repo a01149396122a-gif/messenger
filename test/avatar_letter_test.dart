@@ -30,7 +30,7 @@ void main() {
       expect(find.byIcon(Icons.person), findsOneWidget);
     });
 
-    testWidgets('جروب من غير صورة: حرف على لون', (tester) async {
+    testWidgets('جروب من غير صورة: أيقونة مجموعة مش حرف', (tester) async {
       await tester.pumpWidget(host(const UserAvatar(
         name: 'الشلة',
         uid: 'g1',
@@ -38,7 +38,9 @@ void main() {
         radius: 20,
       )));
       await tester.pump();
-      expect(find.text('ا'), findsOneWidget);
+      // أول حرف من «الشلة» هو «ا» — شرطة رفيعة بتبان كأن الأيقونة باظت.
+      expect(find.text('ا'), findsNothing);
+      expect(find.byIcon(Icons.groups), findsOneWidget);
     });
   });
 

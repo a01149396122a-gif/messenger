@@ -430,7 +430,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     tickSent: Color(0xFF94A3AA),
     scrim: Color(0xB8000000),
     doodle: true,
-    doodleAlpha: 0.055,
+    doodleAlpha: 0.04,
     dateChip: Color(0xFF11181D),
     badge: Color(0xFF00B58E),
     link: Color(0xFF35D6B2),

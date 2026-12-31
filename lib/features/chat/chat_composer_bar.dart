@@ -574,9 +574,11 @@ class ChatComposerBar extends StatelessWidget {
                     width: Sizes.borderWidth,
                   )
                 : null,
-            shadow: hasText || !voiceUnsupported
-                ? context.shadows.goldGlow
-                : context.shadows.none,
+            // مفيش وهج ذهبي تحت زرار أخضر: الظل بيتـرسم **برّا**
+            // الدايرة، فلما `accentGold` بقى ذهبي فعلاً (كان مربوط
+            // بالأكسنت) بان قوس بني تحتها. القص مش حل لأن الظل
+            // أصلاً خارج الحدود — الحل إننا مانحطّهوش.
+            shadow: context.shadows.none,
             semanticLabel: hasText ? 'إرسال' : 'تسجيل صوتي',
             child: hasText
                 ? Icon(

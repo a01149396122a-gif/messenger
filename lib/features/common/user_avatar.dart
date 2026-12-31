@@ -256,15 +256,12 @@ class _UserAvatarState extends State<UserAvatar> {
         color: pair.background,
       ),
       alignment: Alignment.center,
-      child: Text(
-        AvatarPalette.initial(label),
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          color: pair.foreground,
-          fontSize: widget.radius * 0.95,
-          fontWeight: FontWeight.w600,
-          height: 1,
-        ),
+      // الجروب بياخد أيقونة مش حرف: أول حرف من اسم عربي زي «الشلة»
+      // بيطلع «ا» وهي شرطة رفيعة، فبتبان كأن الأيقونة باظت.
+      child: Icon(
+        Icons.groups,
+        size: widget.radius * 1.15,
+        color: pair.foreground,
       ),
     );
   }
