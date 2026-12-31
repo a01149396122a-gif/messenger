@@ -113,6 +113,7 @@ import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
 import '../../domain/models/poll.dart';
 import '../../domain/models/reply_snapshot.dart';
+import '../../domain/models/status_reply.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/call_tokens.dart';
 import '../../theme/disappearing_tokens.dart';
@@ -8526,12 +8527,31 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   /// فقاعة النص: الرسم والتخطيط في [ChatTextBubble]، وهنا بس اللي بياخده
   /// من حالة الشات (الميتا وعرضها وحالة «اقرأ المزيد»).
+  /// كارت الاقتباس اللي جوه الفقاعة: رد على رسالة، أو رد على حالة.
+  ///
+  /// رد الحالة: `metadata.status_reply` كان بيتكتب ومحدش بيقراه، فالرد كان
+  /// بيوصل نص عريان. الكارت بيقوله «رد على حالة» + اللمحة المحفوظة.
+  Widget? _quoteCard(ChatMessage message, {required bool mine}) {
+    if (message.replyTo != null) return _replyQuote(message);
+    final StatusReply? statusReply = StatusReply.fromMetadata(message.metadata);
+    if (statusReply == null) return null;
+    return ChatReplyQuote(
+      name: 'رد على حالة',
+      text: statusReply.label,
+      mine: mine,
+      // الحالة بتختفي بعد ٢٤ ساعة، فمفيش أصل نقفز له؛ الدوس مش بيعمل حاجة
+      // بدل ما يوعد المستخدم بحاجة مش موجودة.
+      onTap: () {},
+    );
+  }
+
   @override
   Widget _messageText(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
     final Widget bubble = ChatTextBubble(
       message: message,
       mine: mine,
+      quote: _quoteCard(message, mine: mine),
       // عرض صندوق الاقتباس: الفقاعة بتتثبّت عليه والوقت بيتحط على العرض
       // النهائي، فما يعومش في وسط فقاعة الرد.
       minWidth: _quoteMinWidth(message),

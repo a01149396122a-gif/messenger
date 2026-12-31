@@ -32,10 +32,20 @@ class ChatTextBubble extends StatelessWidget {
     required this.onToggleExpanded,
     this.minWidth = 0,
     this.onOpenLink,
+    this.quote,
   });
 
   final ChatMessage message;
   final bool mine;
+
+  /// كارت الاقتباس اللي بيقعد **جوه** الفقاعة فوق النص: رد على رسالة، أو
+  /// رد على حالة.
+  ///
+  /// الكارت ([ChatReplyQuote]) كان موجود ومحدش بيرسمه: `_replyQuote` في
+  /// الشات كانت معرّفة ومش مستخدمة، والفقاعة كانت بتاخد `minWidth` بس
+  /// (مساحة الاقتباس) من غير ما تعرضه — فالرد كان بيوصل نص عريان من غير
+  /// أي إشارة إنه رد على حاجة.
+  final Widget? quote;
 
   /// وقت الرسالة وعلامة القراءة.
   final Widget meta;
@@ -226,11 +236,19 @@ class ChatTextBubble extends StatelessWidget {
         );
       },
     );
-    if (!long) return body;
+    // الكارت فوق النص، جوه الفقاعة.
+    final Widget content = quote == null
+        ? body
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[quote!, body],
+          );
+    if (!long) return content;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        body,
+        content,
         GestureDetector(
           onTap: onToggleExpanded,
           child: Padding(
