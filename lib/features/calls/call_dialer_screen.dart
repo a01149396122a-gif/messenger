@@ -523,9 +523,10 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                   ],
                 ),
               ),
-            // اللوحة وسطر الأزرار في نفس العمود: الزرار ملزوق تحت آخر صف
-            // بمسافة u16، والفراغ الباقي كله بينزل تحت الزرار بدل ما
-            // يتحشر بين اللوحة والزرار (كان بيعمل ~٢٩٠px فراغ على ٤١٢).
+            // اللوحة وسطر الأزرار في نفس العمود، والعمود كله ملزوق تحت:
+            // الفراغ الميت فوق اللوحة (بين حقل الرقم وأول صف) مش تحتها.
+            // قبل كده كان الفراغ تحت الزرار (~١٧٠px على ٣٦٠) واللوحة
+            // طالعة فوق — عكس واتساب. شوف لقطة wa_dialer_412. MC-1.
             Expanded(
               child: LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints constraints) {
@@ -535,13 +536,14 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
                               _actionsHeight) /
                           CallTokens.dialpadRows)
                       .clamp(0.0, CallTokens.dialpadKeyHeight);
+                  // اللوحة كلها ملزوقة في آخر الشاشة: الفراغ الميت فوق
+                  // اللوحة (بين حقل الرقم وأول صف)، والزرار آخر حاجة تحت
+                  // آخر صف بمسافة u16 — زي واتساب بالحرف.
                   return Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: <Widget>[
                       _pad(context, rowHeight),
                       _actions(context),
-                      // الفراغ الفاضي تحت الزرار، مش بين الزرار واللوحة.
-                      const Spacer(),
                     ],
                   );
                 },
