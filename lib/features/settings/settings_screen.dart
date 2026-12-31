@@ -816,8 +816,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsTile(
               icon: Icons.data_usage_rounded,
               title: 'البيانات والتخزين',
-              subtitle:
-                  'التحميل التلقائي واستهلاك الشبكة والكاش',
+              subtitle: 'استهلاك الشبكة وحجم الكاش',
               onTap: () => _open(DataStorageScreen(
                   repository: widget.repository))),
         ]),
