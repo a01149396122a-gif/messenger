@@ -3151,24 +3151,14 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           _openCallHistory();
           return;
         case 'mute8':
-          await widget.repository.setChatMute(
-            widget.chat.id,
-            DateTime.now().add(const Duration(
-                hours: 8)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
-          );
+          await _setChatMute(DateTime.now().add(const Duration(hours: 8)));
         case 'mute7':
-          await widget.repository.setChatMute(
-            widget.chat.id,
-            DateTime.now().add(const Duration(days: 7)),
-          );
+          await _setChatMute(DateTime.now().add(const Duration(days: 7)));
         case 'muteForever':
           // كتم دائم: نفس عمود muted_until بتاريخ بعيد (زي القايمة).
-          await widget.repository.setChatMute(
-            widget.chat.id,
-            DateTime.utc(9999, 12, 31),
-          );
+          await _setChatMute(DateTime.utc(9999, 12, 31));
         case 'unmute':
-          await widget.repository.setChatMute(widget.chat.id, null);
+          await _setChatMute(null);
         case 'pin':
           await widget.repository.setChatPin(widget.chat.id, !_flags.pinned);
         case 'rename':
@@ -10388,6 +10378,17 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       semanticLabel: semanticLabel,
       items: items,
     );
+  }
+
+  /// كتم المحادثة من جوه الشات: السيرفر بيحفظ، وبعده بنعيد قراءة الرايات
+  /// عشان أيقونة الكتم في الهيدر وقائمة ⋮ يتغيّروا فورًا.
+  Future<void> _setChatMute(DateTime? until) async {
+    try {
+      await widget.repository.setChatMute(widget.chat.id, until);
+      if (mounted) await _loadFlags();
+    } catch (error) {
+      if (mounted) _toast(AuthService.arabicError(error));
+    }
   }
 
   /// «كتم الإشعارات ▸»: نفس مدد واتساب (٨ ساعات، أسبوع، دائمًا).

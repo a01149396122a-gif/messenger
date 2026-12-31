@@ -29,6 +29,7 @@ import 'contact_match_service.dart';
 import 'message_delivery.dart';
 import 'media_storage.dart' show activeMediaStorage;
 import 'message_sync_state.dart';
+import 'notification_service.dart';
 import 'sync_limits.dart';
 import '../domain/models/message.dart';
 import '../domain/models/poll.dart';
@@ -2467,12 +2468,23 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       if (replyTo != null) 'reply_to': replyTo,
     };
 
+    // قياس الإدخال لوحده: `bubble` و`send_ack` بيقولوا الرقم الكلي، ومش
+    // بيفرّقوا شبكة عن سيرفر. العلامتين دول حوالين النداء بالظبط، وبـ`at`
+    // بتاع كل صف في PerfLog يبان مكانهم في الخط الزمني.
+    //
+    // التسجيل في `finally` مش بعد الـ`await`: لو النداء رمى، `start` من غير
+    // نهاية بتخلّي أي متوسط محسوب من الصفوف اللي وصلت يكذب — لأنه بيرمي
+    // الفشل من الحساب بدل ما يحسبه. الفشل بيتسجل باسمه (`send_insert_failed`).
+    final Stopwatch insertWatch = Stopwatch()..start();
+    var insertSucceeded = false;
+    unawaited(PerfLog.record('send_insert_start', 0));
     try {
       final row = await _db
           .from('messages')
           .insert(payload)
           .select(kGeneratedMessageColumns)
           .single();
+      insertSucceeded = true;
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
       // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
@@ -2500,10 +2512,18 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           .eq('client_msg_id', clientId)
           .maybeSingle();
       if (existing == null) rethrow;
+      // الإدخال رمى (تكرار) بس الرسالة موجودة: الإرسال نفسه نجح.
+      insertSucceeded = true;
       // الرسالة اتبعتت فعلًا (المحاولة اللي قبلها): القايمة لازم تسيب
       // نسختها القديمة، وإلا الرجوع للقايمة بيوري آخر رسالة قديمة.
       invalidateChatListCache();
       return ChatMessage.fromMap(existing);
+    } finally {
+      insertWatch.stop();
+      unawaited(PerfLog.record(
+        insertSucceeded ? 'send_insert_done' : 'send_insert_failed',
+        insertWatch.elapsedMilliseconds,
+      ));
     }
   }
 
@@ -2606,6 +2626,13 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'p_chat': chatId,
       'p_until': until?.toUtc().toIso8601String(),
     });
+    // الكتم لازم يوصل لخدمة الإشعارات فورًا: هي اللي بتقرر تعرض أو تسكت،
+    // وقايمتها كانت بتتبني من رايات القايمة بس — فالكتم من جوه المحادثة أو
+    // من «معلومات المحادثة» مكانش بيسكت أي إشعار، والتطبيق مفتوح أو مقفول.
+    unawaited(NotificationService.instance.setChatMuted(
+      chatId,
+      until != null && until.isAfter(DateTime.now()),
+    ));
   }
 
   @override

@@ -12,4 +12,9 @@ class WebLinks {
   Stream<String> get inviteOpens => const Stream<String>.empty();
 
   void start() {}
+
+  /// مفيش URL على غير الويب: مفيش حاجة تتنضف.
+  void consumeInvite() {}
+
+  void consumeChat() {}
 }

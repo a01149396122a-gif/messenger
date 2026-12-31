@@ -257,6 +257,15 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         'bubble',
         DateTime.now().millisecondsSinceEpoch - tapAtMs,
       ));
+      // `bubble` بيتقاس **قبل** الرسم: بيقيس تغيير الحالة بس. الفقاعة
+      // ممكن تبان بعد فريم تقيل والرقم ده يفضل صغير. `bubble_painted`
+      // بيتسجل بعد أول فريم، فبيمسك أي شغل على الـUI thread بينهم.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(PerfLog.record(
+          'bubble_painted',
+          DateTime.now().millisecondsSinceEpoch - tapAtMs,
+        ));
+      });
     }
     _lastSavedDraft = '';
     unawaited(_drafts.clear(widget.chat.id));

@@ -420,6 +420,26 @@ class NotificationService with WidgetsBindingObserver {
     unawaited(_saveMutedChats(chatIds));
   }
 
+  /// كتم/إلغاء كتم محادثة واحدة من غير ما نستبدل القايمة كلها.
+  ///
+  /// الكتم من جوه المحادثة (قائمة ⋮) ومن «معلومات المحادثة» كان بيتحفظ على
+  /// السيرفر بس والقايمة دي مكانت بتتلمس خالص: الإشعارات تكمل للمحادثة
+  /// المكتومة، والملف اللي الـisolate الخلفي بيقراه يفضل فاضي (مقيس على
+  /// ٣٦٣: `flutter.muted_chats_v1` فضل `[]` بعد الكتم من جوه الشات).
+  Future<void> setChatMuted(String chatId, bool muted) async {
+    if (chatId.isEmpty) return;
+    await _ensureMutedLoaded();
+    if (muted == _mutedChats.contains(chatId)) return;
+    final Set<String> next = <String>{..._mutedChats};
+    if (muted) {
+      next.add(chatId);
+    } else {
+      next.remove(chatId);
+    }
+    _mutedChats = next;
+    await _saveMutedChats(next);
+  }
+
   Future<void> _saveMutedChats(Set<String> chatIds) async {
     try {
       final prefs = await SharedPreferences.getInstance();

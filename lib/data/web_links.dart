@@ -43,4 +43,49 @@ class WebLinks {
       // URL غريب: مفيش حاجة تتعمل.
     }
   }
+
+  /// يشيل كود الدعوة من عنوان الصفحة بعد ما الحوار يخلص.
+  ///
+  /// الكود اللي بيفضل في العنوان بيتقرا تاني في كل فتح للتطبيق (وكل
+  /// `hashchange`/`popstate`)، فالحوار كان بيرجع يسأل «هتنضم؟» كل مرة،
+  /// حتى بعد ما المستخدم انضم أو قال لأ. واتساب بيسأل مرة واحدة.
+  /// `replaceState` مش `pushState`: مفيش خطوة زيادة في تاريخ المتصفح.
+  void consumeInvite() => _stripParam('join');
+
+  /// نفس الحكاية لرابط محادثة (`?chat=<id>`): الـid اللي بيفضل في العنوان
+  /// بيفتح المحادثة تاني مع كل ريفريش.
+  void consumeChat() => _stripParam('chat');
+
+  void _stripParam(String name) {
+    try {
+      final web.Location loc = web.window.location;
+      final Uri uri = Uri.parse(loc.href);
+      final Map<String, List<String>> params =
+          Map<String, List<String>>.of(uri.queryParametersAll);
+      // الروابط القديمة أو المنسوخة بتيجي كمان بالشكل `#/join/<code>`،
+      // والقراءة في `web_link_parse.dart` بتقبله — فلازم يتنضف هو كمان،
+      // وإلا الحوار بيرجع مع كل فتح زي الـquery بالظبط.
+      final List<String> segments = uri.fragment
+          .trim()
+          .split('/')
+          .where((String part) => part.isNotEmpty)
+          .toList();
+      final bool inHash = segments.isNotEmpty &&
+          (segments.first == name || segments.first.startsWith('$name='));
+      final bool inQuery = params.containsKey(name);
+      if (!inHash && !inQuery) return;
+      params.remove(name);
+      final String query = <String>[
+        for (final MapEntry<String, List<String>> entry in params.entries)
+          for (final String value in entry.value)
+            '${Uri.encodeQueryComponent(entry.key)}='
+                '${Uri.encodeQueryComponent(value)}',
+      ].join('&');
+      final String next = '${loc.origin}${loc.pathname}'
+          '${query.isEmpty ? '' : '?$query'}${inHash ? '' : loc.hash}';
+      web.window.history.replaceState(null, '', next);
+    } catch (_) {
+      // عنوان غريب: الرابط يفضل زي ما هو، والحوار هيتسأل تاني.
+    }
+  }
 }

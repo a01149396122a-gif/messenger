@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
+import '../../data/local_sticker_favorites.dart';
 import '../../data/media_service.dart';
 import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
@@ -352,12 +353,32 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       // مفيش حاجة نعملها: تاب الأخيرة بيفضل فاضي وده مش خطأ بيمنع الاختيار.
     }
 
+    // المفضلة المحلية (المدمجة/المحلية) **الأول وفي try لوحده**: مش محتاجة
+    // شبكة ولا تسجيل دخول. لما كانت جوه نفس try بتاع السيرفر، أي فشل من
+    // السيرفر (مش مسجّل/أوفلاين) كان بياخد معاه المفضلة المحلية كمان —
+    // يعني نفس العيب اللي الإصلاح ده بيمنعه كان بيفضل موجود في أوفلاين.
+    List<String> local = const <String>[];
+    try {
+      local = await LocalStickerFavorites.instance.load();
+      if (!mounted) return;
+      setState(() => _favoriteIds = <String>[...local]);
+    } catch (_) {
+      // مفيش تخزين متاح: بنكمّل باللى جاي من السيرفر.
+    }
+
     try {
       final favorites = await widget.store.favoriteStickerIds();
       if (!mounted) return;
-      setState(() => _favoriteIds = favorites);
+      setState(() {
+        _favoriteIds = <String>[
+          ...local,
+          for (final id in favorites)
+            if (!local.contains(id)) id,
+        ];
+      });
     } catch (_) {
-      // المستخدم مش مسجّل دخول أو النت قطع: النجمة مش هتشتغل، بس الشيت شغال.
+      // المستخدم مش مسجّل دخول أو النت قطع: مفضلة السيرفر مش هتظهر،
+      // والمحلية فوق اتحمّلت خلاص فالشيت شغال.
     }
   }
 
@@ -563,8 +584,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   /// نجمة المفضلة: تحديث فوري في الواجهة، ولو النداء فشل بنرجّع الحالة.
+  ///
+  /// الملصق المدمج/المحلي مالوش صف في `stickers`، فالسيرفر مايقدرش يحفظه؛
+  /// دول بيتحفظوا على الجهاز ([LocalStickerFavorites])، والباقي زي ما هو.
   Future<void> _toggleFavorite(StickerItem sticker) async {
     final wasFavorite = _favoriteIds.contains(sticker.id);
+    final bool localOnly =
+        BuiltinStickers.isBuiltinPath(sticker.path) || sticker.isLocalFile;
     final previous = List<String>.from(_favoriteIds);
     setState(() {
       if (wasFavorite) {
@@ -578,7 +604,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
 
     try {
-      await widget.store.toggleFavorite(sticker.id, isFavorite: wasFavorite);
+      if (localOnly) {
+        await LocalStickerFavorites.instance
+            .set(sticker.id, favorite: !wasFavorite);
+      } else {
+        await widget.store.toggleFavorite(sticker.id, isFavorite: wasFavorite);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -713,7 +744,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       return const AppEmptyState(
         icon: Icons.star_border,
         title: 'مفيش ملصقات في المفضلة',
-        description: 'دوس على النجمة اللي فوق أي ملصق عشان تلاقيه هنا بسرعة.',
+        // النص القديم كان بيدل على «النجمة اللي فوق أي ملصق» — والنجمة
+        // مش موجودة على الملصقات المدمجة، فمستخدم جديد كان بيدور على حاجة
+        // مش موجودة. الإضافة بقت من شيت الضغط المطوّل لكل الملصقات.
+        description: 'اضغط مطوّل على أي ملصق واختار «المفضلة» عشان تلاقيه '
+            'هنا بسرعة.',
       );
     }
     return const AppEmptyState(
@@ -1257,7 +1292,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       pack: pack,
       sticker: sticker,
       isFavorite: _favoriteIds.contains(sticker.id),
-      canFavorite: onServer,
+      // المدمجة والمحلية بتتقضل على الجهاز ([LocalStickerFavorites])، والباقي
+      // على السيرفر — فكل ملصق يقدر يتقضل، مش السيرفر بس.
+      canFavorite: onServer ||
+          BuiltinStickers.isBuiltinPath(sticker.path) ||
+          sticker.isLocalFile,
       canReorder: onServer && index > first,
       canDelete: onServer,
       canOpenPack: knownPack != null,
@@ -1267,7 +1306,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
         if (knownPack == null || !mounted) return;
-        Navigator.of(context).push(StickerPackPreviewScreen.route(pack));
+        unawaited(_openPackAndSend(pack));
       },
       onMoveToTop: () =>
           knownPack == null ? Future<void>.value() : _movePackToTop(pack),
@@ -1280,6 +1319,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           ? Future<void>.value()
           : _editSticker(pack, sticker),
     );
+  }
+
+  /// فتح «عرض حزمة الملصقات» واختيار ملصق منها.
+  ///
+  /// الشاشة بترجّع الملصق اللي اتضغط، وهنا بنقفل الشيت بنفس مسار
+  /// [_pick] — فالإرسال واختيار الملصق من الشبكة بيمشوا في طريق واحد.
+  Future<void> _openPackAndSend(StickerPack pack) async {
+    final picked = await Navigator.of(context).push<StickerItem>(
+      StickerPackPreviewScreen.route(pack),
+    );
+    if (!mounted || picked == null) return;
+    _pick(picked);
   }
 
   bool _sharedAcrossPacks(StickerPack pack, StickerItem sticker) {
@@ -1547,6 +1598,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Widget _stickerTile(StickerItem sticker, {int? index, int? total}) {
+    // النجمة فوق البلاطة للسيرفرية بس (اللى ليها صف في `stickers`).
+    // المدمجة والمحلية بتتقضل من شيت الضغط المطوّل وبتتحفظ على الجهاز،
+    // فما ينفعش نحط نجمة على كل بلاطة مدمجة ونزوّد عنصر فوق كل واحدة من
+    // ١٦٠ ملصق وياخد ضغطة الزاوية من الإرسال.
     final showStar =
         !BuiltinStickers.isBuiltinPath(sticker.path) && !sticker.isLocalFile;
     // فك الترميز بحجم البلاطة الفعلي مش بحجم الملف: ملصق ١٠٢٤×١٠٢٤ كان

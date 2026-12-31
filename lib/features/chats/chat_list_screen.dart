@@ -350,10 +350,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
     unawaited(IncomingIntentService.instance.bind());
     // روابط المحادثة على الويب: /#/chat/<id> بيفتح المحادثة زي الإشعار.
-    _webLinksSub = web_links.WebLinks.instance.opens.listen(
-      (String chatId) =>
-          unawaited(_openFromPush(chatId, fromNotification: false)),
-    );
+    _webLinksSub = web_links.WebLinks.instance.opens.listen((String chatId) {
+      unawaited(_openFromPush(chatId, fromNotification: false));
+      // الرابط بيتنضف بعد الفتح: الـid اللي بيفضل في العنوان بيفتح المحادثة
+      // تاني مع كل ريفريش (نفس عيب كود الدعوة).
+      web_links.WebLinks.instance.consumeChat();
+    });
     // دعوة مجموعة على الويب: /#/join/<code> — نفس مسار اللينك الجاي
     // من أندرويد.
     _webInvitesSub = web_links.WebLinks.instance.inviteOpens.listen(
@@ -1312,9 +1314,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         };
       });
       await widget.repository.setChatMute(chat.id, until);
-      NotificationService.instance.setMutedChats(
-        _flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
-      );
+      // خدمة الإشعارات بتتحدّث جوه `setChatMute` نفسها (كل مسارات الكتم)،
+      // فمش بنستبدل القايمة هنا برايات القايمة: الرايات دي ممكن تكون قديمة
+      // لمحادثة اتكتمت من جوه الشات، والاستبدال كان بيفكّ كتمها محليًا.
       if (!mounted || quiet) return;
       _toast(until == null
           ? 'اتشال الكتم'
@@ -1604,12 +1606,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// في [joinGroupByInvite]، وهنا بس بنحدّث القايمة بعد ما ينضم.
   Future<void> _joinFromInvite(String code) async {
     if (!mounted) return;
-    final bool joined = await joinGroupByInvite(
-      context,
-      repository: widget.repository,
-      me: widget.me,
-      code: code,
-    );
+    final bool joined;
+    try {
+      joined = await joinGroupByInvite(
+        context,
+        repository: widget.repository,
+        me: widget.me,
+        code: code,
+      );
+    } finally {
+      // الرابط بيتنضف بعد الحوار (انضم أو لأ): الكود اللي بيفضل في العنوان
+      // بيسأل تاني مع كل فتح للتطبيق — واتساب بيسأل مرة واحدة.
+      web_links.WebLinks.instance.consumeInvite();
+    }
     if (joined && mounted) await _load(silent: true);
   }
 

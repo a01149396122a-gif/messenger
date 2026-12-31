@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -118,10 +119,17 @@ class GifService {
   }
 
   /// المفتاح الفعّال، أو null لو مفيش.
+  ///
+  /// في الـrelease بيرجع null دايمًا: `gif-proxy` هو اللي بيكلم Giphy والمفتاح
+  /// سر على السيرفر. أي مفتاح في العميل بيتحوّل جوه الـbinary
+  /// (`--dart-define`) أو يبقى مقروء لأي مستخدم مسجّل (`app_remote_config`).
+  /// الحارس هنا قبل أي مسار تاني، مش بعده.
   Future<String?> apiKey() async {
+    if (!kDebugMode) return null;
     if (_buildKey.trim().isNotEmpty) return _buildKey.trim();
     if (_remoteKeyRead) return _remoteKey;
     _remoteKeyRead = true;
+    // للتطوير المحلي: مفتاح في `payload.gifs.api_key` بيتخطى الدالة.
     try {
       final row = await Supabase.instance.client
           .from('app_remote_config')
