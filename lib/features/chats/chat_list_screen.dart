@@ -182,6 +182,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   List<MessageSearchHit> _hits = <MessageSearchHit>[];
   bool _hitsLoading = false;
   bool _hitsUnavailable = false;
+
+  /// سقف نتايج الرسايل اللي السيرفر بيرجّعه في النداء الواحد (الدالة
+  /// `search_messages` بتقصّ على ٥٠). النداء والواجهة بيقروا الرقم من
+  /// هنا عشان مايفترقوش.
+  static const int _hitsCap = 30;
   Timer? _searchDebounce;
   String _hitsQuery = '';
 
@@ -678,6 +683,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     try {
       final hits = await widget.repository.searchAllMessages(
         query,
+        limit: _hitsCap,
         type: _hitsType,
         from: _hitsDays == 0
             ? null
@@ -3076,6 +3082,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ));
       return items;
     }
+    if (_hits.length >= _hitsCap) {
+      items.add(Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          context.spacing.lg, context.spacing.xs, context.spacing.lg, 0,
+        ),
+        child: Text(
+          'بيبان أول ${Ar.number(_hitsCap)} نتيجة — ضيّق البحث بكلمة أو فلتر '
+          'عشان توصل للأقدم.',
+          style: texts.bodySmall,
+        ),
+      ));
+    }
     for (final hit in _hits) {
       // اسم المحادثة اللي في النتيجة: السيرفر بيرجّع chat_title، ولو جه
       // فاضي بنجيب الاسم من القايمة المحلية بنفس chatId، وبعدها بس
@@ -3808,7 +3826,28 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        // الرجوع النظامي بيقفل الوضع المفتوح (تحديد متعدد / بحث / أرشيف)
+        // قبل ما يخرج من الشاشة. الشاشة دي هي جذر التطبيق ومفيش فوقها
+        // route تاني: قبل كده كان زر الرجوع بيخرج من التطبيق والمستخدم
+        // لسه في نص وضع — نفس العطل في كل الأوضاع التلاتة، مش في البحث بس.
+        canPop: !_searching && !_selecting && !_showArchived,
+        onPopInvokedWithResult: (bool didPop, Object? result) {
+          if (didPop) return;
+          if (_selecting) {
+            _clearSelection();
+            return;
+          }
+          if (_searching) {
+            _toggleSearch();
+            return;
+          }
+          if (_showArchived) setState(() => _showArchived = false);
+        },
+        child: _buildScreen(context),
+      );
+
+  Widget _buildScreen(BuildContext context) {
     final chats = _chats;
     // خلفية القائمة = خلفية الثيم (#0B141A) زي home في واتساب
     // (`root_view` في `0x7f0e0ba0` بياخد `?0x7f0409d8`).
@@ -4382,8 +4421,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         for (final ChatSummary c in direct) _buildTile(c),
         if (groups.isNotEmpty) _searchSectionHeader('المجموعات المشتركة'),
         for (final ChatSummary c in groups) _buildTile(c),
-        // الرسايل بس لما يبقى فيه نتايج فعلًا.
-        if (_hits.isNotEmpty) ..._buildHitSection(),
+        // قسم الرسايل بيظهر كمان وانت لسه بتدوّر أو لما البحث يفشل:
+        // قبل كده كان بيظهر بس لما فيه نتايج، ففشل `search_messages` ورا
+        // نتيجة دردشة واحدة كان بيسكت خالص والمستخدم يستنتج إن مفيش رسايل.
+        if (_hits.isNotEmpty || _hitsLoading || _hitsUnavailable)
+          ..._buildHitSection(),
       ],
     );
   }
