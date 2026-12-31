@@ -128,7 +128,21 @@ class _StatusPageState extends State<StatusPage> {
         seen.add(group);
       }
     }
-    return (mine: _mineWithJustPublished(built.mine), unread: unread, seen: seen);
+    return (
+      mine: _mineWithJustPublished(built.mine),
+      unread: unread,
+      seen: seen
+    );
+  }
+
+  /// فتح عارض «حالتي» — أو null لو مفيش حالة منشورة.
+  VoidCallback? _mineViewerAction(StatusGroup? mine) {
+    if (mine == null) return null;
+    return () => _openViewer(
+          <StatusGroup>[mine],
+          0,
+          itemIndex: mine.items.length - 1,
+        );
   }
 
   /// «حالتي» من القايمة، ومعاها الحالة اللي لسه نشرناها لو القايمة ماشافتهاش.
@@ -231,15 +245,13 @@ class _StatusPageState extends State<StatusPage> {
         children: <Widget>[
           _MyStatusRow(
             me: widget.me,
-            onTap: _openComposer,
+            // فيه حالة: الصف **وزرار +** يفتحوا العارض. الصف مكتوب عليه
+            // «اضغط عشان تشوف حالتك»، فدوسة تنشر تناقض. النشر لسه متاح
+            // من جوه العارض نفسه (onNewStatus).
+            // مفيش حالة: مفيش حاجة تتعرض، فالدوسة تنشر — زي واتساب.
+            onTap: _mineViewerAction(arranged.mine) ?? _openComposer,
             hasStatus: arranged.mine != null,
-            onView: arranged.mine == null
-                ? null
-                : () => _openViewer(
-                      <StatusGroup>[arranged.mine!],
-                      0,
-                      itemIndex: arranged.mine!.items.length - 1,
-                    ),
+            onView: _mineViewerAction(arranged.mine),
           ),
           const Divider(height: 1),
           if (arranged.unread.isNotEmpty) ...<Widget>[
@@ -255,8 +267,7 @@ class _StatusPageState extends State<StatusPage> {
             for (int i = 0; i < arranged.seen.length; i++)
               _StatusRow(
                 group: arranged.seen[i],
-                onTap: () =>
-                    _openViewer(all, arranged.unread.length + i),
+                onTap: () => _openViewer(all, arranged.unread.length + i),
                 dimmed: true,
               ),
           ],
@@ -359,9 +370,8 @@ class _StatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = group.author.displayName.isEmpty
-        ? 'مستخدم'
-        : group.author.displayName;
+    final name =
+        group.author.displayName.isEmpty ? 'مستخدم' : group.author.displayName;
     return ListTile(
       onTap: onTap,
       leading: UserAvatar(name: name, uid: group.author.id, radius: 24),
