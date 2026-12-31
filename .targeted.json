@@ -1,4 +1,4 @@
 {
  "ref": "HEAD",
- "files": "test/status_mine_stale_reload_test.dart test/status_tray_test.dart"
+ "files": "test/wa_chatlist_search_shots_test.dart"
 }
