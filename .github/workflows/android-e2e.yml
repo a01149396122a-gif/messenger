@@ -209,6 +209,10 @@ jobs:
           timeout 240 adb wait-for-device || { echo NO_DEVICE; tail -40 /tmp/emulator.log; exit 1; }
           for i in $(seq 1 150); do b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
+          # الذاكرة المتاحة بعد إقلاع الأول: المحاكي التاني بياخد ١٥٣٦MB،
+          # ولو الرام خلصت العملية بتتقفل بصمت (رن 52949757065: المحاكي
+          # اختفى في نص السيناريو و`adb` قال device not found).
+          free -m
 
       - name: Boot emulator 2 (call mode)
         if: env.E2E_MODE == 'call' || env.E2E_MODE == 'tick'
@@ -222,6 +226,7 @@ jobs:
           timeout 300 adb -s emulator-5556 wait-for-device || { echo NO_DEVICE2; tail -40 /tmp/emulator2.log; exit 1; }
           for i in $(seq 1 150); do b=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "device2 booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
+          free -m
 
       # الكيبورد لازم يكون متسجل قبل أي كتابة. `input text` بتمشي على الـIME،
       # ولو `default_input_method` = null (بيحصل على صور المحاكي في CI) مفيش
