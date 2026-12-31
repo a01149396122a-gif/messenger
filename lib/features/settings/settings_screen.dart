@@ -78,12 +78,17 @@ class SettingsScreen extends StatefulWidget {
     required this.auth,
     required this.me,
     this.onSignOut,
+    this.signOutAsksConfirmation = true,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
   final Future<void> Function()? onSignOut;
+
+  /// الردّاد (`onSignOut`) بيسأل بنفسه قبل الخروج؟ البروفايل بيسأل في ديالوج
+  /// فيه خيار مسح الكاش، فبنمرر `false` من هناك عشان المستخدم مايتسألش مرتين.
+  final bool signOutAsksConfirmation;
 
   /// نص «كام جهاز» بالعربي: 0 = مفيش غيره، 1 = واحد، 2 = اتنين، وأكتر.
   static String otherDevicesLabel(int others) {
@@ -268,7 +273,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // تأكيد قبل الخروج: نفس سؤال مسار البروفايل. قبل كده الضغطة كانت
     // بتطلع المستخدم على طول — وفي المسار الأساسي الصف كان مقفول أصلًا
     // لأن `onSignOut` مكان بيتمرر من `chat_list_screen`.
-    final bool? sure = await showAppDialog<bool>(
+    if (widget.signOutAsksConfirmation) {
+      final bool? sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تسجيل خروج'),
@@ -288,7 +294,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    if (sure != true || !mounted) return;
+      if (sure != true || !mounted) return;
+    }
     setState(() => _signingOut = true);
     try {
       // قبل الخروج: التوكن بيتشال من السيرفر وهو لسه شغال. بعده النداء

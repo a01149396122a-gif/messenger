@@ -731,6 +731,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   auth: widget.auth,
                   me: widget.me,
                   onSignOut: _signOut,
+                  // البروفايل بيسأل بنفسه (وفيه خيار مسح الكاش).
+                  signOutAsksConfirmation: false,
                 ),
               ),
             ),

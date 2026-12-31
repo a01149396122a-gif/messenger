@@ -111,7 +111,8 @@ void main() {
 
   test('200 without ok true does not return an uploaded path', () async {
     verifyBody = {'ok': false};
-    await expectLater(upload(), throwsStateError);
+    // التحقق بيرمي استثناء مطبوع (`MediaVerifyFailed`) مش `StateError`.
+    await expectLater(upload(), throwsA(isA<MediaVerifyFailed>()));
     expect(calls, ['presign', 'put', 'verify']);
   });
 

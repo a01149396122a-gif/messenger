@@ -800,7 +800,7 @@ void main() {
       );
       expect(
         AuthService.deleteFailureMessage(500, null).message,
-        'السيرفر رفض الحذف (كود 500)',
+        'السيرفر رفض الحذف (كود ٥٠٠)',
       );
     });
 
@@ -816,9 +816,9 @@ void main() {
     test('رفض السيرفر بيتقال بكود الحالة بدل رسالة فاضية', () {
       expect(
         AuthService.arabicError(
-          AuthException('السيرفر رفض الحذف (كود 500)'),
+          AuthException('السيرفر رفض الحذف (كود ٥٠٠)'),
         ),
-        'السيرفر رفض الحذف (كود 500)',
+        'السيرفر رفض الحذف (كود ٥٠٠)',
       );
     });
   });
