@@ -595,9 +595,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // خطوة الأعضاء: العضو الجاي من «مجموعة مشابهة» مختار جاهز.
-    expect(find.text('التالي (1)'), findsOneWidget,
-        reason: 'عضو البداية مش محسوب في شريط «التالي»');
-    await tester.tap(find.text('التالي (1)'));
+    // الزرار بقى دايرة فيها السهم والعدد (`new-group-next`).
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('new-group-next')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+      reason: 'عضو البداية مش محسوب في زرار «التالي»',
+    );
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'الجروب الجديد');
@@ -623,8 +630,14 @@ void main() {
     expect(find.byType(NewGroupScreen), findsOneWidget,
         reason: 'صف «إنشاء مجموعة مشابهة» مافتحش شاشة الإنشاء');
     // الأعضاء الحاليين (من غيري) بيبدأوا مختارين.
-    expect(find.text('التالي (1)'), findsOneWidget,
-        reason: 'أعضاء المجموعة الحالية ماراحوش لشاشة الإنشاء');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('new-group-next')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+      reason: 'أعضاء المجموعة الحالية ماراحوش لشاشة الإنشاء',
+    );
     _verdict('إنشاء مجموعة مشابهة', 'شغال',
         'NewGroupScreen بالأعضاء الحاليين مختارين');
   });
