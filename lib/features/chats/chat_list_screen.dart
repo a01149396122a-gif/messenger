@@ -796,14 +796,45 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return applied;
   }
 
+  /// بيكمّل صفحات القايمة (٥٠ في الصفحة) عشان «قراءة الكل» تشمل المحادثات
+  /// اللي لسه ما اتحمّلتش. فشل تحميل صفحة ما يمنعش تعليم اللي معانا.
+  Future<List<ChatSummary>> _withRemainingPages(List<ChatSummary> loaded) async {
+    if (!_hasMoreChats) return loaded;
+    final List<ChatSummary> out = List<ChatSummary>.of(loaded);
+    final Set<String> seen = out.map((ChatSummary c) => c.id).toSet();
+    for (var page = 0; page < 40; page++) {
+      List<ChatSummary> next;
+      try {
+        next = await widget.repository
+            .loadChats(offset: out.length, limit: _pageSize);
+      } catch (_) {
+        break;
+      }
+      var added = 0;
+      for (final ChatSummary c in next) {
+        if (seen.add(c.id)) {
+          out.add(c);
+          added++;
+        }
+      }
+      if (added == 0 || next.length < _pageSize) break;
+    }
+    return out;
+  }
+
   /// «قراءة الكل»: بيمشي على المحادثات اللي فيها غير مقروء ويعلّمها مقروءة.
   Future<void> _markAllRead() async {
     final list = _chats;
     if (list == null) return;
     // نداء دفعة واحد بدل رحلة لكل محادثة (٣٠ محادثة = ٣٠ رحلة بالتسلسل).
     // لو الدالة مش منشورة أو رمت، `bulkMarkRead` بيكمّل واحد واحد زي الأول.
+    // القايمة بتيجي صفحة صفحة (٥٠). «قراءة الكل» كانت بتعلّم المحمّل بس،
+    // فمحادثة عليها شارة في صفحة لسه ما اتحمّلتش كانت تفضل غير مقروءة،
+    // والتوست يقول «مش قادر أعلّم كل حاجة» — وإعادة المحاولة ما بتنفعش،
+    // لأن الصفحة دي مش بتتحمّل غير لما المستخدم يسكرول لها.
+    final List<ChatSummary> all = await _withRemainingPages(list);
     final List<ChatSummary> unread =
-        list.where((ChatSummary c) => _unreadOf(c) > 0).toList();
+        all.where((ChatSummary c) => _unreadOf(c) > 0).toList();
     final int attempted = unread.length;
     final ChatRepository repo = widget.repository;
     final BatchReceiptsRepository? bulk =
@@ -841,7 +872,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         .where((c) => _unreadOf(c) > 0)
         .length;
     _diag('[mark_read] markAll done=$done stillUnread=$stillUnread');
-    if (done > 0 && stillUnread == 0) {
+    // النجاح لازم يعني إن كل اللي كان غير مقروء اتعلّم — مش اللي في
+    // الصفحة الأولى بس (اللي فشل في صفحة تانية مايتقالش عليه «اتعلّمت»).
+    if (done > 0 && done >= attempted && stillUnread == 0) {
       _toast('اتعلّمت مقروءة');
     } else if (attempted > 0) {
       // حاولنا وفيه لسه غير مقروء (أو مفيش ولا واحدة اتسجلت): ما نكدبش.
