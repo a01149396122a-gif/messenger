@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     # سقف حقيقي: SDK + قلع المحاكي + بناء + تست ≈ ٨–١٠ دقايق. أي حاجة
     # فوق ١٥ معناها معلّق مش بطيء.
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       TZ: Africa/Cairo
     steps:
@@ -67,6 +67,8 @@ jobs:
             -no-window -gpu swiftshader_indirect -no-snapshot
             -noaudio -no-boot-anim -camera-back none
           script: bash scripts/emulator_smoke.sh
+        env:
+          SMOKE_VERBOSE: '1'
 
       - name: اللوج واللقطة
         if: always()

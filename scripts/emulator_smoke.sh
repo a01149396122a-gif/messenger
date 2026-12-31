@@ -34,8 +34,13 @@ HB=$!
 trap 'kill "$HB" 2>/dev/null || true' EXIT
 
 # --reporter expanded: بنشوف كل خطوة في اللوج مش نقطة بتلف.
-timeout 900 flutter test integration_test/smoke_boot_test.dart \
-  -d emulator-5554 --reporter expanded > "$OUT/smoke.log" 2>&1
+# سقف أقصر: آخر تشغيلين قعدوا ١٣–١٥ دقيقة على نفس العملية (`dart:flutter_tools`)
+# والمحاكي سليم — يعني `flutter test` نفسه واقف قبل ما التست يشتغل.
+# `SMOKE_VERBOSE=1` بيطبع كل خطوة في flutter_tools عشان نعرف هو مستني إيه.
+VERBOSE_FLAG=""
+if [ "${SMOKE_VERBOSE:-0}" = "1" ]; then VERBOSE_FLAG="--verbose"; fi
+timeout 420 flutter test integration_test/smoke_boot_test.dart \
+  -d emulator-5554 --reporter expanded $VERBOSE_FLAG > "$OUT/smoke.log" 2>&1
 rc=$?
 echo "flutter test exit=$rc"
 cat "$OUT/smoke.log"
