@@ -160,13 +160,6 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      // تشخيص مؤقت: إيه الأيقونات اللي في الشجرة فعلًا؟
-      // ignore: avoid_print
-      print('DIAG icons=${tester.widgetList<Icon>(find.byType(Icon)).map((Icon i) => i.icon?.codePoint).toList()}'
-          ' composerAction=${find.byKey(const ValueKey<String>('composer-action')).evaluate().length}'
-          ' micKey=${find.byKey(const ValueKey<String>('mic')).evaluate().length}'
-          ' textFields=${find.byType(TextField).evaluate().length}');
-
       final material = tester.widget<Material>(
         find
             .ancestor(
