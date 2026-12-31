@@ -3474,8 +3474,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
       confirmDismiss: (DismissDirection direction) async {
         if (direction == DismissDirection.endToStart) {
-          // سحب لليمين = أرشفة.
-          await _setArchived(chat, true);
+          // سحب لليمين = أرشفة في القايمة الرئيسية، ورجوع للقايمة في الأرشيف.
+          // كان `true` ثابتة، فالسحب في شاشة الأرشيف كان بيعيد الأرشفة
+          // والتوست يقول «اتأرشفت» والمحادثة تفضل مكانها.
+          await _setArchived(chat, !_showArchived);
         } else {
           // سحب للشمال = كتم ٨ ساعات.
           await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم)
