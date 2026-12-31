@@ -1,1 +1,1 @@
-{"ref": "HEAD", "note": "dedupe seam", "files": "test/profile_card_dedupe_test.dart test/gif_bubble_first_test.dart test/media_signed_url_retry_test.dart test/status_reply_metadata_test.dart"}
+{"ref": "HEAD", "note": "status emoji single row", "files": "test/status_viewer_controls_test.dart test/status_reactions_test.dart test/status_viewer_test.dart"}
