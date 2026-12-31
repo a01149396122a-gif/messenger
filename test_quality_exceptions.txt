@@ -150,3 +150,4 @@ test/group_members_cache_test.dart | upsert/قراءة كاش المحادثات
 test/link_wrap_test.dart | يقارن النص المعروض باللينك الأصلي (فواصل/بايتات صفرية) — دالة تنسيق نص بحتة.
 test/permanent_send_rejection_test.dart | يصنّف رفض RLS (42501/403) كرفض دائم مقابل مؤقت — منطق تصنيف أخطاء، مفيش واجهة.
 test/status_viewer_canvas_contrast_test.dart | يقيس نسبة تباين ألوان كانفاس العارض — حساب ألوان، مفيش تفاعل.
+test/share_plan_test.dart | يستدعي SharePlan.from() على رسايل ثابتة ويقارن المسارات والأسماء — قرار مشاركة بحت، مفيش واجهة ولا حدث.
