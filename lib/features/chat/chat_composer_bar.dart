@@ -9,6 +9,7 @@ import 'package:flutter/services.dart'
 import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../data/message_limits.dart';
+import '../../fx/living_border.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/camera_glyph.dart';
@@ -237,234 +238,240 @@ class ChatComposerBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
             Expanded(
-              child: Container(
-                constraints: BoxConstraints(
-                  // 48dp من الـAPK (dimen الحقل)، مش مقاس زرار الإرسال.
-                  minHeight: _scaled(context, Space.u48, maxFactor: 1.2),
-                ),
-                decoration: BoxDecoration(
-                  // لون ثابت حتى مع التركيز: المؤشر يوضح الفوكس من غير صبغة خضراء على الحقل.
-                  color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(Corners.round),
-                ),
-                padding: EdgeInsets.zero,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    // في RTL أول عنصر = يمين الكبسولة: الإيموجي.
-                    _icon(
-                      context,
-                      c,
-                      Icons.emoji_emotions_outlined,
-                      'ملصقات وإيموجي',
-                      onOpenStickers,
-                    ),
-                    Expanded(
-                      // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
-                      // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
-                      // لأن الكيبورد هو اللي بيحدد.
-                      //
-                      // CallbackShortcuts مكانش بيلقط الـEnter: حقل متعدد
-                      // السطور بيستهلكه الأول وبيحط سطر جديد، فالرسالة
-                      // مكانتش بتتبعت. Focus على الحقل بياخد المفتاح قبل
-                      // ما يتكتب، والدالة بترجّع handled عشان مفيش سطر
-                      // جديد يتضاف بعد الإرسال.
-                      child: Focus(
-                        onKeyEvent: onKeyEvent,
-                        child: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: controller,
-                          // اتجاه الحقل من أول حرف قوي في اللي المستخدم
-                          // كتبه، مش من لغة الواجهة: إنجليزي جوه واجهة
-                          // عربية كان بيتحاذى يمين وعلامات الترقيم بتتقلب.
-                          // الحقل مش بيتبني تاني من الأب مع كل حرف،
-                          // فالـbuilder ده اللي بيسمع الكونترولر.
-                          builder: (context, value, _) {
-                            final TextDirection dir = _typedDirection(
-                              value.text,
-                              Directionality.of(context),
-                            );
-                            // التدقيق الإملائي واستبدال النص برمز تعبيري
-                            // بيتقروا من الإعدادات مباشرةً، والقارئ هنا
-                            // بيسمع عليهم: من غير الـbuilder ده، تغيير
-                            // المفتاح من الإعدادات والرجوع للشات كان
-                            // بيسيب الحقل على الحالة القديمة.
-                            final Widget field = ListenableBuilder(
-                              listenable: Listenable.merge(<Listenable>[
-                                AppSettingsStore.instance.spellCheck,
-                                AppSettingsStore.instance.emojiReplacement,
-                              ]),
-                              builder: (BuildContext context, _) {
-                                final bool spell =
-                                    AppSettingsStore.instance.spellCheck.value;
-                                final bool emoji = AppSettingsStore
-                                    .instance.emojiReplacement.value;
-                                return TextField(
-                                  // التدقيق الإملائي: مدقّق النظام (أندرويد)
-                                  // على النص اللي بيتكتب. بنفعّله بس لو المنصة
-                                  // عندها مدقّق فعلاً — Flutter بيرمي خطأ لو
-                                  // طلبنا التدقيق ومنصة زي الويب أو سطح المكتب
-                                  // ماعندهاش خدمة تدقيق.
-                                  spellCheckConfiguration: spell &&
-                                          WidgetsBinding
-                                              .instance
-                                              .platformDispatcher
-                                              .nativeSpellCheckServiceDefined
-                                      ? const SpellCheckConfiguration()
-                                      : null,
-                                  // استبدال النص برمز تعبيري: بيحوّل الرموز
-                                  // المكتوبة (`:)` `<3`) لإيموجي وقت الكتابة.
-                                  inputFormatters: emoji
-                                      ? const <TextInputFormatter>[
-                                          EmojiTextReplacement()
-                                        ]
-                                      : const <TextInputFormatter>[],
-                                  controller: controller,
-                                  focusNode: focusNode,
-                                  onChanged: onChanged,
-                                  minLines: 1,
-                                  // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
-                                  // جوّه بدل ما الكومبوزر ياكل الشاشة.
-                                  // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
-                                  // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
-                                  maxLines: 6,
-                                  // السقف اللي السيرفر بيفرضه على طول النص
-                                  // (`kMaxMessageChars`).
-                                  maxLength: kMaxMessageChars,
-                                  // الإدخال نفسه بيتوقف عند السقف: لصق ١٠٠٠٠ حرف
-                                  // كان بيدخل كله ويقفل الإرسال، والمستخدم يلاقي
-                                  // نفسه محبوس يمسح ٦٠٠٠ حرف بإيده. `enforced`
-                                  // بيقصّ اللصق عند الحد بدل ما يرفضه كله.
-                                  maxLengthEnforcement:
-                                      MaxLengthEnforcement.enforced,
-                                  // العدّاد الافتراضي بيترسم تحت الحقل وبيكبّر
-                                  // الشريط دايماً. عدّادنا فوق الحقل وقرب السقف بس.
-                                  buildCounter: _noCounter,
-                                  textAlign: TextAlign.start,
-                                  textDirection: dir,
-                                  // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
-                                  // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
-                                  textInputAction: enterSends
-                                      ? TextInputAction.done
-                                      : TextInputAction.newline,
-                                  onSubmitted:
-                                      enterSends ? (_) => onSend() : null,
-                                  style: TextStyle(
-                                    fontSize: ChatTypography
-                                        .messageSize, // design-lint: ok
-                                    height: ChatTypography.messageHeight,
-                                    color: c.incomingText,
-                                  ),
-                                  decoration: InputDecoration(
-                                    // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
-                                    // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف
-                                    // من كلمة مقطوعة.
-                                    hintText: MediaQuery.textScalerOf(context)
-                                                .scale(1) >
-                                            Layout.textScaleCompactThreshold
-                                        ? null
-                                        : 'مراسلة',
-                                    hintMaxLines: 1,
-                                    hintStyle: TextStyle(
-                                      fontSize: ChatTypography.messageSize +
-                                          1, // design-lint: ok
+              child: LivingBorder(
+                active: focused,
+                color: context.colors.primary,
+                radius: Corners.round,
+                child: Container(
+                  constraints: BoxConstraints(
+                    // 48dp من الـAPK (dimen الحقل)، مش مقاس زرار الإرسال.
+                    minHeight: _scaled(context, Space.u48, maxFactor: 1.2),
+                  ),
+                  decoration: BoxDecoration(
+                    // لون ثابت حتى مع التركيز: المؤشر يوضح الفوكس من غير صبغة خضراء على الحقل.
+                    color: c.inputFieldBg,
+                    borderRadius: BorderRadius.circular(Corners.round),
+                  ),
+                  padding: EdgeInsets.zero,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      // في RTL أول عنصر = يمين الكبسولة: الإيموجي.
+                      _icon(
+                        context,
+                        c,
+                        Icons.emoji_emotions_outlined,
+                        'ملصقات وإيموجي',
+                        onOpenStickers,
+                      ),
+                      Expanded(
+                        // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
+                        // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
+                        // لأن الكيبورد هو اللي بيحدد.
+                        //
+                        // CallbackShortcuts مكانش بيلقط الـEnter: حقل متعدد
+                        // السطور بيستهلكه الأول وبيحط سطر جديد، فالرسالة
+                        // مكانتش بتتبعت. Focus على الحقل بياخد المفتاح قبل
+                        // ما يتكتب، والدالة بترجّع handled عشان مفيش سطر
+                        // جديد يتضاف بعد الإرسال.
+                        child: Focus(
+                          onKeyEvent: onKeyEvent,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: controller,
+                            // اتجاه الحقل من أول حرف قوي في اللي المستخدم
+                            // كتبه، مش من لغة الواجهة: إنجليزي جوه واجهة
+                            // عربية كان بيتحاذى يمين وعلامات الترقيم بتتقلب.
+                            // الحقل مش بيتبني تاني من الأب مع كل حرف،
+                            // فالـbuilder ده اللي بيسمع الكونترولر.
+                            builder: (context, value, _) {
+                              final TextDirection dir = _typedDirection(
+                                value.text,
+                                Directionality.of(context),
+                              );
+                              // التدقيق الإملائي واستبدال النص برمز تعبيري
+                              // بيتقروا من الإعدادات مباشرةً، والقارئ هنا
+                              // بيسمع عليهم: من غير الـbuilder ده، تغيير
+                              // المفتاح من الإعدادات والرجوع للشات كان
+                              // بيسيب الحقل على الحالة القديمة.
+                              final Widget field = ListenableBuilder(
+                                listenable: Listenable.merge(<Listenable>[
+                                  AppSettingsStore.instance.spellCheck,
+                                  AppSettingsStore.instance.emojiReplacement,
+                                ]),
+                                builder: (BuildContext context, _) {
+                                  final bool spell = AppSettingsStore
+                                      .instance.spellCheck.value;
+                                  final bool emoji = AppSettingsStore
+                                      .instance.emojiReplacement.value;
+                                  return TextField(
+                                    // التدقيق الإملائي: مدقّق النظام (أندرويد)
+                                    // على النص اللي بيتكتب. بنفعّله بس لو المنصة
+                                    // عندها مدقّق فعلاً — Flutter بيرمي خطأ لو
+                                    // طلبنا التدقيق ومنصة زي الويب أو سطح المكتب
+                                    // ماعندهاش خدمة تدقيق.
+                                    spellCheckConfiguration: spell &&
+                                            WidgetsBinding
+                                                .instance
+                                                .platformDispatcher
+                                                .nativeSpellCheckServiceDefined
+                                        ? const SpellCheckConfiguration()
+                                        : null,
+                                    // استبدال النص برمز تعبيري: بيحوّل الرموز
+                                    // المكتوبة (`:)` `<3`) لإيموجي وقت الكتابة.
+                                    inputFormatters: emoji
+                                        ? const <TextInputFormatter>[
+                                            EmojiTextReplacement()
+                                          ]
+                                        : const <TextInputFormatter>[],
+                                    controller: controller,
+                                    focusNode: focusNode,
+                                    onChanged: onChanged,
+                                    minLines: 1,
+                                    // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
+                                    // جوّه بدل ما الكومبوزر ياكل الشاشة.
+                                    // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
+                                    // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
+                                    maxLines: 6,
+                                    // السقف اللي السيرفر بيفرضه على طول النص
+                                    // (`kMaxMessageChars`).
+                                    maxLength: kMaxMessageChars,
+                                    // الإدخال نفسه بيتوقف عند السقف: لصق ١٠٠٠٠ حرف
+                                    // كان بيدخل كله ويقفل الإرسال، والمستخدم يلاقي
+                                    // نفسه محبوس يمسح ٦٠٠٠ حرف بإيده. `enforced`
+                                    // بيقصّ اللصق عند الحد بدل ما يرفضه كله.
+                                    maxLengthEnforcement:
+                                        MaxLengthEnforcement.enforced,
+                                    // العدّاد الافتراضي بيترسم تحت الحقل وبيكبّر
+                                    // الشريط دايماً. عدّادنا فوق الحقل وقرب السقف بس.
+                                    buildCounter: _noCounter,
+                                    textAlign: TextAlign.start,
+                                    textDirection: dir,
+                                    // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
+                                    // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
+                                    textInputAction: enterSends
+                                        ? TextInputAction.done
+                                        : TextInputAction.newline,
+                                    onSubmitted:
+                                        enterSends ? (_) => onSend() : null,
+                                    style: TextStyle(
+                                      fontSize: ChatTypography
+                                          .messageSize, // design-lint: ok
                                       height: ChatTypography.messageHeight,
-                                      color: c.secondaryText,
+                                      color: c.incomingText,
                                     ),
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: Space.u13,
+                                    decoration: InputDecoration(
+                                      // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
+                                      // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف
+                                      // من كلمة مقطوعة.
+                                      hintText: MediaQuery.textScalerOf(context)
+                                                  .scale(1) >
+                                              Layout.textScaleCompactThreshold
+                                          ? null
+                                          : 'مراسلة',
+                                      hintMaxLines: 1,
+                                      hintStyle: TextStyle(
+                                        fontSize: ChatTypography.messageSize +
+                                            1, // design-lint: ok
+                                        height: ChatTypography.messageHeight,
+                                        color: c.secondaryText,
+                                      ),
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      isDense: true,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                        vertical: Space.u13,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                            );
-                            final int length = value.text.length;
-                            if (length < kMaxMessageChars * 9 ~/ 10) {
-                              return field;
-                            }
-                            // عدّاد الحروف: بيظهر في آخر ١٠٪ من السقف بس،
-                            // عشان ما يبقاش سطر دايم في الشريط.
-                            final bool over = length > kMaxMessageChars;
-                            return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                field,
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    top: Space.u2,
-                                    start: Space.u4,
-                                    end: Space.u4,
-                                  ),
-                                  // liveRegion: قارئ الشاشة بيقول السبب لما
-                                  // النص يعدّي السقف. من غيرها السبب كان في
-                                  // التوست بس، والتوست مش جزء من شجرة
-                                  // الـaccessibility ولا بيتقرا تلقائيًا.
-                                  child: Semantics(
-                                    liveRegion: true,
-                                    container: true,
-                                    child: Text(
-                                      // نص قصير: السطر ده عرضه محدود بعرض
-                                      // الحقل، والجملة الطويلة كانت بتتقص من
-                                      // أولها («الرسالة» مش ظاهرة).
-                                      over
-                                          ? 'الحد ${Ar.number(kMaxMessageChars)} حرف'
-                                          : '${Ar.number(length)} / ${Ar.number(kMaxMessageChars)}',
-                                      textAlign: TextAlign.end,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize:
-                                            11, // design-lint: ok (عدّاد صغير جوه المكوّن)
-                                        height: 1.2,
-                                        color: over
-                                            ? context.colors.danger
-                                            : c.secondaryText,
+                                  );
+                                },
+                              );
+                              final int length = value.text.length;
+                              if (length < kMaxMessageChars * 9 ~/ 10) {
+                                return field;
+                              }
+                              // عدّاد الحروف: بيظهر في آخر ١٠٪ من السقف بس،
+                              // عشان ما يبقاش سطر دايم في الشريط.
+                              final bool over = length > kMaxMessageChars;
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  field,
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      top: Space.u2,
+                                      start: Space.u4,
+                                      end: Space.u4,
+                                    ),
+                                    // liveRegion: قارئ الشاشة بيقول السبب لما
+                                    // النص يعدّي السقف. من غيرها السبب كان في
+                                    // التوست بس، والتوست مش جزء من شجرة
+                                    // الـaccessibility ولا بيتقرا تلقائيًا.
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      container: true,
+                                      child: Text(
+                                        // نص قصير: السطر ده عرضه محدود بعرض
+                                        // الحقل، والجملة الطويلة كانت بتتقص من
+                                        // أولها («الرسالة» مش ظاهرة).
+                                        over
+                                            ? 'الحد ${Ar.number(kMaxMessageChars)} حرف'
+                                            : '${Ar.number(length)} / ${Ar.number(kMaxMessageChars)}',
+                                        textAlign: TextAlign.end,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize:
+                                              11, // design-lint: ok (عدّاد صغير جوه المكوّن)
+                                          height: 1.2,
+                                          color: over
+                                              ? context.colors.danger
+                                              : c.secondaryText,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            );
-                          },
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ),
-                    ),
-                    // الزرار ما بيتقفلش أبدًا: الرفع الجاري ما بيمنعش فتح
-                    // شرائح المرفقات. القفل القديم كان بيخلي الضغطة تعرض
-                    // التولتيب وبس (والرفع اللي بيموت كان بيسيبه مقفول
-                    // للأبد).
-                    _icon(
-                      context,
-                      c,
-                      Icons.attach_file_rounded,
-                      'مرفقات',
-                      onOpenAttachments,
-                    ),
-                    // نفس السبب: الكاميرا بتفتح دايمًا، والحارس على الرفع
-                    // نفسه (بيقول للمستخدم لو فيه رفع شغال).
-                    //
-                    // الكاميرا دايمًا ظاهرة، على أي عرض. كانت بتختفي تحت
-                    // ٣٦٠dp بحجة إنها بتاكل عرض الحقل، واللي على شاشة ٣٢٠ كان
-                    // بيدوّر عليها ومش لاقيها في الكومبوزر خالص. العرض اللي
-                    // اتوفّر وقتها بقى أقل من إنه يستاهل غياب زرار أساسي.
-                    _iconWidget(
-                      context,
-                      c,
-                      CameraGlyph(
-                        size: _composerGlyph,
-                        color: c.inputIcon,
+                      // الزرار ما بيتقفلش أبدًا: الرفع الجاري ما بيمنعش فتح
+                      // شرائح المرفقات. القفل القديم كان بيخلي الضغطة تعرض
+                      // التولتيب وبس (والرفع اللي بيموت كان بيسيبه مقفول
+                      // للأبد).
+                      _icon(
+                        context,
+                        c,
+                        Icons.attach_file_rounded,
+                        'مرفقات',
+                        onOpenAttachments,
                       ),
-                      'كاميرا',
-                      onOpenCamera,
-                    ),
-                    // زر واحد ثابت: مايك للحقل الفاضي وسهم إرسال بعد الكتابة.
-                  ],
+                      // نفس السبب: الكاميرا بتفتح دايمًا، والحارس على الرفع
+                      // نفسه (بيقول للمستخدم لو فيه رفع شغال).
+                      //
+                      // الكاميرا دايمًا ظاهرة، على أي عرض. كانت بتختفي تحت
+                      // ٣٦٠dp بحجة إنها بتاكل عرض الحقل، واللي على شاشة ٣٢٠ كان
+                      // بيدوّر عليها ومش لاقيها في الكومبوزر خالص. العرض اللي
+                      // اتوفّر وقتها بقى أقل من إنه يستاهل غياب زرار أساسي.
+                      _iconWidget(
+                        context,
+                        c,
+                        CameraGlyph(
+                          size: _composerGlyph,
+                          color: c.inputIcon,
+                        ),
+                        'كاميرا',
+                        onOpenCamera,
+                      ),
+                      // زر واحد ثابت: مايك للحقل الفاضي وسهم إرسال بعد الكتابة.
+                    ],
+                  ),
                 ),
               ),
             ),
