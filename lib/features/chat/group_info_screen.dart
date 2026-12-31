@@ -1305,7 +1305,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       padding: EdgeInsets.only(bottom: context.spacing.xxl),
       children: <Widget>[
         _membersSearchRow(),
-        if (_isAdmin || _chat.anyoneCanAdd)
+        if (!_saved && (_isAdmin || _chat.anyoneCanAdd))
           GroupCard(children: <Widget>[
             GroupRow(
               icon: Icons.person_add_alt_1,
@@ -2325,11 +2325,18 @@ class _CircleAction extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Space.u4),
-        Text(
-          label,
-          style: context.typography.subtitle.copyWith(
-            fontSize: GroupTabsMetrics.circleLabelSize,
-            color: context.colors.textSecondary,
+        // الليبل نفسه كان بره مساحة اللمس: الضغط على «بحث» أو «الوسائط»
+        // أو «إضافة» من تحت الدايرة ما كانش بيعمل حاجة. المستخدم بيدوس
+        // على الكلمة، مش على الدايرة.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Text(
+            label,
+            style: context.typography.subtitle.copyWith(
+              fontSize: GroupTabsMetrics.circleLabelSize,
+              color: context.colors.textSecondary,
+            ),
           ),
         ),
       ],

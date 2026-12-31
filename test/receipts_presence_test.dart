@@ -54,10 +54,14 @@ void main() {
     });
 
     test('بعد النافذة بيبقى آخر ظهور بالدقايق', () {
-      expect(
-        presenceStatusOf(now.subtract(const Duration(minutes: 2)), now: now).label,
-        'آخر ظهور قبل دقيقتين',
+      // النافذة ٦ دقايق (النبضة كل ٥ + دقيقة سماحية) — شوف التعليق على
+      // `presenceOnlineWindow`. التست كان بيسأل عن دقيقتين، وده جوّه النافذة.
+      final PresenceStatus status = presenceStatusOf(
+        now.subtract(presenceOnlineWindow + const Duration(seconds: 30)),
+        now: now,
       );
+      expect(status.online, isFalse, reason: 'بره نافذة الاتصال');
+      expect(status.label, startsWith('آخر ظهور'));
       expect(
         presenceStatusOf(now.subtract(const Duration(minutes: 7)), now: now).label,
         'آخر ظهور قبل ٧ دقايق',
@@ -180,18 +184,20 @@ void main() {
       chats: [directChat()],
       messages: {'chat-1': <ChatMessage>[]},
     );
-    repo.lastSeen['friend'] = DateTime.now().subtract(const Duration(minutes: 5));
+    // بره نافذة الاتصال (٦ دقايق) — ٥ كان جوّاها فبيطلع «متصل الآن».
+    repo.lastSeen['friend'] =
+        DateTime.now().subtract(const Duration(minutes: 7));
 
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    expect(find.text('آخر ظهور قبل ٥ دقايق'), findsOneWidget);
+    expect(find.text('آخر ظهور قبل ٧ دقايق'), findsOneWidget);
 
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
 
     expect(find.text('@sara'), findsOneWidget);
-    expect(find.text('آخر ظهور قبل ٥ دقايق'), findsNWidgets(2));
+    expect(find.text('آخر ظهور قبل ٧ دقايق'), findsNWidgets(2));
   });
 
   testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {

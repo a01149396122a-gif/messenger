@@ -612,8 +612,13 @@ mixin _ChatBoot on _ChatBootBase {
     if (!widget.chat.isGroup) unawaited(_refreshPresence());
   }
 
+  /// الشاشة بتتقفل دلوقتي. `mounted` بيفضل true طول `dispose`، فمش كفاية
+  /// للحكم على إن مفيش مؤقت جديد يتعمل.
+  bool _disposing = false;
+
   @override
   void dispose() {
+    _disposing = true;
     // مستمع Escape بيتشال مع الشاشة، وإلا بيفضل ماسك مفتاح على مستوى
     // التطبيق بعد ما الشات يتقفل.
     HardwareKeyboard.instance.removeHandler(_handleEscape);

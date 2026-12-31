@@ -545,6 +545,17 @@ class FakeRepository implements ChatRepository {
     return markChatReadResult;
   }
 
+  /// الواجهة بتقول إن `null` = المسار مش مدعوم، والـfake مش بيحاكيه —
+  /// لكن `implements` مش بيورّث الجسم الافتراضي، فمن غير الدالة دي كل
+  /// `_flushRead` بيرمي `NoSuchMethodError` و`markRead` عمره ما بيتنادى:
+  /// كل تست بيحرس علامة القراءة كان بيعدي على مسار مكسور.
+  @override
+  Future<({int applied, int seq})?> markReadWithCeiling({
+    required String chatId,
+    required int seq,
+  }) async =>
+      null;
+
   @override
   Future<int> markRead({required String chatId, required int seq}) async {
     calls.add('markRead:$seq');

@@ -204,7 +204,7 @@ void main() {
     // قائمة المحادثة من زرار النقط في الهيدر.
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إبلاغ عن الشخص'));
+    await tester.tap(find.text('الإبلاغ'));
     await tester.pumpAndSettle();
 
     expect(find.text('الإبلاغ عن شخص'), findsOneWidget);
@@ -228,7 +228,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إبلاغ عن المجموعة'));
+    await tester.tap(find.text('الإبلاغ'));
     await tester.pumpAndSettle();
 
     expect(find.text('الإبلاغ عن مجموعة'), findsOneWidget);
