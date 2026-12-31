@@ -679,16 +679,21 @@ class _CallDialerScreenState extends State<CallDialerScreen> {
             child: _number.isEmpty
                 ? null
                 // ضغطة: حرف واحد. ضغطة مطوّلة: الرقم كله — زي واتساب.
-                // `IconButton` مفيهاش إيماءة مطوّلة، فالـGestureDetector
-                // حوالينها بيمسكها.
-                : GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onLongPress: _clearNumber,
-                    child: IconButton(
-                      tooltip: 'امسح',
-                      onPressed: _backspace,
-                      icon: const Icon(Icons.backspace_outlined),
-                      color: c.textSecondary,
+                // `InkResponse` (مش `IconButton`) لأنها بتمسك الإيماءتين على
+                // نفس الويدجت: `IconButton` مفيهاش `onLongPress`، واللفّ
+                // بـ`GestureDetector` حوالينها ما اشتغلش — الـInkResponse
+                // الداخلية كانت بتكسب الـarena والضغط المطوّل ما بيوصلش.
+                : Tooltip(
+                    message: 'امسح',
+                    child: InkResponse(
+                      onTap: _backspace,
+                      onLongPress: _clearNumber,
+                      radius: CallTokens.dialerKeyCircle / 2,
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.u8),
+                        child: Icon(Icons.backspace_outlined,
+                            color: c.textSecondary),
+                      ),
                     ),
                   ),
           ),
