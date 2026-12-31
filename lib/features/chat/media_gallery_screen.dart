@@ -264,12 +264,13 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     // داعماه، بنرجع للمسار القديم **ومعاه رسالة واضحة** — مش بنسكت.
     final SharePlan? plan = SharePlan.from(_selectedMessages);
     if (plan != null && plan.isMultiple) {
-      final List<String> urls = kIsWeb
-          ? <String>[
-              for (final String p in plan.paths)
-                await MediaService.instance.signedUrl(p),
-            ]
-          : <String>[];
+      final List<String> urls = <String>[];
+      if (kIsWeb) {
+        for (final String p in plan.paths) {
+          final String? signed = await MediaService.instance.signedUrl(p);
+          if (signed != null && signed.isNotEmpty) urls.add(signed);
+        }
+      }
       if (!mounted) return;
       final bool ok = await media_io.shareMediaMultiple(
         paths: plan.paths,
