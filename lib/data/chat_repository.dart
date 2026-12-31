@@ -278,6 +278,11 @@ abstract class ChatRepository {
   void primeBootSnapshot(String uid) {}
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
+
+  /// محادثة «الرسائل المحفوظة» (مع النفس). صريحة عن قصد: قبل كده كان
+  /// `createGroupChat` بيستنتجها من (عنوان == عنوان المحفوظات + مفيش أعضاء
+  /// تانيين) — استنتاج خفي بيخلّي جروب فاضي يبقى محفوظات من غير ما حد يقصد.
+  Future<String> createSavedChat();
   Future<void> renameChat({required String chatId, required String title});
 
   /// وصف المجموعة (null = مفيش وصف).

@@ -51,8 +51,10 @@ ChatSummary _group(int seconds, {String id = 'group-1', String title = 'الشل
           username: 'abdullah',
           displayName: 'عبدالله',
         ),
+        // نفس معرّف جهة الاتصال اللي الشاشة بتختارها (`u-sara`): الشاشة
+        // بتقارن المختار باللي اتحفظ، فمعرّف مختلف بيتقري «مااتضافش».
         ChatMemberInfo(
-          userId: 'friend',
+          userId: 'u-sara',
           role: ChatRole.member,
           username: 'sara',
           displayName: 'سارة',

@@ -1996,10 +1996,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     _savedChatEnsured = true;
     try {
-      final chatId = await widget.repository.createGroupChat(
-        SavedChat.title,
-        <String>[widget.me.id],
-      );
+      final chatId = await widget.repository.createSavedChat();
       await SavedChat.remember(widget.me.id, chatId);
       if (!mounted) return;
       // كنا بنعمل `_load(silent: true)` هنا: تحميل كامل للقايمة تاني، وده

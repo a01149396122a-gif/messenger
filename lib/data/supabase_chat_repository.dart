@@ -1693,20 +1693,19 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   }
 
   @override
+  @override
+  Future<String> createSavedChat() async {
+    final result = await _db.rpc('ensure_saved_chat');
+    return result as String;
+  }
+
   Future<String> createGroupChat(String title, List<String> memberUids) async {
     final String trimmed = title.trim();
     final String? me = _db.auth.currentUser?.id;
-    // «الرسائل المحفوظة» محادثة مع النفس: جروب بعضو واحد (أنا).
-    // `create_group_chat` بتشيل المنشئ من القايمة وبتطلب عضو واحد على
-    // الأقل بعده، فبترجع 400 «at least one member» — والمحفوظات ما
-    // بتتعملش خالص. بنروح لـRPC مستقلة (`patch_160`) بدل ما نرخّي شرط
-    // إنشاء المجموعات.
-    final bool selfOnly = me != null &&
-        memberUids.where((String uid) => uid != me).isEmpty &&
-        trimmed == savedChatTitle;
-    if (selfOnly) {
-      final result = await _db.rpc('ensure_saved_chat');
-      return result as String;
+    // محادثة مع النفس مش جروب. بنرفض بوضوح بدل ما نستنتج «محفوظات» —
+    // الاستنتاج الخفي ده كان بيعمل محفوظات لأي حد اختار عنوانها.
+    if (me != null && memberUids.where((String uid) => uid != me).isEmpty) {
+      throw StateError('at least one member');
     }
     final result = await _db.rpc('create_group_chat', params: {
       'p_title': trimmed,

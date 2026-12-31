@@ -15,6 +15,7 @@ import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'group_info_screen.dart' show atHandle;
+import 'group_invite_sheet.dart';
 import 'group_photo.dart';
 
 /// أرقام شاشة «مجموعة جديدة» — كلها من layouts الـAPK.
@@ -391,6 +392,25 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       // المجموعة والشات بيعرضوا «مقفولة» والرسايل بتتمسح بعد ٧ أيام.
       final created = await _loadCreated(chatId);
       if (!mounted) return;
+      // مين ما اتضافش؟ السيرفر بيشيل الأعضاء اللي إعداداتهم بتمنع الإضافة
+      // (`can_add_to_group` في patch_135) **من غير ما يقول**. المقارنة بين
+      // اللي اخترناه واللي بقى في المجموعة فعلاً هي المصدر الموثوق —
+      // من غير أي دالة جديدة على القاعدة.
+      final Set<String> actual = <String>{
+        for (final ChatMemberInfo m in (created?.members ?? const <ChatMemberInfo>[]))
+          m.userId,
+      };
+      // مفيش قايمة أعضاء (قراءة فشلت أو رجعت فاضية) = مش عارفين، مش «كله
+      // اترفض»: الشيت مش بيتفتح على شك.
+      final List<ContactMatch> rejected = created == null || actual.isEmpty
+          ? const <ContactMatch>[]
+          : _picked
+              .where((ContactMatch c) => !actual.contains(c.userId))
+              .toList(growable: false);
+      if (rejected.isNotEmpty) {
+        await _showRejected(rejected, noneAdded: actual.length <= 1, chatId: chatId);
+        if (!mounted) return;
+      }
       Navigator.of(context).pop(created ?? _localSummary(chatId, title));
     } catch (e) {
       if (!mounted) return;
@@ -405,6 +425,70 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             : (text.isEmpty ? 'مش قادر أنشئ المجموعة. جرّب تاني.' : text);
       });
     }
+  }
+
+  /// شيت «مين ما اتضافش». ما بيتقفلش بالضغط برّه ولا بالسحب: المستخدم لازم
+  /// يشوف مين ناقص، وإلا يفتكر إن المجموعة كاملة.
+  Future<void> _showRejected(
+    List<ContactMatch> rejected, {
+    required bool noneAdded,
+    required String chatId,
+  }) async {
+    final String names = _joinNames(
+      rejected.map((ContactMatch c) =>
+          c.displayName.trim().isEmpty ? c.username : c.displayName.trim()),
+    );
+    final bool? invite = await showModalBottomSheet<bool>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u16, Space.u16, Space.u16, Space.u16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text('تم إنشاء المجموعة', style: context.typography.pageTitle),
+            const SizedBox(height: Space.u12),
+            Text(
+              noneAdded
+                  ? 'تم إنشاء المجموعة بك وحدك. لم يُضَف أحد من الذين '
+                      'اخترتهم. تقدر تبعتلهم رابط دعوة من جوه المجموعة.'
+                  : 'لم يُضَف: $names — إعدادات الخصوصية عندهم لا تسمح '
+                      'بالإضافة من غير جهات اتصالهم. تقدر تبعتلهم رابط '
+                      'دعوة من جوه المجموعة.',
+              style: context.typography.body,
+            ),
+            const SizedBox(height: Space.u16),
+            AppFilledButton(
+              onPressed: () => Navigator.of(sheetContext).pop(false),
+              child: const Text('حسناً'),
+            ),
+            const SizedBox(height: Space.u8),
+            TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(true),
+              child: const Text('إرسال رابط دعوة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (invite == true && mounted) {
+      await showGroupInviteSheet(
+        context,
+        repository: widget.repository,
+        chatId: chatId,
+      );
+    }
+  }
+
+  /// «أ، ب، ج و د».
+  static String _joinNames(Iterable<String> names) {
+    final List<String> list = names.toList(growable: false);
+    if (list.length <= 1) return list.join();
+    return '${list.sublist(0, list.length - 1).join('، ')} و ${list.last}';
   }
 
   /// المجموعة زي ما هي على السيرفر دلوقتي — `null` لو القراءة نفسها فشلت

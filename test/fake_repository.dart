@@ -1210,7 +1210,39 @@ class FakeRepository implements ChatRepository {
   @override
   Future<String> createGroupChat(String title, List<String> memberUids) async {
     calls.add('createGroupChat:$title');
-    return 'group-new';
+    // أعضاء ما اتحطوش في [_chats] بيسقطوا زي السيرفر (can_add_to_group).
+    final String id = 'group-new';
+    extraChats[id] = (ChatSummary(
+      id: id,
+      type: ChatType.group,
+      title: title,
+      myRole: ChatRole.owner,
+      seq: 0,
+      members: <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: me.id,
+            role: ChatRole.owner,
+            username: me.username,
+            displayName: me.displayName),
+        for (final String uid in memberUids)
+          if (uid != me.id && !rejectedMemberIds.contains(uid))
+            ChatMemberInfo(
+                userId: uid,
+                role: ChatRole.member,
+                username: uid,
+                displayName: uid),
+      ],
+    ));
+    return id;
+  }
+
+  /// أعضاء السيرفر بيرفض يضيفهم (إعدادات خصوصية) — للاختبارات.
+  final Set<String> rejectedMemberIds = <String>{};
+
+  @override
+  Future<String> createSavedChat() async {
+    calls.add('createSavedChat');
+    return 'saved-new';
   }
 
   @override
