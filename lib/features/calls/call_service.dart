@@ -13,6 +13,7 @@ import 'call_network.dart';
 import 'call_ringer.dart';
 import 'call_repository.dart';
 import '../../data/crash_reporting.dart';
+import '../../data/peer_name_cache.dart';
 import '../../data/user_realtime.dart';
 import '../../data/wall_clock.dart';
 import '../../data/page_visibility_io.dart'
@@ -729,6 +730,9 @@ class CallService {
     // بيبعت الحدث لاشتراك واحد بس: الاشتراك التاني بيفضل من غير أحداث
     // خالص، والمكالمة الواردة مكانتش توصل للمستقبل أبدًا.
     _incomingSub = UserRealtime.instance.calls.listen(_onUserCallEvent);
+    // كاش الأسماء يتقرا قبل أول مكالمة واردة: لو اتقرا بعد كده، أول مكالمة
+    // بتدفع نفس الثمن (~٥٠٠ مللي) اللي الكاش موجود عشان يمنعه.
+    unawaited(PeerNameCache.instance.load());
     _startIncomingWatchAfterBoot();
     // التطبيق كان مقفول ومكالمة رنّت وخلصت: شاشة النظام بتبقى فاضلة معلّقة.
     unawaited(reconcileCallkitScreens());
@@ -1490,12 +1494,18 @@ class CallService {
     _call = call;
     final me = _myUid;
     final peerId = me == null ? call.callerId : call.peerOf(me);
+    // الاسم من الكاش فورًا لو معانا: حدث المكالمة مش بيحمل اسم، والبروفايل
+    // بيرجع بعد رحلة شبكة (١٨٨–٥٨٠ مللي مقاسة). في النافذة دي الشاشة كانت
+    // بتقول «مكالمة صوتية» والإشعار «مكالمة جارية» والمستخدم مش عارف مين
+    // بيتصل. الكاش مش موجود = نفس السلوك القديم بالحرف، مفيش انتظار.
+    final String knownName =
+        peerName.trim().isNotEmpty ? peerName : PeerNameCache.instance.nameFor(peerId);
     _setState(CallUiState(
       phase: CallPhase.incoming,
       callId: call.id,
       chatId: call.chatId,
       peerId: peerId,
-      peerName: peerName,
+      peerName: knownName,
       note: 'مكالمة صوتية واردة',
     ));
     _diag = CallDiagnostics(
@@ -1504,7 +1514,9 @@ class CallService {
     );
     // اسم المتصل: الإشعار والبث مابيبعتوش اسم، فبنجيبه من البروفايل العام
     // (نفس مصدر أسماء الشات). من غيره الشاشة بتقول «مكالمة صوتية» وبس.
-    if (peerName.trim().isEmpty) {
+    // التحديث من البروفايل بيكمل في الحالة الاتنين: الكاش ممكن يكون قديم
+    // (الاسم اتغيّر)، والمكالمة مش مستنية الرد.
+    if (knownName.trim().isEmpty) {
       unawaited(_fillPeerName(peerId));
     }
     // مهلة الرنين قبل أي await: قبل كده كانت بتتسلّح بعد [_listenChat]، ولو

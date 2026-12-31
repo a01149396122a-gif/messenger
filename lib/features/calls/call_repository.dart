@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/peer_name_cache.dart';
 import 'call_models.dart';
 
 /// كل قراءة/كتابة المكالمات.
@@ -268,6 +271,10 @@ class CallRepository {
       final username = (map['username'] as String?)?.trim() ?? '';
       out[id] = name.isNotEmpty ? name : username;
     }
+    // الاسم ده اتقرا خلاص: بنحفظه على الجهاز عشان المكالمة الجاية تبقى
+    // باسم من أول لحظة بدل ما تستنى نفس الرحلة (~٥٠٠ مللي مقاسة)،
+    // وعشان معالج البوش يقدر يستخدمه وهو مالوش جلسة.
+    unawaited(PeerNameCache.instance.remember(out));
     return out;
   }
 

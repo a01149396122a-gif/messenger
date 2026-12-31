@@ -15,6 +15,7 @@ import '../features/calls/call_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notified_log.dart';
+import 'peer_name_cache.dart';
 import 'push_diagnostics.dart';
 import 'push_health_ledger.dart';
 import 'push_payload.dart';
@@ -453,11 +454,20 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   // مكالمة واردة والتطبيق مقفول أو في الخلفية: النظام مش بيعرض حاجة لوحده،
   // فبنعرضها إحنا من خلال واجهة المكالمة (شاشة القفل).
   if (message.data['type'] == 'incoming_call') {
+    // الاسم: الحمولة الأول (أحدث وأدق)، وبعدها كاش الأسماء على الجهاز.
+    // الـisolate الخلفي مالوش جلسة، فمش قادر يقرا `profiles_public` بنفسه
+    // لما الحمولة تيجي من غير `caller_name`؛ من غير الكاش كان الاسم
+    // بيقع على «مستخدم» في شاشة القفل.
+    await PeerNameCache.instance.load();
+    final String callerId = '${message.data['caller_id'] ?? ''}';
     await CallKitService.instance.showIncoming(
       callId: '${message.data['call_id'] ?? ''}',
       chatId: '${message.data['chat_id'] ?? ''}',
-      callerId: '${message.data['caller_id'] ?? ''}',
-      callerName: '${message.data['caller_name'] ?? ''}',
+      callerId: callerId,
+      callerName: PeerNameCache.resolveCallerName(
+        fromPayload: '${message.data['caller_name'] ?? ''}',
+        callerId: callerId,
+      ),
     );
     return;
   }
