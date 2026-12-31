@@ -42,7 +42,7 @@ class _LivingBorderState extends State<LivingBorder>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3400),
+    duration: const Duration(milliseconds: 2500),
   );
 
   bool get _shouldRun => Fx.enabled && widget.active;
@@ -129,12 +129,13 @@ class _LivingBorderPainter extends CustomPainter {
         RRect.fromRectAndRadius(rect.deflate(width / 2), Radius.circular(radius));
 
     if (!animated) {
+      // الحركة مقفولة: حد زمردي واضح وساكن — مش باهت ومش مخفي.
       canvas.drawRRect(
         rrect,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = width
-          ..color = color.withValues(alpha: 0.28),
+          ..color = color.withValues(alpha: 0.70),
       );
       return;
     }
@@ -142,21 +143,39 @@ class _LivingBorderPainter extends CustomPainter {
     // تدرّج بيلف حوالين الحد. الشفافية بتتغيّر مع الدورة عشان يبان
     // «تنفّس» مش لون ثابت بيلف.
     final double sweep = t * 6.283185307179586;
-    final Paint paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..shader = SweepGradient(
-        startAngle: sweep,
-        endAngle: sweep + 6.283185307179586,
-        colors: <Color>[
-          color.withValues(alpha: 0.10),
-          color.withValues(alpha: 0.30),
-          color.withValues(alpha: 0.10),
-        ],
-        stops: const <double>[0, 0.5, 1],
-      ).createShader(rect);
 
-    canvas.drawRRect(rrect, paint);
+    SweepGradient grad(double peak) => SweepGradient(
+          startAngle: sweep,
+          endAngle: sweep + 6.283185307179586,
+          colors: <Color>[
+            color.withValues(alpha: 0.18),
+            color.withValues(alpha: peak),
+            color.withValues(alpha: 0.18),
+          ],
+          stops: const <double>[0, 0.5, 1],
+        );
+
+    // هالة: نفس التدرّج بعرض أوسع وشفافية أقل. بتدي إحساس اللمعان من
+    // غير `MaskFilter.blur` (اللي بيعمل saveLayer وممنوع في القوايم).
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect.deflate(width * 1.5),
+        Radius.circular(radius),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width * 4
+        ..shader = grad(0.30).createShader(rect),
+    );
+
+    // الحد نفسه: قمة اللمعان ٨٠٪.
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..shader = grad(0.80).createShader(rect),
+    );
   }
 
   @override

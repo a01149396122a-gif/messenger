@@ -35,7 +35,7 @@ class _LaserProgressBarState extends State<LaserProgressBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1800),
+    duration: const Duration(milliseconds: 1200),
   );
 
   bool get _shouldRun => Fx.enabled && widget.active;
@@ -125,7 +125,7 @@ class _LaserPainter extends CustomPainter {
     // شعاع رفيع بيمشي على الجزء الممتلئ بس — مش على الشريط كله،
     // عشان ما يوعدش بحاجة لسه ماحصلتش.
     final double x = w * t;
-    final Rect beam = Rect.fromLTWH(x - h, 0, h * 2, h);
+    final Rect beam = Rect.fromLTWH(x - h, 0, h * 2.5, h);
     canvas.save();
     canvas.clipRRect(filled);
     canvas.drawRect(
@@ -134,7 +134,7 @@ class _LaserPainter extends CustomPainter {
         ..shader = LinearGradient(
           colors: <Color>[
             color.withValues(alpha: 0),
-            Colors.white.withValues(alpha: 0.35),
+            Colors.white.withValues(alpha: 0.75),
             color.withValues(alpha: 0),
           ],
         ).createShader(beam),
