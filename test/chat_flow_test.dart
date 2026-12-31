@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/design/numerals.dart';
+import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
@@ -147,7 +149,9 @@ void main() {
     await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).last, 'كلمة');
+    // شريط البحث بقى في الهيدر (مش شيت)، فحقله هو الأول في الشجرة —
+    // `.last` كان بياخد حقل الكومبوزر فالنص ماكانش بيوصل للبحث خالص.
+    await tester.enterText(find.byType(TextField).first, 'كلمة');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
@@ -323,6 +327,12 @@ void main() {
       chats: [directChat(), directChat(id: 'chat-2')],
       messages: {'chat-1': [media]},
     );
+    // الميديا مش بتتحمّل من الشبكة في الهارنس، ففقاعة الملف بتفضل على
+    // مؤشر تحميل دوّار — وpumpAndSettle بتستنى أنيميشن مابيخلصش. بنحقن
+    // ملف حقيقي صغير بدل الشبكة، فالصورة تتحمّل والمؤشر يقف.
+    MediaCache.debugResolver =
+        (String path, String? bucket) async => File('test/fixtures/tiny.png');
+    addTearDown(() => MediaCache.debugResolver = null);
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 

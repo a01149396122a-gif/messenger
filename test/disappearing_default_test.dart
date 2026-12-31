@@ -164,7 +164,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('سارة'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('التالي (1)'));
+      await tester.tap(find.byKey(const Key('new-group-next')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'شلة الشغل');
       await tester.pumpAndSettle();

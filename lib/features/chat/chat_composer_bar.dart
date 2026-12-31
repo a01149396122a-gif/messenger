@@ -369,7 +369,7 @@ class ChatComposerBar extends StatelessWidget {
                                                   .scale(1) >
                                               Layout.textScaleCompactThreshold
                                           ? null
-                                          : 'مراسلة',
+                                          : 'رسالة',
                                       hintMaxLines: 1,
                                       hintStyle: TextStyle(
                                         fontSize: ChatTypography.messageSize +

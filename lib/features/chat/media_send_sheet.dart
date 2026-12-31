@@ -223,6 +223,16 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                           ),
                           backgroundColor: context.colors.accentGold,
                           foregroundColor: context.colors.onAccentGold,
+                          // الزرار معطّل وانت بتضغط/بتستنى الحجم: من غير
+                          // الألوان دي Material بيرجّع الزر لألوانه المعطّلة
+                          // الافتراضية (شفافة)، فيبقى نص رمادي عايم جنب
+                          // «إلغاء» من غير أي شكل زرار.
+                          // ٣٨٪ هو ألفا التعطيل القياسي في Material؛ الذهبي
+                          // بيفضل باين على الكارت الغامق.
+                          disabledBackgroundColor: context.colors.accentGold
+                              .withValues(alpha: 0.38), // design-lint: ok (ألفا التعطيل القياسي)
+                          disabledForegroundColor: context.colors.onAccentGold
+                              .withValues(alpha: 0.7), // design-lint: ok (ألفا التعطيل القياسي)
                           shape: RoundedRectangleBorder(
                             borderRadius:
                                 BorderRadius.circular(context.radii.md),
@@ -305,17 +315,21 @@ class _SizeRow extends StatelessWidget {
               if (!showOriginal) ...<Widget>[
                 SizedBox(height: spacing.xs),
                 if (state.hasSmaller)
-                  Row(
+                  // Wrap بدل Row+Flexible: الشريحة كانت بتلزق في آخر الكلمة
+                  // (٤dp بتتقرا صفر على ٤١٢dp)، والـFlexible كان بيعصر النص
+                  // فيتقصّ عند صندوق الصورة. الـWrap بيدي مسافة حقيقية بين
+                  // الاتنين، ولو المساحة ضاقت بينزّل الشريحة سطر لوحدها.
+                  Wrap(
+                    spacing: spacing.sm,
+                    runSpacing: spacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          'هيتبعت ${AppSettings.formatBytes(state.compressedBytes!)}',
-                          style: context.texts.bodySmall?.copyWith(
-                            color: colors.textSecondary,
-                          ),
+                      Text(
+                        'هيتبعت ${AppSettings.formatBytes(state.compressedBytes!)}',
+                        style: context.texts.bodySmall?.copyWith(
+                          color: colors.textSecondary,
                         ),
                       ),
-                      SizedBox(width: spacing.xs),
                       // الشارة مستقلة عن جملة الحجم: قبل كده كانت محشورة
                       // في سطر واحد طويل («هيتبعت ٢٨١ ك.ب، وفّرت ٩٤٪»).
                       Container(

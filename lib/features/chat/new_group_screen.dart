@@ -33,6 +33,10 @@ import 'group_photo.dart';
 ///   `paddingTop = 16dp` / `paddingBottom = 12dp`.
 /// - كارت: `InfoCard` ستايل `0x7f1502b0` → حشو رأسي `4dp` (`0x7f070874`).
 abstract final class NewGroupMetrics {
+  /// دايرة «التالي» (زي FAB واتساب) وحجم السهم جوّاها.
+  static const double nextFab = 64;
+  static const double nextFabIcon = 22;
+
   static const double rowMinHeight = Sizes.listTileMinHeight;
   static const double rowAvatar = Sizes.listAvatar;
   static const double checkSize = Space.u24;
@@ -607,22 +611,57 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     );
   }
 
+  /// زرار «التالي»: دايرة خضرا في ركن الشاشة بعدد المختارين جوّاها، زي
+  /// واتساب أندرويد — مش شريط عريض بعرض الشاشة. الرقم جوّه الدايرة بيتغير
+  /// مع كل اختيار، والدايرة رمادية ومعطّلة لحد ما يختار واحد.
   Widget _nextBar() {
+    final int picked = _picked.length;
+    final bool enabled = picked > 0;
+    final Color fill =
+        enabled ? context.colors.success : context.colors.border;
+    final Color ink =
+        enabled ? context.colors.onSuccess : context.colors.textDisabled;
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.all(Space.u16),
-        child: SizedBox(
-          width: double.infinity,
-          height: Sizes.touchTargetMin,
-          child: AppFilledButton(
-            onPressed: _picked.isEmpty
-                ? null
-                : () => setState(() {
-                      _step = _Step.name;
-                      _error = null;
-                    }),
-            child: Text('التالي (${_picked.length})'),
+        child: Align(
+          alignment: AlignmentDirectional.bottomEnd,
+          child: Semantics(
+            button: true,
+            enabled: enabled,
+            label: 'التالي',
+            child: Material(
+              color: fill,
+              shape: const CircleBorder(),
+              child: InkWell(
+                key: const Key('new-group-next'),
+                customBorder: const CircleBorder(),
+                onTap: enabled
+                    ? () => setState(() {
+                          _step = _Step.name;
+                          _error = null;
+                        })
+                    : null,
+                child: SizedBox(
+                  width: NewGroupMetrics.nextFab,
+                  height: NewGroupMetrics.nextFab,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      // السهم بيتقلب في RTL مع الاتجاه (matchTextDirection).
+                      Icon(Icons.arrow_forward_rounded,
+                          size: NewGroupMetrics.nextFabIcon, color: ink),
+                      const SizedBox(width: Space.u4),
+                      Text(
+                        '$picked',
+                        style: context.typography.button.copyWith(color: ink),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

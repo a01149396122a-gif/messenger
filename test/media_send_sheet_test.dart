@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/chat/media_send_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -15,6 +16,11 @@ Future<MediaSendChoice?> _open(
   MediaSendChoice? choice;
   await tester.pumpWidget(MaterialApp(
     theme: AppTheme.dark(),
+    // الشيت في التطبيق بيتعرض RTL؛ التست لازم يقيس نفس الهندسة.
+    builder: (BuildContext context, Widget? child) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: child ?? const SizedBox.shrink(),
+    ),
     home: Scaffold(
       body: Builder(
         builder: (context) => Center(
@@ -138,6 +144,75 @@ void main() {
         tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'بنضغط…'));
     expect(compressedButton.onPressed, isNull);
     expect(find.text('بنحسب الحجم بعد الضغط…'), findsOneWidget);
+  });
+
+  // عيب بصري: وانت مستني الضغط الزرار بيفقد خلفيته الذهبية تمامًا (Material
+  // بيرجّعه لألوانه المعطّلة الشفافة)، فيبقى نص رمادي عايم جنب «إلغاء» من
+  // غير أي شكل زرار — المستخدم ما بيعرفش إن فيه زرار إرسال هناك.
+  testWidgets('وانت مستني الضغط: زرار «بنضغط…» بيفضل له شكل زرار باين',
+      (tester) async {
+    await _open(
+      tester,
+      state: const MediaSendProgress(
+        originalBytes: 8 * 1024 * 1024,
+        busy: true,
+        progress: 0.4,
+      ),
+    );
+    final FilledButton button = tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'بنضغط…'));
+    final Color? fill = button.style?.backgroundColor
+        ?.resolve(<WidgetState>{WidgetState.disabled});
+    expect(fill, isNotNull, reason: 'الزرار المعطّل مالوش خلفية محددة');
+    expect(fill!.a, greaterThan(0.3),
+        reason: 'خلفية الزرار شبه شفافة — بيبان نص عايم مش زرار');
+  });
+
+  // على عرض جهاز عبدالله (٤١٢dp) الشريحة الخضرا كانت لازقة في آخر الكلمة
+  // (مسافة ٤dp = صفر بصريًا) والنص بيتعصر فيتقصّ عند صندوق الصورة.
+  testWidgets('على ٤١٢: الشريحة مش لازقة في الحجم والنص مش متقصّ',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      state: const MediaSendProgress(
+        originalBytes: 4200000,
+        compressedBytes: 620000,
+        progress: 1,
+      ),
+    );
+    final Finder text = find.textContaining('هيتبعت');
+    final Finder chip = find.textContaining('وفّرت');
+    expect(text, findsOneWidget);
+    expect(chip, findsOneWidget);
+
+    final Rect textRect = tester.getRect(text);
+    final Rect chipRect = tester.getRect(chip);
+    // RTL: الشريحة على شمال النص. مقبول اتنين: مسافة حقيقية (٨dp+) على نفس
+    // السطر، أو الشريحة نزلت سطر لوحدها. المرفوض إنها تلزق في الكلمة.
+    final bool sameLine = (chipRect.top - textRect.top).abs() < 2;
+    // المسافة أياً كان اتجاه السطر (التست بيرندر LTR، التطبيق RTL).
+    final double gap = (textRect.left - chipRect.right) > 0
+        ? textRect.left - chipRect.right
+        : chipRect.left - textRect.right;
+    expect(
+      !sameLine || gap >= 8,
+      isTrue,
+      reason: 'الشريحة لازقة في النص (مسافة ${gap}dp على نفس السطر)',
+    );
+    expect(chipRect.top, greaterThanOrEqualTo(textRect.top - 0.5),
+        reason: 'الشريحة فوق النص');
+
+    final RenderParagraph paragraph =
+        tester.renderObject<RenderParagraph>(text);
+    expect(
+      paragraph.size.width,
+      greaterThanOrEqualTo(
+          paragraph.getMaxIntrinsicWidth(double.infinity) - 0.5),
+      reason: 'النص معصور ومتقصّ',
+    );
   });
 
   testWidgets('فشل الضغط: الزرار بيبعت زي ما هو', (tester) async {

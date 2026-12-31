@@ -335,7 +335,7 @@ void main() {
       final double width = tester.getSize(find.byType(TextField).first).width;
       fieldWidths[w] = width;
       expect(width, greaterThanOrEqualTo(84),
-          reason: 'حقل الكتابة على ${w.toInt()}dp بقى $width — «مراسلة» بتتقص');
+          reason: 'حقل الكتابة على ${w.toInt()}dp بقى $width — «رسالة» بتتقص');
       for (final String tip in <String>['ملصقات وإيموجي', 'مرفقات', 'كاميرا']) {
         final Size size = tester.getSize(find.byTooltip(tip));
         expect(size.width, greaterThanOrEqualTo(44),
