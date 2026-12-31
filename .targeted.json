@@ -1,1 +1,1 @@
-{"ref": "HEAD", "note": "status emoji single row", "files": "test/status_viewer_controls_test.dart test/status_reactions_test.dart test/status_viewer_test.dart"}
+{"ref": "HEAD", "note": "composer preview + emoji row", "files": "test/status_composer_test.dart test/status_viewer_controls_test.dart test/status_reactions_test.dart"}
