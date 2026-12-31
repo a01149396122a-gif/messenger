@@ -75,7 +75,14 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       onDangerFill: c.onDanger,
       dangerAccent: c.danger,
       dangerTintBg: c.danger.withValues(alpha: Opacities.a12),
-      viewerCanvas: isDark ? c.shadowColor : c.textPrimary,
+      // كانفاس العارض داكن في الوضعين: الهيدر والشرايط وأزرار العارض بيضا
+      // (`statusMatWhite`) زي واتساب، فلو الكانفاس طلع فاتح بيختفوا.
+      // الوضع الفاتح كان بياخد `c.textPrimary` — والباليتة الافتراضية
+      // (`luxury`) بتعرّف textPrimary فاتح (#F1F5F6) مهما كان الوضع،
+      // فالكانفاس كان بيطلع شبه أبيض والتحكم الأبيض عليه تباينه ١.٠٥:١.
+      // `mediaCanvas` (#111815) ثابت مش بيتغيّر بالباليتة، فالوضع الفاتح
+      // بياخده والداكن بيفضل على `shadowColor` زي ما كان بالظبط.
+      viewerCanvas: isDark ? c.shadowColor : c.mediaCanvas,
       // ثابت #111B21 على الخلفيات الفاتحة للحالة النصية: الأبيض فوق
       // #FFD166 أو #7BD1A6 أو #C9A7FF بيسقط تحت تباين 4.5:1.
       storyTextOnBright: c.storyTextOnBright,
@@ -335,9 +342,10 @@ const Duration statusReadTimeout = Duration(seconds: 10);
 /// فشلت بدل ما يفضل مستني.
 const Duration statusPublishTimeout = Duration(seconds: 45);
 
-/// أقصى مدة فيديو الحالة: ٦٠٬٠٠٠ms، مطابقة لقيد السيرفر في
-/// `supabase/patch_037_statuses.sql`. لازم يتغيّرا معًا.
-const int statusVideoMaxMs = 60000;
+/// أقصى مدة فيديو الحالة: ٩٠٬٠٠٠ms (٩٠ ثانية) — سقف واتساب أندرويد.
+/// قيد السيرفر في `supabase/patch_185_status_duration_90s.sql` (قبل كده
+/// ٦٠٬٠٠٠ في patch_037). الرقمين لازم يتغيّرا مع بعض.
+const int statusVideoMaxMs = 90000;
 
 /// مدة عرض فيديو الحالة لما الداتابيز مفيهاش `duration_ms` (صف قديم، أو ملف
 /// مش MP4 فمقدرناش نقرا مده): بنستخدم أطول مدة مسموحة بدل ٥ ثواني، عشان

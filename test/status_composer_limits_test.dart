@@ -56,10 +56,10 @@ void main() {
     );
   }
 
-  testWidgets('فيديو أطول من ٦٠ ثانية بيترفض برسالة واضحة قبل الرفع',
+  testWidgets('فيديو أطول من ٩٠ ثانية بيترفض برسالة واضحة قبل الرفع',
       (tester) async {
     final repository = FakeStatusRepository();
-    final media = videoWithDuration(60001);
+    final media = videoWithDuration(95000);
 
     await pumpComposer(
       tester,
@@ -71,7 +71,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     // الرسالة بتقول السبب، مش «النشر فشل».
-    expect(find.text('الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر'),
+    expect(find.text('الفيديو أطول من ٩٠ ثانية — اختار مقطع أقصر'),
         findsOneWidget);
     // ومفيش رفع حصل ولا زرار نشر شغال.
     final button = tester.widget<TextButton>(
@@ -81,9 +81,11 @@ void main() {
     expect(repository.publishedImages, isEmpty);
   });
 
-  testWidgets('فيديو ٦٠ ثانية بالظبط مقبول', (tester) async {
+  // ٧٥ ثانية: أطول من السقف القديم (٦٠) وأقصر من سقف واتساب (٩٠) — كانت
+  // بتترفض قبل patch_185، ولازم تعدي دلوقتي.
+  testWidgets('فيديو ٧٥ ثانية مقبول', (tester) async {
     final repository = FakeStatusRepository();
-    final media = videoWithDuration(60000);
+    final media = videoWithDuration(75000);
 
     await pumpComposer(
       tester,
@@ -95,13 +97,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(
-        find.text('الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر'), findsNothing);
+        find.text('الفيديو أطول من ٩٠ ثانية — اختار مقطع أقصر'), findsNothing);
 
     await tester.tap(find.text('نشر'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(repository.publishedImages.single['durationMs'], 60000);
+    expect(repository.publishedImages.single['durationMs'], 75000);
+  });
+
+  testWidgets('فيديو ٩٠ ثانية بالظبط مقبول', (tester) async {
+    final repository = FakeStatusRepository();
+    final media = videoWithDuration(90000);
+
+    await pumpComposer(
+      tester,
+      repository,
+      pickMedia: ({bool video = false}) async => media,
+    );
+    await tester.tap(find.byTooltip('إضافة فيديو'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(
+        find.text('الفيديو أطول من ٩٠ ثانية — اختار مقطع أقصر'), findsNothing);
+
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedImages.single['durationMs'], 90000);
   });
 
   testWidgets('الإلغاء وسط الرفع بيقطع النشر: مفيش حالة ومفيش رسالة فشل',
