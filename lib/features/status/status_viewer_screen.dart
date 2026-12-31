@@ -1510,40 +1510,12 @@ class _ReplyBar extends StatelessWidget {
                 style: typo.meta.copyWith(color: c.warning),
               ),
             ),
-          if (focusNode.hasFocus && !offline)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.u8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  for (final emoji in <String>[
-                    '❤️',
-                    '😂',
-                    '😮',
-                    '😢',
-                    '🔥',
-                    '👍'
-                  ])
-                    GestureDetector(
-                      onTap: () => onSend(emoji),
-                      child: SizedBox(
-                        width: Space.u48,
-                        height: Space.u48,
-                        child: Center(
-                          child: Text(
-                            emoji,
-                            style: typo.pageTitle.copyWith(
-                              fontFamilyFallback: const <String>[
-                                'Apple Color Emoji'
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          // **صف إيموجي واحد بس في الشاشة**، وهو بتاع التفاعل
+          // (`StatusReactionBar` فوق حقل الرد). كان فيه صف تاني هنا بيظهر
+          // لما الحقل يتفوّس، ودوسة الإيموجي فيه كانت **بتبعت رسالة شات**
+          // (`onSend(emoji)`) بدل ما تسجّل تفاعل — يعني نفس الإيموجي بيعمل
+          // حاجتين مختلفين حسب هو في أنهي صف. واتساب: الإيموجي على الحالة
+          // تفاعل دايمًا.
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[

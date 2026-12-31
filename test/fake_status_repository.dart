@@ -209,11 +209,16 @@ class FakeStatusRepository implements StatusRepository {
   final List<String> reports = <String>[];
   final Set<String> mutedAuthors = <String>{};
 
+  /// عدد نداءات `replyToStatus` — التست بيستخدمه يثبت إن دوسة الإيموجي
+  /// **مش** بتبعت رسالة.
+  int replyCalls = 0;
+
   @override
   Future<void> replyToStatus({
     required StatusItem item,
     required String text,
   }) async {
+    replyCalls++;
     replies.add(text);
   }
 
