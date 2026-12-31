@@ -68,7 +68,13 @@ void main() {
     expect(CallTokens.callHeaderPadV, 16,
         reason: 'APK: 0x7f0701e4 / 0x7f0701dc = 16dp');
     // المسافة المرئية أقل من 16 لأن صندوق سطر النص أطول من الحروف نفسها.
-    final double statusBottom = tester.getRect(find.text('جارية')).bottom;
+    //
+    // النص المتوقع اتغيّر في المنتج: المرحلة النشطة بقت «متصل» والخدمة
+    // بتحط «مكالمة صوتية» في `note` — و`callStatusText` بيدي الـnote
+    // الأولوية. التست كان لسه بيدوّر على «جارية» فكان بيفشل على نص مش
+    // موجود، مش على مسافة غلط. القياس نفسه ما اتغيّرش.
+    final double statusBottom =
+        tester.getRect(find.text('مكالمة صوتية').first).bottom;
     expect(tester.getRect(divider).top - statusBottom, greaterThan(10),
         reason: 'الفاصل تحت نص الحالة بمسافة الهيدر');
   });
