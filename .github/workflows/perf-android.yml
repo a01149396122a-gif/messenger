@@ -170,6 +170,35 @@ jobs:
           echo "---- SUMMARY ----"
           cat perf-artifacts/perf-summary-*.json || true
 
+      - name: بوابة القياس (مفيش أرقام = فشل)
+        run: |
+          # الهارنس ده كان بيعلن نجاح وهو راجع {} وlogged_in=false — الشاشة
+          # كانت لانشر الأندرويد. رن من غير أرقام مش معلومة، و«أخضر» عليه
+          # بيخلّي رقم مش موجود يبان مقيس. الفشل هنا صريح ومقصود.
+          python3 - <<'PYEOF'
+          import glob, json, sys
+          files = sorted(glob.glob("perf-artifacts/perf-summary-*.json"))
+          if not files:
+              print("::error::مفيش ملف ملخص من الهارنس خالص")
+              sys.exit(1)
+          s = json.load(open(files[-1]))
+          problems = []
+          if not s.get("logged_in"):
+              problems.append("logged_in=false")
+          if not s.get("cold_start_total_ms"):
+              problems.append("cold_start_total_ms={}")
+          co = s.get("chat_open_ms") or {}
+          if not co:
+              problems.append("chat_open_ms={}")
+          elif "error" in co:
+              problems.append("chat_open_ms.error=" + str(co["error"]))
+          if problems:
+              print("::error::القياس فاضي: " + " · ".join(problems))
+              print("الملخص: " + json.dumps(s, ensure_ascii=False)[:800])
+              sys.exit(1)
+          print("القياس فيه أرقام: " + json.dumps({k: s.get(k) for k in ("cold_start_total_ms", "chat_open_ms", "send_ms")}, ensure_ascii=False))
+          PYEOF
+
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
