@@ -193,7 +193,7 @@ type AuthResult =
 
 /// مصادقة واحدة مشتركة بين المسار الفردي ومسار الدفعة: توكن صالح، حساب
 /// مفعّل. أي فشل بيرجع الرد الجاهز بنفس الأكواد اللي العميل بيعرفها.
-async function authenticate(req: Request): Promise<AuthResult> {
+async function authenticate(req: Request, opts?: { skipAllowed?: boolean }): Promise<AuthResult> {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
   if (!token) return { ok: false, response: json({ error: "not_signed_in" }, 401) };
 
@@ -205,9 +205,16 @@ async function authenticate(req: Request): Promise<AuthResult> {
   const uid = who?.user?.id;
   if (!uid) return { ok: false, response: json({ error: "not_signed_in" }, 401) };
   // الحساب لازم يكون مفعّل (مش مجرد مسجّل).
-  const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
-  if (allowedFlag !== true) {
-    return { ok: false, response: json({ error: "invite_required" }, 403) };
+  //
+  // في وضع الدفعة الفحص ده بيتأجّل لنتيجة `media_read_batch` نفسها: الدالة
+  // بترجّع عمود `allowed` محسوب بـ`is_allowed` جوّاها، فالنداء المنفصل هنا
+  // كان رحلة شبكة زيادة لنفس الجواب. لو نداء الدفعة فشل، `serveBatch`
+  // بيرجع يسأل `is_allowed` صريح — الفحص مايتشالش أبدًا.
+  if (!opts?.skipAllowed) {
+    const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
+    if (allowedFlag !== true) {
+      return { ok: false, response: json({ error: "invite_required" }, 403) };
+    }
   }
   return { ok: true, admin, uid };
 }
@@ -252,10 +259,63 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
     items.push({ path: parsed.path, kind, chatId, ownerId });
   }
 
-  // العضوية مرة واحدة: كل المحادثات اللي في الدفعة في استعلام واحد.
+  const nowIso = new Date().toISOString();
+
+  // نداء واحد لقاعدة البيانات: slot + readable لكل مسار مدعوم (chat/avatar).
+  // لو النداء نفسه فشل أو رجّع خطأ، batchMap بيفضل null وكل مسار بيمشي على
+  // مساره القديم (عضوية + media_slot_for) — الدالة المساعدة ما تكسرش الرفع
+  // لو وقعت. المسارات اللي `supported = false` (status وأي شكل مش مدعوم)
+  // بتاخد نفس المسار القديم كمان، بنفس الكود.
+  let batchMap: Map<string, { slot: number | null; supported: boolean; readable: boolean | null; allowed: boolean | null }> | null = null;
+  try {
+    const { data, error } = await admin.rpc("media_read_batch", {
+      p_uid: uid,
+      p_paths: items.map((item) => item.path),
+    });
+    if (error) {
+      console.log(JSON.stringify({ event: "media_read_batch_failed", error: error.message }));
+    } else if (Array.isArray(data)) {
+      batchMap = new Map();
+      for (const row of data) {
+        if (!row || typeof row.path !== "string") continue;
+        batchMap.set(row.path, {
+          slot: typeof row.slot === "number" ? row.slot : null,
+          supported: row.supported === true,
+          readable: row.readable === true ? true : row.readable === false ? false : null,
+          allowed: row.allowed === true ? true : row.allowed === false ? false : null,
+        });
+      }
+    }
+  } catch (error) {
+    console.log(JSON.stringify({ event: "media_read_batch_threw", error: String(error) }));
+    batchMap = null;
+  }
+
+  // الحساب المفعّل: نفس فحص `is_allowed` اللي اتخطّى في `authenticate`،
+  // بس من نتيجة الدفعة نفسها (`allowed` مشتركة لكل الصفوف). مفيش صفوف ⇒
+  // الجواب مش معروف، فبنسأل صريح بدل ما نفترض.
+  if (batchMap && batchMap.size > 0) {
+    let anyRow = false;
+    for (const row of batchMap.values()) {
+      anyRow = true;
+      if (row.allowed === false) return json({ error: "invite_required" }, 403);
+    }
+    if (!anyRow) {
+      const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
+      if (allowedFlag !== true) return json({ error: "invite_required" }, 403);
+    }
+  } else {
+    const { data: allowedFlag } = await admin.rpc("is_allowed", { p_user: uid });
+    if (allowedFlag !== true) return json({ error: "invite_required" }, 403);
+  }
+
+  // العضوية: لو الدفعة غطّت كل المسارات، `readable` جايّة منها بنفس القاعدة
+  // بالحرف (عضو المحادثة أو رسالة حيّة بالمسار) — فمفيش استعلام تاني.
+  // الاستعلام بيفضل للمسارات اللي الدفعة ما غطّتهاش (status، أو الدفعة فشلت).
   const chatIds = [...new Set(items.filter((item) => item.kind === "chat" && item.chatId).map((item) => item.chatId))];
+  const batchCoversAll = !!batchMap && items.every((item) => batchMap!.get(item.path)?.supported === true);
   const memberChats = new Set<string>();
-  if (chatIds.length > 0) {
+  if (chatIds.length > 0 && !batchCoversAll) {
     const { data: rows } = await admin
       .from("chat_members").select("chat_id").eq("user_id", uid).in("chat_id", chatIds);
     for (const row of Array.isArray(rows) ? rows : []) {
@@ -263,14 +323,35 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
     }
   }
 
-  const nowIso = new Date().toISOString();
-
   // كل مسار بيتحل **بالتوازي** مش واحد ورا التاني: `media_slot_for` نداء قاعدة
   // لكل مسار، ولو مشيوا متتاليين الدفعة بتدفع نفس الزمن اللي كانت بتدفعه
   // النداءات المنفصلة. التوازي هو اللي بيحوّل المكسب من «شيلنا preflights»
   // لـ«شيلنا الرحلات نفسها».
+  // صورة البروفايل: قرار الخصوصية لكل مالك على حدة — نداء واحد لكل مالك
+  // (مش لكل مسار) وبالتوازي مع باقي الشغل. القرار في الداتابيز
+  // (`can_see_profile_field_for`) لأن `can_see_profile_field` بتقرا auth.uid()
+  // والنداء هنا بـservice_role.
+  const avatarOwners = [...new Set(items.filter((i) => i.kind === "avatar" && i.ownerId && i.ownerId !== uid).map((i) => i.ownerId))];
+  const avatarAllowed = new Map<string, boolean>();
+  await Promise.all(avatarOwners.map(async (owner) => {
+    const { data: canSee, error: seeErr } = await admin.rpc("can_see_profile_field_for", {
+      p_viewer: uid, p_owner: owner, p_field: "profile_photo",
+    });
+    if (seeErr) {
+      console.log(JSON.stringify({ event: "avatar_privacy_failed", owner, error: seeErr.message }));
+      avatarAllowed.set(owner, false);
+      return;
+    }
+    avatarAllowed.set(owner, canSee === true);
+  }));
+
   const resolved = await Promise.all(items.map(async (item) => {
-    if (item.kind === "chat" && !memberChats.has(item.chatId)) {
+    // مسار مدعوم (chat/avatar) والنتيجة جاهزة من النداء الواحد: readable
+    // هي القرار، ومفيش أي استعلام عضوية تاني.
+    const fromBatch = batchMap?.get(item.path);
+    if (fromBatch?.supported === true) {
+      if (fromBatch.readable !== true) return { path: item.path, error: "not_a_member" };
+    } else if (item.kind === "chat" && !memberChats.has(item.chatId)) {
       const forwarded = await hasLiveMessageForPath(admin, uid, item.path);
       if (!forwarded) return { path: item.path, error: "not_a_member" };
     }
@@ -287,7 +368,15 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
       }
     }
 
+    // صورة البروفايل: صاحبها اللي مخبّيها لازم تمنع حتى لو حد معاه المسار.
+    if (item.kind === "avatar" && item.ownerId !== uid && avatarAllowed.get(item.ownerId) !== true) {
+      return { path: item.path, error: "not_allowed" };
+    }
+
     let slot = DEFAULT_SLOT;
+    if (fromBatch?.supported === true && typeof fromBatch.slot === "number") {
+      slot = fromBatch.slot;
+    } else {
     const cached = cachedSlot(item.path);
     if (cached !== null) {
       slot = cached;
@@ -299,6 +388,7 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
       }
       if (typeof slotRow === "number") slot = slotRow;
       rememberSlot(item.path, slot);
+    }
     }
 
     const signWith = async (slotNo: number) => {
@@ -360,12 +450,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
-  const auth = await authenticate(req);
-  if (!auth.ok) return auth.response;
-  const { admin, uid } = auth;
-
+  // الجسم بيتقرأ قبل المصادقة: وضع الدفعة بيتخطى نداء `is_allowed` المنفصل
+  // (شوف `authenticate`)، ومحتاجين نعرف دفعة ولا مسار فردي قبل النداء.
   let body: { path?: string; paths?: unknown };
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
+
+  const auth = await authenticate(req, { skipAllowed: Array.isArray(body.paths) });
+  if (!auth.ok) return auth.response;
+  const { admin, uid } = auth;
 
   // ===== وضع الدفعة =====
   // فتحة محادثة فيها ميديا كانت بتعمل نداء لكل ملف (اتقاس على 341:
@@ -425,6 +517,18 @@ Deno.serve(async (req) => {
       const forwarded = await hasLiveMessageForPath(admin, uid, path);
       if (!forwarded) return json({ error: "not_a_member" }, 403);
     }
+  }
+
+  if (kind === "avatar" && uid !== ownerId) {
+    // صورة البروفايل: صاحبها اللي مخبّيها لازم تمنع حتى لو حد معاه المسار.
+    const { data: canSee, error: seeErr } = await admin.rpc("can_see_profile_field_for", {
+      p_viewer: uid, p_owner: ownerId, p_field: "profile_photo",
+    });
+    if (seeErr) {
+      console.log(JSON.stringify({ event: "avatar_privacy_failed", path, error: seeErr.message }));
+      return json({ error: "not_allowed" }, 403);
+    }
+    if (canSee !== true) return json({ error: "not_allowed" }, 403);
   }
 
   // الحساب اللي عليه الملف: مسار قديم مالوش صف = الحساب الأول.

@@ -14,6 +14,8 @@
 //
 // الكاش: ٦٠ ثانية على نفس الاستعلام — نفس البحث اللي بيتكرر بين أكتر من
 // مستخدم مش بيضرب Giphy كل مرة، وحد المعدل بتاعهم محترم.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -73,6 +75,32 @@ Deno.serve(async (req)=>{
   if (req.method === "OPTIONS") return new Response("ok", {
     headers: CORS
   });
+
+  // المستخدم لازم يكون داخل ومفعّل قبل أي رد.
+  // المفتاح ده سر على السيرفر بحد ١٠٠ طلب/ساعة، والـanon key عام (في التطبيق
+  // والويب) وبيعدّي فحص الـJWT القديم — فمن غير الشرط ده أي حد يقدر يستنزف
+  // مفتاح Giphy ويوقف البحث GIF لكل المستخدمين.
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+  if (!token) return json({
+    error: "not_signed_in"
+  }, 401);
+  const admin = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false
+    }
+  });
+  const { data: who, error: whoErr } = await admin.auth.getUser(token);
+  const uid = who?.user?.id;
+  if (whoErr || !uid) return json({
+    error: "not_signed_in"
+  }, 401);
+  const { data: allowedFlag } = await admin.rpc("is_allowed", {
+    p_user: uid
+  });
+  if (allowedFlag !== true) return json({
+    error: "invite_required"
+  }, 403);
   const key = Deno.env.get("GIPHY_API_KEY") ?? "";
   if (key.length === 0) {
     // التطبيق بيعرض ده كـ«السيرفر مش مضبوط» — مش خطأ غامض.
