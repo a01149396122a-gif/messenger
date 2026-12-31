@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../domain/models/message.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
+import 'link_text.dart';
 
 /// فقاعة النص.
 ///
@@ -28,6 +31,7 @@ class ChatTextBubble extends StatelessWidget {
     required this.expanded,
     required this.onToggleExpanded,
     this.minWidth = 0,
+    this.onOpenLink,
   });
 
   final ChatMessage message;
@@ -48,6 +52,9 @@ class ChatTextBubble extends StatelessWidget {
 
   /// «اقرأ المزيد / اقرأ أقل».
   final VoidCallback onToggleExpanded;
+
+  /// للاختبارات: بديل عن فتح المتصفح. في التطبيق بيبقى `launchUrl`.
+  final Future<void> Function(String url)? onOpenLink;
 
   /// أقل عرض للفقاعة (بكسل) جاي من اللي فوق النص — صندوق الاقتباس.
   ///
@@ -184,8 +191,15 @@ class ChatTextBubble extends StatelessWidget {
               // حشوة النهاية بتحجز مساحة الوقت من عرض اللفّ.
               Padding(
                 padding: EdgeInsetsDirectional.only(end: metaSlot),
-                child: Text.rich(
-                  chatTextSpan(text, style),
+                child: _LinkText(
+                  text: text,
+                  onOpenLink: onOpenLink,
+                  style: style,
+                  linkStyle: style.copyWith(
+                    color: context.p.link,
+                    decoration: TextDecoration.underline,
+                    decorationColor: context.p.link,
+                  ),
                   maxLines: maxLines,
                   overflow: overflow,
                   // start بتتحل على اتجاه النص نفسه، مش على اتجاه الواجهة.
@@ -543,4 +557,116 @@ TextDirection _bubbleDirection(String text, TextDirection fallback) {
       (rune >= 0xFB1D && rune <= 0xFDFF) ||
       (rune >= 0xFE70 && rune <= 0xFEFF);
   return rtl ? TextDirection.rtl : TextDirection.ltr;
+}
+
+
+/// نص الفقاعة مع روابط قابلة للدوس.
+///
+/// قبل كده كان `Text.rich` عادي، فأي لينك جوه رسالة كان حروف ميّتة. الودجت
+/// دي بتملك الـ`TapGestureRecognizer`s بنفسها: واحد لكل لينك، بيتعمل مرة
+/// واحدة، وبيتعمله `dispose` مع الودجت — مش واحد لكل rebuild.
+///
+/// الضغط المطوّل والتحديد بره الودجت دي: الـrecognizer بيمسك الضغط على
+/// اللينك بس، فقائمة الضغط المطوّل اللي على الفقاعة بتفضل شغالة زي ما هي.
+class _LinkText extends StatefulWidget {
+  const _LinkText({
+    required this.text,
+    required this.style,
+    required this.linkStyle,
+    required this.maxLines,
+    required this.overflow,
+    required this.textAlign,
+    required this.textDirection,
+    required this.strutStyle,
+    required this.textHeightBehavior,
+    this.onOpenLink,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextStyle linkStyle;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final TextAlign textAlign;
+  final TextDirection textDirection;
+  final StrutStyle strutStyle;
+  final TextHeightBehavior textHeightBehavior;
+
+  /// للاختبارات: بديل عن فتح المتصفح. في التطبيق بيبقى `launchUrl`.
+  final Future<void> Function(String url)? onOpenLink;
+
+  @override
+  State<_LinkText> createState() => _LinkTextState();
+}
+
+class _LinkTextState extends State<_LinkText> {
+  final Map<String, TapGestureRecognizer> _recognizers =
+      <String, TapGestureRecognizer>{};
+
+  @override
+  void dispose() {
+    for (final TapGestureRecognizer recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
+    super.dispose();
+  }
+
+  TapGestureRecognizer _recognizerFor(String url) =>
+      _recognizers.putIfAbsent(
+        url,
+        () => TapGestureRecognizer()..onTap = () => _open(url),
+      );
+
+  /// لينك مش بيفتح (مفيش متصفح، صيغة غلط، صلاحية) ما بيكسرش الشاشة.
+  Future<void> _open(String url) async {
+    final Future<void> Function(String url) opener =
+        widget.onOpenLink ?? openLinkExternally;
+    try {
+      await opener(url);
+    } catch (_) {
+      // مقصود: فشل الفتح مش خطأ في المحادثة.
+    }
+  }
+
+  TextSpan _span() {
+    final List<LinkRun> runs = splitLinks(widget.text);
+    if (!runs.any((LinkRun run) => run.isLink)) {
+      return chatTextSpan(widget.text, widget.style);
+    }
+    return TextSpan(
+      style: widget.style,
+      children: <InlineSpan>[
+        for (final LinkRun run in runs)
+          if (run.isLink)
+            TextSpan(
+              text: run.text,
+              style: widget.linkStyle,
+              recognizer: _recognizerFor(run.text),
+            )
+          else
+            chatTextSpan(run.text, widget.style),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text.rich(
+      _span(),
+      maxLines: widget.maxLines,
+      overflow: widget.overflow,
+      textAlign: widget.textAlign,
+      textDirection: widget.textDirection,
+      strutStyle: widget.strutStyle,
+      textHeightBehavior: widget.textHeightBehavior,
+    );
+  }
+}
+
+/// فتح لينك بره التطبيق. `www.` من غير بروتوكول بياخد `https`.
+Future<void> openLinkExternally(String url) async {
+  final String normalized = url.startsWith('www.') ? 'https://$url' : url;
+  final Uri? uri = Uri.tryParse(normalized);
+  if (uri == null) return;
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
