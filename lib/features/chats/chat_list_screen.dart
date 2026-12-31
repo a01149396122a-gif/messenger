@@ -476,7 +476,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _scheduleChatChanges() {
     _changesDebounce?.cancel();
-    _changesDebounce = Timer(const Duration(milliseconds: 250), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    // ١٫٥ ثانية مش ٢٥٠ مللي: الرد على كل رسالة كان بيبعت قراءة صف
+    // للمحادثة دي (`chat_list?...&id=eq.`)؛ النافذة الأطول بتجمّع دفعة
+    // الرسايل المتتابعة في قراءة واحدة.
+    _changesDebounce = Timer(const Duration(milliseconds: 1500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_applyChatChanges());
     });
   }
@@ -488,9 +491,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // على شاشة محدش شايفها. القياس: ٤ قراءات من النوع ده في دقيقة واحدة
     // وإحنا جوه شات، كل واحدة ٣١٠–٣٧٥ مللي. بنأجّلها لحد الرجوع، ولحظة
     // الرجوع `_load(silent: true)` بتجيب القايمة كلها أصلاً.
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+    // شات مفتوح فوق القايمة: `ModalRoute.isCurrent` لوحدها مش كفاية —
+    // القياس على الويب بيّن قراءة `chat_list?...&id=eq.` بعد كل رسالة
+    // وإحنا جوّه الشات. الشات بيسجّل نفسه في `NotificationService`، فده
+    // أوضح إشارة على إن القايمة مش ظاهرة.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true) ||
+        NotificationService.instance.activeChatId != null) {
       // مش بنفضّي المجموعة: التحديث بيتأجل مش بيتشال. الرجوع بيعمل
       // `_load(silent: true)`، وأي حدث جديد بعد الرجوع بيلقط الباقي.
+      // وكمان بنعيد الجدولة: لو الشات اتقفل وما جاش حدث جديد، التحديث
+      // المؤجل كان بيفضل مستني للأبد. المحاولة نفسها محلية (بترجع من فوق
+      // قبل أي شبكة) فمفيش طلب زيادة.
+      _scheduleChatChanges();
       return;
     }
     _applyingChanges = true;
