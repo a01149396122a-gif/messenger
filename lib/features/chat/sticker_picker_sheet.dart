@@ -15,7 +15,6 @@ import '../../data/wastickers_import_service.dart' show StickerImageConverter;
 import '../../data/stickers/local_sticker_packs.dart';
 import '../../data/stickers/sticker_repository.dart';
 import '../../design/app_motion.dart';
-import '../../design/ltr_text.dart';
 import '../../design/numerals.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/rs_bottom_sheet_frame.dart';
@@ -122,11 +121,6 @@ abstract final class StickerPanelMetrics {
 /// تسجيل دخول — وبتتحط أول تاب حزمة دايماً، فالشيت مش بيفضل فاضي لأي مستخدم
 /// جديد ولا على الويب. باكتات السيرفر من جداول patch_023 بتتحط بعدها،
 /// وزرار الاستيراد بيفضل ظاهر عشان المستخدم يضيف اللي عنده.
-/// اسم الحزمة محتاج عزل لما يكون فيه لاتيني أو أرقام: دول اللي بيتقلب
-/// ترتيبهم جوه سياق عربي. الاسم العربي الصافي بيفضل `Text` عادي.
-final RegExp _latinOrDigit = RegExp(r'[A-Za-z0-9]');
-bool _packNameNeedsIsolation(String name) => _latinOrDigit.hasMatch(name);
-
 class StickerPickerSheet extends StatefulWidget {
   const StickerPickerSheet({
     super.key,
@@ -1183,12 +1177,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       size: Sizes.iconMd,
                       color: sheetContext.colors.textSecondary,
                     ),
-                    // اسم الباكدج ممكن يبقى لاتيني أو مختلط، وفي واجهة
-                    // عربية بيتقلب ترتيبه من غير عزل. بنعزل بس لما يكون فيه
-                    // لاتيني أو أرقام — الاسم العربي الصافي ما بيتغيّرش.
-                    title: _packNameNeedsIsolation(pack.name)
-                        ? LtrText(pack.name)
-                        : Text(pack.name),
+                    title: Text(pack.name),
                     subtitle: Text('${pack.stickers.length} ملصق'),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
