@@ -106,4 +106,35 @@ void main() {
     expect(result, isNotNull);
     expect(result!.url, 'https://cdn.example/chat/c/u/z.jpg');
   });
+
+  test('ست ميديا في فتحة محادثة واحدة = نداء دفعة واحد، مش ستة', () async {
+    // ده الفحص اللي بيمنع الغلط الصامت: لو التجميع باظ، الشكل بيفضل صح
+    // والنداءات تبقى ستة — يعني نفس الزمن القديم وإحنا فاكرينه اتصلّح.
+    final List<String> sixPaths = <String>[
+      for (int i = 1; i <= 6; i++) 'chat/c/u/img$i.jpg',
+    ];
+
+    storage.debugInvokeReadUrls = (List<String> paths) async {
+      batches.add(paths);
+      return <String, MediaUrl>{
+        for (final String path in paths) path: urlFor(path),
+      };
+    };
+    storage.debugReadUrlSingle = (String path) async {
+      singles.add(path);
+      return urlFor(path);
+    };
+
+    final List<MediaUrl?> results = await Future.wait(
+      sixPaths.map((String path) => storage.readUrl(path)),
+    );
+
+    expect(batches, hasLength(1), reason: 'ستة نداءات معناها التجميع مش شغال');
+    expect(batches.single.toSet(), sixPaths.toSet());
+    expect(singles, isEmpty, reason: 'مفيش مسار راح للنداء الفردي');
+    expect(
+      results.map((MediaUrl? media) => media!.url).toSet(),
+      sixPaths.map((String path) => 'https://cdn.example/$path').toSet(),
+    );
+  });
 }

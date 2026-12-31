@@ -4,10 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
 
 void main() {
+  // من غيرها `SharedPreferences` الحقيقي بيتنادى: `_chatMenuItems` بيقرا
+  // مفضلات المحادثة، والقراءة بترمي في بيئة التست فالقائمة ما بتتبنيش.
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   testWidgets('قائمة ⋮ على ٣٢٠ بتتسحب بالماوس وآخر بند بيوصل', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1.0;
@@ -20,10 +25,10 @@ void main() {
           Directionality(textDirection: TextDirection.rtl, child: inner!),
       home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
     ));
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('خيارات المحادثة'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     final Finder last = find.text('انسخ رابط المحادثة');
     expect(last, findsOneWidget);

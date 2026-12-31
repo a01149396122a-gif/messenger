@@ -58,7 +58,10 @@ Future<void> _openInfoFromMenu(WidgetTester tester, ChatSummary chat) async {
   }
   await tester.tap(find.byTooltip('خيارات المحادثة').first);
   await _settle(tester);
-  await tester.tap(find.text('معلومات جهة الاتصال'));
+  // البند بيقول «معلومات المجموعة» في الجروب و«معلومات جهة الاتصال» في
+  // الفردية — الـhelper كان بيدوس على التاني في الحالتين.
+  await tester.tap(find.text(
+      chat.isGroup ? 'معلومات المجموعة' : 'معلومات جهة الاتصال'));
   await _settle(tester);
 }
 
