@@ -1568,7 +1568,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     try {
       final both = await widget.repository
           .markReadWithCeiling(chatId: widget.chat.id, seq: target);
-      final int applied = both?.applied ??
+      int applied = both?.applied ??
           await widget.repository.markRead(chatId: widget.chat.id, seq: target);
       // سباق: `mark_read` بيرجّع الرقم اللي **قبل** أحدث رسالة (٨٢ والسقف
       // ٨٣) — فالشارة تفضل «١» لحد ما نداء تاني يجي. السقف اللي بنقارن
@@ -11734,22 +11734,10 @@ class _WhatsAppBubblePainter extends CustomPainter {
 
   static const double _tailRadius = 6;
 
-  /// نصف قطر باقي الزوايا.
-  ///
-  /// **اللي الكود بيعمله فعلاً:** أول فقاعة في المجموعة بتاخد زاوية ٦dp
-  /// على ناحية المرسل (`_tailRadius`) لما `tailSide != 0`، وباقي الزوايا
-  /// ١٢. يعني **فيه ذيل**، خلافًا للتعليق اللي كان هنا.
-  ///
-  /// التعليق القديم كان بيقول «مفيش ذيل: واتساب ٢٠٢٦ بيرسم فقاعة مستديرة
-  /// على كل الزوايا، والمستخدم طلب صريح مش عايز ذيل» — الكود ما بيعملش
-  /// كده. عبدالله طلب من زمان «مش عايز ذيل»، ولما اتسأل ٢٨ ديسمبر عن
-  /// شيله رد «لا»، والرد غامض (لا شيله / لا سيبه). فالقرار البصري
-  /// **مؤجل**، والسلوك متغيّرش على تخمين.
-  ///
-  /// دين تقني: ٤ أنصاف أقطار مختلفة في نفس المسار — ٤ (`bubbleTail` في
-  /// `design_tokens`)، ٦ (`_tailRadius` هنا)، ١٢ (`Corners.medium`)،
-  /// و١٨ (بقايا تعليقات). التنفيذ التاني في
-  /// `design/widgets/message_bubble.dart` بيستخدم ١٢ + ٤، وهنا ١٢ + ٦.
+  /// نصف قطر باقي الزوايا. **فيه ذيل فعلاً** (خلافًا للتعليق القديم):
+  /// أول فقاعة بالمجموعة بتاخد ٦dp على ناحية المرسل (`_tailRadius`)، والباقي ١٢.
+  /// قرار الذيل **مؤجل** (رد غامض من عبدالله ٢٨ ديسمبر) — مفيش تغيير على تخمين.
+  /// دين: ٤/٦/١٢/١٨ أنصاف أقطار في نفس المسار.
   static const double _radius = Corners.medium;
 
   @override
