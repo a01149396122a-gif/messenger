@@ -1805,6 +1805,26 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   ///
   /// الرفض الدائم منفصل عن الفشل القابل لإعادة المحاولة: الأول مالوش
   /// «حاول تاني»، فعدّه مع التاني كان بيعرض زرار مستحيل ينجح.
+  /// بيتشال أول إرسال ناجح: الرفض الدائم معناه «مش هينفع تبعتها» بسبب
+  /// حالته الحالية (مش عضو، محظور، حساب موقوف). لما الإرسال ينجح، السبب
+  /// ده مبقاش صحيح — والشريط كان بيفضل ظاهر للأبد لأن العناصر المرفوضة
+  /// بتفضل في الطابور ومش بتتحاول.
+  @override
+  Future<void> _clearStalePermanentRejections() async {
+    if (_permanentRejections.isEmpty) return;
+    final List<String> ids =
+        _permanentRejections.keys.toList(growable: false);
+    for (final String id in ids) {
+      await Outbox.instance.remove(id).catchError((Object _) {});
+    }
+    if (!mounted) return;
+    setState(() {
+      _permanentRejections.clear();
+      _outboxPermanent = 0;
+      _outboxPermanentReason = null;
+    });
+  }
+
   void _applyOutboxCounts(List<OutboxItem> items) {
     _outboxCount = items.where((e) => !e.failed).length;
     _outboxFailed =

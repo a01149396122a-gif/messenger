@@ -52,6 +52,16 @@ void main() {
       expect(text, contains('جرّب تاني'));
     });
 
+    // «السيرفر رجّع من غير خطأ بس الحالة ما اتغيّرتش» — العيب اللي كان
+    // بيخلي الشاشة تقول «تم» لعملية السيرفر رفضها.
+    test('عملية ما اتنفّذتش ليها نصها هي، مش النص العام', () {
+      expect(
+        groupActionErrorText(const MemberActionNotApplied()),
+        memberActionNotAppliedMessage,
+      );
+      expect(memberActionNotAppliedMessage, contains('ما نفّذش'));
+    });
+
     test('خطأ مش من السيرفر بيرجع نص عربي عام مش فراغ', () {
       final text = groupActionErrorText(StateError('boom'));
       expect(text.trim(), isNotEmpty);

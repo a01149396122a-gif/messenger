@@ -61,6 +61,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
   set _outboxCount(int value);
   /// clientMsgId → سبب الرفض الدائم (الشريط والفقاعة بيقروا منه).
   Map<String, String> get _permanentRejections;
+  Future<void> _clearStalePermanentRejections();
   List<ChatMessage> get _outgoing;
   Map<String, _PendingImage> get _pendingImages;
   Future<void> _persistFailedSend(
@@ -450,6 +451,11 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
         if (sent != null) _bySeq[sent.seq] = sent;
       });
+      // **إرسال نجح = الرفض الدائم القديم بقى كلام قديم.** عناصر الرفض
+      // الدائم بتفضل في الطابور للأبد (مش بتتحاول، ومفيش ليها «حاول
+      // تاني»)، فشريط «مش هينفع تبعتها» كان بيفضل فوق الشات حتى بعد ما
+      // الدور اتغيّر والإرسال بقى شغال.
+      unawaited(_clearStalePermanentRejections());
     } catch (e) {
       if (!mounted) return;
       if (e is TimeoutException || isOfflineError(e)) {

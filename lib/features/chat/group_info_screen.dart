@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
 import '../../data/saved_chat.dart';
+import '../../data/user_realtime.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
@@ -49,7 +50,24 @@ const String _unknownGroupError =
 /// رسالة المشرف الوحيد. ثابتة عشان التست يتحقق على نفس النص بالحرف.
 const String soleAdminMessage = 'انت المشرف الوحيد. عيّن مشرف تاني الأول.';
 
+/// السيرفر رجّع من غير خطأ، بس الحالة ما اتغيّرتش.
+///
+/// ده اللي بيحصل لما `remove_chat_member` / `set_member_role` يتنادوا على
+/// عضو اتشال من جهاز تاني، أو على دور مبقاش ليك صلاحية تغييره: الـRPC
+/// مابيرميش استثناء. من غير الفحص ده الشاشة كانت بتقول «تم» لعملية
+/// السيرفر رفضها — أخطر شكل: المستخدم بيفتكر إنه عمل حاجة وهي ما حصلتش.
+class MemberActionNotApplied implements Exception {
+  const MemberActionNotApplied();
+  @override
+  String toString() => 'MemberActionNotApplied';
+}
+
+/// النص اللي المستخدم بيشوفه لما العملية ما تتغيّرش على السيرفر.
+const String memberActionNotAppliedMessage =
+    'السيرفر ما نفّذش العملية — القايمة اتحدّثت. جرّب تاني.';
+
 String groupActionErrorText(Object error) {
+  if (error is MemberActionNotApplied) return memberActionNotAppliedMessage;
   if (error is PostgrestException) {
     final raw = error.message.trim();
     if (raw.isNotEmpty) {
@@ -396,6 +414,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   );
   bool _busy = false;
 
+  /// إشارة تغيير المحادثة من الـrealtime (نفس المصدر اللي الشات والقايمة
+  /// بيسمعوا منه). الشاشة كانت بتقرا مرة واحدة عند الفتح، فكل حاجة
+  /// بتتغيّر من برّاها كانت بتفضل بايتة لحد ما تخرج وتدخل تاني.
+  StreamSubscription<Map<String, dynamic>>? _chatChangeSub;
+
+  /// خطأ إجراء إداري — بانر مؤقت **جوه الشاشة**.
+  ///
+  /// قبل كده كان SnackBar على `ScaffoldMessenger.of(context)`، وده مسنجر
+  /// التطبيق كله: الرسالة كانت بتفضل معروضة بعد الخروج، فوق الشات وفوق
+  /// قايمة المحادثات، ٨ ثواني ومعاها زر «جرّب تاني».
+  String? _actionError;
+  VoidCallback? _actionErrorRetry;
+  Timer? _actionErrorTimer;
+  static const Duration _actionErrorLifetime = Duration(seconds: 6);
+
   /// قفل الدردشة وإمكانية رؤية الوسائط — كانوا في شاشة «معلومات المحادثة»
   /// التانية بس، فلما المجموعة بقى ليها شاشة واحدة كانوا بيضيعوا.
   bool _locked = false;
@@ -476,6 +509,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   @override
   void dispose() {
+    unawaited(_chatChangeSub?.cancel());
+    _chatChangeSub = null;
+    _actionErrorTimer?.cancel();
+    _actionErrorTimer = null;
     _memberSearch.dispose();
     _descriptionEdit.dispose();
     _memberAdd.dispose();
@@ -486,6 +523,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   void initState() {
     super.initState();
     unawaited(_refreshChat());
+    // الشاشة كانت بتقرا المحادثة مرة واحدة عند الفتح: الوصف والأعضاء
+    // والأدوار والعدد كلهم بيفضلوا على القديم لحد ما تخرج وتدخل تاني —
+    // الصورة بس كانت بتتحدّث لأن ليها مسار لوحدها.
+    _chatChangeSub = UserRealtime.instance.chatChanges.listen((event) {
+      final Object? id = event['chat_id'];
+      if (id is! String || id != _chat.id) return;
+      unawaited(_refreshChat());
+      if (_chat.isGroup && !_saved) unawaited(_loadDescription());
+    });
     unawaited(_loadFlags());
     // المحفوظات مش مجموعة: الوصف ورابط الدعوة وتسليم الملكية والحذف
     // الجماعي مالهمش وجود فيها، فمفيش أي نداء سيرفر ليهم على الشاشة دي.
@@ -719,6 +765,32 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _showActionError(String text, {VoidCallback? onRetry}) {
+    if (!mounted) return;
+    _actionErrorTimer?.cancel();
+    setState(() {
+      _actionError = text;
+      _actionErrorRetry = onRetry;
+    });
+    _actionErrorTimer = Timer(_actionErrorLifetime, () {
+      if (!mounted) return;
+      setState(() {
+        _actionError = null;
+        _actionErrorRetry = null;
+      });
+    });
+  }
+
+  void _clearActionError() {
+    _actionErrorTimer?.cancel();
+    _actionErrorTimer = null;
+    if (_actionError == null) return;
+    setState(() {
+      _actionError = null;
+      _actionErrorRetry = null;
+    });
+  }
+
   String _nameOf(ChatMemberInfo m) =>
       m.displayName.isEmpty ? m.username : m.displayName;
 
@@ -936,61 +1008,52 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      final ChatRole? newRole =
+          action == 'remove' ? null : roleFromString(action);
       if (action == 'remove') {
         // سطر تشخيصي: لو مفيش طلب شبكة، اللوج ده هيقول آخر خطوة وصلها.
         debugPrint(
             'memberAction: removeMember ${member.userId} في ${_chat.id}');
         await widget.repository
             .removeMember(chatId: _chat.id, uid: member.userId);
-        if (!mounted) return;
-        setState(() {
-          _members = _members
-              .where((m) => m.userId != member.userId)
-              .toList(growable: false);
-        });
       } else {
-        final role = roleFromString(action);
         await widget.repository.setMemberRole(
           chatId: _chat.id,
           uid: member.userId,
-          role: role,
+          role: newRole!,
         );
-        if (!mounted) return;
+      }
+      if (!mounted) return;
+      // **قراءة بعد التنفيذ**: الـRPC بيرجع من غير خطأ حتى لو مفيش صف
+      // اتغيّر (العضو اتشال من جهاز تاني، أو الدور بقى مش من صلاحيتك).
+      // القايمة اللي على الشاشة بايتة، فالشاشة كانت بتقول «تم» والنتيجة
+      // على السيرفر حاجة تانية خالص.
+      final ChatSummary? after = await widget.repository.loadChat(_chat.id);
+      if (!mounted) return;
+      if (after != null) {
         setState(() {
-          final index = _members.indexWhere((m) => m.userId == member.userId);
-          if (index >= 0) {
-            _members[index] = ChatMemberInfo(
-              userId: member.userId,
-              role: role,
-              username: member.username,
-              displayName: member.displayName,
-              lastReadSeq: member.lastReadSeq,
-              avatarUrl: member.avatarUrl,
-            );
-          }
+          _chat = after;
+          _members = List<ChatMemberInfo>.from(after.members);
         });
       }
+      final bool applied = after != null &&
+          (action == 'remove'
+              ? !after.members.any((m) => m.userId == member.userId)
+              : after.members.any(
+                  (m) => m.userId == member.userId && m.role == newRole));
+      if (!applied) throw const MemberActionNotApplied();
       // مش بنستنى الكتابة على الديسك: تحديث الكاش مش جزء من العملية،
       // والمستخدم مش لازم يستنى الـisolate عشان يشوف «تم».
       unawaited(_cacheMembers());
+      _clearActionError();
       _toast('تم');
     } catch (e) {
       debugPrint('memberAction($action) فشل: $e');
       if (!mounted) return;
-      final text = _errorText(e);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(text),
-            duration: const Duration(
-                seconds: 8), // design-lint: ok (مؤقت أو مهلة، مش حركة)
-            action: SnackBarAction(
-              label: 'جرّب تاني',
-              onPressed: () => _runMemberCall(action, member),
-            ),
-          ),
-        );
+      _showActionError(
+        _errorText(e),
+        onRetry: () => _runMemberCall(action, member),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1097,6 +1160,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         length: _saved ? 2 : GroupTabsMetrics.tabCount,
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => <Widget>[
+            if (_actionError != null)
+              SliverToBoxAdapter(child: _actionErrorBanner(_actionError!)),
             SliverToBoxAdapter(child: _profileHeader(title)),
             SliverPersistentHeader(
               pinned: true,
@@ -1149,6 +1214,53 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// هيدر الشاشة: صورة ٨٦، الاسم ١٧sp، «مجموعة · ١٠ أعضاء» ١٤sp،
   /// بعدها الوصف أو لينك «ضيف وصف للمجموعة» الأخضر، وبعدهم دواير
   /// الوسائط/البحث ٤٤ بمسافة ٦٢ من مركز لمركز.
+  Widget _actionErrorBanner(String text) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u8,
+        Space.u16,
+        0,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u12,
+          Space.u8,
+          Space.u8,
+          Space.u8,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.danger.withValues(alpha: Opacities.a12),
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.error_outline_rounded,
+                size: Sizes.iconSm, color: context.colors.danger),
+            const SizedBox(width: Space.u8),
+            Expanded(
+              child: Text(
+                text,
+                style: context.typography.subtitle
+                    .copyWith(color: context.colors.danger),
+              ),
+            ),
+            if (_actionErrorRetry != null)
+              TextButton(
+                onPressed: () {
+                  final VoidCallback? retry = _actionErrorRetry;
+                  _clearActionError();
+                  retry?.call();
+                },
+                child: const Text('جرّب تاني'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _profileHeader(String title) {
     final description = _description?.trim();
     final hasDescription = (description ?? '').isNotEmpty;
