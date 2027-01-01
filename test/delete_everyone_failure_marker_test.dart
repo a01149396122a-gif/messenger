@@ -139,19 +139,22 @@ void main() {
     expect(find.text('هتتحذف'), findsOneWidget);
   });
 
-  testWidgets('الضغطة المطوّلة بعد الفشل بتعيد المحاولة', (tester) async {
+  testWidgets('الدوس على العلامة بعد الفشل بيعيد المحاولة', (tester) async {
     final repo = repoWithMessage()..error = Exception('network down');
     await openChat(tester, repo);
     await deleteForEveryoneFromMenu(tester);
     expect(deleteCalls(repo), 1);
 
     // لسه فاشل: نفس النداء تاني، والعلامة تفضل واحدة (مش بتتكرر).
+    // المحاولة التانية من **الدوس على العلامة نفسها**
+    // (`_deleteFailedMark` → `_retryDeleteForEveryone`)؛ الضغطة المطوّلة
+    // على الرسالة بقت تفتح القائمة العادية زي أي رسالة.
     await waitToastAway(tester);
-    await tester.longPress(find.text('هتتحذف').first);
+    await tester.tap(find.text(kMark));
     await pumpSteps(tester, 30);
 
     expect(deleteCalls(repo), 2,
-        reason: 'الضغطة المطوّلة ما حاولتش تاني — المستخدم لسه عالق');
+        reason: 'الدوس على العلامة ما حاولش تاني — المستخدم لسه عالق');
     expect(find.text(kMark), findsOneWidget,
         reason: 'العلامة اتكررت أو اختفت بعد محاولة فاشلة تانية');
     expect(find.text('هتتحذف'), findsOneWidget);
