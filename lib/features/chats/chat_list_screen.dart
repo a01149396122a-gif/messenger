@@ -3642,7 +3642,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final bool read = tick == ChatLastMessageTick.read;
     // نفس لون علامات الشات: أزرق لما تتقري، ورمادي فاتح قبل كده.
     final Color color =
-        read ? context.colors.primary : context.colors.textTertiary;
+        read ? context.colors.primary : context.colors.textSecondary;
     return Row(
       mainAxisSize: MainAxisSize.max,
       children: <Widget>[
