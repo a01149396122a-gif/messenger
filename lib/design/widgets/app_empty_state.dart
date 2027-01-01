@@ -120,9 +120,11 @@ class _AppEmptyStateState extends State<AppEmptyState> {
             ),
             if (actionLabel != null && widget.onAction != null) ...<Widget>[
               const SizedBox(height: Space.u24),
+              // النص بيتغيّر بدل مؤشر التحميل: `loading` بيحط سبينر مكان
+              // المحتوى، وساعتها «بيجرّب…» مش بيبان خالص. المطلوب: الزرار
+              // يتقفل **و** يقول «بيجرّب…».
               AppFilledButton(
                 onPressed: _busy ? null : () => unawaited(_run()),
-                loading: _busy,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
                   backgroundColor: colors.accentGold,
