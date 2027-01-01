@@ -44,11 +44,14 @@ def main() -> int:
     if not live_path.exists():
         print(f"::error::مفيش ملف دوال حيّة: {live_path}")
         return 2
+    # كل ملفات SQL في supabase/ — مش `patch_*.sql` بس: مخطط الأساس
+    # (`000a_schema.sql`) بيعرّف دوال أساسية زي `chat_role` و`is_verified`،
+    # والاقتصار على الباتشات كان بيطلعها «ناقصة» وهي موجودة.
     patches = []
-    for path in sorted(sql_dir.glob("patch_*.sql")):
+    for path in sorted(sql_dir.glob("*.sql")):
         patches.append((path.name, normalize(path.read_text(encoding="utf-8"))))
     if not patches:
-        print(f"::error::مفيش ملفات patch_*.sql في {sql_dir}")
+        print(f"::error::مفيش ملفات SQL في {sql_dir}")
         return 2
 
     rows = []
