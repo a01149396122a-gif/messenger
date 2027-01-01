@@ -198,6 +198,20 @@ void main() {
             // أي `RenderFlex overflowed` بيطلع كاستثناء في الاختبار.
             expect(tester.takeException(), isNull);
 
+            // النص نفسه بيتقص؟ `didExceedMaxLines` هي العلامة الحقيقية
+            // إن الاسم اترسم مقصوص — مش شكل الخانة.
+            for (final String name in <String>['سارة', 'عمر', 'حالتي']) {
+              final Finder f = find.text(name);
+              if (f.evaluate().isEmpty) continue;
+              final RenderParagraph para =
+                  tester.renderObject<RenderParagraph>(f.first);
+              expect(
+                para.didExceedMaxLines,
+                isFalse,
+                reason: 'اسم «$name» اترسم مقصوص (didExceedMaxLines)',
+              );
+            }
+
             // كل اسم تحت حلقة لازم يقع جوّه خانته: اللقطة بتوريه مقصوص
             // من تحت لما الخانة تبقى أقصر من النص.
             for (final Element el in find
