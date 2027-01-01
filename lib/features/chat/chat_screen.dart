@@ -10928,6 +10928,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       await _loadFlags();
       if (!mounted) return;
       _toast(archived ? 'رجعت للقايمة' : 'اتقفلت — هتلاقيها في المؤرشفة');
+      // «رجعت للقايمة» توست بيوعد برجوع: قبل كده كان بيفضل واقف جوه الشات
+      // والمستخدم يفتكر إن الفعل فشل. الإرجاع للمؤرشفة معناه إنك خلصت من
+      // المحادثة دي، فبنقفل الشات.
+      if (archived) Navigator.of(context).maybePop();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }

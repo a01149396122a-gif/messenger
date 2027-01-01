@@ -2275,6 +2275,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       }));
       unawaited(_loadDrafts());
       unawaited(_loadBlocked());
+      // **الرايات كمان.** الأرشفة/إلغاء الأرشفة من جوه الشات بيغيّر حالة
+      // الأرشفة، ومن غير إعادة القراءة دي القايمة كانت تفضل شايفة المحادثة
+      // في «المؤرشفة» بعد ما السيرفر رجّع 200 — والفلتر بيمشي على `_flags`.
+      // `loadChatFlags` هي نفس اللي `_load` بيستخدمها، من غير تحميل القايمة.
+      unawaited(_reloadFlagsOnly());
     });
   }
 
@@ -2286,6 +2291,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// ولو الصف ما اتغيّرش خالص، مفيش setState أصلًا: صفر إعادة بناء.
   /// مؤقّت إعادة قراءة صف واحد بعد الرجوع من شات.
   Timer? _rowRefreshRetry;
+
+  /// بيعيد قراءة رايات المحادثات بس (كتم/تثبيت/أرشفة) — من غير تحميل
+  /// القايمة كلها. بتتنادى بعد الرجوع من شات لأن الأرشفة بتتغيّر من جواه.
+  Future<void> _reloadFlagsOnly() async {
+    try {
+      final Map<String, ChatFlags> flags =
+          await widget.repository.loadChatFlags();
+      if (!mounted) return;
+      setState(() => _flags = flags);
+      NotificationService.instance.setMutedChats(
+        flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
+      );
+    } catch (_) {
+      // فشل قراءة الرايات مش سبب لتعطيل القايمة — القايمة معروضة بالفعل.
+    }
+  }
 
   Future<void> _refreshChatAfterOpen(String chatId, {bool retry = true}) async {
     final current = _chats;
@@ -3997,12 +4018,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
           if (_tab == 0 && (_showArchived || _archivedCount > 0))
             AppHeaderAction(
-              icon: _showArchived
-                  ? Icons.unarchive_outlined
-                  : Icons.archive_outlined,
-              // نفس صياغة بند القائمة («رجّعها للقايمة») عشان الواجهة ما
-              // تقولش نفس الفعل بصيغتين مختلفتين.
-              tooltip: _showArchived ? 'رجّعها للقايمة' : 'المؤرشفة',
+              // **أيقونة رجوع، مش إلغاء أرشفة.** الزرار ده بيقلب العرض بين
+              // القايمة والأرشيف — مش بيرجّع محادثة. أيقونة `unarchive`
+              // ونص «رجّعها للقايمة» كانوا بيوعدوا بفعل تاني خالص.
+              icon: _showArchived ? Icons.arrow_forward : Icons.archive_outlined,
+              tooltip: _showArchived ? 'رجوع' : 'المؤرشفة',
               onPressed: () => setState(() => _showArchived = !_showArchived),
             ),
           // بديل الزر العائم في الأفقي: نفس الفعل، في الهيدر، من غير ما
