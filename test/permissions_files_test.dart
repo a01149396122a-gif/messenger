@@ -59,11 +59,13 @@ void main() {
   });
 
   group('حد المرفق', () {
-    test('الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠', () {
-      expect(MediaService.maxUploadBytes, 200 * 1024 * 1024);
-      expect(MediaService.maxUploadMb, 200);
-      expect(MediaService.limitFor(mime: 'image/jpeg'), 200 * 1024 * 1024);
-      expect(MediaService.limitFor(mime: 'image/gif'), 200 * 1024 * 1024);
+    // السقف اتوحّد على السيرفر: `media_limits.ts:15` `IMAGE_MAX = 15MB`.
+    // الرقم القديم (٢٠٠) كان عميل بس، والسيرفر كان بيرفض ٤١٣ بعد الرفع.
+    test('الصورة ١٥ ميجا والفيديو ١٥٠', () {
+      expect(MediaService.maxUploadBytes, 150 * 1024 * 1024);
+      expect(MediaService.maxUploadMb, 150);
+      expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.imageMaxBytes);
+      expect(MediaService.limitFor(mime: 'image/gif'), MediaService.imageMaxBytes);
       // الصوت والمستند على حدود السيرفر، مش على سقف الصورة.
       expect(MediaService.limitFor(mime: 'application/pdf'),
           MediaService.docMaxBytes);
@@ -77,7 +79,8 @@ void main() {
       final message = MediaService.permanentUploadMessage(
         MediaTooLarge(200 * 1024 * 1024),
       );
-      expect(message.contains('٢٠٠'), isTrue, reason: message);
+      // حد غير معروف للخطأ = أوسع سقف معروف (الفيديو ١٥٠)، مش رقم مخترع.
+      expect(message.contains('١٥٠'), isTrue, reason: message);
       expect(message.contains('١٠ ميجا'), isFalse, reason: message);
     });
 

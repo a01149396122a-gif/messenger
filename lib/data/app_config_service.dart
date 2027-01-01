@@ -163,7 +163,7 @@ class AppConfigService {
     // فيه (نسخة مفروضة، حجم، بصمة) مالوش أي أثر. بنمنع الطلب أصلًا من غير
     // جلسة، وبنرجّع null عشان الـfeed يكمّل لوحده.
     if (!_session) {
-      debugPrint('app_config: مفيش جلسة — مش بنبعت الطلب (كان هيرجع 401)');
+      debugPrint('app_config: مفيش جلسة — مش بنبعت الطلب (كان هيرجع 401)'); // numerals-lint: ok (سطر لوج)
       return null;
     }
     // تشخيص مباشر للدور اللي الطلب بيمشي بيه: `authenticated` معناه أي

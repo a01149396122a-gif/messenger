@@ -112,7 +112,7 @@ class _BusinessProfileEditScreenState extends State<BusinessProfileEditScreen> {
     }
     final String phone = _phone.text.trim();
     if (phone.isNotEmpty && !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
-      _toast('الرقم لازم يكون بصيغة دولية: +20…');
+      _toast('الرقم لازم يكون بصيغة دولية: +20…'); // numerals-lint: ok (صيغة دولية)
       return;
     }
     final String hours = _hours.text.trim();

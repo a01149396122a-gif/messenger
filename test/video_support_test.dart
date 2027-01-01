@@ -62,12 +62,16 @@ void main() {
   });
 
   group('حد الحجم', () {
-    test('الصورة ٢٠٠ والفيديو ١٥٠', () {
+    // التست كان بيقول «الصورة ٢٠٠» — ده كان رقم العميل القديم، والسيرفر
+    // عمره ما قبله: `supabase/functions/_shared/media_limits.ts:15`
+    // `IMAGE_MAX = 15 * MB`. الرقم اتوحّد على السيرفر (media_service.dart:227).
+    test('الصورة ١٥ والفيديو ١٥٠', () {
       expect(VideoMedia.maxBytes, 150 * 1024 * 1024);
-      expect(MediaService.maxUploadBytes, 200 * 1024 * 1024);
+      // أوسع سقف معروف = سقف الفيديو؛ بيطبق على أي نوع مش متخصص.
+      expect(MediaService.maxUploadBytes, 150 * 1024 * 1024);
       expect(MediaService.limitFor(mime: 'video/mp4'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'video/quicktime'), VideoMedia.maxBytes);
-      expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.maxUploadBytes);
+      expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.imageMaxBytes);
       expect(MediaService.limitFor(mime: 'image/gif'), MediaService.maxUploadBytes);
       expect(MediaService.limitFor(mime: 'application/pdf'),
           MediaService.docMaxBytes);
@@ -171,13 +175,15 @@ void main() {
     });
 
     test('فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح', () {
-      // سقف الفيديو ١٥٠ وسقف الصورة ٢٠٠: نفس الحجم بيفرق بين النوعين.
-      const size = 151 * 1024 * 1024;
+      // سقف الفيديو ١٥٠ وسقف الصورة ١٥: الفيديو الكبير بيعدي، والصورة لأ.
+      const int size = 151 * 1024 * 1024;
       expect(size > MediaService.limitFor(mime: 'video/mp4'), isTrue);
-      expect(size > MediaService.limitFor(mime: 'image/jpeg'), isFalse,
-          reason: '١٥١ ميجا صورة مسموحة — السقف بقى ٢٠٠');
-      expect(201 * 1024 * 1024 > MediaService.limitFor(mime: 'image/jpeg'),
-          isTrue);
+      expect(size > MediaService.limitFor(mime: 'image/jpeg'), isTrue,
+          reason: 'صورة ١٥١ ميجا مش مسموحة — السقف ١٥');
+      const int image = 16 * 1024 * 1024;
+      expect(image > MediaService.limitFor(mime: 'image/jpeg'), isTrue);
+      expect(image > MediaService.limitFor(mime: 'video/mp4'), isFalse,
+          reason: 'فيديو ١٦ ميجا مسموح — السقف ١٥٠');
     });
   });
 

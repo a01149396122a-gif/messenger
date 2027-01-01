@@ -78,7 +78,7 @@ class VoicePreviewPage extends StatelessWidget {
               speed: 1,
             ),
             const SizedBox(height: Space.u14),
-            _label(context, 'واردة - تشغيل ٧٥٪ + سرعة 1.5'),
+            _label(context, 'واردة - تشغيل ٧٥٪ + سرعة ١.٥'),
             _row(
               context,
               seconds: 10,

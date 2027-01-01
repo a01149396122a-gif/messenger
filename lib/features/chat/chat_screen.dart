@@ -7161,7 +7161,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
     final PickedMedia media = PickedMedia(
       file: recorded.file,
-      name: 'فيديو_$stamp.mp4',
+      name: 'فيديو_$stamp.mp4', // numerals-lint: ok (اسم ملف)
       mime: 'video/mp4',
       size: size,
       isVideo: true,
