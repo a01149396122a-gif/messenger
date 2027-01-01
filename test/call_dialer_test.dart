@@ -75,6 +75,25 @@ void main() {
     expect(find.text('12'), findsNothing);
   });
 
+  testWidgets('الضغط المطول على «امسح» بيمسح الرقم كله', (WidgetTester tester) async {
+    await _pump(tester);
+    for (final String d in <String>['1', '2', '3', '4']) {
+      await tester.tap(find.text(d));
+    }
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('dialpad-display'))).data,
+      '1234',
+    );
+    await tester.longPress(find.byTooltip('امسح'));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('dialpad-display'))).data,
+      isEmpty,
+      reason: 'الضغط المطول على المسح بيمسح الكل زي واتساب',
+    );
+  });
+
   testWidgets('الضغط المطول على 0 بيكتب +', (WidgetTester tester) async {
     await _pump(tester);
     await tester.longPress(find.text('0'));
