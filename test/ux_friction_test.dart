@@ -116,9 +116,14 @@ void main() {
     expect(find.text('مجموعة جديدة'), findsWidgets);
     expect(find.text('اسم أو @يوزرنيم'), findsOneWidget);
 
-    // مفيش أعضاء: زرار «التالي» مقفول، ومفيش أي إنشاء بيحصل.
-    final next = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(next.onPressed, isNull);
+    // مفيش أعضاء: دايرة «التالي» معطّلة (`new-group-next`)، وخطوة الاسم
+    // اللي فيها «إنشاء» مش بتفتح، فمفيش أي إنشاء بيحصل. الزرار بقى دايرة
+    // زي واتساب (`new_group_screen.dart:_nextBar`) مش `FilledButton`.
+    final InkWell next =
+        tester.widget<InkWell>(find.byKey(const Key('new-group-next')));
+    expect(next.onTap, isNull, reason: '«التالي» معطّل من غير أعضاء');
+    expect(find.text('إنشاء'), findsNothing,
+        reason: 'خطوة الاسم مش بتفتح من غير أعضاء');
     expect(
       repo.calls.where((c) => c.startsWith('createGroupChat:')).length,
       groupsBefore,
