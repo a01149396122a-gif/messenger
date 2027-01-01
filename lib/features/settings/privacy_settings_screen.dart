@@ -74,19 +74,26 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     if (mounted) await _loadBlockedCount();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     // المحاولة التانية لازم تبان: بنرجّع السكيلتون عشان المستخدم يشوف إن
     // فيه حاجة بتحصل، والزرار بيتقفل (شوف `onPressed` تحت).
     if (_loadFailed && mounted) setState(() => _loading = true);
     try {
-      final settings = await widget.repository.loadPrivacySettings();
+      // `forceRefresh` في المحاولة التانية: لازم تقرا من السيرفر مش من
+      // لقطة الإقلاع. من غيره الضغط كان بيرجع لنفس اللقطة اللي فشلت —
+      // صفر طلبات ونفس الفشل، وده اللي الفحص قاسه.
+      final settings =
+          await widget.repository.loadPrivacySettings(forceRefresh: forceRefresh);
       if (!mounted) return;
       setState(() {
         _privacy = settings;
         _loading = false;
         _loadFailed = false;
       });
-    } catch (_) {
+    } catch (error) {
+      // السبب بيتطبع: الشاشة كانت بتقول «محمّلتش» من غير أي أثر يقول ليه،
+      // والفحص قاس صفر طلبات وماكانش قادر يعرف السبب.
+      debugPrint('[privacy] load failed: $error');
       if (mounted)
         setState(() {
           _loading = false;
@@ -253,7 +260,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           // مفيش مؤشر، مفيش قفل، ومفيش أي علامة إن فيه محاولة
                           // شغالة — فالفحص داس مرتين وحسبه ميت. بقى بيدخل
                           // حالة `_loading` (سكيلتون) وبيتقفل وهو بيجرّب.
-                          onPressed: _loading ? null : _load,
+                          onPressed: _loading
+                              ? null
+                              : () => _load(forceRefresh: true),
                           child: Text(_loading
                               ? 'بيجرّب…'
                               : 'الخصوصية محمّلتش. جرّب تاني')))

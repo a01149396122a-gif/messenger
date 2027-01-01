@@ -1360,8 +1360,9 @@ class FakeRepository implements ChatRepository {
   final Map<String, String?> abouts = <String, String?>{};
 
   @override
-  Future<PrivacySettings> loadPrivacySettings() async {
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false}) async {
     calls.add('loadPrivacySettings');
+    if (forceRefresh) calls.add('loadPrivacySettings:force');
     return privacy;
   }
 

@@ -230,7 +230,10 @@ abstract class ChatRepository {
 
   // ---------- الخصوصية والإعدادات ----------
   /// إعدادات الخصوصية بتاعتي (صف `privacy_settings`).
-  Future<PrivacySettings> loadPrivacySettings();
+  /// [forceRefresh] بيتخطى لقطة الإقلاع (`boot_extras`) ويقرا من السيرفر.
+  /// زرار «جرّب تاني» بيستخدمه: المحاولة التانية لازم تقرا تاني، مش ترجع
+  /// لنفس اللقطة اللي فشلت.
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false});
 
   /// حفظ إعدادات الخصوصية. الفرض الحقيقي على السيرفر (RLS + can_see)،
   /// فالحفظ هنا مش بيغيّر حاجة في الواجهة بس.

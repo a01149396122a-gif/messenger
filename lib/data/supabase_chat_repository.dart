@@ -1376,13 +1376,18 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   }
 
   @override
-  Future<PrivacySettings> loadPrivacySettings() async {
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false}) async {
     // بنخزّن «آخر ظهور» محليًا عشان نطبق التبادل في العرض (شوف
     // PrivacyPresenceCache).
 
     final me = await _requireUid();
+    // **زرار «جرّب تاني» بيتخطى اللقطة.** لقطة الإقلاع بتتحفظ للجلسة
+    // كلها، فلو الشاشة فشلت وهي بتقرا منها، المحاولة التانية كانت بترجع
+    // لنفس اللقطة تاني — من غير أي طلب شبكة، والنتيجة نفس الفشل للأبد
+    // لحد reload كامل. ده اللي الفحص شافه: صفر طلبات والجلسة سليمة.
+    if (forceRefresh) _invalidateBootExtras();
     // لقطة الإقلاع فيها صف الخصوصية بتاعي: بتشيل قراءة رابعة من الإقلاع.
-    final extras = await _bootExtrasOnce();
+    final extras = forceRefresh ? null : await _bootExtrasOnce();
     final cached = extras?['privacy'];
     if (cached is Map && cached.isNotEmpty) {
       final settings = PrivacySettings.fromMap(Map<String, dynamic>.from(cached));
