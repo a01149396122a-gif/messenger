@@ -10,3 +10,4 @@ patch_182_delivery_on_push agent=audit branch=audit/prod-readiness date=2026-12-
 patch_183_delivery_on_outbox agent=audit branch=audit/prod-readiness date=2026-12-30
 patch_184_business_profiles_anon agent=audit branch=audit/prod-readiness date=2026-12-31
 patch_185_status_duration_90s agent=audit branch=audit/status-90s-and-viewer-canvas date=2026-12-31
+patch_204_hardening_revoke_public_functions agent=audit branch=audit/prod-readiness date=2027-01-01
