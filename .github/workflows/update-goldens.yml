@@ -38,7 +38,7 @@ jobs:
         with:
           # نفس نسخة بوابة الاختبارات (test.yml): نسخة تانية بتطلع صور
           # مختلفة والبوابة بتفشل على أي جهاز.
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: 'stable'
           cache: true
 

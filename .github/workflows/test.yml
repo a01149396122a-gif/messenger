@@ -131,7 +131,7 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: stable
           cache: true
       - run: flutter pub get
@@ -175,7 +175,7 @@ jobs:
           fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: stable
           cache: true
       - run: flutter pub get
@@ -285,7 +285,7 @@ jobs:
           fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: stable
           cache: true
       - run: flutter pub get
