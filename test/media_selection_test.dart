@@ -133,6 +133,14 @@ void main() {
     await tester.tap(find.byTooltip('حذف'));
     await tester.pumpAndSettle();
 
+    // **بقى فيه تأكيد قبل الحذف الجماعي** (media_gallery_screen.dart:318):
+    // «حذف للجميع» بيتنفّذ فورًا ومفيش تراجع، فتحديد غلطة واحدة كان بيشيل
+    // صور من عند كل اللي في المحادثة. التست كان بيفترض حذف على الطول.
+    expect(find.text('حذف للجميع'), findsOneWidget,
+        reason: 'لازم يسأل الأول');
+    await tester.tap(find.text('حذف'));
+    await tester.pumpAndSettle();
+
     expect(repo.calls.where((c) => c.startsWith('deleteMessage')).length, 1);
     expect(find.text('جميع الوسائط'), findsOneWidget);
   });

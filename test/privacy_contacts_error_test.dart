@@ -34,6 +34,7 @@ void main() {
       findsNothing,
       reason: 'نص Postgres الخام مش المفروض يوصل للمستخدم',
     );
-    expect(find.textContaining('التغيير متحفظش'), findsOneWidget);
+    // التصنيف بقى أدق: خطأ 23505 = مكرر، مش «التغيير متحفظش» العام.
+    expect(find.textContaining('مضاف بالفعل'), findsOneWidget);
   });
 }
