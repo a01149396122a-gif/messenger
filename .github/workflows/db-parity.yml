@@ -1,0 +1,56 @@
+name: db parity (live vs repo)
+
+# حارس ضد اللي حصل ٣ مرات في ليلة واحدة: حاجة متطبّقة على القاعدة الحيّة
+# ومش موجودة في الفرع (أو العكس). الفرع لازم يبقى مصدر الحقيقة؛ لو القاعدة
+# فيها دالة مش في الريبو، ده بيضيع أول ما حد يعيد بناء البيئة.
+#
+# أسبوعي + يدوي، مش على كل push: بيسحب كل دوال public من القاعدة.
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: السر موجود؟
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::السر SUPABASE_DB_URL مش موجود في الريبو — الحارس مش قادر يتصل."
+            exit 1
+          fi
+
+      - name: سحب دوال public من القاعدة الحيّة
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          # `prosrc` هو الجسم بس (من غير التوقيع و`create or replace`)،
+          # ومطبَّع بمسافة واحدة لأن الجسم الحيّ بيرجع بمسافات مختلفة.
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -t -F $'\t' -c "
+            select p.proname,
+                   regexp_replace(p.prosrc, '\s+', ' ', 'g')
+            from pg_proc p
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+            order by p.proname" > /tmp/live.tsv
+          echo "دوال اتحادت: $(wc -l < /tmp/live.tsv)"
+
+      - name: قارن بملفات supabase/patch_*.sql
+        run: python3 tool/db_parity.py /tmp/live.tsv supabase/
+
+      - name: التقرير في ملخص التشغيل
+        if: always()
+        run: |
+          if [ -f /tmp/live.tsv ]; then
+            echo "### دوال public على القاعدة: $(wc -l < /tmp/live.tsv)" >> "$GITHUB_STEP_SUMMARY"
+          fi
