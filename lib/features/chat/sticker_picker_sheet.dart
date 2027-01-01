@@ -1458,6 +1458,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             ),
       ];
     });
+    // تأكيد: الإضافة كانت بتنجح في صمت — الحزمة الهدف بتتغير في مكان
+    // تاني في الشيت، فالمستخدم مش شايف إن حاجة حصلت أصلًا.
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('اتضاف لحزمة «${target.name}»')),
+    );
   }
 
   Future<void> _editSticker(StickerPack pack, StickerItem sticker) async {
