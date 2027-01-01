@@ -114,8 +114,8 @@ void main() {
         t.widget<ChatCircleAction>(find.byKey(_actionKey));
     expect(action().onPressed, isNotNull);
     final Size micSize = t.getSize(find.byKey(_actionKey));
-    expect(micSize.width, 44);
-    expect(micSize.height, 44);
+    expect(micSize.width, Sizes.touchTargetMin);
+    expect(micSize.height, Sizes.touchTargetMin);
 
     controller.text = 'أ';
     await t.pump();

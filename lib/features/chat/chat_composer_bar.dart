@@ -43,8 +43,11 @@ bool enterSendsEnabled({required bool webDefault}) =>
 /// (١) `width < 360` خلّى شاشة ٣٦٠ بالظبط تاخد قواعد الواسع فطلعت أضيق من
 /// ٣٢٠. (٢) على ٤١٢ كان الحقل ١٠٩px مقابل ١٢٨px على ٣٦٠ — شاشة أكبر بحقل
 /// أضيق. دلوقتي مقاس واحد للكل: الحقل بيكبر مع الشاشة، مش بيصغر. الزرار
-/// ٤٤ (منطقة لمس مريحة) والأيقونة جواه ٢٠، فالشكل بيصغر واللمس لأ.
-const double _composerButton = 44;
+/// ٤٨ = `Sizes.touchTargetMin` والأيقونة جواه ٢٠، فالشكل بيصغر واللمس لأ.
+/// كان ٤٤ (تحت الحد الأدنى في نظام التصميم): اللمس أصغر من ٤٨ مخالفة،
+/// مش ذوق. اللي كان بيمنع ٤٨ زمان إنه على ٣٢٠ كان بيسيب للحقل ~٦٦px —
+/// الحقل بقى بيكبر مع الشاشة من ساعتها، والمقاس هنا ثابت مش متدرّج.
+const double _composerButton = Sizes.touchTargetMin;
 const double _composerGlyph = 20;
 
 class ChatComposerBar extends StatelessWidget {
