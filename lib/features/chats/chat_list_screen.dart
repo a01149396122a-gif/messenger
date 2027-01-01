@@ -3639,15 +3639,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     ChatLastMessageTick tick,
     int unread,
   ) {
+    // زي واتساب: ✓ واحدة = اتبعتت · ✓✓ رمادي = اتوصلت · ✓✓ أزرق = اتقريت.
+    final bool doubleTick = tick == ChatLastMessageTick.read ||
+        tick == ChatLastMessageTick.delivered;
     final bool read = tick == ChatLastMessageTick.read;
-    // نفس لون علامات الشات: أزرق لما تتقري، ورمادي فاتح قبل كده.
     final Color color =
         read ? context.colors.primary : context.colors.textSecondary;
     return Row(
       mainAxisSize: MainAxisSize.max,
       children: <Widget>[
         Icon(
-          read ? Icons.done_all_rounded : Icons.done_rounded,
+          doubleTick ? Icons.done_all_rounded : Icons.done_rounded,
           size: Sizes.iconSm,
           color: color,
         ),
