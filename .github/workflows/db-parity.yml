@@ -51,6 +51,14 @@ jobs:
             from pg_proc p
             join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public'
+              -- دوال الإضافات (pg_trgm مثلًا) مش بتاعتنا: مش متعرّفة في
+              -- الريبو ومالهاش لازمة، وكانت بتطلع ٢٦ «ناقصة» كاذبة.
+              and not exists (
+                select 1 from pg_depend d
+                where d.classid = 'pg_proc'::regclass
+                  and d.objid = p.oid
+                  and d.deptype = 'e'
+              )
             order by p.proname" > /tmp/live.tsv
           echo "دوال اتحادت: $(wc -l < /tmp/live.tsv)"
 
