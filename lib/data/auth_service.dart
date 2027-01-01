@@ -238,7 +238,15 @@ class AuthService {
     final uid = _currentUidOrNull();
     await _signOutGoogleLocally();
     try {
-      await _clientOrThrow.auth.signOut();
+      // **`local` مش `global`.** الافتراضي في Supabase هو `global`، يعني
+      // «تسجيل الخروج» على جهاز **بيبطّل جلسات كل الأجهزة التانية** كمان:
+      // المستخدم يخرج من الموبايل، واللابتوب يفضل شغال بتوكن شكله سليم
+      // (PostgREST بيقبل التوقيع) لكن الجلسة اتلغت في GoTrue — فكل نداء
+      // مصادَق (زي `media-read-url`) يرجّع 401 والمستخدم يشوف «مش قادر
+      // أحمّل الملف». ده اللي حصل في حساب الاختبار: 5 جلسات، وتوكن
+      // `iat=20:37` رجّع `not_signed_in`.
+      // الخروج من كل الأجهزة له زرّه (`signOutEverywhere`) و`scope: global`.
+      await _clientOrThrow.auth.signOut(scope: SignOutScope.local);
     } finally {
       signingOutManually = false;
     }
