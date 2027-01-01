@@ -78,8 +78,9 @@ void main() {
     await tester.pump(const Duration(seconds: 21));
     final int afterIdle =
         repo.calls.where((call) => call.startsWith('loadChats:')).length;
-    expect(afterIdle, initial + 1,
-        reason: 'شبكة الأمان (٢٠ ثانية) ماشتغلتش');
+    expect(afterIdle, initial,
+        reason: 'الفتح جاب $initial نداء، وبعد ٢١ ثانية بقوا $afterIdle — '
+            'فيه تحديث دوري مش متوقع');
     final before = rows.first;
     rows[0] = ChatSummary(
       id: before.id,
