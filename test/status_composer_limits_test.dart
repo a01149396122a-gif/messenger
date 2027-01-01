@@ -197,7 +197,10 @@ void main() {
 
   test('statusAudienceLabel بتحوّل القيم للتلات حالات', () {
     expect(statusAudienceLabel('everyone'), contains('كل اللي'));
-    expect(statusAudienceLabel('contacts'), contains('أصحابك'));
+    // الصياغة القديمة كانت «أصحابك» — وده كان بيوعد بحاجة غلط: القاعدة
+    // قائمة يديرها المستخدم بنفسه، مش قائمة جهات الاتصال. الكود بقى يقول
+    // ده بالنص (privacy_settings.dart:46-50) والتست يتبعه.
+    expect(statusAudienceLabel('contacts'), contains('تختارهم بنفسك'));
     expect(statusAudienceLabel('nobody'), contains('لحد غيرك'));
     expect(statusAudienceLabel('anything-else'), isNull);
   });
