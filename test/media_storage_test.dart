@@ -7,9 +7,11 @@ import 'package:messenger/data/media_storage.dart';
 
 /// تخزين وهمي: بيرجّع اللي اتحددله ويسجّل النداءات.
 class _FakeStorage implements MediaStorage {
-  _FakeStorage({this.url, this.bytes, this.name = 'fake'});
+  _FakeStorage({this.url, this.bytes, this.name = 'fake', this.error});
 
   final String? url;
+  /// لو اتحط، `readUrl`/`download` بيرموه بدل ما يرجّعوا نتيجة.
+  final Object? error;
   final List<int>? bytes;
   final String name;
 
@@ -31,6 +33,7 @@ class _FakeStorage implements MediaStorage {
   @override
   Future<MediaUrl?> readUrl(String path) async {
     calls.add('readUrl');
+    if (error != null) throw error!;
     if (url == null) return null;
     return MediaUrl(
       url: url!,
@@ -42,6 +45,7 @@ class _FakeStorage implements MediaStorage {
   @override
   Future<List<int>?> download(String path) async {
     calls.add('download');
+    if (error != null) throw error!;
     return bytes;
   }
 
@@ -106,6 +110,74 @@ void main() {
       expect(bytes, <int>[1, 2, 3]);
       expect(primary.calls, <String>['download']);
       expect(legacy.calls, <String>['download']);
+    });
+  });
+
+  group('الاحتياطي على «مش موجود» بس', () {
+    const path = 'chat/c1/u1/1700000000_0_abcd1234.webp';
+
+    test('ملف قديم: B2 رجّع no_such_key → الباكت القديم بيتجرّب', () async {
+      final primary = _FakeStorage(
+          name: 'b2', error: const MediaReadFailure('read_url_404_no_such_key'));
+      final legacy = _FakeStorage(url: 'https://sb/old', name: 'supabase');
+      final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
+
+      final media = await storage.readUrl(path);
+
+      expect(media?.url, 'https://sb/old');
+      expect(legacy.calls, <String>['readUrl']);
+    });
+
+    test('جلسة باطلة (401): مفيش أي طلب لسوبابيز، والسبب الأصلي بيطلع',
+        () async {
+      final primary = _FakeStorage(
+          name: 'b2',
+          error: const MediaReadFailure('read_url_401_not_signed_in'));
+      final legacy = _FakeStorage(url: 'https://sb/x', name: 'supabase');
+      final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
+
+      await expectLater(
+        storage.readUrl(path),
+        throwsA(isA<MediaReadFailure>().having(
+            (MediaReadFailure e) => e.reason, 'reason',
+            contains('not_signed_in'))),
+      );
+      // **صفر نداءات**: ده اللي كان بيضرب `storage/v1/object/sign/chat-media`
+      // ويرجّع NoSuchKey ويغطّي سبب الجلسة.
+      expect(legacy.calls, isEmpty);
+    });
+
+    test('شبكة قطعت: مفيش طلب تاني على باكت تاني', () async {
+      final primary = _FakeStorage(
+          name: 'b2', error: const MediaReadFailure('read_url_timeout'));
+      final legacy = _FakeStorage(url: 'https://sb/x', name: 'supabase');
+      final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
+
+      await expectLater(storage.readUrl(path), throwsA(isA<MediaReadFailure>()));
+      expect(legacy.calls, isEmpty);
+    });
+
+    test('محاولة واحدة بس لنفس المسار — مفيش لوب', () async {
+      final primary = _FakeStorage(
+          name: 'b2', error: const MediaReadFailure('read_url_404_no_such_key'));
+      final legacy = _FakeStorage(name: 'supabase'); // بيرجّع null
+      final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
+
+      await expectLater(storage.readUrl(path), throwsA(isA<MediaReadFailure>()));
+      await expectLater(storage.readUrl(path), throwsA(isA<MediaReadFailure>()));
+
+      expect(legacy.calls, <String>['readUrl']);
+    });
+
+    test('التنزيل: 401 مش بيرجع لسوبابيز', () async {
+      final primary = _FakeStorage(
+          name: 'b2',
+          error: const MediaReadFailure('read_url_401_not_signed_in'));
+      final legacy = _FakeStorage(bytes: <int>[1], name: 'supabase');
+      final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
+
+      await expectLater(storage.download(path), throwsA(isA<MediaReadFailure>()));
+      expect(legacy.calls, isEmpty);
     });
   });
 
