@@ -156,6 +156,11 @@ void main() {
   // لما نلاقي السبب الحقيقي.
   testWidgets('السجل بيعرض الفائتة والصادرة والمدة', (tester) async {
     await _loadFonts();
+    // تحميل الفونت بيبلّغ `_SystemFontsNotifier` اللي بيجدول relayout
+    // callback؛ من غير pump هنا بيفضل معلّق ويشتغل بعد ما الشجرة تتقفل
+    // («An animation is still running even after the widget tree was
+    // disposed»).
+    await tester.pump();
     final key = GlobalKey();
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
