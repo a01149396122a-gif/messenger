@@ -154,7 +154,13 @@ jobs:
     # (ملف مشترك زي design_tokens بيحوّل الوضع لـall، وده اللي كان بيخلّي
     # التحقق من ملف واحد يستنى السويت الكاملة ٣٧ دقيقة). لو الـinput فاضي،
     # الشرط زي ما كان بالحرف.
-    if: needs.select.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.select.outputs.mode == 'targeted' || inputs.test_files != '')
+    # `mode == 'all'` على push بيشغّل نفس الوظيفة بقايمة التستات الكاملة
+    # (fast_tests.py بيكتب القايمة الكاملة في /tmp/fast_tests.txt وقت ما
+    # يطلع all). قبل كده كان الـjob بيتخطى، و`full` مش على push، فالنتيجة:
+    # كوميت واسع على push مستحيل يبقى أخضر — الـgate كان بيفشل مقفول على
+    # «مفيش وظيفة اشتغلت» كل مرة الـdiff يعدّي الميزانية. الـfull لسه مش على
+    # push (بيتلغى في نصه مع الـpush الجديد)، والـgate لسه بيفشل مقفول.
+    if: needs.select.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.select.outputs.mode == 'targeted' || needs.select.outputs.mode == 'all' || inputs.test_files != '')
     runs-on: ubuntu-latest
     # ٣٠ مش ١٥: الرن اللي شغّل تستات فعلية خد ١٤ دقيقة. البوابة اللي بتتقتل
     # بتعدّي بصفر فحص، وده أسوأ من بوابة بطيئة. لو رن عدّى ٣٠، نعيد النظر في
