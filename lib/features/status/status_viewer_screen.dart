@@ -1508,6 +1508,11 @@ class _ViewersCapsule extends StatefulWidget {
 class _ViewersCapsuleState extends State<_ViewersCapsule> {
   int? _count;
 
+  /// القراءة فشلت (شبكة) — مختلف عن «صفر مشاهدين»: الأول «مش عارف»،
+  /// والتاني «محدش شاف». الخلط بينهم كان بيقول لصاحب الحالة إن حالته
+  /// محدش شافها وهو أصلًا مش عارف.
+  bool _failed = false;
+
   @override
   void initState() {
     super.initState();
@@ -1526,17 +1531,26 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
   }
 
   Future<void> _load() async {
-    final count = await widget.repository.viewerCount(widget.statusId);
-    if (mounted) setState(() => _count = count);
+    try {
+      final int count = await widget.repository.viewerCount(widget.statusId);
+      if (mounted) {
+        setState(() {
+          _count = count;
+          _failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final count = _count;
-    final label = statusViewersLabel(count);
+    final label = _failed ? 'مش قادر أجيب المشاهدين' : statusViewersLabel(count);
     return Center(
       child: GestureDetector(
-        onTap: widget.onTap,
+        onTap: _failed ? () => unawaited(_load()) : widget.onTap,
         child: Container(
           height: Sizes.touchTargetMin,
           constraints: const BoxConstraints(minWidth: 140),

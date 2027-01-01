@@ -202,8 +202,11 @@ class FakeStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<int> viewerCount(String statusId) async =>
-      (viewersByStatus[statusId] ?? const <StatusViewer>[]).length;
+  Future<int> viewerCount(String statusId) async {
+    final Object? error = viewersError;
+    if (error != null) throw error;
+    return (viewersByStatus[statusId] ?? const <StatusViewer>[]).length;
+  }
 
   final List<String> replies = <String>[];
   final List<String> reports = <String>[];

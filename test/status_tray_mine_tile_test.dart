@@ -1,3 +1,4 @@
+// test-quality: widget-level — StatusTray مش مركّب في التطبيق (قرار N4). الاختبار بيغطي المكوّن نفسه، مش مدخل المستخدم.
 // عطل ٢٥٣: «حالتي» في شريط الحالات بيفتح كومبوزر فاضي بدل الحالة المنشورة.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

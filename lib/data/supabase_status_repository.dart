@@ -409,18 +409,18 @@ class SupabaseStatusRepository implements StatusRepository {
 
   @override
   Future<int> viewerCount(String statusId) async {
-    try {
-      // عدّاد على السيرفر بدل تنزيل كل صفوف المشاهدين.
-      //
-      // الحالة اللي شافها ألف واحد كانت بتنزّل ألف معرّف مستخدم لمجرد
-      // عرض رقم — نفس اللي `myBlockedCount` بيعمله في مستودع المحادثات.
-      return await _db
-          .from('status_views')
-          .count(CountOption.exact)
-          .eq('status_id', statusId);
-    } catch (_) {
-      return 0;
-    }
+    // عدّاد على السيرفر بدل تنزيل كل صفوف المشاهدين.
+    //
+    // الحالة اللي شافها ألف واحد كانت بتنزّل ألف معرّف مستخدم لمجرد
+    // عرض رقم — نفس اللي `myBlockedCount` بيعمله في مستودع المحادثات.
+    //
+    // **مفيش catch بيرجّع صفر:** الشبكة المقطوعة كانت بتتحوّل لـ«لا مشاهدات
+    // بعد» — المستخدم يفتكر إن حد ما شافش حالته وهو مش عارف أصلًا. الفشل
+    // بيطلع لفوق والكبسولة بتقول «مش قادر أجيب المشاهدين».
+    return await _db
+        .from('status_views')
+        .count(CountOption.exact)
+        .eq('status_id', statusId);
   }
 
   @override

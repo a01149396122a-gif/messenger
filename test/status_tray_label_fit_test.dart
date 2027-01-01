@@ -1,3 +1,4 @@
+// test-quality: widget-level — StatusTray مش مركّب في التطبيق (قرار N4). الاختبار بيغطي المكوّن نفسه، مش مدخل المستخدم.
 import 'dart:io';
 
 import 'package:flutter/material.dart';

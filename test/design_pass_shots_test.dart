@@ -1,3 +1,4 @@
+// test-quality: widget-level — StatusTray مش مركّب في التطبيق (قرار N4). الاختبار بيغطي المكوّن نفسه، مش مدخل المستخدم.
 @Tags(['golden'])
 library;
 
@@ -25,7 +26,6 @@ import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/search_messages_sheet.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/features/permissions/permissions_screen.dart';
-import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/features/settings/account_settings_screen.dart';
@@ -379,19 +379,14 @@ void main() {
           chat: _groupChat(),
           me: _me,
         ),
-    'dp_status_empty': () => StatusTray(
-          repository: FakeStatusRepository(),
-          me: _me,
-        ),
-    'dp_status_error': () => StatusTray(
-          repository: FakeStatusRepository()
-            ..loadError = StateError('offline'),
-          me: _me,
-        ),
-    'dp_status': () => StatusTray(
-          repository: FakeStatusRepository(feed: _feed()),
-          me: _me,
-        ),
+    // **متشال بقصد (٢٠٢٦-٠١-٠١):** `dp_status` · `dp_status_empty` ·
+    // `dp_status_error` كانوا بيصوّروا `StatusTray`، والمكوّن ده **مش
+    // مركّب في التطبيق** (قرار `qa_list_nav_test` N4: `trayCount = 0` في
+    // `chat_list_screen.dart`). لقطة بتولّد مكوّن مش موجود في التطبيق
+    // بتحمي تصميم مش شغّال، وبتوهم إن الشاشة دي متغطية.
+    // **فراغ معروف:** المدخل الحقيقي للحالات هو `StatusPage` (تاب
+    // «التحديثات») وهو **مش في خريطة اللقطات** — يعني الحالات مبقاش ليها
+    // تغطية بصرية بعد الشيل. مسجّل، مش مخفي.
     'dp_permissions': () => PermissionsScreen(
           service: PermissionService(gateway: _NoPlatformGateway()),
         ),
