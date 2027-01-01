@@ -40,6 +40,7 @@ class StatusViewerScreen extends StatefulWidget {
     this.onSaved,
     this.onNewStatus,
     this.avatarImages,
+    this.videoBuilder,
   });
 
   final List<StatusGroup> groups;
@@ -54,6 +55,13 @@ class StatusViewerScreen extends StatefulWidget {
   final DateTime Function()? now;
   final Duration textDuration;
   final Duration imageDuration;
+
+  /// بديل مشغل الفيديو في الاختبارات: بياخد الحالة ودالة «جاهز».
+  ///
+  /// المشغل الحقيقي بيبلّغ الجاهزية بعد ما يفتح. الاختبار اللي بيفتح العارض
+  /// من غير مشغل بيمرّر بديل بينادي `onReady` — العدّاد بيستنى إشارة حقيقية
+  /// زي الإنتاج، بدل ما الاختبار يفترض إن الفيديو جاهز من الأول.
+  final Widget Function(StatusItem item, VoidCallback onReady)? videoBuilder;
 
   /// بيتنادى بعد «حفظ على الجهاز» بنجاح (SnackBar عند الشاشة الأم).
   final ValueChanged<String>? onSaved;
@@ -82,6 +90,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   final Set<String> _marked = <String>{};
   bool _paused = false;
+
+  /// ميديا الحالة الحالية بانت على الشاشة؟ مؤقت العرض ما بيمشيش قبل كده:
+  /// قبل كده كان بيبدأ والصورة لسه بتحمّل، فالحالة تقفل بعد ٥ ثواني
+  /// والشاشة سودا والمستخدم مشافش حاجة.
+  bool _mediaReady = true;
   double _dragY = 0;
   bool _chromeVisible = true;
 
@@ -198,8 +211,20 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (paused) {
       _progress.stop();
     } else {
-      _progress.forward();
+      _resumeProgress();
     }
+  }
+
+  /// بيكمّل المؤقت بس لو الميديا جاهزة (أو الحالة نص).
+  void _resumeProgress() {
+    if (!_paused && _mediaReady) _progress.forward();
+  }
+
+  /// أول فريم من صورة/فيديو الحالة اترسم: من هنا يبدأ العدّاد.
+  void _onMediaReady() {
+    if (!mounted || _mediaReady) return;
+    setState(() => _mediaReady = true);
+    _resumeProgress();
   }
 
   @override
@@ -224,7 +249,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         state == AppLifecycleState.inactive) {
       _progress.stop();
     } else if (state == AppLifecycleState.resumed && !_paused) {
-      _progress.forward();
+      _resumeProgress();
     }
   }
 
@@ -262,7 +287,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _progress.stop();
     _progress.duration = Duration(milliseconds: ms);
     _progress.value = fraction.clamp(0.0, 0.99);
-    if (!_paused) _progress.forward();
+    if (!_paused && _mediaReady) _progress.forward();
   }
 
   StatusGroup get _group => _groups[_groupIndex];
@@ -294,11 +319,19 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     }
     _markIfNeeded();
     _refreshMuteState();
+    // بنستنى الميديا تبقى جاهزة قبل ما العدّاد يمشي — صورة أو فيديو.
+    // الفيديو كان بيبدأ مؤقته وهو لسه بيفتح، فالمستخدم بيخسر أول ثانية أو
+    // اتنين من الفيديو (أو بيشوف سبينر والعدّاد بيمشي). إشارة الجاهزية
+    // بتيجي من `StatusVideo.onReady` بعد ما المشغل يتفتح، أو لما يفشل —
+    // عشان العارض ما يعلّقش لو الفيديو مش هيفتح.
+    final waitsForMedia =
+        (_item.isImage || _item.isVideo) && (_item.mediaPath ?? '').isNotEmpty;
+    _mediaReady = !waitsForMedia;
     _progress
       ..stop()
       ..duration = _itemDuration
       ..value = 0;
-    if (!_paused) _progress.forward();
+    if (!_paused && _mediaReady) _progress.forward();
   }
 
   void _markIfNeeded() {
@@ -414,7 +447,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (pause) {
       _progress.stop();
     } else {
-      _progress.forward();
+      _resumeProgress();
     }
   }
 
@@ -786,6 +819,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                 ),
                 onVideoDuration: (duration) =>
                     _applyVideoDuration(item.id, duration),
+                onMediaReady: _onMediaReady,
+                videoBuilder: widget.videoBuilder,
               ),
               const _Scrims(),
               Positioned.fill(
@@ -900,7 +935,15 @@ class _StatusCanvas extends StatelessWidget {
     this.paused = false,
     this.muted = false,
     this.onVideoDuration,
+    this.onMediaReady,
+    this.videoBuilder,
   });
+
+  /// بديل مشغل الفيديو في الاختبارات (شوف `StatusViewerScreen.videoBuilder`).
+  final Widget Function(StatusItem item, VoidCallback onReady)? videoBuilder;
+
+  /// أول فريم من الميديا اترسم — العارض بيبدأ المؤقت من هنا.
+  final VoidCallback? onMediaReady;
 
   /// كاتم صاحب الحالة: صوت الفيديو يفضل مقفول.
   final bool muted;
@@ -918,14 +961,17 @@ class _StatusCanvas extends StatelessWidget {
     final t = statusTokensOf(context);
 
     if (item.isVideo && (item.mediaPath ?? '').isNotEmpty) {
+      final Widget? stub = videoBuilder?.call(item, () => onMediaReady?.call());
       return ColoredBox(
         color: t.viewerCanvas,
-        child: StatusVideo(
-          path: item.mediaPath!,
-          play: !paused,
-          muted: muted,
-          onDuration: onVideoDuration,
-        ),
+        child: stub ??
+            StatusVideo(
+              path: item.mediaPath!,
+              play: !paused,
+              muted: muted,
+              onDuration: onVideoDuration,
+              onReady: onMediaReady,
+            ),
       );
     }
 
@@ -934,7 +980,11 @@ class _StatusCanvas extends StatelessWidget {
         color: t.viewerCanvas,
         // من غير errorWidget مخصص: StatusImage بتعرض رسالة واضحة + إعادة
         // محاولة بدل الشاشة السوداء لو الصورة ما فتحتش.
-        child: StatusImage(path: item.mediaPath!, fit: BoxFit.contain),
+        child: StatusImage(
+          path: item.mediaPath!,
+          fit: BoxFit.contain,
+          onReady: onMediaReady,
+        ),
       );
     }
 

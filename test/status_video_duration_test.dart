@@ -57,6 +57,18 @@ void main() {
                         now: () => now,
                         textDuration: const Duration(seconds: 5),
                         imageDuration: const Duration(seconds: 5),
+                        // المشغل الحقيقي بيبلّغ إنه جاهز بعد ما يفتح، والعدّاد
+                        // ما بيمشيش قبل كده. الاختبار بيمرّر بديل بينادي
+                        // «جاهز» في أول فريم — نفس الإشارة اللي بتيجي من
+                        // المشغل في الإنتاج، بدل ما يفترض إنه جاهز من الأول.
+                        videoBuilder: (StatusItem item, VoidCallback onReady) =>
+                            Builder(
+                          builder: (BuildContext context) {
+                            WidgetsBinding.instance
+                                .addPostFrameCallback((_) => onReady());
+                            return const SizedBox.expand();
+                          },
+                        ),
                       ),
                     ),
                   );
