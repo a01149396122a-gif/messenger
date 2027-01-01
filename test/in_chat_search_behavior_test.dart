@@ -528,8 +528,10 @@ void main() {
   testWidgets('«روابط» بتعرض النتيجة الفعلية وتحددها', (tester) async {
     await _openChat(tester);
     await _openSearch(tester);
-    await _query(tester, 'الشغل');
+    // الشريحة الأول وبعدين البحث: حلقة التحديد بتفضل ٦٠٠ مللي بس بعد
+    // القفزة، فلو سبناها لآخر خطوة في التست بتختفي قبل ما نقيسها.
     await _tapChip(tester, 'روابط');
+    await _query(tester, 'الشغل');
     expect(_counter(tester), '١ من ١',
         reason: 'رسالة واحدة فيها «الشغل» ورابط');
     expect(_highlightedContains(tester, 'example.com'), isTrue,
