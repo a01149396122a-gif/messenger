@@ -19,6 +19,9 @@ import sys
 _COMMENT_LINE = re.compile(r"--[^\n]*")
 _COMMENT_BLOCK = re.compile(r"/\*.*?\*/", re.S)
 _SPACE = re.compile(r"\s+")
+# مسافة قبل/بعد قوس أو فاصلة مالهاش معنى في SQL، وبتخلّي `('a','b')`
+# و`('a', 'b')` يبانوا مختلفين. بنشيلها من الطرفين قبل المقارنة.
+_PUNCT_SPACE = re.compile(r"\s*([(),])\s*")
 _DOLLAR = re.compile(r"\$\w*\$")
 
 
@@ -26,7 +29,9 @@ def normalize(text: str) -> str:
     text = _COMMENT_BLOCK.sub(" ", text)
     text = _COMMENT_LINE.sub(" ", text)
     text = text.replace("\u00a0", " ")
-    return _SPACE.sub(" ", text).strip().lower()
+    text = _SPACE.sub(" ", text)
+    text = _PUNCT_SPACE.sub(r"\1", text)
+    return text.strip().lower()
 
 
 def bodies_in(text: str, name: str) -> list[str]:
@@ -49,6 +54,14 @@ def bodies_in(text: str, name: str) -> list[str]:
         if body:
             out.append(body)
     return out
+
+
+def _common(a: str, b: str) -> int:
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
 
 
 def first_diff(live: str, file_body: str) -> tuple[int, str, str]:
@@ -120,8 +133,14 @@ def main() -> int:
             print(f"  {name}  ← {', '.join(files[:3])}")
             if not details:
                 continue
-            _, file_body = candidates[0]
-            at, live_snip, file_snip = first_diff(body_of(name, rows), file_body)
+            live_body = body_of(name, rows)
+            # أقرب تعريف هو اللي أطول بادئة مشتركة مع الحيّ — مش أول ملف
+            # بيعرّف الدالة (اللي ممكن يكون أقدم نسخة).
+            file_name, file_body = max(
+                candidates, key=lambda c: _common(live_body, c[1])
+            )
+            at, live_snip, file_snip = first_diff(live_body, file_body)
+            print(f"      أقرب تعريف: {file_name}")
             print(f"      أول فرق عند الحرف {at}")
             print(f"      حيّ : …{live_snip}…")
             print(f"      ملف : …{file_snip}…")
