@@ -24,7 +24,8 @@ class _FailingRepository extends FakeRepository {
   _FailingRepository({required super.me});
 
   @override
-  Future<PrivacySettings> loadPrivacySettings() async =>
+  Future<PrivacySettings> loadPrivacySettings(
+          {bool forceRefresh = false}) async =>
       throw const SocketException('no network');
 }
 

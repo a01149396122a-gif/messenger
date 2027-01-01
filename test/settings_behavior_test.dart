@@ -364,7 +364,8 @@ void main() {
 
 class _OfflineRepository extends FakeRepository {
   @override
-  Future<PrivacySettings> loadPrivacySettings() async =>
+  Future<PrivacySettings> loadPrivacySettings(
+          {bool forceRefresh = false}) async =>
       throw StateError('offline');
 }
 
