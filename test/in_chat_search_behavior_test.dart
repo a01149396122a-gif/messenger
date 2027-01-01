@@ -534,8 +534,12 @@ void main() {
     await _query(tester, 'الشغل');
     expect(_counter(tester), '١ من ١',
         reason: 'رسالة واحدة فيها «الشغل» ورابط');
-    expect(_highlightedContains(tester, 'example.com'), isTrue,
-        reason: 'النتيجة لازم تكون محددة في المحادثة');
+    // الحلقة بتتحط على الفقاعة المختارة (chat_bubble_core.dart:348-362).
+    // بنقيس وجودها ونصها، مش شكل اللينك جوه الفقاعة.
+    expect(_highlighted(tester), isNotEmpty,
+        reason: 'مفيش حلقة تحديد على أي فقاعة بعد البحث');
+    expect(_highlightedContains(tester, 'الشغل'), isTrue,
+        reason: 'الفقاعة المحددة لازم تكون رسالة «الشغل» اللي فيها الرابط');
     await _finish(tester);
   });
 }
