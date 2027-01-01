@@ -70,6 +70,10 @@ void main() {
   Future<void> backgroundAndReturn(WidgetTester tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
+    // paused → inactive → resumed: الترتيب إلزامي عند Flutter
+    // (`AppLifecycleListener` بيرمي «Invalid state transition» غير كده).
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
   }

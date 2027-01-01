@@ -130,6 +130,11 @@ void main() {
     final int before = repo.loadCalls;
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    // paused → inactive → resumed: الترتيب ده إلزامي عند Flutter
+    // (`AppLifecycleListener` بيرمي «Invalid state transition» لو رجعت
+    // من paused لـresumed على طول).
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump(const Duration(seconds: 30));
     expect(repo.loadCalls, before,
         reason: 'بره التطبيق مفيش قراءات — نت وبطارية على الفاضي');
