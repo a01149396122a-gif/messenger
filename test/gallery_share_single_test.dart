@@ -76,7 +76,14 @@ void main() {
     await tester.tap(find.byTooltip('مشاركة'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('المشاركة لعنصر واحد بس'), findsOneWidget);
+    // الرسالة اتغيّرت لما المشاركة المتعددة بقت مدعومة: التطبيق بيحاول
+    // يشارك الكل، ولو المنصة مش داعماه بيرجع للأول **ومعاه سبب** —
+    // `media_gallery_screen.dart:281`. النص القديم «المشاركة لعنصر واحد بس»
+    // مش موجود في الكود خلاص.
+    expect(
+      find.textContaining('مشاركة أكتر من عنصر مش متاحة هنا'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('عنصر واحد: مفيش رسالة «عنصر واحد» والزرار بيعمل حاجة', (
