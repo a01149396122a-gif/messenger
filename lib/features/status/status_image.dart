@@ -25,6 +25,7 @@ class StatusImage extends StatefulWidget {
     this.fit = BoxFit.contain,
     this.errorWidget,
     this.media,
+    this.onReady,
   });
 
   final String path;
@@ -33,6 +34,10 @@ class StatusImage extends StatefulWidget {
 
   /// للاختبارات: بديل بدون شبكة.
   final StatusMedia? media;
+
+  /// بيتنادى مرة واحدة أول ما أول فريم من الصورة يترسم.
+  /// العارض بيستخدمه عشان مؤقت العرض ما يمشيش والصورة لسه بتحمّل.
+  final VoidCallback? onReady;
 
   @override
   State<StatusImage> createState() => _StatusImageState();
@@ -44,6 +49,16 @@ class _StatusImageState extends State<StatusImage> {
 
   /// آخر لينك اترسم: بيفضل معروض لحد ما اللينك الجديد يوصل.
   String? _shownUrl;
+
+  bool _readyFired = false;
+
+  void _fireReady() {
+    if (_readyFired) return;
+    _readyFired = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onReady?.call();
+    });
+  }
 
   /// التنزيل التلقائي للحالات بيتحكم فيه إعداد «الحالات» في البيانات
   /// والتخزين. مقفول افتراضيًا: بنعرض زر «نزّل» بدل ما نستهلك نت من
@@ -87,6 +102,7 @@ class _StatusImageState extends State<StatusImage> {
   void didUpdateWidget(StatusImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
+      _readyFired = false;
       _load();
     }
   }
@@ -158,15 +174,19 @@ class _StatusImageState extends State<StatusImage> {
       fit: widget.fit,
       cacheWidth: cacheWidth,
       gaplessPlayback: true,
-      loadingBuilder: (context, child, progress) => progress == null
-          ? child
-          : const Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) {
+          _fireReady();
+          return child;
+        }
+        return const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
+      },
       errorBuilder: (context, error, stack) =>
           widget.errorWidget ?? StatusMediaError(onRetry: () => setState(_load)),
     );
