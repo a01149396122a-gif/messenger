@@ -50,13 +50,13 @@ jobs:
                    pg_get_expr(polwithcheck, polrelid) as check_expr
             from pg_policy
             where polrelid in ('chat_members'::regclass, 'chats'::regclass,
-                               'messages'::regclass, 'message_reads'::regclass)
+                               'messages'::regclass)
             order by 1, 2;"
           echo '=== RLS مفعّل؟ ==='
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
             select relname, relrowsecurity, relforcerowsecurity
             from pg_class
-            where relname in ('chat_members','chats','messages','message_reads')
+            where relname in ('chat_members','chats','messages')
             order by 1;"
           echo '=== chat_list: عدد الأعضاء في المحادثات الثنائية ==='
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
