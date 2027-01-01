@@ -54,10 +54,10 @@ void main() {
     await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();
 
-    expect(find.text('اخرج'), findsOneWidget, reason: 'الحوار بيسأل الأول');
+    expect(find.text('خروج'), findsOneWidget, reason: 'الحوار بيسأل الأول');
     expect(signOuts, 0, reason: 'مفيش خروج قبل التأكيد');
 
-    await tester.tap(find.text('اخرج'));
+    await tester.tap(find.text('خروج'));
     await tester.pumpAndSettle();
     expect(signOuts, 1, reason: 'الخروج بيحصل بعد التأكيد');
   });

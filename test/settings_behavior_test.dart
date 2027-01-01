@@ -126,6 +126,12 @@ void main() {
     await tester.ensureVisible(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تسجيل الخروج'));
+    await tester.pumpAndSettle();
+    // الشاشة بتسأل الأول قبل ما تنفّذ — بنأكد في الحوار.
+    if (find.text('خروج').evaluate().isNotEmpty) {
+      await tester.tap(find.text('خروج'));
+      await tester.pumpAndSettle();
+    }
     expect(calledSignOut, isTrue);
   });
 

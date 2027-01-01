@@ -40,9 +40,12 @@ Future<void> _pumpList(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('E2 «جهات الاتصال» في قائمة ⋮', (WidgetTester tester) async {
+  testWidgets('E2 «جهات الاتصال» في شيت «محادثة جديدة»', (WidgetTester tester) async {
+    // **المدخل اتغيّر عن قصد:** «جهات الاتصال» اتشالت من قائمة ⋮ لأنها مش
+    // في واتساب (شوف التعليق في chat_list_screen.dart:2737)، وبقت صف في
+    // شيت «محادثة جديدة». التست كان لسه بيدوّر عليها في ⋮.
     await _pumpList(tester);
-    await tester.tap(find.byTooltip('خيارات'));
+    await tester.tap(find.byTooltip('محادثة جديدة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('جهات الاتصال'));
     await tester.pumpAndSettle();

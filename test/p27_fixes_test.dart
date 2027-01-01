@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('كاميرا'), findsOneWidget);
+    expect(find.text('الكاميرا'), findsOneWidget);
   });
 
   test('معاينة الرسالة المحذوفة في القايمة', () {

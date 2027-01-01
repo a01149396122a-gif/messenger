@@ -107,7 +107,7 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    await tester.tap(find.text('المعرض'));
+    await tester.tap(find.text('الصور ومقاطع الفيديو'));
     await _settle(tester);
     await tester.tap(find.byTooltip('إرسال'));
     await _settle(tester);

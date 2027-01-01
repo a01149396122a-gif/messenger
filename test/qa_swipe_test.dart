@@ -99,7 +99,7 @@ void main() {
   testWidgets('S3 الصف المثبّت مايتسحبش', (WidgetTester tester) async {
     await _pump(tester);
     await _openChatSheet(tester, 'منى');
-    await tester.tap(find.text('ثبّت المحادثة'));
+    await tester.tap(find.text('تثبيت الدردشة'));
     await tester.pumpAndSettle();
     await tester.drag(find.text('منى'), const Offset(300, 0));
     await tester.pumpAndSettle();

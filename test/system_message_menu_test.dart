@@ -62,6 +62,8 @@ void main() {
     await tester.longPress(find.text('كلام'));
     await tester.pumpAndSettle();
 
-    expect(find.text('رد على الرسالة'), findsOneWidget);
+    // القائمة بقت شريط أيقونات (tooltip) مش صفوف نص — زي واتساب. النص
+    // الكامل بيظهر في «المزيد». فالبحث بقى بالـtooltip.
+    expect(find.byTooltip('رد على الرسالة'), findsOneWidget);
   });
 }
