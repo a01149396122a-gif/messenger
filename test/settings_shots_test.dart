@@ -247,10 +247,10 @@ void main() {
     await shootBoth(
         tester, 'delete', (_) => DeleteAccountScreen(auth: AuthService()));
   });
-  testWidgets('اللغة', (tester) async {
+  testWidgets('آخر الإعدادات بعد التمرير', (tester) async {
     await shootBoth(
         tester,
-        'language',
+        'bottom',
         (repo) =>
             SettingsScreen(repository: repo, auth: AuthService(), me: _me),
         afterPump: (tester) async {
@@ -259,29 +259,32 @@ void main() {
       // تمرير صريح على الـScrollable بتاع الشاشة: `scrollUntilVisible`
       // من غير `scrollable` بيدوّر على أول Scrollable في الشجرة، ولو مالقاش
       // بيرمي «Bad state: No element».
-      // القايمة كسولة: صف «اللغة» مش في الشجرة غير لما يتقرب من الشاشة،
+      // القايمة كسولة: آخر الأقسام مش في الشجرة غير لما تقرب من الشاشة،
       // فـ`ensureVisible` لوحده بيرمي «Bad state: No element». بنسحب حلقة
-      // قصيرة لحد ما الصف يتبني، وبعدها بنثبّته في العرض.
+      // قصيرة لحد ما القسم يتبني، وبعدها بنثبّته في العرض.
+      // **صف «اللغة» اتشال من الإعدادات** (كان الصف الوحيد اللي مالوش
+      // إجراء، والتطبيق عربي بس — شوف settings_screen.dart:863). الهدف
+      // بقى آخر قسم فعلي في الشاشة، عشان اللقطة تفضل بتصوّر «الإعدادات
+      // بعد التمرير» زي ما كانت.
+      const String target = 'المساعدة';
       for (var i = 0;
-          i < 12 && find.text('اللغة').evaluate().isEmpty;
+          i < 12 && find.text(target).evaluate().isEmpty;
           i++) {
         final Finder scrollable = find.byType(Scrollable);
         if (scrollable.evaluate().isEmpty) break;
         await tester.drag(scrollable.first, const Offset(0, -300));
         await tester.pumpAndSettle();
       }
-      expect(find.text('اللغة'), findsWidgets,
-          reason: 'صف اللغة مالوش طريق للوصول بالسحب');
-      await tester.ensureVisible(find.text('اللغة'));
+      expect(find.text(target), findsWidgets,
+          reason: 'آخر قسم في الإعدادات مالوش طريق للوصول بالسحب');
+      await tester.ensureVisible(find.text(target));
       await tester.pumpAndSettle();
-      // صف اللغة معلوماتي بالكامل: بيقول مصدر اللغة في وصفه زي واتساب
-      // («العربية (لغة الجهاز)»)، ومفيش عليه onTap — فالضغط مايفتحش شاشة
-      // ومايطلعش سنيكبار بيوعد باختيار مش موجود.
-      expect(find.text('العربية (لغة الجهاز)'), findsOneWidget);
-      await tester.tap(find.text('اللغة'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
-      expect(find.text('اللغة'), findsOneWidget);
+      // **صف «اللغة» اتشال بقرار** (كان الصف الوحيد اللي مالوش إجراء —
+      // شوف settings_screen.dart:863). التست بيثبت إنه مش راجع بالغلط،
+      // وإن قسم المساعدة اللي تحت بيوصل له بالسحب.
+      expect(find.text('اللغة'), findsNothing,
+          reason: 'صف اللغة اتشال من الإعدادات — لو رجع، ده تغيير لازم يبان');
+      expect(find.text('المساعدة'), findsWidgets);
     });
   });
 
