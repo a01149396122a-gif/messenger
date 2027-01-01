@@ -150,7 +150,12 @@ void main() {
 
   testWidgets('CallScreen: إلغاء المكالمة الصادرة بيقفل الخدمة', (t) async {
     CallService.instance.debugSetState(_state(phase: CallPhase.outgoing));
-    await t.pumpWidget(const MaterialApp(home: CallScreen()));
+    // الشاشة بتعمل `Navigator.pop` لما المكالمة تخلص، ومع `home:` مفيش
+    // مسار تحتها فـ`_history.isNotEmpty` بيفشل. بنفتحها فوق مسار فاضي.
+    await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    final NavigatorState nav = t.state<NavigatorState>(find.byType(Navigator));
+    nav.push(MaterialPageRoute<void>(builder: (_) => const CallScreen()));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 60));
     final before = CallService.instance.state.phase;
     try {

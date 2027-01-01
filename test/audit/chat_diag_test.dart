@@ -149,7 +149,8 @@ void main() {
     ]);
     await tester.tap(find.text('photo-1.png'), warnIfMissed: false);
     await _settle(tester);
-    await tester.pumpAndSettle();
+    // مش `pumpAndSettle`: عارض الصورة فيه حركة مستمرة فبيـtimeout.
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
     _texts('image-tap-after');
     // ignore: avoid_print
     print('DIAG|image-tap-route|${find.byType(Navigator).evaluate().length}');
