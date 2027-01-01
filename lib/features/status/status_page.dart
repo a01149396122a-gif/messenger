@@ -24,7 +24,8 @@ class StatusPage extends StatefulWidget {
     this.refreshTick = 0,
     this.now,
     this.loadTimeout = const Duration(seconds: 15),
-    this.pollInterval = const Duration(seconds: 20),
+    this.pollInterval = const Duration(seconds: 60),
+    this.idleTimeout = const Duration(minutes: 5),
   });
 
   final StatusRepository repository;
@@ -40,9 +41,18 @@ class StatusPage extends StatefulWidget {
   ///
   /// مفيش اشتراك realtime على جدول الحالات، فمن غير ده الصف الجديد كان
   /// بيظهر بس بعد سحب للأسفل أو تغيير تبويب — المستخدم يفتح «التحديثات»
-  /// ويفضل شايف قايمة قديمة وهي واقفة قدامه. القراءة ساكتة (مفيش سبينر)،
-  /// وبتقف وانت بره التطبيق.
+  /// ويفضل شايف قايمة قديمة وهي واقفة قدامه. القراءة ساكتة (مفيش سبينر).
+  ///
+  /// **٦٠ ثانية، مش أقل:** عبدالله بيشتكي من استهلاك النت. في أسوأ حالة
+  /// (التاب مفتوح والمستخدم بيتفاعل) = **٦٠ طلب في الساعة**، وبعد
+  /// [idleTimeout] من غير لمس بيقف خالص (صفر). وانت في تاب تاني الشاشة
+  /// بتتشال أصلًا (chat_list_screen بيعمل StatusPage بس لما _tab == 1)،
+  /// وبره التطبيق المؤقّت بيقف — فالحساب ده سقف مش متوسط.
   final Duration pollInterval;
+
+  /// بعد قد إيه من غير لمس بنوقف القراءة الدورية. الشاشة اللي قدام المستخدم
+  /// من غير أي تفاعل مفيش داعي تسأل السيرفر كل دقيقة.
+  final Duration idleTimeout;
 
   @override
   State<StatusPage> createState() => _StatusPageState();
@@ -58,6 +68,11 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
   Timer? _poll;
   bool _fetching = false;
   bool _paused = false;
+
+  /// عدد القراءات المتتالية من غير أي لمس. لما يوصل لسقف
+  /// [StatusPage.idleTimeout] بنقفل المؤقّت — شاشة سايبة مفتوحة من غير
+  /// تفاعل مفيش داعي تسأل السيرفر كل دقيقة.
+  int _pollsSinceTouch = 0;
 
   /// آخر حالة اتنشرت من الشاشة دي.
   ///
@@ -75,10 +90,35 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
+    _startPolling();
+  }
+
+  /// عدد القراءات المسموح بيها من غير لمس = idleTimeout / pollInterval.
+  int get _maxIdlePolls {
+    final int n = widget.idleTimeout.inMilliseconds ~/
+        widget.pollInterval.inMilliseconds;
+    return n < 1 ? 1 : n;
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    _pollsSinceTouch = 0;
     _poll = Timer.periodic(widget.pollInterval, (_) {
       if (_paused) return;
+      if (_pollsSinceTouch >= _maxIdlePolls) {
+        _poll?.cancel();
+        _poll = null;
+        return;
+      }
+      _pollsSinceTouch++;
       unawaited(_load(silent: true));
     });
+  }
+
+  /// أي لمس/سحب جوه الصفحة بيرجّع المؤقّت لو كان واقف بالخمول.
+  void _touch() {
+    _pollsSinceTouch = 0;
+    if (_poll == null && !_paused) _startPolling();
   }
 
   @override
@@ -96,7 +136,10 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
         state == AppLifecycleState.inactive;
     if (paused == _paused) return;
     _paused = paused;
-    if (!paused) unawaited(_load(silent: true));
+    if (!paused) {
+      _startPolling();
+      unawaited(_load(silent: true));
+    }
   }
 
   @override
@@ -258,6 +301,15 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // أي لمس أو سحب جوه الصفحة بيرجّع القراءة الدورية لو كانت وقفت بالخمول.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _touch(),
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     if (_loading && _feed.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }

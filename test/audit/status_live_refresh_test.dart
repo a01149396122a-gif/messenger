@@ -68,6 +68,44 @@ void main() {
         reason: 'القراءة الدورية لازم تجيب الصف الجديد من غير تصرف من المستخدم');
   });
 
+  testWidgets('القراءة بتقف بعد خمول من غير لمس', (tester) async {
+    final FakeStatusRepository repo = FakeStatusRepository(
+      feed: feedOf(<StatusAuthor>[fakeAuthor('a', 'أحمد')]),
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: Scaffold(
+        body: StatusPage(
+          repository: repo,
+          me: me,
+          now: () => now,
+          pollInterval: const Duration(seconds: 5),
+          idleTimeout: const Duration(seconds: 15),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // ٣ قراءات (٥ث × ٣ = ١٥ث) وبعدها المؤقّت بيقف.
+    await tester.pump(const Duration(seconds: 60));
+    final int afterIdle = repo.loadCalls;
+    await tester.pump(const Duration(seconds: 60));
+    expect(repo.loadCalls, afterIdle,
+        reason: 'بعد الخمول مفيش طلبات جديدة — ده اللي بيوفر النت');
+
+    // لمسة واحدة بترجّع القراءة.
+    await tester.tapAt(const Offset(200, 400));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(repo.loadCalls, greaterThan(afterIdle),
+        reason: 'أول لمسة بترجّع القراءة الدورية');
+  });
+
   testWidgets('مفيش قراءة دورية وانت بره التطبيق', (tester) async {
     final FakeStatusRepository repo = FakeStatusRepository(
       feed: feedOf(<StatusAuthor>[fakeAuthor('a', 'أحمد')]),
