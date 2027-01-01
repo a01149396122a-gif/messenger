@@ -456,7 +456,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 Text(
                               _version == null
                                   ? ''
-                                  : 'Kokly \u2066$_version\u2069',
+                                  : 'رسايل \u2066$_version\u2069',
                                   textAlign: TextAlign.center,
                                   // رقم النسخة سطر معلوماتي بيتقري، فبياخد textSecondary.
                                   style: context.typography.caption

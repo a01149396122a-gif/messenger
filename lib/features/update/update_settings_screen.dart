@@ -101,7 +101,7 @@ class _UpdateSettingsScreenState extends State<UpdateSettingsScreen> {
                 children: <Widget>[
                   _ToggleRow(
                     key: const ValueKey<String>('update_auto_row'),
-                    title: 'تحديث Kokly تلقائيًا',
+                    title: 'تحديث رسايل تلقائيًا',
                     subtitle: _auto
                         ? 'بينزّل التحديث في الخلفية ويثبّته لما تفتح التطبيق'
                         : 'مش بينزّل حاجة من غير ما تدوس «تحقق»',
@@ -126,7 +126,7 @@ class _UpdateSettingsScreenState extends State<UpdateSettingsScreen> {
                 children: <Widget>[
                   _ToggleRow(
                     key: const ValueKey<String>('update_notify_row'),
-                    title: 'تحديث Kokly متوفر',
+                    title: 'تحديث رسايل متوفر',
                     subtitle: 'تلقي إشعارات عند توفر تحديثات.',
                     value: _notify,
                     onChanged: _loaded ? _setNotify : null,

@@ -333,7 +333,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     await tester.tap(find.byTooltip('إغلاق البحث'));
     await tester.pumpAndSettle();
-    expect(find.text('Kokly'), findsOneWidget);
+    expect(find.text('رسايل'), findsOneWidget);
     await _drain(tester);
   });
 
@@ -343,7 +343,7 @@ void main() {
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
     expect(find.textContaining('الإعدادات'), findsWidgets);
-    expect(find.text('Kokly'), findsNothing, reason: 'خرجنا من القايمة');
+    expect(find.text('رسايل'), findsNothing, reason: 'خرجنا من القايمة');
     await _drain(tester);
   });
 
@@ -352,7 +352,7 @@ void main() {
     await _pump(tester);
     await tester.tap(find.byTooltip('الكاميرا'));
     await tester.pumpAndSettle();
-    expect(find.text('Kokly'), findsNothing, reason: 'خرجنا من القايمة');
+    expect(find.text('رسايل'), findsNothing, reason: 'خرجنا من القايمة');
     expect(tester.takeException(), isNull);
     await _drain(tester);
   });

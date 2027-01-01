@@ -263,7 +263,7 @@ class ChatScreen extends StatefulWidget {
   /// بيفتح محادثة فردية والرد بيبدأ على الرسالة الأصلية.
   final ChatMessage? initialReplyTo;
 
-  /// ملف جاي من «شارك مع Kokly»: بيفتح شاشة المعاينة والتعليق زي ما لو
+  /// ملف جاي من «شارك مع رسايل»: بيفتح شاشة المعاينة والتعليق زي ما لو
   /// المستخدم اختاره من الجهاز.
   final PickedMedia? initialShare;
 
@@ -7507,7 +7507,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     }
   }
 
-  /// ملف جاي من «شارك مع Kokly»: نفس مسار الاختيار من الجهاز — معاينة،
+  /// ملف جاي من «شارك مع رسايل»: نفس مسار الاختيار من الجهاز — معاينة،
   /// تعليق، وبعدها إرسال. المستخدم هو اللي بيأكد، مفيش إرسال تلقائي.
   @override
   Future<void> _stageIncomingShare(PickedMedia media) async {

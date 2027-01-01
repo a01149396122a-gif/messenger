@@ -112,7 +112,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     PackageInfo.setMockInitialValues(
-        appName: 'Kokly',
+        appName: 'رسايل',
         packageName: 'com.abdullah.messenger',
         version: '0.3.41',
         buildNumber: '61',

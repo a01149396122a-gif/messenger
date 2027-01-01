@@ -67,20 +67,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('بالموافقة: قسم «على Kokly» وشارة على الجهة المطابقة',
+  testWidgets('بالموافقة: قسم «على رسايل» وشارة على الجهة المطابقة',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(
         <String, Object>{'contacts_discovery_enabled': true});
     final ContactsStore store = await seed();
     await pump(tester, store);
     expect(repo.matchCalls, greaterThan(0), reason: 'لازم يسأل السيرفر');
-    expect(find.text('على Kokly'), findsOneWidget);
+    expect(find.text('على رسايل'), findsOneWidget);
     expect(find.byKey(const Key('contact_on_app_badge')), findsOneWidget,
         reason: 'شارة واحدة بس للجهة اللي عندها حساب');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('جهة مش على التطبيق: «دعوة لـKokly» بتنسخ نص الدعوة',
+  testWidgets('جهة مش على التطبيق: «دعوة لـرسايل» بتنسخ نص الدعوة',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(
         <String, Object>{'contacts_discovery_enabled': true});
@@ -174,7 +174,7 @@ void main() {
         matchesGoldenFile('shots/qa/contacts_six.png'));
   });
 
-  testWidgets('SHOT الدفتر وقسم «على Kokly»', (WidgetTester tester) async {
+  testWidgets('SHOT الدفتر وقسم «على رسايل»', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(
         <String, Object>{'contacts_discovery_enabled': true});
     final ContactsStore store = await seed();
@@ -188,7 +188,7 @@ void main() {
     final ContactsStore store = await seed();
     await pump(tester, store);
     expect(repo.matchCalls, 0, reason: 'مفيش نداء من غير موافقة');
-    expect(find.text('على Kokly'), findsNothing);
+    expect(find.text('على رسايل'), findsNothing);
     expect(find.byKey(const Key('contact_on_app_badge')), findsNothing);
     // الدفتر نفسه شغال عادي.
     expect(find.text('سارة'), findsOneWidget);

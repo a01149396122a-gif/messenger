@@ -181,7 +181,7 @@ void main() {
       reason: 'الرجوع في وضع البحث ماقفلش البحث، فخرج من التطبيق',
     );
     expect(find.byType(ChatListScreen), findsOneWidget);
-    expect(find.text('Kokly'), findsOneWidget,
+    expect(find.text('رسايل'), findsOneWidget,
         reason: 'الشاشة رجعت لوضع القايمة');
     await _drain(tester);
   });
@@ -215,7 +215,7 @@ void main() {
       reason: 'الرجوع في وضع التحديد ماألغاش التحديد، فخرج من التطبيق',
     );
     expect(find.byTooltip('إلغاء التحديد'), findsNothing);
-    expect(find.text('Kokly'), findsOneWidget);
+    expect(find.text('رسايل'), findsOneWidget);
     await _drain(tester);
   });
 
@@ -248,7 +248,7 @@ void main() {
       platform.where((MethodCall c) => c.method == 'SystemNavigator.pop'),
       isEmpty,
     );
-    expect(find.text('Kokly'), findsOneWidget);
+    expect(find.text('رسايل'), findsOneWidget);
     await _drain(tester);
   });
 
@@ -275,7 +275,7 @@ void main() {
 
     // هيدر كامل: أرشيف (لما فيه مؤرشفة) + كاميرا + إعدادات + ⋮
     expect(tester.takeException(), isNull, reason: 'مفيش overflow في الهيدر');
-    final Finder title = find.text('Kokly');
+    final Finder title = find.text('رسايل');
     expect(title, findsOneWidget);
     final RenderParagraph p = tester.renderObject<RenderParagraph>(title);
     expect(

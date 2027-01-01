@@ -1699,7 +1699,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     // حزمة ملصقات: من تطبيق تاني بيبعت عرض «أضف الحزمة»، أو ملف
-    // `.wastickers` اتشارك مع Kokly. الاتنين بيوصلوا لنفس شاشة الاستيراد،
+    // `.wastickers` اتشارك مع رسايل. الاتنين بيوصلوا لنفس شاشة الاستيراد،
     // ومش بيعدّوا على اختيار محادثة — الحزمة مش رسالة.
     if (intent.kind == IncomingIntent.stickerPackKind || intent.isWastickers) {
       final path = intent.path;
@@ -3967,7 +3967,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ? 'التحديثات'
                 : _tab == 2
                     ? 'المكالمات'
-                    : 'Kokly',
+                    : 'رسايل',
         // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
         // البار بيكبر مع تكبير نص النظام (نفس اللي شاشات تانية بتعمله)،
         // وإلا حقل البحث على ٣٢٠×١.٣ بيفيض ٤px في الفريم الانتقالي.

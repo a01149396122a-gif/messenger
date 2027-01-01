@@ -104,7 +104,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   /// لو null، السلوك زي ما هو بالظبط: النص [title].
   final Widget? titleWidget;
 
-  /// ستايل العنوان لو الشاشة عايزة مقاس/وزن مختلف (زي «Kokly» 21 w700 في
+  /// ستايل العنوان لو الشاشة عايزة مقاس/وزن مختلف (زي «رسايل» 21 w700 في
   /// قائمة المحادثات). null = ستايل المحادثة الافتراضي.
   final TextStyle? titleStyle;
 

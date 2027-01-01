@@ -225,7 +225,7 @@ void main() {
 
       expect(find.text('سارة'), findsWidgets);
       expect(find.text('التطبيق'), findsNothing);
-      expect(find.text('Kokly'), findsNothing);
+      expect(find.text('رسايل'), findsNothing);
     });
 
     /// إشعار المكالمة الجارية (الخدمة الأمامية) هو اللي كان بيقول

@@ -29,8 +29,8 @@ void main() {
 
     expect(find.text('تحديثات التطبيق'), findsOneWidget);
     expect(find.text('الإشعارات'), findsOneWidget);
-    expect(find.text('تحديث Kokly تلقائيًا'), findsOneWidget);
-    expect(find.text('تحديث Kokly متوفر'), findsOneWidget);
+    expect(find.text('تحديث رسايل تلقائيًا'), findsOneWidget);
+    expect(find.text('تحديث رسايل متوفر'), findsOneWidget);
     // الرقم كامل، مش مقصوص.
     expect(find.textContaining('0.3.150+330'), findsOneWidget);
   });

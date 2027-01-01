@@ -508,7 +508,7 @@ class CallView extends StatelessWidget {
                         ),
                       const SizedBox(height: CallTokens.callFooterGap),
                       Text(
-                        'المكالمة متشفّرة أثناء النقل • Kokly',
+                        'المكالمة متشفّرة أثناء النقل • رسايل',
                         textAlign: TextAlign.center,
                         style: typo.caption
                             .copyWith(color: CallTokens.callTextDisabled),

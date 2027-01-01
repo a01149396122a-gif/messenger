@@ -110,7 +110,7 @@ void main() {
     expect(called, isFalse, reason: 'مفيش رقم فمفيش استدعاء');
   });
 
-  testWidgets('D5 الدايلر: رقم مش على Kokly بيقول رسالة',
+  testWidgets('D5 الدايلر: رقم مش على رسايل بيقول رسالة',
       (WidgetTester tester) async {
     await _pumpWidget(tester, CallDialerScreen(resolve: (String n) async => null));
     await tester.tap(find.text('5'));
@@ -119,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('مكالمة صوتية'));
     await tester.pumpAndSettle();
-    expect(find.text('مفيش حد على Kokly بالرقم ده'), findsOneWidget);
+    expect(find.text('مفيش حد على رسايل بالرقم ده'), findsOneWidget);
   });
 
   testWidgets('D6 الدايلر: اقتراح من الدفتر وقت الكتابة والضغط بيحط الرقم',

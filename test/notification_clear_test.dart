@@ -188,7 +188,7 @@ void main() {
       'العيلة',
       reason: 'مفيش اسم مرسل: اسم الجروب لوحده أنفع من «رسالة جديدة»',
     );
-    expect(NotificationService.notificationTitle(), 'Kokly');
+    expect(NotificationService.notificationTitle(), 'رسايل');
   });
 
   test('الوسائط بتقول نوعها مش «رسالة جديدة»', () {

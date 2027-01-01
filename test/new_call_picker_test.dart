@@ -66,7 +66,7 @@ void main() {
     await _pump(tester);
 
     // العنوان والجهات من الدفتر نفسه.
-    expect(find.text('جهات الاتصال في Kokly'), findsOneWidget);
+    expect(find.text('جهات الاتصال في رسايل'), findsOneWidget);
     for (final AppContact c in _book) {
       expect(find.byKey(Key('new-call-row-${c.id}')), findsOneWidget,
           reason: 'صف ${c.name}');

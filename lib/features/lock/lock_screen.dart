@@ -174,7 +174,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         const AppLogo(size: 44),
                         SizedBox(height: context.spacing.sm),
                         Text(
-                          'Kokly',
+                          'رسايل',
                           style: context.typography.meta.copyWith(
                             color: context.colors.textSecondary,
                             fontWeight: FontWeight.w600,
@@ -200,7 +200,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         ),
                         SizedBox(height: context.spacing.lg),
                         Text(
-                          _recovering ? 'استرجاع القفل' : 'Kokly مقفول',
+                          _recovering ? 'استرجاع القفل' : 'رسايل مقفول',
                           style: context.typography.pageTitle.copyWith(
                             color: context.colors.textPrimary,
                             fontWeight: FontWeight.w700,
