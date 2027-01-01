@@ -65,3 +65,16 @@ jobs:
           grep -oE "test/[^ :]+\.dart[^:]*: [^\[]*\[E\]" /tmp/targeted.log | sed 's/ \[E\]//' | sort -u || true
           echo "===== TAIL ====="
           tail -3 /tmp/targeted.log
+
+      # صور الفشل: Flutter بيكتب `test/failures/*.png` مع كل لقطة بتفشل.
+      # من غير الرفع ده، مقارنة «المرجع × اللي اترسم فعلًا» مستحيلة من الـCI.
+      - name: ارفع صور الفشل
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: |
+            test/failures/**
+            test/**/failures/**
+          if-no-files-found: ignore
+          retention-days: 7
