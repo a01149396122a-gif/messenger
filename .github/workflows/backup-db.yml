@@ -1,28 +1,59 @@
 name: backup-db
 
-# نسخة احتياطية أسبوعية من الداتابيز + نسخة يدوية وقت ما تحب.
-# الباقة المجانية في Supabase مفيهاش نسخ احتياطي، وأمر SQL غلط واحد ممكن يمسح كل حاجة.
+# نسخة احتياطية أسبوعية من قاعدة Kokly (Supabase) + تشغيل يدوي من تبويب Actions.
+#
+# الريبو عام، والـartifacts في الريبو العام أي حد يقدر ينزّلها — فالنسخة بتطلع
+# مشفّرة (openssl aes-256-cbc + pbkdf2) ومفيش نسخة خام بتتطلع بره الـrunner.
+#
+# Secrets المطلوبة:
+#   SUPABASE_DB_URL    - Session pooler URI (Project Settings → Database → Connection string → URI، بورت 5432)
+#   BACKUP_PASSPHRASE  - مفتاح التشفير. من غيره مفيش نسخة (الخطوة بتفشل).
+#
+# كل رن بيتحقق من نفسه: بيفك التشفير ويرجّع النسخة على Postgres 17 مؤقت جوه الـrunner
+# ويتأكد إن الجداول رجعت. لو الفك أو الاسترجاع فشل، الرن بيفشل.
 
 on:
   schedule:
     - cron: "17 3 * * 0" # كل يوم أحد 3:17 صباحًا UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+
+    services:
+      verify:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: verify
+          POSTGRES_DB: verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Postgres client
+      - name: Postgres 17 client (pgdg)
         run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
+          sudo apt-get install -y -qq postgresql-client-17
+          pg_dump --version
 
-      - name: Dump public schema
+      - name: Dump
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -32,33 +63,62 @@ jobs:
             exit 1
           fi
           STAMP=$(date -u +%Y%m%d-%H%M)
-          mkdir -p backups
-          # plain SQL عشان تقدر تفتحه وتقراه وترجّعه بـ psql
-          pg_dump "$DB_URL" \
-            --no-owner --no-privileges --clean --if-exists \
-            --schema=public \
-            -f "backups/public-$STAMP.sql"
-          gzip -9 "backups/public-$STAMP.sql"
-          ls -lh backups
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          mkdir -p out
+          pg_dump "$DB_URL" --format=custom --compress=9 --no-owner --no-privileges \
+            -f "out/kokly-$STAMP.dump"
+          pg_restore --list "out/kokly-$STAMP.dump" > "out/toc-$STAMP.txt"
+          echo "TOC entries: $(wc -l < "out/toc-$STAMP.txt")"
+          du -h "out/kokly-$STAMP.dump"
 
-      - name: Dump auth schema (best effort)
+      - name: Encrypt
         env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          set -uo pipefail
-          STAMP=$(date -u +%Y%m%d-%H%M)
-          pg_dump "$DB_URL" \
-            --no-owner --no-privileges --clean --if-exists \
-            --schema=auth \
-            -f "backups/auth-$STAMP.sql" \
-            && gzip -9 "backups/auth-$STAMP.sql" \
-            || echo "::warning::نسخة auth ما اتعملتش (متوقع لو مفيش صلاحية) — نسخة public كفاية للاسترجاع"
-          ls -lh backups || true
+          set -euo pipefail
+          if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
+            echo "::error::BACKUP_PASSPHRASE مش موجود في الـ secrets"
+            exit 1
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in "out/kokly-$STAMP.dump" -out "out/kokly-$STAMP.dump.enc" \
+            -pass env:BACKUP_PASSPHRASE
+          # النسخة الخام وملف الفهرسة ميطلعوش من الـrunner
+          rm -f "out/kokly-$STAMP.dump" "out/toc-$STAMP.txt"
+          sha256sum "out/kokly-$STAMP.dump.enc" | tee "out/kokly-$STAMP.sha256"
+          du -h out/*
 
-      - name: Upload artifact
+      - name: Decrypt + restore check
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PGPASSWORD: verify
+        run: |
+          set -euo pipefail
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in "out/kokly-$STAMP.dump.enc" -out /tmp/dec.dump \
+            -pass env:BACKUP_PASSPHRASE
+          set +e
+          pg_restore -h localhost -p 5432 -U postgres -d verify \
+            --no-owner --no-privileges /tmp/dec.dump > /tmp/restore.log 2>&1
+          RC=$?
+          set -e
+          TABLES=$(psql -h localhost -p 5432 -U postgres -d verify -tAc \
+            "select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')")
+          MSGS=$(psql -h localhost -p 5432 -U postgres -d verify -tAc \
+            "select count(*) from public.messages" 2>/dev/null || echo 0)
+          echo "restore exit=$RC tables=$TABLES messages=$MSGS"
+          if [ "${TABLES:-0}" -lt 50 ] || [ "${MSGS:-0}" -lt 1 ]; then
+            echo "::error::الاسترجاع ناقص (tables=$TABLES, messages=$MSGS, exit=$RC)"
+            tail -40 /tmp/restore.log
+            exit 1
+          fi
+          echo "النسخة اتفكت واترجعت: $TABLES جدول و$MSGS رسالة." >> "$GITHUB_STEP_SUMMARY"
+          du -h "out/kokly-$STAMP.dump.enc" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload encrypted artifact
         uses: actions/upload-artifact@v4
         with:
-          name: db-backup
-          path: backups/*.sql.gz
-          if-no-files-found: error
+          name: db-backup-${{ env.STAMP }}
+          path: out/kokly-*
           retention-days: 90
+          if-no-files-found: error
