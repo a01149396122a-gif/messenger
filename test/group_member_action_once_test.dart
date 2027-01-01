@@ -108,4 +108,46 @@ void main() {
     expect(rowMenu, findsOneWidget);
     expect(find.text('سارة'), findsNothing);
   });
+
+  // العيب اللي البوابة دي بتحميه: عملية السيرفر رفضها والشاشة بتقول «تم».
+  // السيرفر بيرجع من غير خطأ لما مفيش صف اتغيّر، فالفحص بعد التنفيذ هو اللي
+  // بيفرّق. هنا الـfake بيقلّد السيرفر: بيرجّع عادي وما بيشيلش العضو.
+  testWidgets('السيرفر ما شالش العضو → «ما نفّذش» مش «تم»', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final repo = FakeRepository(chats: <ChatSummary>[_group()])
+      ..memberChangesApply = false;
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: GroupInfoScreen(
+        repository: repo,
+        chat: _group(),
+        me: _me,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final rowMenu = find.descendant(
+      of: find.byType(GroupMemberRow),
+      matching: find.byIcon(Icons.more_vert),
+    );
+
+    await tester.tap(rowMenu.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شيله من المجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شيله'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('تم'),
+      findsNothing,
+      reason: 'العملية ما نفّذتش على السيرفر — «تم» هنا كدابة',
+    );
+    expect(find.text(memberActionNotAppliedMessage), findsOneWidget);
+    // والعضو لسه في القايمة، لأن السيرفر ما شالش.
+    expect(find.text('سارة'), findsOneWidget);
+  });
 }

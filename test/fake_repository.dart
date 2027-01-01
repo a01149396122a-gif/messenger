@@ -1171,12 +1171,44 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// السيرفر بيرجّع من غير خطأ بس الحالة ما بتتغيّرش (عضو اتشال من جهاز
+  /// تاني، أو الدور مبقاش من صلاحيتك). الشاشة بقت بتتحقق بعد النداء،
+  /// فالـfake لازم يسلّك زي السيرفر: يغيّر الحالة فعلًا. الاختبار بيقلبها
+  /// false عشان يشوف مسار «ما نفّذش» بدل «تم».
+  bool memberChangesApply = true;
+
+  Future<void> _patchMembers(
+    String chatId,
+    ChatMemberInfo Function(List<ChatMemberInfo>) update,
+  ) {
+    final int i = _chats.indexWhere((ChatSummary c) => c.id == chatId);
+    if (i < 0) return;
+    _chats[i] = _chats[i].copyWith(members: update(_chats[i].members));
+  }
+
+  @override
   Future<void> setMemberRole({
     required String chatId,
     required String uid,
     required ChatRole role,
   }) async {
     calls.add('setMemberRole:$uid:${role.name}');
+    if (!memberChangesApply) return;
+    _patchMembers(
+      chatId,
+      (List<ChatMemberInfo> members) => members
+          .map((ChatMemberInfo m) => m.userId == uid
+              ? ChatMemberInfo(
+                  userId: m.userId,
+                  role: role,
+                  username: m.username,
+                  displayName: m.displayName,
+                  avatarUrl: m.avatarUrl,
+                  lastReadSeq: m.lastReadSeq,
+                )
+              : m)
+          .toList(growable: false),
+    );
   }
 
   /// بوابة اختيارية: لو اتحطت، removeMember بيستنى لحد ما تتقفل. الاختبار
@@ -1188,6 +1220,12 @@ class FakeRepository implements ChatRepository {
     calls.add('removeMember:$uid');
     final gate = removeGate;
     if (gate != null) await gate.future;
+    if (!memberChangesApply) return;
+    _patchMembers(
+      chatId,
+      (List<ChatMemberInfo> members) =>
+          members.where((ChatMemberInfo m) => m.userId != uid).toList(growable: false),
+    );
   }
 
   @override
