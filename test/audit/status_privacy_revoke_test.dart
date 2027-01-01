@@ -1,0 +1,121 @@
+// سبب الملف: خصوصية الحالة بتتغيّر من عند صاحبها وهي مفتوحة عند المشاهد.
+// المحتوى اللي اتقرا مرة كان بيفضل معروض من الذاكرة بعد ما الجمهور يتضيّق أو
+// الحالة تتشال، لأن العارض مكانش بيعيد قراءة الفيد عند الرجوع للتطبيق.
+// وشرط مقابل: فشل القراءة (شبكة) مش دليل على الإلغاء، فمينفعش يقفل الحالة.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/status_repository.dart';
+import 'package:messenger/domain/models/status.dart';
+import 'package:messenger/features/status/status_viewer_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+import '../fake_status_repository.dart';
+
+class _RevokingRepo extends FakeStatusRepository {
+  _RevokingRepo({super.feed});
+  bool visible = true;
+  int feeds = 0;
+
+  @override
+  Future<StatusFeed> loadFeed() async {
+    feeds++;
+    if (!visible) return const StatusFeed.empty();
+    return super.loadFeed();
+  }
+}
+
+void main() {
+  final DateTime now = DateTime(2026, 12, 22, 18);
+
+  Future<void> open(
+    WidgetTester tester,
+    StatusRepository repo,
+    List<StatusGroup> groups,
+  ) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => StatusViewerScreen(
+                    groups: groups,
+                    initialGroup: 0,
+                    repository: repo,
+                    meId: 'me',
+                    now: () => now,
+                    textDuration: const Duration(seconds: 5),
+                    imageDuration: const Duration(seconds: 5),
+                  ),
+                ),
+              ),
+              child: const Text('افتح'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('افتح'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(StatusViewerScreen), findsOneWidget);
+  }
+
+  Future<void> backgroundAndReturn(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+  }
+
+  List<StatusGroup> groupsOf(StatusItem item) => <StatusGroup>[
+        StatusGroup(
+          author: fakeAuthor('a', 'أحمد'),
+          items: <StatusItem>[item],
+          seenIds: <String>{},
+        ),
+      ];
+
+  testWidgets('الحالة اللي اتشالت أو الجمهور اتضيّق بتقفل عند الرجوع',
+      (tester) async {
+    final StatusItem item = fakeTextStatus(
+      id: 's1',
+      userId: 'a',
+      text: 'سري',
+      createdAt: now.subtract(const Duration(minutes: 5)),
+    );
+    final _RevokingRepo repo = _RevokingRepo();
+    await open(tester, repo, groupsOf(item));
+
+    repo.visible = false;
+    await backgroundAndReturn(tester);
+
+    expect(repo.feeds, greaterThan(0),
+        reason: 'الرجوع لازم يعيد قراءة الفيد');
+    expect(find.byType(StatusViewerScreen), findsNothing,
+        reason: 'حالة مش مسموح أشوفها مينفعش تفضل معروضة');
+  });
+
+  testWidgets('فشل القراءة مش سبب لقفل الحالة', (tester) async {
+    final StatusItem item = fakeTextStatus(
+      id: 's1',
+      userId: 'a',
+      text: 'سري',
+      createdAt: now.subtract(const Duration(minutes: 5)),
+    );
+    final _RevokingRepo repo = _RevokingRepo();
+    await open(tester, repo, groupsOf(item));
+
+    repo.loadError = StateError('offline');
+    await backgroundAndReturn(tester);
+
+    expect(find.byType(StatusViewerScreen), findsOneWidget,
+        reason: 'الشبكة المقطوعة مش دليل إن الحالة اتشالت');
+  });
+}

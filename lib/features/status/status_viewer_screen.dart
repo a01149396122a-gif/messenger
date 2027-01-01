@@ -250,7 +250,27 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       _progress.stop();
     } else if (state == AppLifecycleState.resumed && !_paused) {
       _resumeProgress();
+      // الخصوصية بتتغيّر من عند صاحب الحالة وهي مفتوحة عندنا: المحتوى اللي
+      // اتقرا مرة بيفضل معروض من الذاكرة حتى لو بقى مش مسموح ليّا أشوفه.
+      // بنعيد قراءة الفيد عند الرجوع، ولو الحالة الحالية مش موجودة فيه
+      // (اتشالت أو الجمهور اتضيّق) بنقفل العارض.
+      unawaited(_revalidateVisibility());
     }
+  }
+
+  /// بتتأكد إن الحالة اللي بتتعرض دلوقتي لسه ضمن اللي مسموح ليّا أشوفه.
+  /// فشل القراءة (شبكة) مش دليل على إنها اتشالت، فبنرجع من غير ما نقفل حاجة.
+  Future<void> _revalidateVisibility() async {
+    final String itemId = _item.id;
+    final StatusFeed feed;
+    try {
+      feed = await widget.repository.loadFeed();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (feed.items.any((StatusItem i) => i.id == itemId)) return;
+    Navigator.of(context).maybePop();
   }
 
   /// آخر صاحب حالة اتقرا حالته — عشان نقلب على مجموعة تانية نقرا كتمها.
