@@ -147,6 +147,8 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
+    // مش pumpAndSettle: المؤقّت الدوري بيسيب فريمات مجدولة على طول.
+
     expect(repo.loadCalls, greaterThan(before),
         reason: 'الرجوع للتطبيق بيقرا مرة على طول');
   });

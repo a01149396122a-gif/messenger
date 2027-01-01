@@ -82,6 +82,11 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(step);
       await tester.pump();
     }
+    // **مش pumpAndSettle:** العارض بيشغّل عدّاد (Ticker) بيرسم كل فريم،
+    // وpumpAndSettle بيقدّم الوقت لحد ما الحالة تخلص وتتقفل لوحدها — كان
+    // بيعمل «قفل» كاذب ويخلّي التست يعدّي أو يفشل لسبب مش بتاعنا.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
     await tester.pumpAndSettle();
   }
 

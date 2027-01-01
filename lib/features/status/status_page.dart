@@ -132,8 +132,12 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // بره التطبيق مفيش داعي لقراءات: بتاكل نت وبطارية، والنتيجة مش
     // باينة لحد ما المستخدم يرجع. عند الرجوع بنقرا مرة على طول.
+    // `hidden` كمان «مش قدام المستخدم»: من غيرها كان الرجوع من hidden
+    // بيعتبر «رجع للتطبيق» فيقرا الفيد ويشغّل المؤقّت من جديد — طلب زيادة
+    // في كل مرة الشاشة تختفي فيها (اتكشف في تست 98ec3d1e).
     final bool paused = state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive;
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden;
     if (paused == _paused) return;
     _paused = paused;
     if (!paused) {
