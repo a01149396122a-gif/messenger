@@ -151,8 +151,7 @@ void main() {
     expect(repo.privacy.readReceipts, isTrue);
   });
 
-  testWidgets('فتح علامات القراءة تاني بيرجّع آخر ظهور لاختيارك القديم',
-      (tester) async {
+  testWidgets('قفل وفتح علامات القراءة مابيغيّرش آخر ظهور', (tester) async {
     final repo = freshRepo();
     repo.privacy = const PrivacySettings(
       lastSeen: PrivacyScope.contacts,
@@ -160,17 +159,18 @@ void main() {
     );
     await pumpPrivacy(tester, repo);
 
-    // نقفل القراءة: آخر ظهور بيتقفل.
+    // نقفل القراءة: آخر ظهور بيفضل «أصحابي» — مفيش ربط بين الإعدادين.
     await tester.tap(find.text('علامات القراءة'));
     await tester.pumpAndSettle();
-    expect(repo.privacy.lastSeen, PrivacyScope.nobody);
+    expect(repo.privacy.readReceipts, isFalse);
+    expect(repo.privacy.lastSeen, PrivacyScope.contacts,
+        reason: 'قفل القراءة مابيقفلش آخر ظهور');
 
-    // نفتحها تاني: آخر ظهور بيرجع لـ«أصحابي» زي ما كان.
+    // نفتحها تاني: القراءة بترجع، وآخر ظهور زي ما هو.
     await tester.tap(find.text('علامات القراءة'));
     await tester.pumpAndSettle();
     expect(repo.privacy.readReceipts, isTrue);
-    expect(repo.privacy.lastSeen, PrivacyScope.contacts,
-        reason: 'واتساب بيرجّع آخر ظهور للي كان مختاره قبل القفل');
+    expect(repo.privacy.lastSeen, PrivacyScope.contacts);
   });
 
   // علامات القراءة وآخر ظهور **مستقلين** (`_save` في

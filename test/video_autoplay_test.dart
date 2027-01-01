@@ -91,6 +91,10 @@ void main() {
       _app(ChatScreen(repository: repo, me: repo.me, chat: directChat())),
     );
     await _settle(tester);
+    // المسح لازم يكون اشتغل أصلًا؛ من غيره الفشل بيرجع لسبب تاني خالص
+    // (مقاس/تمرير) مش لقرار التشغيل.
+    expect(ChatScreen.debugAutoplaySweeps, greaterThan(0),
+        reason: 'مسح التشغيل التلقائي ماشتغلش خالص');
     expect(VideoPlayback.instance.active.value, 'v1');
     await tester.pumpWidget(_app(const SizedBox.shrink()));
     await _settle(tester);
