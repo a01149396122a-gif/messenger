@@ -382,31 +382,28 @@ void main() {
         ),
     // بديل لقطات الشريط اللي اتشالت: نفس التلات أوضاع (عادي/فاضي/خطأ)
     // على المدخل الحقيقي — `StatusPage` في تاب «التحديثات».
-    // `Scaffold` حواليها: `StatusPage` جسم شاشة مش شاشة، و`ListTile` جواها
-    // بيرمي «No Material widget found» من غير Material في الشجرة (اتشافت
-    // في التوليد 53181225078 — dp_status_page 320/360 فشلوا بيه).
-    // `now` مثبّت عشان التجميع (جديد/متشاف) ما يتغيّرش مع تاريخ التشغيل:
-    // الحالات في `_feed()` متأرخة ٢٠٢٦-١٢-٢٠، ومن غير التثبيت بتبقى منتهية.
-    'dp_status_page': () => Scaffold(
-          body: StatusPage(
-            repository: FakeStatusRepository(feed: _feed()),
-            me: _me,
-            now: () => DateTime(2026, 12, 20, 21),
-          ),
+    // **جوه الهيكل الكامل، مش جسم شاشة:** تاب «التحديثات» جزء من شاشة
+    // المحادثات (شريط تنقّل سفلي + التاب المختار)، ولقطة لجسم `StatusPage`
+    // لوحده مش بتمثّل اللي المستخدم بيشوفه ومش هتمسك عيب في الشريط أو في
+    // مكان التاب. فبنبني `ChatListScreen` (نفس هيكل `dp_chats`) وبنضغط
+    // «التحديثات» قبل الالتقاط — من غير أي تغيير في `lib/`.
+    'dp_status_page': () => ChatListScreen(
+          repository: FakeRepository(chats: <ChatSummary>[directChat()], me: _me),
+          auth: AuthService(),
+          me: _me,
+          statusRepository: FakeStatusRepository(feed: _feed()),
         ),
-    'dp_status_page_empty': () => Scaffold(
-          body: StatusPage(
-            repository: FakeStatusRepository(),
-            me: _me,
-            now: () => DateTime(2026, 12, 20, 21),
-          ),
+    'dp_status_page_empty': () => ChatListScreen(
+          repository: FakeRepository(chats: <ChatSummary>[directChat()], me: _me),
+          auth: AuthService(),
+          me: _me,
+          statusRepository: FakeStatusRepository(),
         ),
-    'dp_status_page_error': () => Scaffold(
-          body: StatusPage(
-            repository: FakeStatusRepository()..loadError = StateError('offline'),
-            me: _me,
-            now: () => DateTime(2026, 12, 20, 21),
-          ),
+    'dp_status_page_error': () => ChatListScreen(
+          repository: FakeRepository(chats: <ChatSummary>[directChat()], me: _me),
+          auth: AuthService(),
+          me: _me,
+          statusRepository: FakeStatusRepository()..loadError = StateError('offline'),
         ),
     // **متشال بقصد (٢٠٢٦-٠١-٠١):** `dp_status` · `dp_status_empty` ·
     // `dp_status_error` كانوا بيصوّروا `StatusTray`، والمكوّن ده **مش
@@ -473,12 +470,20 @@ void main() {
     '820': Size(820, 1180),
   };
 
+  /// بيختار تاب «التحديثات» في شريط التنقّل السفلي قبل الالتقاط — اللقطة
+  /// لازم تكون للشاشة اللي المستخدم بيشوفها، مش لجسم الصفحة لوحده.
+  Future<void> openUpdatesTab(WidgetTester tester) async {
+    await tester.tap(find.text('التحديثات').first);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> shoot(
     WidgetTester tester,
     String name, {
     required bool dark,
     required Size size,
     required Widget Function() build,
+    Future<void> Function(WidgetTester)? after,
     double scale = 1.0,
   }) async {
     tester.view.physicalSize = size;
@@ -491,6 +496,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(_app(dark: dark, home: build()));
     await tester.pumpAndSettle();
+    // خطوة تفاعل اختيارية قبل الالتقاط (زي اختيار تاب في شريط التنقّل).
+    if (after != null) {
+      await after(tester);
+      await tester.pumpAndSettle();
+    }
     // **الشغل الـasync الحقيقي مش بيخلص جوه `pump`**: الاختبار شغال في
     // FakeAsync، وقراءة `AssetManifest` (حزمة الملصقات المدمجة
     // `BuiltinStickers.available()`، سطر 390 في sticker_picker_sheet)
@@ -521,6 +531,9 @@ void main() {
           dark: false,
           size: size.value,
           build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
         );
       });
     }
@@ -531,6 +544,9 @@ void main() {
         dark: true,
         size: const Size(412, 915),
         build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
       );
     });
     testWidgets('${entry.key} 412 scale13', skip: !_fontsReady, (tester) async {
@@ -540,6 +556,9 @@ void main() {
         dark: false,
         size: const Size(412, 915),
         build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
         scale: 1.3,
       );
     });
@@ -550,6 +569,9 @@ void main() {
         dark: false,
         size: const Size(320, 640),
         build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
         scale: 1.3,
       );
     });
