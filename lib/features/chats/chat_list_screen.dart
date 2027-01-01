@@ -93,6 +93,7 @@ class ChatListScreen extends StatefulWidget {
     required this.me,
     this.messageChanges,
     this.chatListChanges,
+    this.receiptChanges,
     this.enableRealtimeFallback,
     this.reconnections,
     this.statusRepository,
@@ -112,6 +113,14 @@ class ChatListScreen extends StatefulWidget {
   /// إشارات «المحادثة دي بقت موجودة عندي» (جروب جديد أو ضافة). منفصلة عن
   /// [messageChanges] لأن وراها مفيش رسالة.
   final Stream<Map<String, dynamic>>? chatListChanges;
+
+  /// إشارات التسليم/القراءة (`delivery_receipt` / `read_receipt`).
+  ///
+  /// **ده اللي كان ناقص:** العلامات (✓ / ✓✓ / الأزرق) كانت بتتحرك جوه
+  /// المحادثة بس، لأن `chat_boot` هو اللي بيسمع على
+  /// `UserRealtime.instance.receipts`. القايمة مكانتش بتسمع خالص، فالمستخدم
+  /// بره الشات لازم يفتح المحادثة عشان يعرف رسالته وصلت ولا اتقرت.
+  final Stream<Map<String, dynamic>>? receiptChanges;
 
   /// شبكة أمان التحديث الدوري (شوف [_startRealtimeFallback]).
   ///
@@ -230,6 +239,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Timer? _changesDebounce;
   StreamSubscription<Map<String, dynamic>>? _messageChanges;
   StreamSubscription<Map<String, dynamic>>? _chatListChanges;
+  StreamSubscription<Map<String, dynamic>>? _receiptChanges;
   StreamSubscription<String>? _reconnections;
   final Set<String> _changedChatIds = <String>{};
   bool _appActive = true;
@@ -301,6 +311,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             .listen((event) {
       final chatId = event['chat_id'];
       if (chatId is! String || chatId.isEmpty || !_appActive) return;
+      _changedChatIds.add(chatId);
+      _scheduleChatChanges();
+    });
+    // علامات التسليم والقراءة: الصف بيتقرا تاني لما توصل إشارة لمحادثة
+    // مش مفتوحة. من غير السطر ده العلامة كانت بتتحرك جوه الشات بس.
+    _receiptChanges =
+        (widget.receiptChanges ?? UserRealtime.instance.receipts)
+            .listen((signal) {
+      final chatId = signal['chat_id'];
+      if (chatId is! String || chatId.isEmpty || !_appActive) return;
+      // قراءتي أنا بتتحسب في المسار اللي بيكتب `my_last_read_seq`، والإشارة
+      // دي جاية من الطرف التاني — اللي بتهمنا علاماته.
+      final uid = signal['user_id'];
+      if (uid is String && uid == widget.me.id) return;
       _changedChatIds.add(chatId);
       _scheduleChatChanges();
     });
@@ -437,6 +461,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _changesDebounce?.cancel();
     unawaited(_messageChanges?.cancel());
     unawaited(_chatListChanges?.cancel());
+    unawaited(_receiptChanges?.cancel());
     unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
     unawaited(_incomingSub?.cancel());
