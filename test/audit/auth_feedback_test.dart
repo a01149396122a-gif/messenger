@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
-import 'package:messenger/models/chat_summary.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
