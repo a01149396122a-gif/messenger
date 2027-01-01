@@ -392,10 +392,49 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                 callBack();
               },
             ),
+            // حذف المدخل **عند صاحبه بس**: القاعدة بتعلّم عمود الإخفاء
+            // بتاع المستخدم الحالي (`hide_call_for_me`)، فالطرف التاني
+            // بيفضل شايف مكالمته. كان البند ناقص في العميل: الدالة
+            // موجودة من غير أي زرار بيوصلها.
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: context.colors.danger),
+              title: Text('حذف من السجل',
+                  style: TextStyle(color: context.colors.danger)),
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(_hideEntry(call));
+              },
+            ),
           ],
         ),
       ),
     );
+  }
+
+  /// حذف مدخل من السجل عند المستخدم الحالي.
+  ///
+  /// الصف واحد للطرفين، فالحذف المباشر بيمسحه عند الاتنين — الدالة بتخفي
+  /// عندي بس. الشاشة بتشيل الصف بعد نجاح النداء فقط: لو الشبكة وقعت
+  /// الصف بيفضل ظاهر بدل ما يختفي ويظهر تاني مع أول تحديث.
+  Future<void> _hideEntry(CallSession call) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await _repo.hideCallForMe(call.id);
+    } catch (_) {
+      if (!mounted) return;
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('مش قادر أحذف المدخل — جرّب تاني')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      final List<CallSession>? list = _calls;
+      if (list != null) {
+        _calls = list.where((CallSession c) => c.id != call.id).toList();
+      }
+    });
+    messenger?.showSnackBar(const SnackBar(content: Text('اتشال من السجل')));
   }
 
   Future<void> _load() async {
