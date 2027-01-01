@@ -648,6 +648,25 @@ class NotificationService with WidgetsBindingObserver {
   /// الإشعارات، ودي أنسب وقت لحوار الإذن.
   Future<bool> ensurePermission() async {
     await init();
+    // **الويب كمان.** `_initWeb` بيطلب الإذن وقت الإقلاع لو الحالة
+    // `default`، لكن لو الإقلاع حصل قبل ما المستخدم يفتح حاجة تستدعي
+    // الإشعارات (أو الحالة اتغيّرت من تاب تاني)، الحوار عمره ما بيظهر —
+    // والفحص سجّل **صفر نداءات** لـ`Notification.requestPermission()` على
+    // شاشة الإشعارات. شاشة الإعدادات هي أنسب لحظة نسأل فيها.
+    // بعد الرفض المتصفح بيرفض الحوار تاني بنفسه، فمفيش إزعاج.
+    if (kIsWeb) {
+      try {
+        if (web_notify.supported && web_notify.permission == 'default') {
+          final String state = await web_notify.requestPermission();
+          _webReady = state == 'granted';
+          _refreshTabTitle();
+          return _webReady;
+        }
+        return web_notify.permission == 'granted';
+      } catch (_) {
+        return false;
+      }
+    }
     return _requestAndroidPermission();
   }
 
