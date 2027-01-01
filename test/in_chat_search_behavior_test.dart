@@ -485,4 +485,55 @@ void main() {
 
     await _finish(tester);
   });
+
+  testWidgets('الشريحة الفاضية بتسمّي نفسها على الشاشة', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'ززززززز');
+    expect(_counter(tester), 'مفيش نتايج');
+
+    await _tapChip(tester, 'روابط');
+    // اللي بيتقاس هنا اللي **مرسوم**، مش قايمة في الموديل: النص اللي
+    // المستخدم شايفه تحت الشيبس.
+    expect(find.text('مفيش روابط'), findsOneWidget,
+        reason: 'سطر «مفيش» لازم يسمّي الشريحة المختارة');
+    expect(find.text('لم يتم العثور على رسائل'), findsNothing,
+        reason: 'النص العام مش بيقول للمستخدم إنه كان بيدوّر في الروابط بس');
+
+    // والمحادثة نفسها لسه معروضة تحت الطبقة — ده تصميم البحث الجوّه
+    // المحادثة (النتايج بتتظلّل في مكانها)، مش قايمة نتايج منفصلة.
+    expect(find.byKey(const ValueKey<String>('chat-results-clip')),
+        findsOneWidget);
+    await _finish(tester);
+  });
+
+  testWidgets('التبديل بين الشرائط مابيسيبش نص الشريحة القديمة على الشاشة',
+      (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'ززززززز');
+
+    await _tapChip(tester, 'صور');
+    expect(find.text('مفيش صور'), findsOneWidget);
+    await _tapChip(tester, 'فيديو');
+    expect(find.text('مفيش فيديوهات'), findsOneWidget);
+    expect(find.text('مفيش صور'), findsNothing,
+        reason: 'نص الشريحة القديمة فضل مرسوم بعد التبديل');
+    await _tapChip(tester, 'ملفات');
+    expect(find.text('مفيش ملفات'), findsOneWidget);
+    expect(find.text('مفيش فيديوهات'), findsNothing);
+    await _finish(tester);
+  });
+
+  testWidgets('«روابط» بتعرض النتيجة الفعلية وتحددها', (tester) async {
+    await _openChat(tester);
+    await _openSearch(tester);
+    await _query(tester, 'الشغل');
+    await _tapChip(tester, 'روابط');
+    expect(_counter(tester), '١ من ١',
+        reason: 'رسالة واحدة فيها «الشغل» ورابط');
+    expect(_highlightedContains(tester, 'example.com'), isTrue,
+        reason: 'النتيجة لازم تكون محددة في المحادثة');
+    await _finish(tester);
+  });
 }
