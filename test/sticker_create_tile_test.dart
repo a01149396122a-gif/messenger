@@ -616,6 +616,10 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    // التمرير لزرار الاستيراد (تحت في اللوحة) بيبعّد زرار الإنشاء بره
+    // الشاشة، والضغط عليه ساعتها بيرمي. بنرجّعه للعرض الأول.
+    await tester.ensureVisible(createAction);
+    await tester.pump();
     await tester.tap(createAction);
     await tester.runAsync(() async {
       await tester.pump();

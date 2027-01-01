@@ -256,8 +256,18 @@ void main() {
         afterPump: (tester) async {
       // الشاشة بقت أطول (٤ مجموعات + فوتر الإصدار)، فبنمرّر لحد الصف
       // بدل ensureVisible اللي كان بيسيبه على حرف الشاشة.
-      await tester.scrollUntilVisible(find.text('اللغة'), 200);
-      await tester.pumpAndSettle();
+      // تمرير صريح على الـScrollable بتاع الشاشة: `scrollUntilVisible`
+      // من غير `scrollable` بيدوّر على أول Scrollable في الشجرة، ولو مالقاش
+      // بيرمي «Bad state: No element».
+      final Finder scrollable = find.byType(Scrollable);
+      if (scrollable.evaluate().isNotEmpty) {
+        await tester.scrollUntilVisible(
+          find.text('اللغة'),
+          200,
+          scrollable: scrollable.first,
+        );
+        await tester.pumpAndSettle();
+      }
       // صف اللغة معلوماتي بالكامل: بيقول مصدر اللغة في وصفه زي واتساب
       // («العربية (لغة الجهاز)»)، ومفيش عليه onTap — فالضغط مايفتحش شاشة
       // ومايطلعش سنيكبار بيوعد باختيار مش موجود.
