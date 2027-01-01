@@ -46,7 +46,9 @@ Future<FakeRepository> _open(WidgetTester tester, {List<ChatMessage>? msgs}) asy
     home: ChatScreen(repository: repo, me: repo.me, chat: c),
   ));
   await _settle(tester);
-  await tester.pumpAndSettle();
+  // مفيش `pumpAndSettle` هنا: رسالة صورة بتفضل عندها حركة (مؤشر تحميل)
+  // فالشات ما بيسكنش، والانتظار الكامل بيـtimeout. `_settle` بتقدّم وقت
+  // كفاية.
   return repo;
 }
 
