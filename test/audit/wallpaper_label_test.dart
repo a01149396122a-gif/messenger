@@ -27,7 +27,7 @@ void main() {
     const a = ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0B0E11');
     const b = ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0E1A14');
     expect(wallpaperPresetLabel(a), isNot(wallpaperPresetLabel(b)));
-    expect(wallpaperPresetLabel(a), contains('أسود'));
-    expect(wallpaperPresetLabel(b), contains('أخضر'));
+    expect(wallpaperPresetLabel(a), 'لون أسود');
+    expect(wallpaperPresetLabel(b), 'لون أخضر غامق');
   });
 }

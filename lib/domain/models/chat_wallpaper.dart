@@ -109,13 +109,41 @@ enum WallpaperKind { inherit, solid, gradient, doodle, customLocal }
 /// بتتسمى «لون واحد» وكل التدرّجات «تدرّج لونين»، فقارئ الشاشة بيقرا ست
 /// أزرار بنفس الاسم بالحرف والمستخدم مش قادر يفرّق بينهم. الاسم دلوقتي
 /// مشتق من اللون نفسه (`_colorName`)، فأي بريست جديد بياخد اسمه تلقائي.
+/// أسماء بريستات الخلفية بلونها.
+///
+/// الأسماء مكتوبة صريحة مش مشتقة بالكامل: الباليتة الفاتحة ألوانها كلها
+/// بيج/أوف وايت بفروق صغيرة، والاشتقاق الآلي بيطلّع نفس الاسم لأكتر من
+/// سواتش (وده بالظبط العيب اللي بنصلحه). اللي مش في الجدول بياخد اسم
+/// مشتق من لونه، فأي بريست جديد لسه بياخد اسم.
+const Map<String, String> kWallpaperColorNames = <String, String>{
+  // غامق
+  '#0B0E11': 'أسود',
+  '#101820': 'كحلي غامق',
+  '#141018': 'بنفسجي غامق',
+  '#0E1A14': 'أخضر غامق',
+  '#1A1410': 'بني غامق',
+  '#072229': 'تركواز غامق',
+  // فاتح
+  '#EFEAE2': 'بيج دافي',
+  '#E7F0EC': 'أخضر باهت',
+  '#F3EDE4': 'بيج فاتح',
+  '#EAF1F6': 'لبني فاتح',
+  '#F6F1E7': 'أوف وايت',
+  '#DCE9E2': 'أخضر فاتح',
+};
+
+String _nameOf(String? hex) {
+  final String key = (hex ?? '').toUpperCase().trim();
+  return kWallpaperColorNames[key] ?? _colorName(hex);
+}
+
 String wallpaperPresetLabel(ChatWallpaper wallpaper) {
-  final String a = _colorName(wallpaper.colorA);
+  final String a = _nameOf(wallpaper.colorA);
   return switch (wallpaper.kind) {
     WallpaperKind.inherit => 'زي المحادثة',
     WallpaperKind.solid => 'لون $a',
     WallpaperKind.gradient =>
-      'تدرّج $a و${_colorName(wallpaper.colorB ?? wallpaper.colorA)}',
+      'تدرّج $a و${_nameOf(wallpaper.colorB ?? wallpaper.colorA)}',
     WallpaperKind.doodle => 'رسم $a',
     WallpaperKind.customLocal => 'صورة من عندك',
   };
