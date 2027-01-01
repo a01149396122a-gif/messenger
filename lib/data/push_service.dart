@@ -5,7 +5,7 @@ import 'dart:math';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -413,6 +413,9 @@ class PushService {
   static const String _errorKey = 'push_reg_error_v1';
 
   Future<void> _noteError(String reason) async {
+    // النص التقني بيتسجل في اللوج عشان التشخيص، والشاشة بتعرض صياغة عربية
+    // ([registrationErrorText]) — مستخدم عربي مش المفروض يشوف استثناء خام.
+    debugPrint('push_registration_error: $reason');
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_errorKey, reason);
@@ -439,6 +442,26 @@ class PushService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// صياغة عربية للعرض بدل سبب الفشل الخام.
+  ///
+  /// [lastRegistrationError] بيرجّع الاستثناء زي ما جه (`start:
+  /// [firebase_messaging/permission-blocked] Messaging: ...`). ده مفيد في
+  /// اللوج وفي نسخ التطوير، ومش حاجة تتقال لمستخدم عربي في الإعدادات.
+  /// الشاشة بتعرض الناتج ده في نسخة المستخدم، والسبب الخام بيفضل في اللوج.
+  static String registrationErrorText(String reason) {
+    final String lower = reason.toLowerCase();
+    // حفظ التوكن فشل في السيرفر — رسالة مختلفة عن «الإذن مقفول»، عشان
+    // المستخدم ميتعاملش مع إعدادات الجهاز وهو مش المشكلة.
+    if (lower.contains('register_device_token') ||
+        reason.contains('حفظ التوكن')) {
+      return 'مش قادر أحفظ تسجيل الإشعارات — جرّب تاني.';
+    }
+    if (lower.contains('permission') || lower.contains('denied')) {
+      return 'الإشعارات مش مفعّلة على الجهاز ده — فعّلها من إعدادات الجهاز.';
+    }
+    return 'مش قادر أسجّل الإشعارات — جرّب تاني.';
   }
 }
 

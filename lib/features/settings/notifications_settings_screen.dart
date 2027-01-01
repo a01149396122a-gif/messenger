@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -62,8 +62,10 @@ class _NotificationsSettingsScreenState
 
   /// آخر سبب فشل في تسجيل توكن الإشعارات على الجهاز (null = مفيش فشل).
   ///
-  /// في release مفيش لوج بيطلع للسيرفر، فالسطر ده هو الدليل الوحيد اللي
-  /// المستخدم يقدر يبعته في صورة لما الإشعارات متشتغلش.
+  /// السبب الخام بيتحفظ على الجهاز ([PushService.lastRegistrationError])،
+  /// والشاشة بتعرضه زي ما هو في نسخ التطوير بس. في نسخة المستخدم بتتعرض
+  /// صياغة عربية ([PushService.registrationErrorText]) — الاستثناء الإنجليزي
+  /// الخام مش نص يقراه مستخدم في تطبيق عربي.
   String? _regError;
 
   /// حالة زر «إرسال»: بيتقفل وهو بيبعت عشان الدوسة المتكررة ما تبعتش
@@ -294,7 +296,9 @@ class _NotificationsSettingsScreenState
                     SettingsKitTile(
                       icon: Icons.error_outline,
                       title: 'آخر محاولة تسجيل فشلت',
-                      subtitle: _regError!,
+                      subtitle: kDebugMode
+                          ? _regError!
+                          : PushService.registrationErrorText(_regError!),
                       value: 'فشل',
                       titleColor: c.warning,
                       iconColor: c.warning,
