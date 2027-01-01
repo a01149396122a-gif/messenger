@@ -186,6 +186,9 @@ void main() {
       (tester) async {
     await pumpChat(tester);
     await tester.tap(find.byTooltip('خيارات المحادثة'));
+    // `_openChatMenu` بيستنى تحميل المفضلة والقوائم قبل ما يفتح القايمة،
+    // فـ`pumpAndSettle` واحدة بترجع قبل ما القايمة تظهر.
+    await tester.pump();
     await tester.pumpAndSettle();
     await tester.tap(find.text('تحديد رسايل'));
     await tester.pumpAndSettle();
@@ -199,6 +202,9 @@ void main() {
   testWidgets('البحث من غير كتابة: مفيش «مفيش نتايج»', (tester) async {
     await pumpChat(tester);
     await tester.tap(find.byTooltip('خيارات المحادثة'));
+    // `_openChatMenu` بيستنى تحميل المفضلة والقوائم قبل ما يفتح القايمة،
+    // فـ`pumpAndSettle` واحدة بترجع قبل ما القايمة تظهر.
+    await tester.pump();
     await tester.pumpAndSettle();
     await tester.tap(find.text('بحث في المحادثة'));
     await tester.pumpAndSettle();
