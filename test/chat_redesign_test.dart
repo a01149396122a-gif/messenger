@@ -237,19 +237,27 @@ void main() {
           );
       expect(clipped, isTrue);
 
+      // الاقتباس بيترسم بـ`Text.rich(chatTextSpan(...))`، فالستايل على
+      // الـ`textSpan` مش على `Text.style`.
+      TextStyle? spanStyle(Text t) {
+        final InlineSpan? span = t.textSpan;
+        return (span is TextSpan ? span.style : null) ?? t.style;
+      }
+
       // اسم المرسل في الاقتباس 13 عريض.
       final sender = tester
           .widgetList<Text>(find.byType(Text))
-          .firstWhere((t) => t.style?.fontSize == ChatTypography.quoteSenderSize);
-      expect(sender.style?.fontSize, ChatTypography.quoteSenderSize);
-      expect(sender.style?.fontWeight, FontWeight.w600);
+          .firstWhere(
+              (t) => spanStyle(t)?.fontSize == ChatTypography.quoteSenderSize);
+      expect(spanStyle(sender)?.fontSize, ChatTypography.quoteSenderSize);
+      expect(spanStyle(sender)?.fontWeight, FontWeight.w600);
 
       // النص المقتبس سطر واحد بس مع «…».
       final quoted = tester
           .widgetList<Text>(find.byType(Text))
           .where(
             (t) =>
-                t.style?.fontSize == ChatTypography.quoteBodySize &&
+                spanStyle(t)?.fontSize == ChatTypography.quoteBodySize &&
                 t.maxLines == 1 &&
                 t.overflow == TextOverflow.ellipsis,
           )

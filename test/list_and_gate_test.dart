@@ -99,11 +99,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.calls.where((call) => call == 'loadChat:${before.id}'), hasLength(1));
     expect(find.textContaining('رسالة وصلت دلوقتي'), findsOneWidget);
+    // إعادة الاتصال = تحديث واحد زيادة، مهما كان اللي قبله.
+    // بنقيس `bootSnapshot` مش `loadChats`: كل `_load` واحدة بتنادي
+    // `bootSnapshot` مرة واحدة بالظبط، لكن `loadChats` بتتكرر جوه نفس
+    // التحميل (الصفحة الأولى + الإكمال التلقائي لحد ما الشاشة تتملى)،
+    // فالعدّاد ده بيقول «تحميل كام» مش «نداء كام».
+    final int bootsBefore =
+        repo.calls.where((call) => call == 'bootSnapshot').length;
     reconnects.add(repo.me.id);
     await tester.pumpAndSettle();
-    // إعادة الاتصال = تحديث واحد زيادة، مهما كان اللي قبله.
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')),
-        hasLength(afterIdle + 1));
+    final int bootsAfter =
+        repo.calls.where((call) => call == 'bootSnapshot').length;
+    expect(bootsAfter, bootsBefore + 1,
+        reason: 'إعادة الاتصال لازم تعمل تحميل واحد زيادة بالظبط');
+    expect(repo.calls.where((call) => call.startsWith('loadChats:')).length,
+        greaterThan(afterIdle));
     await tester.pumpWidget(const SizedBox());
     await changes.close();
     await reconnects.close();
