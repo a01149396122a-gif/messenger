@@ -66,14 +66,19 @@ void main() {
       reconnections: reconnects.stream,
     )));
     await tester.pumpAndSettle();
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    // القايمة بتجيب الصفحة الأولى، وبعدها بتكمّل لوحدها لحد ما الشاشة
+    // تتملى (offset = عدد اللي اتحمّل)، فعدد النداءات في الفتح مش رقم ثابت.
+    // بناخد اللي حصل كأساس ونقيس عليه.
+    final int initial =
+        repo.calls.where((call) => call.startsWith('loadChats:')).length;
+    expect(initial, greaterThanOrEqualTo(1));
     // شبكة الأمان بتحاول تحديث القايمة كل ٢٠ ثانية (مقصودة: لو البث سكت)،
     // فبعد ٢١ ثانية لازم يكون فيه تحديث زيادة. التست القديم كان بيقول
     // «مفيش تحديث» — ده كان قبل شبكة الأمان.
     await tester.pump(const Duration(seconds: 21));
     final int afterIdle =
         repo.calls.where((call) => call.startsWith('loadChats:')).length;
-    expect(afterIdle, 2,
+    expect(afterIdle, initial + 1,
         reason: 'شبكة الأمان (٢٠ ثانية) ماشتغلتش');
     final before = rows.first;
     rows[0] = ChatSummary(
