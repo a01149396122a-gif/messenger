@@ -34,9 +34,12 @@ void main() {
       description: 'جرّب تاني',
       actionLabel: 'جرّب تاني',
       isError: true,
-      onAction: () {
+      // `async` مش `return`: الـonAction نوعه `VoidCallback`، فالدالة اللي
+      // بترجّع Future لازم تكون async (الـreturn type `void` بيقبل
+      // `Future<void>`، لكن `return Future` جوه closure متزامن مش مسموح).
+      onAction: () async {
         calls++;
-        return pending.future;
+        await pending.future;
       },
     )));
 
