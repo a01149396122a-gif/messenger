@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/domain/models/app_user.dart';
-import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/status.dart';
-import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/features/status/status_page.dart';
 import 'package:messenger/features/status/status_tray.dart';
@@ -13,16 +10,15 @@ import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'fake_repository.dart';
 import 'fake_status_repository.dart';
 
-/// مداخل الحالات: الشريط فوق قائمة المحادثات، وعارض الحالة، و«حالتي» بعد
-/// النشر.
+/// مداخل الحالات: تبويب «التحديثات» (صفحة كاملة)، وعارض الحالة، و«حالتي»
+/// بعد النشر.
 ///
-/// الشريط كان `const int trayCount = 0` في `chat_list_screen.dart`، فكل
-/// الفرع اللي بيرسمه كان كود ميّت. الاختبارات هنا بتقيس السلوك من برّه:
-/// الشريط بيظهر جوه القايمة، وبيعرض حالات الناس، وكل لمسة بتعمل اللي
-/// المفروض.
+/// الشريط الأفقي فوق قايمة المحادثات اتشال بقرار مراجعة القايمة
+/// (`qa_list_nav_test` N4)، فالمدخل الوحيد للحالات هو التبويب. الاختبارات
+/// هنا بتقيس السلوك من برّه: الصفحة بترسم حالات الناس، والدوس بيفتح العارض،
+/// والنشر بيرجّعك على «حالتي» مش على كومبوزر فاضي.
 const AppUser _me = AppUser(
   id: 'me',
   username: 'abdullah',
@@ -68,32 +64,6 @@ StatusFeed _feed({bool mine = false}) => StatusFeed(
       mySeenIds: const <String>{'st-karim'},
     );
 
-ChatSummary _chat() => ChatSummary(
-      id: 'c1',
-      type: ChatType.direct,
-      title: '',
-      myRole: ChatRole.owner,
-      seq: 10,
-      members: <ChatMemberInfo>[
-        const ChatMemberInfo(
-          userId: 'me',
-          role: ChatRole.owner,
-          username: 'abdullah',
-          displayName: 'عبدالله',
-        ),
-        const ChatMemberInfo(
-          userId: 'sara',
-          role: ChatRole.member,
-          username: 'sara',
-          displayName: 'سارة',
-        ),
-      ],
-      lastMessageText: 'تمام، نتقابل الساعة ٧',
-      lastMessageAt: DateTime(2026, 12, 24, 2, 0),
-      lastSenderId: 'sara',
-      unreadCount: 0,
-    );
-
 Widget _app(Widget home) => MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
@@ -103,26 +73,6 @@ Widget _app(Widget home) => MaterialApp(
       ),
       home: home,
     );
-
-Future<void> _pumpChatList(
-  WidgetTester tester,
-  FakeStatusRepository statuses,
-) async {
-  SharedPreferences.setMockInitialValues(<String, Object>{});
-  tester.view.physicalSize = const Size(412, 915);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(ChatListScreen(
-    repository: FakeRepository(
-      me: _me,
-      chats: <ChatSummary>[_chat()],
-    ),
-    auth: AuthService(),
-    me: _me,
-    statusRepository: statuses,
-  )));
-  await tester.pumpAndSettle();
-}
 
 Future<void> _pumpPage(
   WidgetTester tester,
@@ -186,24 +136,21 @@ class _LaggingFeed extends FakeStatusRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('شريط الحالات موصول بقايمة المحادثات وبيرسم حالات الناس',
-      (WidgetTester tester) async {
-    await _pumpChatList(tester, FakeStatusRepository(feed: _feed()));
+  // مدخل الحالات بقى تبويب «التحديثات» (صفحة كاملة)، مش شريط فوق قايمة
+  // المحادثات — `qa_list_nav_test` N4 بيثبت إن الشريط اتشال من القايمة.
+  testWidgets('صفحة التحديثات بترسم حالات الناس', (WidgetTester tester) async {
+    await _pumpPage(tester, FakeStatusRepository(feed: _feed()));
 
-    expect(find.byType(StatusTray), findsOneWidget,
-        reason: 'شريط الحالات مش موجود فوق قايمة المحادثات');
     expect(find.text('باسم'), findsOneWidget,
-        reason: 'حالة باسم مش في الشريط');
+        reason: 'حالة باسم مش في صفحة التحديثات');
     expect(find.text('كريم'), findsOneWidget,
-        reason: 'حالة كريم مش في الشريط');
-    // قايمة المحادثات نفسها لسه شغالة تحت الشريط.
-    expect(find.text('سارة'), findsOneWidget,
-        reason: 'الشريط داس على القايمة');
+        reason: 'حالة كريم مش في صفحة التحديثات');
+    expect(find.text('حالة جديدة'), findsNWidgets(2),
+        reason: 'الصفوف مش مكتوب عليها «حالة جديدة»');
   });
 
-  testWidgets('الدوس على خانة في الشريط بيفتح عارض صاحبها',
-      (WidgetTester tester) async {
-    await _pumpChatList(tester, FakeStatusRepository(feed: _feed()));
+  testWidgets('الدوس على صف بيفتح عارض صاحبه', (WidgetTester tester) async {
+    await _pumpPage(tester, FakeStatusRepository(feed: _feed()));
 
     await tester.tap(find.text('باسم'));
     await _openFrames(tester);
@@ -214,27 +161,28 @@ void main() {
         reason: 'العارض فتح على حالة تانية');
   });
 
-  testWidgets('الضغط المطول في الشريط بيفتح خيارات (عرض وكتم)',
+  testWidgets('خيار كتم حالات الشخص موجود في عارض حالته',
       (WidgetTester tester) async {
-    await _pumpChatList(tester, FakeStatusRepository(feed: _feed()));
+    await _pumpPage(tester, FakeStatusRepository(feed: _feed()));
 
-    await tester.longPress(find.text('باسم'));
+    await tester.tap(find.text('باسم'));
+    await _openFrames(tester);
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
     await tester.pumpAndSettle();
 
-    expect(find.text('عرض حالة باسم'), findsOneWidget,
-        reason: 'الضغط المطول مافتحش خيارات');
-    expect(find.text('كتم حالات باسم'), findsOneWidget,
-        reason: 'خيار الكتم مش موجود');
+    expect(find.text('كتم حالات صاحب الحالة'), findsOneWidget,
+        reason: 'خيار الكتم مش موجود في عارض الحالة');
   });
 
-  testWidgets('زرار + في الشريط بيفتح شاشة النشر', (WidgetTester tester) async {
-    await _pumpChatList(tester, FakeStatusRepository(feed: _feed()));
+  testWidgets('زرار + في صفحة التحديثات بيفتح شاشة النشر',
+      (WidgetTester tester) async {
+    await _pumpPage(tester, FakeStatusRepository(feed: _feed()));
 
     final Finder add = find.descendant(
-      of: find.byType(StatusTray),
-      matching: find.byIcon(Icons.add_rounded),
+      of: find.byType(StatusPage),
+      matching: find.byIcon(Icons.add),
     );
-    expect(add, findsOneWidget, reason: 'زرار + مش في الشريط');
+    expect(add, findsOneWidget, reason: 'زرار + مش في صفحة التحديثات');
 
     await tester.tap(add);
     await tester.pumpAndSettle();
