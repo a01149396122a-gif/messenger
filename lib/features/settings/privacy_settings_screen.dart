@@ -75,6 +75,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   }
 
   Future<void> _load() async {
+    // المحاولة التانية لازم تبان: بنرجّع السكيلتون عشان المستخدم يشوف إن
+    // فيه حاجة بتحصل، والزرار بيتقفل (شوف `onPressed` تحت).
+    if (_loadFailed && mounted) setState(() => _loading = true);
     try {
       final settings = await widget.repository.loadPrivacySettings();
       if (!mounted) return;
@@ -246,8 +249,14 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
               : _loadFailed
                   ? Center(
                       child: OutlinedButton(
-                          onPressed: _load,
-                          child: const Text('الخصوصية محمّلتش. جرّب تاني')))
+                          // الزرار ده كان بيسيب الشاشة زي ما هي بعد الضغط:
+                          // مفيش مؤشر، مفيش قفل، ومفيش أي علامة إن فيه محاولة
+                          // شغالة — فالفحص داس مرتين وحسبه ميت. بقى بيدخل
+                          // حالة `_loading` (سكيلتون) وبيتقفل وهو بيجرّب.
+                          onPressed: _loading ? null : _load,
+                          child: Text(_loading
+                              ? 'بيجرّب…'
+                              : 'الخصوصية محمّلتش. جرّب تاني')))
                   : ListView(
                       padding: const EdgeInsets.only(bottom: Space.u24),
                       children: <Widget>[

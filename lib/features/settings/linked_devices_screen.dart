@@ -209,7 +209,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                 title: 'مش قادر أجيب الأجهزة',
                 description: _error!.arabicReason,
                 actionLabel: 'حاول تاني',
-                onAction: () => unawaited(_load()),
+                onAction: () => _load(),
               )
             : devices == null
             ? const Center(child: CircularProgressIndicator())

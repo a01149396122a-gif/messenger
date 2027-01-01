@@ -312,7 +312,7 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
               description: _loadError!,
               isError: true,
               actionLabel: 'حاول تاني',
-              onAction: () => unawaited(_load()),
+              onAction: () => _load(),
             );
     }
 

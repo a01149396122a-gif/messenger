@@ -2598,7 +2598,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         context,
         'محتاج إذن التليفونات عشان نلاقي أصحابك',
         actionLabel: 'الإعدادات',
-        onAction: () => PermissionService.instance.openSettings(),
+        onAction: () async {
+          await PermissionService.instance.openSettings();
+        },
       );
       return;
     }

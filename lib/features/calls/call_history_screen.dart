@@ -1080,7 +1080,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       description: _failure!.message,
                       isError: true,
                       actionLabel: AppFailure.retryLabel,
-                      onAction: () {
+                      onAction: () async {
                         setState(() => _failure = null);
                         unawaited(_load());
                       },
@@ -1096,9 +1096,12 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                   // الـAPK بيحط إجراء في الحالة الفاضية؛ عندنا أقرب حاجة
                   // إننا نرجّعه للمحادثات اللي منها يبدأ مكالمة.
                   actionLabel: 'مكالمة جديدة',
-                  onAction: () => Navigator.of(context).push(
-                    AppPageRoute<void>(builder: (_) => const CallDialerScreen()),
-                  ),
+                  onAction: () async {
+                    await Navigator.of(context).push(
+                      AppPageRoute<void>(
+                          builder: (_) => const CallDialerScreen()),
+                    );
+                  },
                 )
               : shown.isEmpty && searchingText
                   // بحث من غير نتايج: الرسالة بتقول إن البحث هو اللي مفيش
@@ -1109,7 +1112,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       description: 'مفيش مكالمة بالاسم أو المعرّف ده'
                           '${_searchCapped ? ' في اللي اتحمّل من السجل' : ''}.',
                       actionLabel: 'مسح البحث',
-                      onAction: _clearSearch,
+                      onAction: () async => _clearSearch(),
                     )
               : shown.isEmpty
                   // فلتر من غير نتايج ≠ سجل فاضي: الرسالة بتقول إن الفلتر

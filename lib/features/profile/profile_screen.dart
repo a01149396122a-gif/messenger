@@ -269,7 +269,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'محتاج إذن الكاميرا عشان تصوّر',
           actionLabel: blocked ? 'الإعدادات' : null,
           onAction: blocked
-              ? () => PermissionService.instance.openSettings()
+              ? () async {
+                  await PermissionService.instance.openSettings();
+                }
               : null,
         );
       }

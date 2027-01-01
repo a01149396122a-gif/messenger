@@ -1352,13 +1352,35 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   // ================= الخصوصية والإعدادات =================
 
+  /// الهوية الحالية، ومحاولة إرجاع الجلسة لو ضاعت من غير خروج.
+  ///
+  /// `currentUser` بيرجّع null لما الجلسة تتلغى أو لما تجديد التوكن يفشل،
+  /// وكل نداء بعد كده كان بيرمي **قبل أي طلب شبكة**. النتيجة اللي شافها
+  /// الفحص في شاشة الخصوصية: زرار «جرّب تاني» بيتداس مرتين ومفيش ولا طلب
+  /// واحد بيطلع، والشاشة واقعة لحد ما المستخدم يعمل reload كامل.
+  ///
+  /// المحاولة هنا مرة واحدة بس: `refreshSession` بيطلب توكن جديد، ولو
+  /// الجلسة ملغية فعلًا هيفشل وبنرمي نفس الخطأ القديم — يعني مفيش لوب
+  /// ومفيش تأخير على المسار السليم.
+  Future<String> _requireUid() async {
+    final String? current = _db.auth.currentUser?.id;
+    if (current != null) return current;
+    try {
+      await _db.auth.refreshSession();
+    } catch (_) {
+      // الجلسة مش قابلة للتجديد: بنكمل ونرمي الخطأ المعتاد.
+    }
+    final String? recovered = _db.auth.currentUser?.id;
+    if (recovered != null) return recovered;
+    throw const AuthException('مفيش جلسة صالحة');
+  }
+
   @override
   Future<PrivacySettings> loadPrivacySettings() async {
     // بنخزّن «آخر ظهور» محليًا عشان نطبق التبادل في العرض (شوف
     // PrivacyPresenceCache).
 
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     // لقطة الإقلاع فيها صف الخصوصية بتاعي: بتشيل قراءة رابعة من الإقلاع.
     final extras = await _bootExtrasOnce();
     final cached = extras?['privacy'];
@@ -1382,8 +1404,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only}) async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
@@ -1432,8 +1453,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<void> setMyAbout(String? about) async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     final text = (about ?? '').trim();
     await _db
         .from('profiles')
@@ -1510,8 +1530,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<void> removePrivacyContact(String uid) async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     await _db.from('privacy_contacts').delete().eq('owner_id', me).eq('contact_id', uid);
   }
 
@@ -3557,8 +3576,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<int> myBlockedCount() async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
   }
 

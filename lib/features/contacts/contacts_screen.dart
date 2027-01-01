@@ -823,9 +823,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       title: 'مش قادر أقرا الدفتر',
                       description: _failure!.message,
                       actionLabel: AppFailure.retryLabel,
-                      onAction: () {
+                      onAction: () async {
                         setState(() => _failure = null);
-                        unawaited(_load());
+                        await _load();
                       },
                       isError: true,
                     )

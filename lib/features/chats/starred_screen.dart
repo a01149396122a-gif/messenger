@@ -127,7 +127,9 @@ class _StarredScreenState extends State<StarredScreen> {
                     actionLabel:
                         _error == null ? 'ارجع للمحادثات' : 'جرّب تاني',
                     onAction: _error == null
-                        ? () => Navigator.of(context).maybePop()
+                        ? () async {
+                            Navigator.of(context).maybePop();
+                          }
                         : _load,
                   )
                 : ListView.separated(

@@ -58,7 +58,7 @@ class _AdminStatsTabState extends State<AdminStatsTab> {
               description: _error!,
               isError: true,
               actionLabel: 'حاول تاني',
-              onAction: () => unawaited(_load()),
+              onAction: () => _load(),
             );
     }
 

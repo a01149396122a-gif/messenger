@@ -327,9 +327,9 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
           description: _error!,
           isError: true,
           actionLabel: AppFailure.retryLabel,
-          onAction: () {
+          onAction: () async {
             setState(() => _error = null);
-            unawaited(_load());
+            await _load();
           },
         ),
       );

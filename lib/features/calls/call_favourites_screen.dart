@@ -75,7 +75,7 @@ class _CallFavouritesScreenState extends State<CallFavouritesScreen> {
                 title: 'مش قادر أحمّل المفضلة',
                 description: _failure!.message,
                 actionLabel: AppFailure.retryLabel,
-                onAction: () {
+                onAction: () async {
                   setState(() => _failure = null);
                   unawaited(_load());
                 },

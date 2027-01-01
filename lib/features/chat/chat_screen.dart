@@ -3117,7 +3117,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       _toast(
         AuthService.arabicError(e),
         actionLabel: 'حاول تاني',
-        onAction: () => unawaited(_retryClearChat(restore)),
+        onAction: () => _retryClearChat(restore),
       );
       return;
     }
@@ -3619,7 +3619,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     _toast(
       'بيتشالوا…',
       actionLabel: 'تراجع',
-      onAction: () {
+      onAction: () async {
         if (!mounted) return;
         _bulkDeleteTimer?.cancel();
         _bulkDeleteTimer = null;
@@ -4794,7 +4794,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             ? 'السيرفر مشغول شوية — ${rate.message}'
             : 'مش قادر أحمّل المحادثات — ${AppFailure.from(e).message}',
         actionLabel: 'حاول تاني',
-        onAction: () => unawaited(_forwardMessage(message)),
+        onAction: () => _forwardMessage(message),
       );
       return;
     }
@@ -5171,7 +5171,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             : deletionFailureMessage(e, what: 'الحذف للجميع'),
         // زرار حقيقي مش نص: بيعيد نفس العملية.
         actionLabel: 'حاول تاني',
-        onAction: () => unawaited(_retryDeleteForEveryone(message)),
+        onAction: () => _retryDeleteForEveryone(message),
       );
     }
   }
@@ -5716,7 +5716,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     _toast(
       'بيتشال من عندك…',
       actionLabel: 'تراجع',
-      onAction: () {
+      onAction: () async {
         if (!mounted) return;
         _deleteTimers.remove(message.id)?.cancel();
         _pendingDeletes.remove(message.id);

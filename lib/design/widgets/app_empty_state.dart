@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
@@ -13,7 +15,7 @@ import './app_filled_button.dart';
 /// الشكل من جدول ٨: أيقونة [Sizes.touchTargetMin]، عنوان `chatTitle`، وصف
 /// `subtitle`، وزر إعادة ذهبي بارتفاع لمس كامل. نسخة الخطأ نفس الشكل بلون
 /// الخطر وأيقونة `error_outline_rounded`.
-class AppEmptyState extends StatelessWidget {
+class AppEmptyState extends StatefulWidget {
   const AppEmptyState({
     super.key,
     required this.icon,
@@ -28,13 +30,51 @@ class AppEmptyState extends StatelessWidget {
   final String title;
   final String description;
   final String? actionLabel;
+
+  /// **لو رجّع Future، الزرار بيتقفل ويبان «بيجرّب…» لحد ما يخلص.**
+  /// النوع `VoidCallback` مش `Future<void> Function()` عن قصد: كل مواضع
+  /// الاستخدام القديمة بتفضل زي ما هي، و`Future<void> Function()` مسموح
+  /// يتساب هنا (الـreturn type `void` بيقبل أي حاجة)، فبنعرف وقت التنفيذ
+  /// إن النداء async وبنستنى.
+  ///
+  /// قبل كده الضغط كان بيبدأ النداء وخلاص: مفيش مؤشر ومفيش قفل، فالمستخدم
+  /// يدوس ١٠ مرات ويحسب الزرار ميت — وده اللي الفحص شافه في شاشة الخصوصية
+  /// (ضغطتين = صفر نداءات).
   final VoidCallback? onAction;
 
   /// نسخة الخطأ: نفس الشكل بلون الخطأ بدل لون العلامة.
   final bool isError;
 
   @override
+  State<AppEmptyState> createState() => _AppEmptyStateState();
+}
+
+class _AppEmptyStateState extends State<AppEmptyState> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    final VoidCallback? action = widget.onAction;
+    if (action == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      // النداء بيتم من خلال `Function` عشان نقدر نشوف قيمته الراجعة: لو
+      // رجّع Future بنستناه (والزرار بيفضل مقفول)، ولو رجّع void بنفكّ
+      // القفل على طول زي الأول.
+      final Object? result = (action as Function)();
+      if (result is Future<void>) await result;
+    } finally {
+      // لو الشاشة اتقفلت أو الصفحة اتغيّرت، الحالة بتتمسح مع الويدجت.
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final IconData icon = widget.icon;
+    final String title = widget.title;
+    final String description = widget.description;
+    final String? actionLabel = widget.actionLabel;
+    final bool isError = widget.isError;
     final colors = context.colors;
     final typography = context.typography;
     final accent = isError ? colors.danger : colors.primary;
@@ -74,10 +114,11 @@ class AppEmptyState extends StatelessWidget {
                 style: typography.subtitle.copyWith(color: colors.textSecondary),
               ),
             ),
-            if (actionLabel != null && onAction != null) ...<Widget>[
+            if (actionLabel != null && widget.onAction != null) ...<Widget>[
               const SizedBox(height: Space.u24),
               AppFilledButton(
-                onPressed: onAction,
+                onPressed: _busy ? null : () => unawaited(_run()),
+                loading: _busy,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
                   backgroundColor: colors.accentGold,
@@ -86,7 +127,7 @@ class AppEmptyState extends StatelessWidget {
                     borderRadius: BorderRadius.circular(Radii.r12),
                   ),
                 ),
-                child: Text(actionLabel!),
+                child: Text(_busy ? 'بيجرّب…' : actionLabel!),
               ),
             ],
           ],
