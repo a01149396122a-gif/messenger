@@ -50,8 +50,11 @@ void main() {
                     repository: repo,
                     meId: 'me',
                     now: () => now,
-                    textDuration: const Duration(seconds: 5),
-                    imageDuration: const Duration(seconds: 5),
+                    // ساعة، مش ٥ ثواني: العارض بيقفل لوحده لما عدّاد الحالة
+                    // يخلص، وده كان بيلخبط التست — إحنا بنقيس سبب القفل،
+                    // مش العدّاد.
+                    textDuration: const Duration(hours: 1),
+                    imageDuration: const Duration(hours: 1),
                   ),
                 ),
               ),
