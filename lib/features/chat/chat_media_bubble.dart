@@ -32,7 +32,44 @@ class ChatImageBubble extends StatelessWidget {
     required this.alwaysLoad,
     required this.onTap,
     this.overlay,
+    this.onRetry,
+    this.retryToken = 0,
   });
+
+  /// إعادة محاولة تحميل الصورة (دوس على الفقاعة المكسورة).
+  ///
+  /// `retryToken` هو اللي بيعمل الشغل: بيتحط في `key` بتاع
+  /// `CachedMediaImage`، فقيمة جديدة = widget جديد = تحميل جديد. من غيره
+  /// إعادة البناء بترجع نفس الـState ونفس الخطأ المخزّن.
+  final VoidCallback? onRetry;
+  final int retryToken;
+
+  /// الفقاعة المكسورة: **قابلة للدوس = إعادة محاولة حقيقية** لو الفشل
+  /// عابر (شبكة/مجهول). للفشل الدايم (مش موجود/ممنوع/الجلسة خلصت) الدوس
+  /// مش هيفيد، فبنسيبه مش قابل للدوس — والنص نفسه هو اللي بيقول السبب.
+  Widget _retryableBroken({
+    required String? reason,
+    required double width,
+    required double height,
+  }) {
+    final ChatMediaBroken broken = ChatMediaBroken(
+      width: width,
+      height: height,
+      label: _brokenLabel(reason),
+    );
+    final VoidCallback? retry = onRetry;
+    if (retry == null) return broken;
+    if (!mediaFailureRetryable(classifyMediaFailure(reason))) return broken;
+    return Semantics(
+      button: true,
+      label: 'إعادة محاولة تحميل الصورة',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: retry,
+        child: broken,
+      ),
+    );
+  }
 
   /// بيتنادى لما الصورة تفشل في التحميل أو الفك.
   /// الشات بيستخدمه عشان يعلّم الرسالة كفشل بدل ما يعرض ✓ كاذبة.
@@ -81,6 +118,9 @@ class ChatImageBubble extends StatelessWidget {
               // لحد أول فريم (frameBuilder في CachedMediaImage) وبعدها
               // بيختفي — فمفيش مستطيل لون ورا PNG شفافة ولا overdraw.
               CachedMediaImage(
+                // مفتاح بيعتمد على عدّاد المحاولة: قيمة جديدة = State جديد
+                // = تحميل جديد (من غيره الدوس على «حاول تاني» مش بيعمل حاجة).
+                key: ValueKey<String>('media-$retryToken-$path'),
                 path: path,
                 alwaysLoad: alwaysLoad,
                 // مفيش ارتفاع محجوز هنا، والصورة بتاخد عرضها الأصلي بسقف
@@ -94,10 +134,10 @@ class ChatImageBubble extends StatelessWidget {
                 errorWidget: const ChatMediaBroken(width: 120, height: 90),
                 errorBuilder: (BuildContext ctx, String? reason) {
                   onError?.call(reason);
-                  return ChatMediaBroken(
+                  return _retryableBroken(
+                    reason: reason,
                     width: 120,
                     height: 90,
-                    label: _brokenLabel(reason),
                   );
                 },
               ),
@@ -126,6 +166,7 @@ class ChatImageBubble extends StatelessWidget {
           // نفس السبب: الـplaceholder بيفضل لحد أول فريم، من غير طبقة
           // لون دايمة تحت الصورة.
           CachedMediaImage(
+            key: ValueKey<String>('media-$retryToken-$path'),
             path: path,
             alwaysLoad: alwaysLoad,
             width: width,
@@ -143,10 +184,10 @@ class ChatImageBubble extends StatelessWidget {
             ),
             errorBuilder: (BuildContext ctx, String? reason) {
               onError?.call(reason);
-              return ChatMediaBroken(
+              return _retryableBroken(
+                reason: reason,
                 width: skeletonWidth,
                 height: skeletonHeight,
-                label: _brokenLabel(reason),
               );
             },
           ),

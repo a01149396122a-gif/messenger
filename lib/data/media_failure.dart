@@ -20,6 +20,11 @@ enum MediaFailureKind {
 
   /// مش معروف.
   unknown,
+
+  /// الجلسة مش موجودة عند GoTrue: `media-read-url` بيرجّع 401
+  /// `not_signed_in` حتى بعد محاولة تجديد الجلسة. إعادة المحاولة بنفس
+  /// التوكن مش هتنجح — المستخدم محتاج يدخل تاني.
+  sessionExpired
 }
 
 /// سبب الفشل كما سجّله `MediaCache` (`http_403`، `SocketException…` …).
@@ -31,6 +36,12 @@ MediaFailureKind classifyMediaFailure(String? reason) {
   //   `download_<status>` و`read_url_<status>_<code>` (media_storage.dart).
   // من غيرهم فشل 403 كان بيتصنّف «مجهول» فيطلع «مش قادر أحمّل الملف»
   // بدل «مش مسموح» — وهو نفس العيب اللي المستخدم شكا منه.
+  // الجلسة المبطّلة قبل أي تصنيف تاني: `read_url_401_not_signed_in` كانت
+  // بتتصنّف «forbidden» فيطلع «مش مسموح تشوف الملف ده» — والمستخدم ممنوع
+  // من حاجة هو صاحبها. الصح: جلسته خلصت.
+  if (r.contains('not_signed_in') || r.contains('session_expired')) {
+    return MediaFailureKind.sessionExpired;
+  }
   if (r.startsWith('http_403') ||
       r.startsWith('http_401') ||
       r.startsWith('download_403') ||
@@ -90,6 +101,7 @@ String mediaFailureLabel(MediaFailureKind kind) => switch (kind) {
       MediaFailureKind.network => 'مفيش اتصال — حاول تاني',
       MediaFailureKind.missing => 'الملف مش موجود',
       MediaFailureKind.corrupt => 'الملف تلف',
+      MediaFailureKind.sessionExpired => 'جلستك انتهت — سجّل دخول تاني',
       MediaFailureKind.unknown => 'مش قادر أحمّل الملف',
     };
 
@@ -105,6 +117,7 @@ String mediaFailureHint(MediaFailureKind kind, String? reason) {
     MediaFailureKind.network => 'الشبكة قطعت وسط التحميل',
     MediaFailureKind.missing => 'المسار مش موجود في التخزين',
     MediaFailureKind.corrupt => 'البيانات اللي نزلت مش صورة سليمة',
+    MediaFailureKind.sessionExpired => 'الجلسة اتلغت من السيرفر',
     MediaFailureKind.unknown => r.isEmpty ? 'من غير سبب معروف' : r,
   };
 }

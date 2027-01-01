@@ -6506,7 +6506,28 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           _selecting ? _toggleSelection(message) : unawaited(_showImage(path)),
       onError: (String? reason) => _markMediaFailed(message.id),
       onLoaded: () => _clearMediaFailure(message.id),
+      onRetry: () => _retryMedia(message.id),
+      retryToken: _mediaRetries[message.id] ?? 0,
     );
+  }
+
+  /// عدّاد محاولات تحميل الميديا لكل رسالة. بيتحط في `key` بتاع الفقاعة،
+  /// فقيمة جديدة = إعادة بناء = تحميل جديد. **سقف ٣** عشان فشل دائم ما
+  /// يبقاش لوب نداءات على السيرفر.
+  final Map<String, int> _mediaRetries = <String, int>{};
+  static const int _maxMediaRetries = 3;
+
+  /// «حاول تاني» على فقاعة مكسورة: محاولة تحميل حقيقية (نداء جديد)، بسقف.
+  void _retryMedia(String messageId) {
+    final int done = _mediaRetries[messageId] ?? 0;
+    if (done >= _maxMediaRetries) {
+      _toast('جرّبنا $done مرات — القناة نفسها مش راضية تنزّل الملف ده');
+      return;
+    }
+    setState(() {
+      _mediaRetries[messageId] = done + 1;
+      _manualMedia.remove(messageId);
+    });
   }
 
   /// الصورة فشلت في التحميل أو الفك: بنعلّمها فشل عشان التك يبقى علامة
@@ -8866,6 +8887,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           onTap: () => unawaited(_showImage(path)),
           onError: (String? reason) => _markMediaFailed(message.id),
           onLoaded: () => _clearMediaFailure(message.id),
+          onRetry: () => _retryMedia(message.id),
+          retryToken: _mediaRetries[message.id] ?? 0,
         ),
       );
     }
