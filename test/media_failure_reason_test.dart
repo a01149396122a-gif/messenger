@@ -17,6 +17,9 @@ void main() {
       expect(classifyMediaFailure('corrupt_webp'), MediaFailureKind.corrupt);
       expect(classifyMediaFailure('short_read'), MediaFailureKind.corrupt);
       expect(classifyMediaFailure(null), MediaFailureKind.unknown);
+      // مسار مش مدعوم من `media-read-url`: مش «شبكة»، ده مسار مش موجود.
+      expect(classifyMediaFailure('read_url_400_bad_path'),
+          MediaFailureKind.missing);
     });
 
     test('النصوص مختلفة، والزرار للشبكة بس', () {

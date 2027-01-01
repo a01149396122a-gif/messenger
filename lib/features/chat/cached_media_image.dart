@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/media_failure.dart';
 import '../../data/network_status.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
@@ -225,6 +226,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     MediaCache.registerMemoryCache(() {
       clearWebUrls();
       clearCorrupt();
+      clearGone();
     });
   }
 
@@ -239,6 +241,14 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   static final Set<String> _corrupt = <String>{};
 
   static void clearCorrupt() => _corrupt.clear();
+
+  /// مسارات اتأكدنا إنها مش موجودة أو مش مدعومة (400/404/`bad_path`).
+  ///
+  /// مفيش إعادة طلب ليها في الجلسة دي: الرد واحد مش هيتغير، وكل محاولة
+  /// كانت بتعيد نفس الفشل — فالمستخدم يشوف المحاولة بتتكرر من غير فايدة.
+  static final Set<String> _gone = <String>{};
+
+  static void clearGone() => _gone.clear();
 
   /// بيمسح لينك واحد بعينه: لينك رجّع صورة مكسورة لازم ما يفضلش محفوظ
   /// ١٠ دقايق — المحاولة الجاية لازم تجيب لينك جديد.
@@ -328,6 +338,8 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     CachedMediaImage.debugLoads++;
     final path = widget.path;
     final bucket = widget.bucket;
+    // مسار معروف إنه مش موجود: بلاسهولدر من غير أي طلب شبكة.
+    if (_gone.contains(_webKey(path, bucket))) throw const _MediaGone();
     final cache = MediaCache.instance;
     if (!manual && !widget.alwaysLoad) {
       if (!kIsWeb) {
@@ -371,6 +383,8 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _future = _load();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online || !_loadFailed || !mounted) return;
+      // ملف مش موجود مش هيرجع برجوع الشبكة — مفيش داعي نعيد الطلب.
+      if (_gone.contains(_webKey(widget.path, widget.bucket))) return;
       _reload();
     });
   }
@@ -461,6 +475,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             )),
           );
         }
+        if (snapshot.error is _MediaGone) return _failed(context);
         final loaded = snapshot.data?.source;
         if (loaded != null) {
           _shown = loaded;
@@ -618,19 +633,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _loadFailed = true;
     final reason = MediaCache.instance.lastFailureFor(widget.path);
     debugPrint('media image failed: ${widget.path} -> ${reason ?? 'unknown'}');
+    // المسار مش موجود/مش مدعوم: بلاسهولدر ثابت من غير «جرّب تاني».
+    // أي نوع تاني (شبكة/مجهول) بيتعاد عليه لما الشبكة ترجع.
+    final MediaFailureKind kind = classifyMediaFailure(reason);
+    final bool retryable = mediaFailureRetryable(kind);
+    if (!retryable) _gone.add(_webKey(widget.path, widget.bucket));
     final builder = widget.errorBuilder;
+    final Widget body;
     if (builder != null) {
       // الشاشة مسؤولة عن الشكل، وإحنا بنضمن إن الدوس يعيد المحاولة.
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _reload(manual: true),
-        child: builder(context, reason),
-      );
-    }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _reload(manual: true),
-      child: Stack(
+      body = builder(context, reason);
+    } else {
+      body = Stack(
         alignment: Alignment.center,
         children: <Widget>[
           widget.errorWidget ??
@@ -646,7 +660,9 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                'تعذّر التحميل — جرّب تاني',
+                retryable
+                    ? 'تعذّر التحميل — جرّب تاني'
+                    : mediaFailureLabel(kind),
                 textAlign: TextAlign.center,
                 style: context.typography.caption
                     .copyWith(color: context.colors.textSecondary),
@@ -654,7 +670,13 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             ),
           ),
         ],
-      ),
+      );
+    }
+    if (!retryable) return body;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _reload(manual: true),
+      child: body,
     );
   }
 
@@ -708,4 +730,9 @@ class _CountedFileImage extends FileImage {
 
 class _DownloadOnTap implements Exception {
   const _DownloadOnTap();
+}
+
+/// مسار معروف إنه مش موجود/مش مدعوم: بنعرض الفشل من غير طلب شبكة.
+class _MediaGone implements Exception {
+  const _MediaGone();
 }

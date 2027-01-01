@@ -51,6 +51,18 @@ MediaFailureKind classifyMediaFailure(String? reason) {
       r.contains('missing')) {
     return MediaFailureKind.missing;
   }
+  // مسار مش مدعوم أو مش في التخزين: `media-read-url` بيرجّع 400 bad_path
+  // للمسارات اللي شكلها مش متعارف عليه، وB2 بيرجّع 400/`no_such_key` لملف
+  // اتشال. الحالتين إعادة المحاولة فيهم بترجع نفس الرد للأبد — قبل كده
+  // كانوا بيتصنّفوا «شبكة» فالمستخدم يشوف «حاول تاني» لملف عمره ما هيجي.
+  if (r.startsWith('http_400') ||
+      r.startsWith('download_400') ||
+      r.startsWith('read_url_400') ||
+      r.contains('bad_path') ||
+      r.contains('unsupported') ||
+      r.contains('no_such_key')) {
+    return MediaFailureKind.missing;
+  }
   if (r == 'corrupt_webp' ||
       r == 'short_read' ||
       r.contains('corrupt') ||

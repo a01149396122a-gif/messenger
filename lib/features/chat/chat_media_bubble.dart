@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_failure.dart';
 import '../../design/numerals.dart';
 import '../../domain/models/message.dart';
 import '../../theme/app_theme.dart';
@@ -93,7 +94,11 @@ class ChatImageBubble extends StatelessWidget {
                 errorWidget: const ChatMediaBroken(width: 120, height: 90),
                 errorBuilder: (BuildContext ctx, String? reason) {
                   onError?.call(reason);
-                  return const ChatMediaBroken(width: 120, height: 90);
+                  return ChatMediaBroken(
+                    width: 120,
+                    height: 90,
+                    label: _brokenLabel(reason),
+                  );
                 },
               ),
               if (overlay != null) ...<Widget>[
@@ -141,6 +146,7 @@ class ChatImageBubble extends StatelessWidget {
               return ChatMediaBroken(
                 width: skeletonWidth,
                 height: skeletonHeight,
+                label: _brokenLabel(reason),
               );
             },
           ),
@@ -310,10 +316,17 @@ class ChatMediaBroken extends StatelessWidget {
     super.key,
     required this.width,
     required this.height,
+    this.label,
   });
 
   final double width;
   final double height;
+
+  /// نص السبب تحت الأيقونة. null = أيقونة بس (فشل عابر بيتعاد لوحده).
+  ///
+  /// بيتحط للفشل اللي مش هيتغير بالدوس تاني — أهمه «الملف مش موجود»،
+  /// بدل ما المستخدم يشوف مربع مكسور ويحاول للأبد.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -322,13 +335,47 @@ class ChatMediaBroken extends StatelessWidget {
       height: height,
       color: context.colors.skeletonBase,
       alignment: Alignment.center,
-      child: Icon(
-        Icons.broken_image_outlined,
-        size: Sizes.iconXl,
-        color: context.colors.textSecondary,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.broken_image_outlined,
+            size: Sizes.iconXl,
+            color: context.colors.textSecondary,
+          ),
+          if (label != null) ...<Widget>[
+            const SizedBox(height: Space.u4),
+            Padding(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u8,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label!,
+                  textAlign: TextAlign.center,
+                  style: context.typography.caption
+                      .copyWith(color: context.colors.textSecondary),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
+}
+
+/// نص سبب الفشل اللي بيتعرض في الفقاعة: للفشل الدايم بس.
+///
+/// الفشل العابر (شبكة/مجهول) بيسيب الأيقونة من غير نص: النص الثابت هناك
+/// («حاول تاني») بيوعد بمحاولة المستخدم مش محتاج يعملها — الصورة بتعيد
+/// لوحدها لما الشبكة ترجع.
+String? _brokenLabel(String? reason) {
+  final MediaFailureKind kind = classifyMediaFailure(reason);
+  if (mediaFailureRetryable(kind)) return null;
+  return mediaFailureLabel(kind);
 }
 
 /// مقاس فقاعة الصورة + طريقة الرسم.
