@@ -14,7 +14,7 @@ name: backup-db
 
 on:
   schedule:
-    - cron: "17 3 * * 0" # كل يوم أحد 3:17 صباحًا UTC
+    - cron: "17 3 * * *" # كل يوم 3:17 صباحًا UTC
   workflow_dispatch:
 
 permissions:
@@ -120,5 +120,5 @@ jobs:
         with:
           name: db-backup-${{ env.STAMP }}
           path: out/kokly-*
-          retention-days: 90
+          retention-days: 30
           if-no-files-found: error
