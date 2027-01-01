@@ -72,7 +72,7 @@ void main() {
       expect(MediaService.limitFor(mime: 'video/mp4'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'video/quicktime'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.imageMaxBytes);
-      expect(MediaService.limitFor(mime: 'image/gif'), MediaService.maxUploadBytes);
+      expect(MediaService.limitFor(mime: 'image/gif'), MediaService.imageMaxBytes);
       expect(MediaService.limitFor(mime: 'application/pdf'),
           MediaService.docMaxBytes);
       expect(MediaService.limitFor(isVideo: true), VideoMedia.maxBytes);
