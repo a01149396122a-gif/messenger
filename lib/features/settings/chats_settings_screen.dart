@@ -100,6 +100,12 @@ class ChatsSettingsScreen extends StatelessWidget {
                     SettingsTile(
                       icon: Icons.download_outlined,
                       title: 'التنزيل التلقائي للوسائط',
+                      // السطر ده مش تزيين: عبدالله بيشتكي من استهلاك النت،
+                      // وده الإعداد اللي بيتحكم فيه. من غيره الصف بيبان
+                      // زي أي إعداد تاني ومحدش يعرف إنه بيوفر باقة.
+                      // (الافتراضي: الحالات على «مفيش شبكات»، الصور على
+                      // الواي فاي بس — auto_download_settings.dart:12-16.)
+                      subtitle: 'تختار لكل نوع ميديا الشبكات المسموحة — بيوفر نت',
                       onTap: () => _push(
                         context,
                         MediaAutoDownloadScreen(repository: repository),
