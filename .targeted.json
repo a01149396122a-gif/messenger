@@ -1,1 +1,1 @@
-{"ref": "audit/prod-readiness", "files": "test/group_member_action_once_test.dart test/member_action_verification_test.dart test/permanent_rejection_scope_test.dart test/audit/media_behavior_parity_test.dart test/design_pass_shots_test.dart", "note": "RPT118b: تحقق بعد إصلاح التوقيع"}
+{"ref": "audit/prod-readiness", "files": "test/design_pass_shots_test.dart", "note": "RPT119: design_pass على 3.50.3 المثبّتة"}
