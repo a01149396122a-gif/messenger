@@ -1,3 +1,4 @@
+// test-quality: يثبّت خريطة نص فشل تسجيل الإشعارات (خطأ المنصة ← صياغة عربية) — قيم راجعة من دالة ثابتة، مفيش فعل واجهة ولا حدث.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/push_service.dart';
 

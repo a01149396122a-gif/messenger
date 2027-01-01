@@ -10,6 +10,19 @@ TEST = re.compile(r'\btest(?:Widgets)?\s*\(')
 # على تدقيق الملفات نفسها مش على التصنيف.
 ACTION = re.compile(r'\b(await\s+tester\.(?:tap|pump|pumpWidget|drag|enterText|longPress)|await\s+\w+\.(?:send|mark|load|save|retry|clear)|StreamController|\.add\()')
 EVENT = re.compile(r'StreamController|Stream<|emit\(|addStream|watchMessages|messageChanges|chatListChanges|reconnections')
+# سبب مقبول مكتوب **جوه ملف التست نفسه**:
+#   // test-quality: <السبب>
+# الملف بيتقرا خام قبل شيل التعليقات، لأن السطر ده تعليق أصلًا.
+REASON = re.compile(r'^\s*//\s*test-quality:\s*(\S.*?)\s*$', re.M)
+
+
+def in_file_reason(path):
+    try:
+        src = open(path, encoding='utf-8', errors='ignore').read()
+    except OSError:
+        return ''
+    m = REASON.search(src)
+    return m.group(1).strip() if m else ''
 
 def strip_comments(src):
     src = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
@@ -53,7 +66,8 @@ def main():
     for f in files:
         kind, tests, expects = classify(f)
         rows.append({'file': os.path.relpath(f, ROOT), 'kind': kind,
-                     'tests': tests, 'expects': expects})
+                     'tests': tests, 'expects': expects,
+                     'reason': in_file_reason(f)})
     from collections import Counter
     c = Counter(r['kind'] for r in rows)
     total_tests = sum(r['tests'] for r in rows)
@@ -64,6 +78,8 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] in ('--json', '--list'):
         for kind in ('dead', 'data'):
             out[kind] = [r['file'] for r in rows if r['kind'] == kind]
+        # سبب مكتوب جوه الملف بيغني عن سطر في test_quality_exceptions.txt
+        out['reasons'] = {r['file']: r['reason'] for r in rows if r['kind'] == 'data' and r['reason']}
     if len(sys.argv) > 1 and sys.argv[1] == '--json':
         print(json.dumps(out, ensure_ascii=False, indent=1))
         write_step_summary('Test-quality scan', [

@@ -1,3 +1,4 @@
+// test-quality: يقيس نسبة تباين ألوان كانفاس العارض — حساب ألوان، مفيش تفاعل.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';

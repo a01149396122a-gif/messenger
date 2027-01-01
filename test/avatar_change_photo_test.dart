@@ -1,3 +1,4 @@
+// test-quality: يقارن حالة الصورة (مفيش/قديمة/جديدة) بعد استدعاء المنطق مباشرة — مفيش ضغط ولا تنقّل، بيقيس القرار مش الواجهة.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/avatar_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';

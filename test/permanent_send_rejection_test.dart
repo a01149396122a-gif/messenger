@@ -1,3 +1,4 @@
+// test-quality: يصنّف رفض RLS (42501/403) كرفض دائم مقابل مؤقت — منطق تصنيف أخطاء، مفيش واجهة.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/message_send_rejection.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';

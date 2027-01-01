@@ -82,22 +82,28 @@ jobs:
                   path, _, reason = line.partition('|')
                   exc[path.strip()] = reason.strip()
           data = scan.get('data', [])
-          missing = [f for f in data if not exc.get(f)]
-          empty = [f for f in data if f in exc and not exc[f]]
+          # السبب ممكن يكون مكتوب **جوه الملف** (`// test-quality: <سبب>`)
+          # أو في test_quality_exceptions.txt. الترتيب: الملف الأول، عشان
+          # الـallowlist تفضل تفضّل الحالات الاستثنائية بس.
+          in_file = scan.get('reasons', {})
+          missing = [f for f in data if not in_file.get(f) and not exc.get(f)]
+          empty = [f for f in data if not in_file.get(f) and f in exc and not exc[f]]
           summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
           def write_summary(lines):
               if summary_path:
                   with open(summary_path, 'a', encoding='utf-8') as summary:
                       summary.write('\n'.join(lines) + '\n')
-          summary = ['## Test-quality data-file gate', '', f'Data files: {len(data)}; files without a reason: {len(missing) + len(empty)}.']
+          summary = ['## Test-quality data-file gate', '',
+                     f'Data files: {len(data)}; reasons in file: {len([f for f in data if in_file.get(f)])}; '
+                     f'in exceptions file: {len([f for f in data if f in exc])}; without a reason: {len(missing) + len(empty)}.']
           if missing or empty:
               problem_files = missing + empty
               print("فشل: ملفات «بيانات» من غير سبب مكتوب:")
               for f in problem_files:
                   print("  -", f)
                   print(f"::error title=Test data file missing reason::{f}")
-              print("\nضيف سطر في test_quality_exceptions.txt بالشكل:")
-              print("  test/xxx_test.dart | سبب مقبول (مثال: يتحوّل في دلتا التستات)")
+              print("\nاكتب السبب جوه الملف نفسه:")
+              print("  // test-quality: سبب مقبول (مثال: منطق بحت، مفيش فعل واجهة)")
               summary += ['', 'Files without a written reason:'] + [f'- `{f}`' for f in problem_files]
               summary += ['', 'Add a line to `test_quality_exceptions.txt` in the form `test/xxx_test.dart | reason`.']
               write_summary(summary)
