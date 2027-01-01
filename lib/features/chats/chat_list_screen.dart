@@ -1578,25 +1578,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بيرجّع ٢ من ٩، والمحادثة المؤرشفة مكانتش بتتلاقى بالاسم خالص.
   ///
   /// المقفولة والمحظورة لسه مستبعدة: دي حجب، مش فلتر عرض.
-  /// تطبيع عربي للبحث في القايمة — نفس قاعدة باقي البحث في التطبيق:
-  /// تشكيل، أ/إ/آ ← ا، ى ← ي، ة ← ه.
-  static String _normSearch(String input) {
-    var t = input.trim().toLowerCase();
-    t = t.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
-    return t
-        .replaceAll(RegExp('[أإآٱ]'), 'ا')
-        .replaceAll('ى', 'ي')
-        .replaceAll('ة', 'ه');
-  }
-
   /// المحادثات اللي داخلة في نتايج البحث.
   ///
   /// **الفلترة بالنص كانت ناقصة:** الدالة كانت بتشيل المحادثات المقفولة
   /// والمحظوظة وبس، ومابتلمسش كلمة البحث خالص — فكتابة أي حاجة كانت
   /// بترجّع **كل** المحادثات، والحالة الفاضية («مفيش نتايج») عمرها ما كانت
-  /// بتظهر. الفلترة بقت هنا: الاسم أو آخر رسالة.
+  /// بتظهر.
+  ///
+  /// المطابقة بنفس دالة القايمة العادية: `ArText.matches` على
+  /// `titleFor(me)` وآخر رسالة. **مش `c.title` الخام** — في المحادثة
+  /// الفردية العنوان فاضي والاسم بييجي من الطرف التاني، فالفلترة على
+  /// `title` كانت بترجّع صفر لكل بحث.
   List<ChatSummary> _searchPool(List<ChatSummary> chats, String query) {
-    final String q = _normSearch(query);
+    final String q = query.trim();
     return chats.where((ChatSummary c) {
       if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
       if (!c.isGroup && _blocked.isNotEmpty) {
@@ -1605,8 +1599,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         }
       }
       if (q.isEmpty) return true;
-      return _normSearch(c.title).contains(q) ||
-          _normSearch(c.lastMessageText).contains(q);
+      return ArText.matches(c.titleFor(widget.me.id), q) ||
+          ArText.matches(c.lastMessageText, q);
     }).toList();
   }
 
