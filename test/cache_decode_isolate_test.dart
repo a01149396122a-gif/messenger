@@ -52,12 +52,22 @@ void main() {
   });
 
   test('فتح الشات بيفك الكاش بـdecodeItemsAsync وميزانية الفريم ٢ مللي', () {
+    // فك الكاش اتنقل لمسار إقلاع الشات (`chat_boot.dart`) بدل ما يفضل جوه
+    // الودجت — التست بقى بيقيس الملف اللي بيملك الفك فعلًا، وبيتأكد إن
+    // `chat_screen.dart` نفسه مابيعملش فك متزامن للنص كله.
+    final String boot =
+        File('lib/features/chat/chat_boot.dart').readAsStringSync();
+    expect(
+      boot.contains('await LocalMessageStore.decodeItemsAsync(raw)'),
+      isTrue,
+      reason: 'إقلاع الشات رجع يفك نص الكاش على الـUI thread',
+    );
     final String source =
         File('lib/features/chat/chat_screen.dart').readAsStringSync();
     expect(
-      source.contains('await LocalMessageStore.decodeItemsAsync(raw)'),
-      isTrue,
-      reason: 'فتح الشات رجع يفك نص الكاش على الـUI thread',
+      source.contains('decodeItems('),
+      isFalse,
+      reason: 'الشاشة بقت بتفك عنصر عنصر بميزانية، مش النص كله مرة واحدة',
     );
     expect(
       source.contains('_cacheDecodeBudgetMs = 8'),

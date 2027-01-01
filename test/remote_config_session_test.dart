@@ -20,13 +20,25 @@ void main() {
     List<String> calls, {
     required bool hasSession,
   }) {
+    // الـfeed بقى بيتقرا من اللينك الحقيقي (`_fetchText`)، مش من `feedLoader`
+    // (اللي بقى للـoverride بس). فبنرد على اللينك ده بالـJSON وبنسجّل
+    // الطلبات كلها — عشان نقدر نتأكد إن `app_config` نفسه مابيتطلبش من غير
+    // جلسة، والـfeed بيكمّل لوحده.
     final http.Client mock = MockClient((http.Request req) async {
       calls.add(req.url.toString());
+      if (req.url.toString() == AppConfig.releaseFeedUrl) {
+        return http.Response(
+          '{"latest_build": 351, "latest_version": "0.3.351+351", '
+          '"download_url": "https://example.com/a.apk"}',
+          200,
+        );
+      }
       return http.Response('null', 200);
     });
     return AppConfigService(
       client: SupabaseClient('https://demo.supabase.co', 'anon-key',
           httpClient: mock),
+      httpClient: mock,
       hasSession: () => hasSession,
       feedLoader: () async =>
           '{"latest_build": 351, "latest_version": "0.3.351+351", '

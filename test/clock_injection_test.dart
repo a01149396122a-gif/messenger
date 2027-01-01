@@ -142,9 +142,12 @@ void main() {
     test('رفض السيرفر بيأجّل ساعة كاملة من نفس الساعة', () async {
       final clock = TestClock();
       final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+      // رفض **عابر** (مش صلاحيات): 42501 بقى فشل دائم بقصد
+      // (`message_send_rejection.dart:27`)، وسلوكه اتغطّى في
+      // `token_expiry_retry_test`. هنا بنقيس مسار «استنيا ساعة» نفسه.
       repo.sendErrors['مرفوضة'] = const PostgrestException(
-        message: 'permission denied',
-        code: '42501',
+        message: 'internal error',
+        code: 'XX000',
       );
 
       final item = await flushAndRead(repo, 'مرفوضة', 'c-reject', clock);
