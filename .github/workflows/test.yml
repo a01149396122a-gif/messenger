@@ -159,7 +159,11 @@ jobs:
     # ٣٠ مش ١٥: الرن اللي شغّل تستات فعلية خد ١٤ دقيقة. البوابة اللي بتتقتل
     # بتعدّي بصفر فحص، وده أسوأ من بوابة بطيئة. لو رن عدّى ٣٠، نعيد النظر في
     # الميزانية (٣٠٠) مش في السقف.
-    timeout-minutes: 30
+    # ٣٠ دقيقة مكانت كفاية لحد ما الـdiff يلمس شاشة (chat/group_info): وقتها
+    # المنتقي بيسحب معاها كل لقطات الشاشات دي، والسويتة بتعدّي ٢٦ دقيقة
+    # والسقف الداخلي بيقطعها في النص. الرن كان بيطلع «مقطوع» مش «فاشل»
+    # (رن 53159801779: آخر سطر 25:56 + مفيش ملخّص نهائي).
+    timeout-minutes: 60
     # مجموعة مستقلة مع fast: تحديثات fast تلغي الرن الأقدم، والـfull يكمل
     # للمقارنة الكاملة ولا يلغيه push لاحق.
     concurrency:
@@ -215,7 +219,7 @@ jobs:
           # السقف الداخلي أقل من سقف الـjob عشان بوابة الفشل تلحق تقول «اللوج
           # مقطوع» بدل ما الـjob يموت من غير رسالة.
           # --timeout 60s: تست معلّق لازم يفشل باسمه بدل ما ياكل السقف كله.
-          timeout 1560 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/fast.log
+          timeout 3300 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/fast.log
           test_status=${PIPESTATUS[0]}
           python3 tool/test_failures_gate.py --report-only /tmp/fast.log
           report_status=$?
