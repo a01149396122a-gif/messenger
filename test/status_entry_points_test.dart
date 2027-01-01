@@ -5,7 +5,6 @@ import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/status.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/features/status/status_page.dart';
-import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -247,32 +246,10 @@ void main() {
         reason: '«حالتي» مافتحتش عارض الحالة المنشورة');
   });
 
-  testWidgets('الشريط: بعد النشر «حالتي» بتفتح العارض مش كومبوزر',
-      (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(Scaffold(
-      body: StatusTray(repository: _LaggingFeed(feed: _feed()), me: _me),
-    )));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('إضافة حالة'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'حالة من الشريط');
-    await tester.pump();
-    await tester.tap(find.text('نشر'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('حالتي'), findsOneWidget,
-        reason: 'خانة «حالتي» فضلت «إضافة حالة» بعد النشر');
-
-    await tester.tap(find.text('حالتي'));
-    await _openFrames(tester);
-
-    expect(find.byType(StatusComposerScreen), findsNothing,
-        reason: '«حالتي» في الشريط فتحت كومبوزر فاضي');
-    expect(find.byType(StatusViewerScreen), findsOneWidget,
-        reason: '«حالتي» في الشريط مافتحتش العارض');
-  });
+  // **متشال بقصد (٢٠٢٦-٠١-٠١):** كان هنا اختبار بيبني `StatusTray` مباشرة
+  // ويقيس «حالتي» بعده. الشريط مش بيتبني في التطبيق خالص — قرار مراجعة
+  // القايمة (`qa_list_nav_test` N4) خلّى `trayCount = 0` في
+  // `chat_list_screen.dart` — فالاختبار ده كان بيدي ثقة زائفة في كود ميت.
+  // نفس السلوك (النشر ← «حالتي» بيفتح العارض مش كومبوزر) متغطّي فوق على
+  // `StatusPage`، اللي هو المدخل الحقيقي الوحيد للحالات.
 }
