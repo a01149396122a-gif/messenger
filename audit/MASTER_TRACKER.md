@@ -638,3 +638,17 @@ Duration voicePlaybackEnd({Duration? real, required Duration stored}) {
 - **`0019` و`0020`** عمرهم ما وصلوا — دين.
 - **`patch_106_group_description`** مش متنفّذ على القاعدة (مفيش عمود `description` ولا `set_chat_description`). العميل بقى مايرسمش الصف لما الدالة غايبة، ويرجع تلقائي أول ما يتطبق.
 - **`create_group_chat` بلا سقف أعضاء** — السقف الحقيقي ٥٠ في `add_chat_member` و`join_chat_by_invite` بس، فجروب بـ١٠٠٠ عضو ممكن من الأول.
+
+### تحديث ١ يناير — «رد خاص»: شيل الرجوع الصامت (a59a92f5)
+
+- `_openPrivateReply` (`chat_screen.dart:10937`) كان بيرجع `return` من غير أي أثر لما
+  `senderId` يبقى فاضي — فالدوسة بتختفي ومفيش رسالة. اتغيّر لـ**توست مفهوم**،
+  والحالة التانية (رسالتك انت) ليها توست مختلف، وأي استثناء بيطلع سببه في اللوج
+  (`debugPrint('[private_reply] ERROR …')`) + التوست العربي.
+- **الفرق بين الحالتين هو أداة التشخيص:** مفيش توست خالص = الضغط مش واصل للـhandler.
+- **دليل التشغيل:** run `53109633110` على `a59a92f5` — `fast` = success،
+  `+38: All tests passed!` (`qa_chat_menu_fix_test.dart` + `groups_stickers_parity_test.dart`)،
+  والبوابة `gate` = success.
+- **بريفيو:** run `53109618635` (messenger-web) = success، مبني على `a59a92f5`.
+- **لسه مفتوح:** الإثبات البصري إن المحادثة الفردية بتفتح فعلًا على البريفيو — محتاج
+  تجربة عبدالله (رسالة نصية من الطرف التاني في جروب) وتقرير أنهي توست ظهر.
