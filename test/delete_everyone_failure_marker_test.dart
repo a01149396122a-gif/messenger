@@ -168,7 +168,8 @@ void main() {
 
     repo.error = null; // الشبكة رجعت
     await waitToastAway(tester);
-    await tester.longPress(find.text('هتتحذف').first);
+    // المحاولة من العلامة نفسها (زي التست اللي فوق).
+    await tester.tap(find.text(kMark));
     await pumpSteps(tester, 40);
 
     expect(repo.deletedIds, <String>['m1']);

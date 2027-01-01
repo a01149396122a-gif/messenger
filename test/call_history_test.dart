@@ -189,9 +189,9 @@ void main() {
     );
     expect(find.byIcon(Icons.call_received), findsOneWidget);
     expect(find.byIcon(Icons.call_made), findsNWidgets(2));
-    // الفونت بيسيب relayout callback مجدول؛ من غير فريم أخير بيتنفّذ بعد
-    // ما الشجرة تتقفل والتست بيفشل بـ«animation is still running».
-    await tester.pump();
+    // الفونت بيسيب relayout callback مجدول؛ من غير فريمات أخيرة بيتنفّذ
+    // بعد ما الشجرة تتقفل والتست بيفشل بـ«animation is still running».
+    await tester.pumpAndSettle();
   });
 
   testWidgets('سجل فاضي: رسالة واضحة', (tester) async {
