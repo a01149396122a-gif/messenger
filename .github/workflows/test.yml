@@ -1,0 +1,313 @@
+name: test
+
+# ليه الوركفلو مقسوم:
+# السويت الكاملة بتاخد ٨٠+ دقيقة، والفرع بياخد push كل كام دقيقة — فكان بيبقى
+# فيه ٣ رنّات شغّالة في نفس الوقت ومحدش بيخلص، والطابور عمره ما بيفضى. القسمة:
+#   push              → analyze + الوحدات النقية بس (مفيش رندر). سقف ١٠ دقايق،
+#                       والـpush الجديد بيلغي اللي قبله — ده صح للبوابة السريعة.
+#   PR لـmain          → السويت الكاملة.
+#   كل ليلة ٢ص UTC     → السويت الكاملة (٤ص القاهرة).
+#   workflow_dispatch  → السويت الكاملة افتراضيًا؛ `test_base` يشغّل التستات المتأثرة فقط.
+# السويت الكاملة من غير cancel-in-progress: كل رن يخلص، عشان أرقامه تبقى
+# قابلة للمقارنة بالبيسلاين.
+#
+# TZ: البوابة كانت بتشتغل UTC وجهاز المطوّر Africa/Cairo. التستات بتستخدم
+# DateTime.now() في بياناتها، فأي لابل مشتق من الساعة بيفرق. التثبيت هنا بيخلّي
+# الـCI زي الجهاز.
+
+on:
+  push:
+    branches:
+      - integration/next
+      - 'ui/**'
+      - 'audit/**'
+      - fix/voice-recorder-release
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      # البوابة نفسها والـscripts والـtool: تعديل في البوابة من غير ما تتفلح هو
+      # نفس عيلة «بوابة بتعدّي من غير ما تفحص». وكمان الـapk preflight بيسأل
+      # عن رن أخضر على نفس الـSHA بالحرف، فأي كوميت مش بيلاقي رن بيقفل البناء.
+      - '.github/workflows/**'
+      - 'scripts/**'
+      - 'tool/**'
+      # ملفات البوابة النصية: بيسلاينات واستثناءات. تعديلها بيغيّر حكم البوابة.
+      - '.github/*.txt'
+      - 'test_quality_exceptions.txt'
+  pull_request:
+    branches:
+      - main
+      # فروع الشحن: نفس قاعدة الـpush. قبل كده الـPR على `ui/**` مكانش
+      # بيشغّل السويت الكاملة، فالمراجعة كانت بتتبني على `fast` بس.
+      - 'ui/**'
+      - 'audit/**'
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/**'
+      - 'scripts/**'
+      - 'tool/**'
+      - '.github/*.txt'
+      - 'test_quality_exceptions.txt'
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      test_base:
+        description: 'Optional base commit for a targeted rerun. Omit to run the full suite.'
+        required: false
+        type: string
+      canary:
+        description: 'Arm the CI canary test (it must turn the run red).'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  TZ: Africa/Cairo
+
+jobs:
+  # ============================================================
+  # بيحدد الوضع من الـdiff: targeted (قايمة تستات) ولا all (السويت الكاملة).
+  # ============================================================
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: تحديد الوضع
+        id: pick
+        env:
+          TEST_BASE: ${{ inputs.test_base }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          BASE="${TEST_BASE:-$PUSH_BEFORE}"
+          if [ -z "$BASE" ] \
+            || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+            || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+            if [ -n "${TEST_BASE:-}" ]; then
+              echo "::error::test_base must name a commit present on this branch."
+              exit 1
+            fi
+            BASE="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          python3 tool/fast_tests.py --base "$BASE" --head HEAD \
+            --out /tmp/fast_tests.txt --mode-out /tmp/mode.txt
+          echo "mode=$(cat /tmp/mode.txt)" >> "$GITHUB_OUTPUT"
+
+  # ============================================================
+  # البوابة السريعة: تستات اللي استيرادتها بتوصل لملف متغيّر بس.
+  # سقف ١٥ دقيقة، والـpush الجديد بيلغي القديم.
+  # ============================================================
+  # بوابة ترجمة إلزامية: `flutter analyze` بيفحص **أنواع**، مش بيربط.
+  # كوميت `43ced1c1` عدّى analyze (App lock check = success) وكسر
+  # `:app:compileFlutterBuildDebug` بأخطاء زي `Undefined name '_supported'`
+  # و`String?` مش `String` — والبناء هو اللي مسكهم. البوابة اللي بتقول
+  # «أخضر» وبناء أندرويد مكسور أسوأ من بوابة حمرا.
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: android-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: assembleDebug (ترجمة أندرويد)
+        run: |
+          set -o pipefail
+          # السقف بيطبع آخر ٥٠ سطر قبل ما يقتل: سقف من غير لوج = عمى.
+          timeout 1200 flutter build apk --debug 2>&1 | tee /tmp/build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            echo "::group::آخر ٥٠ سطر من لوج البناء"
+            tail -50 /tmp/build.log
+            echo "::endgroup::"
+          fi
+          exit "$rc"
+
+  fast:
+    needs: select
+    if: needs.select.result == 'success' && needs.select.outputs.mode == 'targeted' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    # ٣٠ مش ١٥: الرن اللي شغّل تستات فعلية خد ١٤ دقيقة. البوابة اللي بتتقتل
+    # بتعدّي بصفر فحص، وده أسوأ من بوابة بطيئة. لو رن عدّى ٣٠، نعيد النظر في
+    # الميزانية (٣٠٠) مش في السقف.
+    timeout-minutes: 30
+    # مجموعة مستقلة مع fast: تحديثات fast تلغي الرن الأقدم، والـfull يكمل
+    # للمقارنة الكاملة ولا يلغيه push لاحق.
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: failure gate diagnostics self-test
+        run: python3 tool/test_failures_gate_selftest.py
+      - name: analyze
+        run: python3 scripts/analyze_gate.py
+
+      - name: اختيار التستات من الـdiff
+        id: pick
+        # نفس منطق وظيفة select بالحرف: TEST_BASE الأول، وبعده before.
+        # قبل كده كانت بتتجاهل TEST_BASE وتستخدم before — وbefore في الـ
+        # workflow_dispatch فاضي، فبترجع لـHEAD~1. النتيجة: select بيختار
+        # ٣٠٩ تست، وfast بيعيد الاختيار بـbase تاني فيطلع صفر ويكتب
+        # «مفيش كود متغيّر — مفيش تست» ويعتبر نفسه ناجح.
+        env:
+          TEST_BASE: ${{ inputs.test_base }}
+        run: |
+          set -euo pipefail
+          BASE="${TEST_BASE:-${{ github.event.before }}}"
+          if [ -z "$BASE" ] \
+            || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+            || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+            BASE="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          python3 tool/fast_tests.py --base "$BASE" --head HEAD \
+            --out /tmp/fast_tests.txt --mode-out /tmp/mode.txt
+          echo "n=$(grep -c . /tmp/fast_tests.txt || true)" >> "$GITHUB_OUTPUT"
+
+      # البوابة بعدها تقارن ببيسلاين الفشل القديم، لكن خطوة التست نفسها بتفشل
+      # عشان فشل الـCI مايتخفاش. قبل الخروج، نفس الخطوة بتكتب أسماء الحالات
+      # ورسائلها في GITHUB_STEP_SUMMARY.
+      - name: التستات المختارة
+        id: run
+        if: steps.pick.outputs.n != '0'
+        env:
+          MESSENGER_CI_CANARY: ${{ inputs.canary && '1' || '0' }}
+        run: |
+          set +e
+          mapfile -t FILES < /tmp/fast_tests.txt
+          # السقف الداخلي أقل من سقف الـjob عشان بوابة الفشل تلحق تقول «اللوج
+          # مقطوع» بدل ما الـjob يموت من غير رسالة.
+          # --timeout 60s: تست معلّق لازم يفشل باسمه بدل ما ياكل السقف كله.
+          timeout 1560 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/fast.log
+          test_status=${PIPESTATUS[0]}
+          python3 tool/test_failures_gate.py --report-only /tmp/fast.log
+          report_status=$?
+          if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
+          exit "$report_status"
+      - name: بوابة الفشل (مفيش فشل جديد)
+        if: always() && steps.pick.outputs.n != '0'
+        run: python3 tool/test_failures_gate.py /tmp/fast.log
+      - name: مفيش كود متغيّر — مفيش تست
+        if: steps.pick.outputs.n == '0'
+        run: echo "الـdiff ملمسش lib/ ولا test/ — مفيش تست لازم. (السبب مطبوع فوق.)"
+
+  # ============================================================
+  # السويت الكاملة: لما الوضع all (تغيير عام) أو PR/ليلي/تشغيل يدوي.
+  # مجموعة مستقلة بلا إلغاء تلقائي: لازم الرن الكامل يكتمل للمقارنة.
+  # ============================================================
+  full:
+    needs: select
+    # الثقب اللي كان هنا: dispatch بـtest_base، والمنتقي يطلع mode=all (لأن
+    # الـdiff بيلفّ أكتر من ٣٠٠ تست، أو لأن الـdiff فاضي). الشرط القديم كان
+    # بيسأل عن `mode == 'all'` في الـpush بس، وعن `test_base == ''` في
+    # غير الـpush — فالحالتين مع بعض كانوا بيسقطوا الوظيفة. الرن كان بيخلص
+    # **success من غير ما يشغّل ولا تست**، وأنا شفت ده بعيني في 52708301876.
+    # دلوقتي: mode=all بيشغّل السويت الكاملة مهما كان الحدث.
+    # **مش على push.** القياس: run 53034733106 — `full` اتعمل له schedule
+    # الساعة ٢٠:٣٨:٤١ واتلغى ٢٠:٣٩:٣٣ (٥٢ ثانية، صفر خطوات) في نفس لحظة
+    # الـpush. مجموعة الـjob نفسها `cancel-in-progress: false` فمش هي
+    # اللي لغته — الـrun نفسه بيتلغى لما يجي push جديد.
+    # السويت الكاملة بتشتغل بالـschedule الليلي وبالـdispatch وبالـPR،
+    # والـpush بيمشي بـfast (اللي هو أسرع وأرخص). كده مفيش نتيجة كاملة
+    # بتضيع في نصها.
+    if: needs.select.result == 'success' && github.event_name != 'push' && (needs.select.outputs.mode == 'all' || inputs.test_base == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: test-full-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      # fetch-depth: 0 مقصود: بوابة الفشل بتقارن سقف العدد باللي على
+      # origin/main. من غير التاريخ الكامل المقارنة مش بتتم، وهي بتطبع
+      # تنبيه بس — يعني «السقف بينزل بس» تبقى اتفاق مش فحص.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: analyze
+        run: python3 scripts/analyze_gate.py
+
+      # continue-on-error: نفس السبب — البيسلاين بيحمل الفشل القديم، والبوابة
+      # اللي بعده هي الحكم. بتتشال لما البيسلاين يفضل فاضي.
+      - name: test
+        id: suite
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          flutter test --reporter compact 2>&1 | tee /tmp/suite.log
+      # البوابة الحقيقية: قايمة أسماء مش عدد. الفشل المعروف بيعدّي وبيتطبع،
+      # وأي فشل برّا القايمة بيفشّل الـjob — مفيش continue-on-error هنا عن قصد.
+      - name: سيلف-تست البوابة (الحالتين)
+        run: python3 tool/failure_allowlist_gate_selftest.py
+
+      - name: بوابة الفشل (قايمة الأسماء)
+        run: |
+          python3 tool/failure_allowlist_gate.py \
+            --log /tmp/suite.log \
+            --allowlist .github/test_failures_allowlist.txt \
+            --prune-out "$RUNNER_TEMP/allowlist-pruned.txt"
+
+      - name: القايمة المنقّاة (لو فيه حالات اتحلّت)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allowlist-pruned
+          path: ${{ runner.temp }}/allowlist-pruned.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ============================================================
+  # حارس «أخضر من غير فحص».
+  # لو المنتقي طلّع وضع مالوش وظيفة مقابلة، الرن كان بيخلص success وفيه
+  # صفر تست. الوظيفة دي بتفشّل الرن في الحالة دي، فمستحيل البوابة تبان
+  # خضرا وهي مش فحصت حاجة.
+  gate:
+    needs: [select, fast, full]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: مفيش وظيفة اشتغلت
+        if: needs.fast.result == 'skipped' && needs.full.result == 'skipped'
+        run: |
+          echo "::error::المنتقي اختار mode=${{ needs.select.outputs.mode }} ومفيش وظيفة اشتغلت — البوابة مش فحصت حاجة."
+          exit 1
+      - name: مفيش وظيفة نجحت
+        if: needs.fast.result != 'success' && needs.full.result != 'success'
+        run: |
+          echo "::error::مفيش وظيفة نجحت (fast=${{ needs.fast.result }}, full=${{ needs.full.result }})."
+          exit 1

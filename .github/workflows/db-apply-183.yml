@@ -1,0 +1,53 @@
+name: DB patch 183 (delivery on push, via trigger)
+
+# تطبيق patch_183 وطباعة مخطط الجداول اللي بيعتمد عليها.
+#
+# ليه workflow؟ مفيش اتصال قاعدة بيانات من بيئة الشغل، والسيكرت
+# `SUPABASE_DB_URL` موجود في سيكرتس الريبو بس. نفس طريقة patch_180.
+#
+# الخطوة الأولى **قراءة بس**: بتطبع أعمدة notification_outbox وchat_members
+# وmessages والـtriggers الموجودة، عشان الباتش يتكتب على أسماء حقيقية مش
+# متخمّنة. الخطوة التانية بتطبّق الملف لو موجود.
+#
+# بعد ما البند يتقفل، الملف ده بيتشال.
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  apply-and-verify:
+    if: github.head_ref == 'audit/prod-readiness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SUPABASE_DB_URL مطلوب
+        if: env.DB_URL == ''
+        run: |
+          echo "::error::SUPABASE_DB_URL is not configured — this check did NOT run."
+          exit 1
+
+      - name: مخطط الجداول (قراءة بس)
+        run: |
+          set -euo pipefail
+          for t in notification_outbox chat_members messages; do
+            echo "=== $t ==="
+            psql "$DB_URL" -Atc "select column_name || ' ' || data_type || coalesce(' default '||column_default,'') from information_schema.columns where table_schema='public' and table_name='$t' order by ordinal_position;"
+          done
+          echo "=== triggers on notification_outbox ==="
+          psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"
+
+      - name: تطبيق patch_183
+        run: |
+          set -euo pipefail
+          if [ -f supabase/patch_183_delivery_on_outbox.sql ]; then
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/patch_183_delivery_on_outbox.sql
+            echo "--- triggers بعد الباتش ---"
+            psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"
+          else
+            echo "patch_183 مش موجود لسه — قراءة المخطط بس."
+          fi

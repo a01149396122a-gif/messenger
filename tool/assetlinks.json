@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.abdullah.messenger",
+      "sha256_cert_fingerprints": [
+        "89:2D:0A:ED:50:61:1F:01:A4:BE:B5:DC:62:07:C6:82:89:6C:C0:B5:D1:46:58:F5:2E:CB:D0:9B:3F:68:E2:AC"
+      ]
+    }
+  }
+]

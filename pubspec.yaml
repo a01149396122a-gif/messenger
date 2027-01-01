@@ -1,0 +1,96 @@
+name: messenger
+description: تطبيق مراسلة بسيط - Flutter + Supabase (مجاني، بدون كارت)
+publish_to: "none"
+version: 0.3.369+369
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  supabase_flutter: ^2.8.0
+  http: ^1.7.0
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.3
+  flutter_foreground_task: ^11.0.3
+  flutter_local_notifications: ^23.2.0
+  shared_preferences: ^2.3.2
+  # navigator.onLine وأحداث online/offline على الويب (طابور الإرسال)
+  web: ^1.1.2
+  cupertino_icons: ^1.0.8
+  package_info_plus: ^8.1.1
+  url_launcher: ^6.3.1
+  image_picker: ^1.2.4
+  file_picker: ^10.2.4
+  flutter_image_compress: ^2.5.1
+  record: ^7.2.0
+  just_audio: ^0.10.6
+  # جلسة الصوت: من غير `AudioSessionConfiguration.speech()` مكالمة أو فيديو
+  # في تطبيق تاني بيوقف المشغّل والواجهة مش حاسة (الزرار بيفضل «شغّال»
+  # والصوت ساكت). و`becomingNoisyEventStream` هو اللي بيوقف التشغيل لما
+  # المستخدم يشيل السماعة — نفس سلوك واتساب.
+  audio_session: ^0.2.4
+  audio_waveforms: ^3.0.1
+  path_provider: ^2.1.7
+  google_sign_in: ^6.2.2
+  # قفل التطبيق: بصمة الإصبع (BiometricPrompt على أندرويد)
+  local_auth: ^2.3.0
+  # النسخة العامة من الإشعار: شاشة قفل الموبايل تشوف اسم المرسل بس
+  notification_privacy:
+    path: packages/notification_privacy
+  # قناة الإشعارات الأصلية بتتسجّل كـFlutterPlugin عشان توصل لمحرّك
+  # الإشعارات في الخلفية كمان (اللي بيتعمل من غير MainActivity).
+  rasayel_native_bridge:
+    path: packages/rasayel_native_bridge
+  crypto: ^3.0.8
+  flutter_contacts: ^1.1.9
+  firebase_crashlytics: ^4.3.10
+  video_player: ^2.14.1
+  video_compress_next: ^0.1.2
+  # مكالمات صوتية 1:1
+  flutter_webrtc: ^1.8.0
+  flutter_callkit_incoming: ^3.1.6
+  archive: ^4.8.0
+  device_info_plus: ^12.4.0
+  camera: ^0.12.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  # محاكي أندرويد حقيقي في CI: القيادة بـintegration_test بدل uiautomator
+  # (التطبيق Flutter بيرسم على canvas فشجرة الـuiautomator فاضية).
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  fake_async: ^1.3.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/stickers/fluent/
+    - assets/stickers/fluent_keywords_ar.json
+    - assets/sounds/
+    - assets/brand/
+    # خط شاشة المحادثة مش معلَن في `fonts:` تحت عن قصد: أي عيلة معلَنة
+    # هناك بتدخل `FontManifest`، والمحرك بيحمّلها كلها مع أول فريم —
+    # 159KB في المسار الحرج للإقلاع على الويب (اتقاس: 7492→8328ms).
+    # الملف هنا كـasset عادي وبيتحمّل بـFontLoader بعد أول إطار
+    # (`lib/data/chat_font_loader.dart`).
+    - assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf
+  # خط التطبيق: Cairo (SIL Open Font License 1.1 — assets/fonts/cairo/OFL.txt).
+  # الملفات مشحونة جوه التطبيق، فمفيش أي تحميل خط من النت وقت التشغيل.
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/cairo/Cairo-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/cairo/Cairo-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/cairo/Cairo-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/cairo/Cairo-Bold.ttf
+          weight: 700
+    # خط شاشة المحادثة (Noto Naskh Arabic، SIL OFL 1.1) بيتحمّل وقت
+    # التشغيل مش مع الإقلاع — شوف `assets:` فوق.
+

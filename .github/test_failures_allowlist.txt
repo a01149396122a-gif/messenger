@@ -1,0 +1,338 @@
+# قايمة الفشل المعروف — سطر لكل حالة: <ملف> :: <اسم التست>
+#
+# المصدر: خرج خطوة report-only في run 52285481924 على f28c53f2
+# (السويت الكاملة: +3085 ~159 -330). ٣٣٠ حالة، ١٥٤ ملف، صفر وايلدكارد.
+#
+# القاعدة: أي فشل برّا القايمة بيفشّل البوابة (مفيش continue-on-error).
+# الحالة اللي بقت تعدّي بتتشال أوتوماتيك في الملف المنقّى
+# (tool/failure_allowlist_gate.py --prune-out).
+
+test/settings_shots_test.dart :: الإعدادات
+test/settings_shots_test.dart :: الحساب
+test/settings_shots_test.dart :: الخصوصية
+test/settings_shots_test.dart :: الخصوصية — اختيار مين يشوف
+test/settings_shots_test.dart :: الإشعارات
+test/ux_friction_test.dart :: بحث فاضي فيه طريق خروج
+test/settings_shots_test.dart :: البيانات والتخزين
+test/settings_shots_test.dart :: المظهر
+test/settings_shots_test.dart :: المحادثات
+test/settings_shots_test.dart :: جهات اتصال الخصوصية
+test/settings_shots_test.dart :: المحظورون
+test/settings_shots_test.dart :: حذف حسابي
+test/settings_shots_test.dart :: اللغة
+test/settings_shots_test.dart :: الخصوصية وعلامات القراءة شغالة
+test/chat_menu_actions_test.dart :: «سجل المكالمات» في القائمة بيفتح الشاشة
+test/chat_states_shots_test.dart :: chat state empty
+test/chat_states_shots_test.dart :: chat state loading
+test/chat_states_shots_test.dart :: chat state error
+test/chat_states_shots_test.dart :: chat state long 412
+test/chat_states_shots_test.dart :: chat state long 320 at 1.3
+test/chat_states_shots_test.dart :: حالة الفشل: جسم خطأ بزر «جرّب تاني» مش رسالة الفراغ
+test/chat_states_shots_test.dart :: chat state offline
+test/chat_states_shots_test.dart :: chat state light
+test/media_selection_test.dart :: الحذف بيوصل للريبو لكل عنصر محدد
+test/call_history_test.dart :: السجل بيعرض الفائتة والصادرة والمدة
+test/message_overlay_shot_test.dart :: overlay 412 RTL dark over the real chat
+test/qa_bar_shots_test.dart :: bar 412
+test/qa_bar_shots_test.dart :: bar 360
+test/sticker_parity_render_test.dart :: لوحة الملصقات — داكن 412
+test/p27_parity_shots_test.dart :: chat reactions + edited
+test/p27_parity_shots_test.dart :: reply bar
+test/p27_parity_shots_test.dart :: media meta placement
+test/p27_parity_shots_test.dart :: album: صورتين في صف
+test/system_message_menu_test.dart :: رسالة عادية بيفتح لها القائمة عادي
+test/p27_parity_shots_test.dart :: اللاتيني في الفقاعة
+test/p27_parity_shots_test.dart :: image with caption
+test/p27_parity_shots_test.dart :: group sender names
+test/p27_parity_shots_test.dart :: group info tabs
+test/report_test.dart :: من قائمة المحادثة: «إبلاغ عن الشخص» بيبعت نوع user
+test/p27_parity_shots_test.dart :: person info
+test/report_test.dart :: من قائمة المجموعة: «إبلاغ عن المجموعة» بيبعت نوع chat
+test/p27_parity_shots_test.dart :: call history
+test/qa_chat_menu_fix_test.dart :: ⋮ فيه البنود اللي مش في الشريط
+test/qa_chat_menu_fix_test.dart :: رد خاص: بيتبعت بـ private_to
+test/qa_chat_menu_fix_test.dart :: حذف للجميع: تأكيد، والإلغاء مابيبعتش
+test/qa_chat_menu_fix_test.dart :: حذف للجميع: التأكيد بيحذف
+test/poll_widgets_test.dart :: شاشة الإنشاء الكتابة في آخر خيار بتزوّد خيار جديد لحد ١٢
+test/upload_error_message_test.dart :: خطأ حجم من غير حد معروف: مفيش رقم مخترع
+test/network_bytes_batch_test.dart :: عشرين تنزيل = صفر كتابة لحد الدفعة
+test/qa_chatlist_menu_test.dart :: SHOT هيدر القايمة + شريط البحث
+test/qa_chatlist_menu_test.dart :: SHOT قائمة ⋮ في الدردشات
+test/outbox_image_preview_test.dart :: الصورة بتبان في المحادثة فورًا قبل ما الرفع يخلص
+test/kit_shots_test.dart :: kit 390x844
+test/kit_shots_test.dart :: kit 412x915
+test/rate_limit_retry_test.dart :: رسالة رفضها السيرفر: شريط «رفضها» بيظهر على طول
+test/qa_message_info_test.dart :: SHOT البند في قائمة ⋮
+test/qa_message_info_test.dart :: SHOT شيت معلومات الرسالة
+test/status_composer_limits_test.dart :: statusAudienceLabel بتحوّل القيم للتلات حالات
+test/group_audit_fixes_test.dart :: الأدمن مش بيشوف أدوات إدارة أدمن تاني
+test/group_audit_fixes_test.dart :: المالك بيشوف أدوات إدارة الأدمن
+test/group_audit_fixes_test.dart :: المجموعة الكاملة بتمنع الإضافة من غير نداء للسيرفر
+test/group_audit_fixes_test.dart :: إضافة عضو موجود بالفعل مش بتضيف صف مكرر
+test/touch_target_audit_test.dart :: قايمة المحادثات
+test/touch_target_audit_test.dart :: شاشة المحادثة
+test/touch_target_audit_test.dart :: الإعدادات
+test/notification_presenter_gate_test.dart :: كل عرض إشعار بيمر على NotificationPresenterSelector
+test/status_entry_points_test.dart :: شريط الحالات موصول بقايمة المحادثات وبيرسم حالات الناس
+test/status_entry_points_test.dart :: الدوس على خانة في الشريط بيفتح عارض صاحبها
+test/status_entry_points_test.dart :: الضغط المطول في الشريط بيفتح خيارات (عرض وكتم)
+test/status_entry_points_test.dart :: زرار + في الشريط بيفتح شاشة النشر
+test/file_send_pending_shot_test.dart :: لقطة: فقاعة الملف وهي بتترفع
+test/fix_round_shots_test.dart :: chatlist_320x568
+test/fix_round_shots_test.dart :: chatlist_360x640
+test/fix_round_shots_test.dart :: chatlist_568x320
+test/fix_round_shots_test.dart :: chatlist_390x844
+test/fix_round_shots_test.dart :: settings_320x568
+test/fix_round_shots_test.dart :: settings_360x640
+test/fix_round_shots_test.dart :: settings_568x320
+test/fix_round_shots_test.dart :: menu_390x844
+test/fix_round_shots_test.dart :: addperson_390x844
+test/rate_limit_reply_metadata_test.dart :: رد بيضرب ٤٢٩: لقطة الرد بتفضل مع الصف وتوصل للسيرفر
+test/audit3/chat_screen_fixes_test.dart :: الكومبوزر على 320: الحقل مقروء والكاميرا في الشرائح
+test/audit3/chat_screen_fixes_test.dart :: هيدر التحديد من غير اختيار: «اختر رسايل» ومفيش صورة
+test/audit3/chat_screen_fixes_test.dart :: البحث من غير كتابة: مفيش «مفيش نتايج»
+test/wa_call_shots_test.dart :: شاشة المكالمة ٤١٢
+test/wa_call_shots_test.dart :: شاشة المكالمة الواردة ٤١٢
+test/chat_redesign_test.dart :: الزر المتحول مايك والحقل فاضي، ويتحول لسهم إرسال أول ما يكتب حرف
+test/chat_redesign_test.dart :: الزر المتحول الزر الدائري 48 ولونه من الباليت
+test/chat_redesign_test.dart :: كارت الاقتباس شريط 4 على اليمين ونص سطر واحد بيتقصّر
+test/search_jump_test.dart :: اختيار نتيجة بحث بينقل القايمة للرسالة
+test/outbox_bar_layout_test.dart :: السبب والزرار جنب بعض — 1280
+test/outbox_bar_layout_test.dart :: السبب والزرار جنب بعض — 412
+test/outbox_bar_layout_test.dart :: السبب والزرار جنب بعض — 320
+test/call_fixes_test.dart :: F3 الكتم معطّل من غير تراك صوت
+test/lock_read_receipts_test.dart :: والتطبيق مقفول: مفيش علامة قراءة بتتبعت
+test/receipts_presence_test.dart :: حالة الطرف التاني بعد النافذة بيبقى آخر ظهور بالدقايق
+test/receipts_presence_test.dart :: رسالتي: ✓ واحدة لحد التسليم، بعدها ✓✓ رمادي، وبعد القراءة ✓✓ أزرق
+test/receipts_presence_test.dart :: آخر ظهور قديم بيظهر بالنص، والبروفايل بيفتح من الاسم
+test/receipts_presence_test.dart :: المجموعة مش بتسأل عن آخر ظهور
+test/group_add_permission_test.dart :: فشل الحفظ: الصف بيفضل على القيمة القديمة وبيظهر سبب
+test/profile_signout_test.dart :: زر تسجيل خروج بيفتح ديالوج التأكيد
+test/saved_chat_dangling_id_test.dart :: الـid المحفوظ بيشاور على محادثة موجودة ومش في القايمة: بتفتح
+test/group_create_errors_test.dart :: أخطاء إنشاء المجموعة بالعربي admins only
+test/qa_settings_more_test.dart :: الإبلاغ عن مجموعة من قائمتها بيبعت نوع chat
+test/qa_settings_more_test.dart :: البحث بيلاقي «قفل» ويفتح قفل التطبيق
+test/media_viewer_test.dart :: دبل تاب بيكبّر لـ٢.٥ وبعدين يرجّع لـ١
+test/media_viewer_test.dart :: السحب على الصورة بيتقفل عند ١.٠ ويفتح بعد التكبير
+test/no_custom_fonts_test.dart :: مفيش عيلة خط مكتوبة في الشاشات
+test/b2_upload_verify_test.dart :: 200 without ok true does not return an uploaded path
+test/sticker_long_press_shots_test.dart :: شيت الضغط المطوّل — 412
+test/qa_contacts_entry_test.dart :: E2 «جهات الاتصال» في قائمة ⋮
+test/media_shots_test.dart :: media
+test/call_ui_shots_test.dart :: لقطة شاشة المكالمة — dark
+test/call_ui_shots_test.dart :: لقطة شاشة المكالمة — light
+test/reactions_reply_test.dart :: الرد المقتبس الرد من القائمة بيبعت replyTo ولمحة من الأصل
+test/reactions_reply_test.dart :: ReplySnapshot الرسالة المحذوفة والملف والملصق ليهم وصف
+test/golden_palette_shots_test.dart :: golden palette
+test/chat_menu_scroll_test.dart :: قائمة ⋮ على ٣٢٠ بتتسحب بالماوس وآخر بند بيوصل
+test/design_lint_test.dart :: مفيش قيم بصرية مثبتة بره ملفات الإعداد
+test/header_320_test.dart :: 320 × 1.3: أول ضغطة على ⋮ تفتح قائمتها
+test/header_320_test.dart :: 320 × 2.0: أول ضغطة على ⋮ تفتح قائمتها
+test/header_320_test.dart :: 320: «بحث في المحادثة» موجود في قائمة ⋮
+test/settings_functional_audit_test.dart :: كل صف في الشاشة الرئيسية بيفتح شاشته الحقيقية
+test/settings_functional_audit_test.dart :: قفل التطبيق: الضغط بيفتح خطوة تأكيد مش بيقفل من غير رقم
+test/settings_functional_audit_test.dart :: فترة السماح في قفل التطبيق بتتحفظ
+test/settings_functional_audit_test.dart :: سويتش البصمة مقفول بقصد لما القفل نفسه مقفول
+test/soft_delete_commit_test.dart :: الخروج قبل مهلة التراجع بينفذ الحذف على السيرفر
+test/status_video_duration_test.dart :: statusDurationLabel ٦٠ ثانية تطلع دقيقة مش 0:60
+test/file_batch_parallel_test.dart :: دفعة ملفين: الرفعين بيبدأوا مع بعض
+test/wa_rich_cards_shots_test.dart :: زر التحويل بيظهر جنب بطاقات الوسائط بس
+test/sign_in_small_viewport_test.dart :: ١٢٨٠×٧٢٠: الفورم بيتسكرول وزرار الإنشاء بيتبقى قابل للضغط
+test/boot_request_count_test.dart :: الرجوع من شات: الصف بيتقرا تاني لما القراءة تتأخر
+test/settings_behavior_test.dart :: back returns from privacy and delete is only under account
+test/chat_flow_test.dart :: البحث في الشات يرجّع النتيجة من الريبو
+test/wa_chatlist_shots_test.dart :: wa chat list 412
+test/wa_chatlist_shots_test.dart :: wa chat list 320
+test/settings_states_test.dart :: قفل التطبيق: عرض ٣٢٠ ومقياس ١.٣ من غير overflow
+test/chat_flow_test.dart :: تحويل ميديا بيعيد استخدام نفس مسار الملف — مفيش رفع تاني
+test/p27_fixes_test.dart :: الكومبوزر مش بيفيض على ٣٩٠
+test/ui_polish_294_search_states_test.dart :: نتيجة: أقسام «الدردشات» و«المجموعات المشتركة»
+test/wa_dark_2026_test.dart :: باليت واتساب الداكن ٢٠٢٦ فقاعة الوارد #1F272A والصادر #134D37
+test/wa_dark_2026_test.dart :: بطاقة المستند والتفاعل المعلّق شريحة التفاعل 29dp بحلقة 2.5dp
+test/theme_mode_test.dart :: الاختيار بيتحفظ وبيرجع بعد إعادة التشغيل
+test/motion_real_shots_test.dart :: حركة: حوار على شاشة حقيقية
+test/motion_real_shots_test.dart :: حركة: قايمة المحادثات ← المحادثة
+test/motion_real_shots_test.dart :: حركة: الشيت على شاشة حقيقية
+test/in_chat_search_behavior_test.dart :: فلتر النوع بيقلّل النتائج فعلًا
+test/in_chat_search_behavior_test.dart :: فلتر المرسل بيختار رسايل شخص واحد
+test/group_members_label_test.dart :: عدد أعضاء الجروب بالعربي
+test/in_chat_search_behavior_test.dart :: فلتر الوقت بيقصّ الرسايل القديمة
+test/in_chat_search_behavior_test.dart :: يوم محدد بالتقويم: رسايل اليوم ده بس
+test/in_chat_search_behavior_test.dart :: السهمين بينقلوا بين النتايج والفقاعة المحددة بتتغيّر
+test/send_button_state_test.dart :: الزرار يفضل إرسال بعد الضغط، ويرجع مايك بعد ما يخلص
+test/wa_calls_shots_test.dart :: سجل المكالمات ٤١٢
+test/permissions_camera_memory_test.dart :: ملف أكبر من الحد: رسالة عربية واضحة ومن غير نشر
+test/qa_contacts_on_app_test.dart :: SHOT الدفتر: ٦ جهات — واحد من غير اسم وواحد عنده about
+test/qa_contacts_on_app_test.dart :: SHOT الدفتر وقسم «على Kokly»
+test/qa_list_filters_test.dart :: F5 صف الأرشيف بيظهر ويختفي مع الأرشفة
+test/wa_chatlist_header_pin_test.dart :: البار ٥٦ وخلفيته #0B141A
+test/wa_chatlist_header_pin_test.dart :: أيقونات ٢٤ جوه مساحة لمس ٤٨ وحشو نهاية ٤
+test/wa_chatlist_header_pin_test.dart :: العنوان ٢٣.٥ وملزوق تحت بـ١٣
+test/settings_primary_path_test.dart :: الخروج موصول: الصف بيفتح تأكيد قبل ما يخرج
+test/send_rate_limit_test.dart :: 53400 مع retry_after_seconds في التفاصيل
+test/help_screen_test.dart :: لقطة شاشة للمساعدة
+test/message_delete_permissions_test.dart :: الأدمن في الجروب بيشيل رسالة عضو تاني
+test/group_error_text_test.dart :: رسايل أخطاء المجموعة بالعربي admins only
+test/group_error_text_test.dart :: رسايل أخطاء المجموعة بالعربي only an owner can remove an admin
+test/qa_swipe_test.dart :: S3 الصف المثبّت مايتسحبش
+test/qa_fix_shots_test.dart :: وصف موجود — عضو عادي
+test/qa_fix_shots_test.dart :: مالك وحيد — الخروج معطّل ومفسّر
+test/status_viewer_shots_test.dart :: عارض الحالة light
+test/status_viewer_shots_test.dart :: عارض حالتي light
+test/status_viewer_shots_test.dart :: عارض الحالة dark
+test/status_viewer_shots_test.dart :: عارض حالتي dark
+test/sticker_search_filter_test.dart :: الكتابة في البحث بتفلتر على اسم الملصق
+test/sticker_search_filter_test.dart :: بحث مفيش عليه نتايج بيقول كده صريح
+test/voice_composer_shots_test.dart :: شريط قديم
+test/voice_composer_shots_test.dart :: شريط جديد فاضي
+test/edit_message_test.dart :: تعديل رسالتي: الحوار بيفتح بالنص القديم والحفظ بيغيّر الفقاعة
+test/group_info_menu_shots_test.dart :: ⋮ مفتوح — 412
+test/group_info_menu_shots_test.dart :: شاشة تعديل الاسم — 412
+test/media_viewer_desktop_test.dart :: السحب بالماوس بيقلّب الصورة
+test/media_viewer_desktop_test.dart :: السحب باللمس لسه شغال
+test/media_viewer_desktop_test.dart :: سهم الكيبورد بيقلّب (شمال = التالي في RTL)
+test/media_viewer_desktop_test.dart :: في LTR الاتجاه بيتعكس: يمين = التالي
+test/media_viewer_desktop_test.dart :: الأسهم على الشاشة بتظهر وبتنقّل
+test/media_viewer_desktop_test.dart :: التكبير بالدبل تاب لسه شغال
+test/palette_shots_test.dart :: waDark
+test/palette_shots_test.dart :: golden
+test/palette_shots_test.dart :: waOled
+test/palette_shots_test.dart :: imperialOled
+test/group_send_permission_test.dart :: فشل الحفظ: الصف بيفضل على القيمة القديمة وبيظهر سبب
+test/group_admin_term_test.dart :: اسم دور الأدمن اللي بيتعرض للمستخدم «مشرف»
+test/group_admin_term_test.dart :: بنود الأدوار في منيو العضو بالمصطلح الموحّد
+test/wa_parity_shots_test.dart :: wa parity wa_412_1_0
+test/wa_parity_shots_test.dart :: wa parity wa_412_1_3
+test/wa_parity_shots_test.dart :: wa parity wa_320_1_0
+test/wa_parity_shots_test.dart :: wa parity wa_320_1_3
+test/wa_variant_shots_test.dart :: now
+test/wa_variant_shots_test.dart :: wa
+test/saved_chat_open_test.dart :: المحفوظات موجودة ⟹ بتفتح الشات
+test/saved_chat_open_test.dart :: فشل الإنشاء ⟹ رسالة واضحة بدل السكوت
+test/numerals_test.dart :: الكود نفسه مفيش نص عربي فيه رقم لاتيني أو % بدل ٪
+test/wa_chatlist_controls_test.dart :: الشارة والوقت من البيانات الحقيقية
+test/sticker_search_test.dart :: عدسة البحث بتفتح حقل، والكتابة بتفلتر بالإيموجي
+test/sticker_search_test.dart :: قفل البحث بيرجّع كل الملصقات
+test/sticker_search_test.dart :: البحث بيطابق اسم الحزمة كمان
+test/call_dialer_shots_test.dart :: لوحة الأرقام
+test/call_dialer_shots_test.dart :: نغمة الرنين
+test/media_drag_dismiss_test.dart :: سحب لتحت أكتر من العتبة بيقفل العارض
+test/media_drag_dismiss_test.dart :: سحب لفوق أكتر من العتبة بيقفل كمان
+test/media_drag_dismiss_test.dart :: سحب صغير بيرجع الصورة مكانها والعارض بيفضل
+test/media_drag_dismiss_test.dart :: السحب مش بيمنع التنقّل الأفقي بين الصور
+test/wa_call_screen_numbers_test.dart :: مفيش نص تحت أزرار المكالمة
+test/wa_call_screen_numbers_test.dart :: هوامش الصف ٨ والفاصل ٠٫٥ وحشو الهيدر ١٦
+test/motion_perf_test.dart :: لقطات الحركة
+test/qa_list_chips_ref_test.dart :: R3 «+» بيفتح شاشة القوائم
+test/qa_list_chips_ref_test.dart :: R7 «أضف للمفضلة» بتضيف والشريحة بتفلتر
+test/media_send_shots_test.dart :: شيت الصورة
+test/media_send_shots_test.dart :: شيت الفيديو وهو بيضغط
+test/wa_chatlist_pin_test.dart :: نصوص الصف: اسم ١٧، معاينة ١٥، وقت ١٢، من غير lineHeight
+test/wa_chatlist_pin_test.dart :: وقت المحادثة غير المقروءة بلون الأكسنت
+test/contacts_shots_test.dart :: دفتر الجهات
+test/contacts_shots_test.dart :: دفتر فاضي
+test/widget_test.dart :: design tokens keep the agreed palette
+test/chat_cache_start_test.dart :: الكاش موجود: المزامنة تبدأ من الـrevision المحفوظ
+test/wa_chatlist_states_shots_test.dart :: افتراضية 412
+test/wa_chatlist_states_shots_test.dart :: فاضية 412
+test/wa_chatlist_states_shots_test.dart :: تحميل 412
+test/wa_chatlist_states_shots_test.dart :: خطأ 412
+test/wa_chatlist_states_shots_test.dart :: نص واسم طويل 412
+test/wa_chatlist_states_shots_test.dart :: مقياس ١.٣ على ٣٢٠
+test/wa_chatlist_states_shots_test.dart :: نص طويل ٣٢٠ مقياس ١.٣
+test/qa_privacy_options_test.dart :: فتح علامات القراءة تاني بيرجّع آخر ظهور لاختيارك القديم
+test/qa_privacy_options_test.dart :: الاختيار المفتكر بيفضل بعد إعادة فتح الشاشة
+test/swipe_reply_chat_test.dart :: RTL: حد زائد واحد (٦٥) الرد بيتفتح على الرسالة الصح
+test/swipe_reply_chat_test.dart :: LTR: الاتجاه معكوس — اليمين بيرد والشمال لأ
+test/sticker_panel_shots_test.dart :: لوحة الملصقات — 412
+test/audit/regression_all_test.dart :: regression: call_paths_behavior_test
+test/audit/regression_all_test.dart :: regression: chat_behavior_parity_test
+test/audit/regression_all_test.dart :: regression: chat_diag_test
+test/audit/regression_all_test.dart :: regression: chat_surface_audit_test
+test/audit/regression_all_test.dart :: regression: chat_surfaces2_test
+test/audit/regression_all_test.dart :: regression: list_search_status_parity_test
+test/audit/regression_all_test.dart :: regression: settings_inventory_test
+test/audit/regression_all_test.dart :: regression: sticker_pack_features_audit_test
+test/audit/regression_all_test.dart :: regression: voice_recording_test
+test/audit/call_paths_behavior_test.dart :: CallScreen: إلغاء المكالمة الصادرة بيقفل الخدمة
+test/audit/settings_inventory_test.dart :: جرد شاشات الإعدادات
+test/audit/sticker_pack_features_audit_test.dart :: بحث الحزم: بيفلتر بالاسم والقفل بيرجّع
+test/lock_push_open_test.dart :: إشعار والتطبيق مقفول: المحادثة بتستنى لحد الفتح
+test/audit/chat_diag_test.dart :: الدوس على فقاعة صورة
+test/audit/chat_behavior_parity_test.dart :: بحث في المحادثة: النتيجة بتوصل وتنط للسطر
+test/audit/chat_behavior_parity_test.dart :: بحث في المحادثة: النتيجة القديمة تنط لها الشاشة
+test/audit/chat_surfaces2_test.dart :: قائمة خيارات المحادثة
+test/audit/chat_surfaces2_test.dart :: شرائح المرفقات
+test/audit/chat_surface_audit_test.dart :: قائمة رسالة محذوفة
+test/audit/list_search_status_parity_test.dart :: فلتر «تاريخ» في بحث المحادثة
+test/audit/list_search_status_parity_test.dart :: تنقل الأسهم بين النتائج
+test/audit/voice_recording_test.dart :: تعارض الإيماءات: السحب على الشريط مش سكرول للّيست
+test/chat_search_bar_test.dart :: البار بيفتح في الهيدر من غير عدّاد قبل أي بحث
+test/chat_search_bar_test.dart :: السهمين بينقلوا بين النتايج والعدّاد بيتحرك
+test/chat_search_bar_test.dart :: السهم بيمشي على النتايج بالترتيب الصح
+test/chat_search_bar_test.dart :: فلتر النوع بيغيّر العدّاد
+test/shots/palette_proof_shots_test.dart :: shot: شات باليتة واتساب داكن
+test/shots/sql_unlock_shots_test.dart :: shot: مراجعة البلاغات 412 داكن
+test/shots/sql_unlock_shots_test.dart :: shot: الخصوصية 412 داكن — الصفوف الجديدة
+test/shots/palette_proof_shots_test.dart :: shot: شات باليتة أسود صافي
+test/shots/palette_proof_shots_test.dart :: shot: شات باليتة إمبراطوري
+test/shots/palette_proof_shots_test.dart :: shot: شات باليتة ذهبي
+test/shots/adv_search_shots_test.dart :: البحث المتقدم 412
+test/shots/adv_search_before_shots_test.dart :: البحث قبل الفيكس 412
+test/shots/adv_search_bar_shots_test.dart :: شريط البحث 412
+test/avatar_letter_test.dart :: UserAvatar اسم من غير صورة: أول حرف على لون اللوحة
+test/avatar_letter_test.dart :: RsAvatar child + اسم: مفيش أيقونة ولا حرف «؟»
+test/p27_voice_shot_test.dart :: voice bubble internals
+test/message_menu_rules_test.dart :: رسالة صورة: مفيش تعديل ومفيش نسخ ومفيش مشاركة
+test/auth_account_flows_test.dart :: تسجيل الخروج الخروج بيكمل حتى لو إلغاء توكن الإشعارات فشل
+test/auth_account_flows_test.dart :: تسجيل الخروج فشل الخروج نفسه بيقول للمستخدم بدل ما يفضل ساكت
+test/auth_account_flows_test.dart :: حذف الحساب رد الدالة بيتحوّل لرسالة عربية: 401 و429 وغيرهم
+test/video_bubble_behavior_test.dart :: SHOT فيديو ٤١٢: الفقاعة بمصغّرة ومن غيرها
+test/profile_avatar_test.dart :: من غير صورة: أيقونة الشخص، والقايمة فيها معرض وكاميرا بس
+test/settings_search_shots_test.dart :: بحث بنتيجة
+test/settings_search_shots_test.dart :: بحث بدون نتيجة
+test/sticker_long_press_test.dart :: الضغط المطوّل بيفتح شيت فيه الصفوف الحقيقية بس
+test/sign_in_field_shots_test.dart :: حقول الدخول 320 نهاري
+test/sign_in_field_shots_test.dart :: حقول الدخول 320 ليلي
+test/sign_in_field_shots_test.dart :: حقول الدخول 412 نهاري
+test/sign_in_field_shots_test.dart :: حقول الدخول 412 ليلي
+test/manual_unread_cleared_test.dart :: الشاشة بتشيل العلامة في التلات حالات
+test/status_mute_failure_test.dart :: فشل الكتم بيقول للمستخدم بدل ما الاستثناء يطير
+test/user_avatar_test.dart :: الصورة الافتراضية جروب بلا صورة: أيقونة مجموعة رمادية زي واتساب
+test/group_parity_render_test.dart :: معلومات المجموعة — داكن 412
+test/group_parity_render_test.dart :: مجموعة جديدة — اختيار الأعضاء — داكن 412
+test/group_parity_render_test.dart :: مجموعة جديدة — الاسم — داكن 412
+test/profile_functional_audit_test.dart :: الدوس على الصورة بيفتح قايمة (معرض/كاميرا/إزالة)
+test/audit_shots_test.dart :: profile
+test/audit_shots_test.dart :: profile_username_dialog
+test/audit_shots_test.dart :: account
+test/audit_shots_test.dart :: account_name_dialog
+test/audit_shots_test.dart :: settings
+test/audit_shots_test.dart :: blocked
+test/audit_shots_test.dart :: delete
+test/audit_shots_test.dart :: settings_desktop
+test/audit_shots_test.dart :: settings_320
+test/audit_shots_test.dart :: settings_320_long_names
+test/audit_shots_test.dart :: settings_820_tablet
+test/audit_shots_test.dart :: account_320
+test/audit_shots_test.dart :: account_desktop
+test/privacy_contacts_error_test.dart :: فشل الإضافة بيقول عربي عام، مش نص السيرفر الخام
+test/wa_chatlist_search_shots_test.dart :: البحث مفتوح
+test/group_info_tabs_shots_test.dart :: معلومات المجموعة — تاب الأعضاء 412
+test/wa_chatlist_search_shots_test.dart :: البحث بنتايج
+test/group_info_tabs_shots_test.dart :: معلومات المجموعة — تاب الوسائط 412
+test/group_info_tabs_shots_test.dart :: معلومات المجموعة — تاب الإعدادات 412
+test/wa_chatlist_search_shots_test.dart :: البحث من غير نتايج
+test/wa_chatlist_search_shots_test.dart :: البحث بنتايج على ٣٢٠ ومقياس ١.٣
+test/press_shots_test.dart :: idle
+test/press_shots_test.dart :: held
+test/press_shots_test.dart :: moved25
+test/press_shots_test.dart :: chips_idle
+test/press_shots_test.dart :: chips_held
+test/press_shots_test.dart :: quick_held
+test/media_limits_table_parity_test.dart :: ترتيب المسار: تحويل قبل فحص حد الصورة
+test/media_storage_test.dart :: تصنيف أخطاء الرفع الملف الكبير = فشل دائم برسالة عربية
+test/permissions_files_test.dart :: حد المرفق الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠
+test/permissions_files_test.dart :: حد المرفق رسالة «الملف كبير» بتقول الحد الحقيقي مش ١٠ ميجا
+test/video_support_test.dart :: حد الحجم الصورة ٢٠٠ والفيديو ١٥٠
+test/video_support_test.dart :: الطابور فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح

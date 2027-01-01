@@ -1,0 +1,153 @@
+# كل ملف «بيانات» (فيه expect بس مفيش فعل ولا حدث) لازم سطر هنا بسبب مقبول.
+test/a11y_back_label_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/app_errors_humanize_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/app_failure_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/app_fonts_loaded_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/app_settings_network_flush_test.dart | بيقيس تجميع كتابة عدّاد الشبكة (قيم من SharedPreferences، مفيش فعل واجهة)
+test/ar_text_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/audit/call_alert_ringer_test.dart | يتحقق من حالة CallRinger بعد start() وتغيير الإعدادات، من غير تشغيل واجهة أو اختبار isolate الرنين الخلفي.
+test/audit/callkit_silent_ringtone_test.dart | يتحقق من إعدادات CallKit اللي يمررها التطبيق لحالات صوت المكالمات، ولا يشغّل رنينًا أو واجهة.
+test/avatar_crop_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/avatar_store_persistence_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/background_notification_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/boot_no_wipe_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/cache_decode_isolate_test.dart | بيأكد فك ترميز الكاش في isolate — قيم راجعة، مفيش فعل واجهة
+test/call_blocked_refusal_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/call_history_error_message_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/call_log_and_a11y_fixes_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/call_mic_permission_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/call_status_label_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/chat_font_open_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/chat_formatting_test.dart | دوال نقية — مفيش فعل أو حدث ممكن يتعمل، المدخلات والمخرجات هي السلوك كله
+test/chat_initial_fetch_not_gated_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/chat_list_cache_clear_preview_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/chat_list_columns_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/chat_list_preview_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/chat_list_stale_banner_test.dart | source-level guard for stale-banner and 403 text; widget test avoided because the chat-list screen timer hangs in tests
+test/chat_list_system_preview_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/client_log_policy_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/contact_error_map_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/contact_save_error_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/data_layer_audit_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/deleted_account_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/deleted_preview_text_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/deletion_failure_message_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/delivery_state_test.dart | أولوية ١ — يتحوّل لـmachine على ChatScreen بأحداث
+test/design_library/message_bubble_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/file_signature_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/gallery_open_and_star_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/group_admin_term_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/group_create_errors_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/group_error_text_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/group_members_label_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/group_photo_web_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/image_compressor_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/incoming_intent_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/invite_prompt_persistence_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/manual_unread_cleared_test.dart | أولوية ٢ — يتحوّل لتست على شاشة القايمة
+test/media_cache_cap_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_cache_partial_sweep_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_cache_roundtrip_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_cache_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_document_picker_hook_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_failure_reason_test.dart | أولوية ٤ — يتحوّل لتست مسح حالة الفشل
+test/media_file_name_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_limits_parity_test.dart | بيقارن media_limits.ts بثوابت MediaService — قراءة ملف وقيم
+test/media_limits_table_parity_test.dart | يقارن حدود MIME بين MediaService وملف السيرفر ويقرأ ترتيب الضغط من المصدر، قيم ونصوص بلا فعل واجهة
+test/media_memory_cap_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_size_note_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/media_verify_error_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/mention_text_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/message_columns_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/message_signal_action_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/message_sync_state_broadcast_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/message_sync_state_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/net_warmup_test.dart | يتحقق إن تحضير اتصال Supabase بيبعت طلب واحد على /auth/v1/health، وإن فشله ما بيرميش، وإن أول نداء بيتسجل مرة واحدة — قيم رجوع بس، مفيش فعل واجهة
+test/notification_presenter_gate_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/notified_log_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/oauth_redirect_follows_base_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/outbox_capacity_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/outbox_multitab_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/outbox_read_error_test.dart | أولوية ٣ — يتحوّل لتست عدّ الفقاعات
+test/perf_boot_samples_test.dart | يتحقق أن cold_start وboot_* بيتكتبوا فورًا مش مع الدفعة، وإن العيّنة المفقودة بتتفلّج بـboot_samples_missing، عشان أرقام الأداء ما تبقى مبنية على عيّنة ناقصة.
+test/perf_log_batch_test.dart | بيأكد تجميع سجلات الأداء — قيم راجعة، مفيش فعل واجهة
+test/permission_service_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/permission_status_no_hang_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/permissions_files_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/poll_model_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/presence_service_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/pure_logic_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/push_open_pending_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/push_payload_resolve_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/push_payload_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/quality/voice_zero_byte_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/read_ceiling_rebuild_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/read_cursor_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/reconcile_policy_test.dart | تست منطق خالص لدالة القرار reconcileDecision (OUTBOX-003): بيأكد قيم راجعة من دالة نقية، مفيش ودجت ولا stream ولا فعل واجهة، فالتصنيف «بيانات» صح ومقصود
+test/saved_chat_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/search_empty_text_by_filter_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/selection_media_tap_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/send_rate_limit_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/settings_search_signout_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/share_prefetch_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/status_media_mime_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/status_page_error_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/status_privacy_signal_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/status_rtl_name_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/status_url_cache_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/sticker_arabic_keywords_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/sticker_capabilities_unknown_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/sticker_classification_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/tab_title_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/arabic_material_localizations_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/chat_palette_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/component_contrast_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/design_tokens_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/non_text_contrast_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/outgoing_bubble_color_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme/token_contract_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/theme_mode_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/timed_http_client_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/token_expiry_retry_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/update_service_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/upload_error_message_test.dart | بيأكد نص رسالة الخطأ من دالة نقية — مفيش فعل أو حدث
+test/upload_path_sanitize_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/video_compress_target_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/video_probe_web_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/video_support_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_call_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_error_text_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_min_size_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_pause_and_duration_test.dart | pure unit test: voice duration formatting and progress arithmetic, no widget action
+test/voice_start_reason_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_waveform_engine_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_waveform_persistence_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_web_mime_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/voice_web_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/wa_dark_2026_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/wastickers_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/web_download_fallback_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/web_link_parse_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/web_service_worker_no_hijack_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/web_share_result_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/web_sw_registration_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/widget_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/ci_canary_test.dart | كناري البوابة — بيختبر إن البوابة بتفشل لما لازم تفشل؛ مفيش فعل أو حدث ممكن
+test/avatar_fresh_photo_test.dart | تست وحدات على مخزن الأفاتار: «مفيش صورة» مش نهائية، والكاش — مفيش ودجت ولا فعل واجهة.
+test/background_session_test.dart | تست وحدات على حمولة بلاغ الجلسة الخلفية ونتيجة الإرسال — دوال نقية، مفيش واجهة.
+test/call_media_release_test.dart | تست وحدات على تنظيف خدمة المكالمة: المؤقتات والاشتراكات بتتقفل — حالة الخدمة بس، مفيش واجهة.
+test/fx/fx_level_test.dart | تست وحدات على عدّاد مستوى المؤثرات (قياسات بطيئة/سريعة) — منطق نقي، مفيش ودجت.
+test/push_health_test.dart | تست وحدات على تجميع طبقات صحة الإشعار من قراءات خام — مفيش واجهة ولا فعل.
+test/voice_mic_denied_test.dart | تست وحدات على مسار إذن المايك المرفوض: نص الرفض والإعدادات والاستبدال — مفيش ودجت ولا فعل واجهة.
+test/link_text_test.dart | تست وحدات على splitLinks(): تقسيم نص لروابط — دالة نقية، مفيش ودجت ولا فعل واجهة.
+test/chat_scroll_measure_cache_test.dart | يتحقق إن ١٢ فريم سكرول مابيعملوش إعادة بناء قايمة ولا لفّة autoplay لكل فريم، وإن قياس النص بيتخزّن في الكاش — قيم رجوع بس، مفيش فعل واجهة
+test/chat_expiring_gate_test.dart | يثبت اتجاهين لبوابة الميديا المنتهية: صفر إعادة حساب للقايمة بدون رسالة منتهية، وإعادة حساب فعلي مع رسالة واحدة — قيم رجوع بس، مفيش فعل واجهة
+test/group_system_text_test.dart | يستدعي systemRowText/isMemberChange على نصوص ثابتة ويقارن الناتج — دالة نصية بحتة، مفيش واجهة ولا حدث.
+test/peer_name_cache_test.dart | يتحقق من حفظ وقراءة أسماء الكاش في SharedPreferences ومن مسار الاسم في CallService — تخزين محلي بحت، مفيش واجهة.
+test/avatar_change_photo_test.dart | يقارن حالة الصورة (مفيش/قديمة/جديدة) بعد استدعاء المنطق مباشرة — مفيش ضغط ولا تنقّل، بيقيس القرار مش الواجهة.
+test/boot_snapshot_auth_retry_test.dart | يصنّف أكواد الخطأ (42501/401) في مسار إعادة المحاولة وقت الإقلاع — منطق حالة بحت، مفيش واجهة.
+test/group_members_cache_test.dart | upsert/قراءة كاش المحادثات والأدوار — تخزين محلي، مفيش واجهة.
+test/link_wrap_test.dart | يقارن النص المعروض باللينك الأصلي (فواصل/بايتات صفرية) — دالة تنسيق نص بحتة.
+test/permanent_send_rejection_test.dart | يصنّف رفض RLS (42501/403) كرفض دائم مقابل مؤقت — منطق تصنيف أخطاء، مفيش واجهة.
+test/status_viewer_canvas_contrast_test.dart | يقيس نسبة تباين ألوان كانفاس العارض — حساب ألوان، مفيش تفاعل.
+test/share_plan_test.dart | يستدعي SharePlan.from() على رسايل ثابتة ويقارن المسارات والأسماء — قرار مشاركة بحت، مفيش واجهة ولا حدث.

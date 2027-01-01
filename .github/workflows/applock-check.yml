@@ -1,0 +1,60 @@
+name: App lock check (analyze + tests)
+
+# بوابة قفل التطبيق: التحليل واختبارات القفل.
+#
+# كانت مربوطة بفرع `feat/app-lock` (فرع ميت) + تشغيل يدوي، يعني عمليًا مش
+# شغالة على أي فرع حي. والـtrigger بقى ui/** (الفرع اللي بيتشحن منه) بمسارات
+# كود القفل والاختبارات بتاعته.
+#
+# وشيلنا منها:
+#   - `flutter analyze`: test.yml بيشغّله على كل push وكل PR.
+#   - `flutter test` كامل: بياخد أكتر من ٣٠ دقيقة وبيتعمل في test.yml.
+# اللي فاضل هو اللي مخصوص بالميزة دي بس، فالخطوة بتخلص في دقيقتين.
+
+on:
+  push:
+    branches:
+      - 'ui/**'
+      - integration/next
+    paths:
+      - 'lib/**app_lock**'
+      - 'lib/**/app_lock*'
+      - 'test/app_lock*'
+      - 'pubspec.yaml'
+  pull_request:
+    paths:
+      - 'lib/**app_lock**'
+      - 'lib/**/app_lock*'
+      - 'test/app_lock*'
+      - 'pubspec.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: applock-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: اختبارات قفل التطبيق
+        run: |
+          set -euo pipefail
+          files=$(ls test/app_lock*_test.dart 2>/dev/null || true)
+          if [ -z "$files" ]; then
+            echo "::error::مفيش ملفات test/app_lock*_test.dart — البوابة دي مش بتفحص حاجة."
+            exit 1
+          fi
+          flutter test $files

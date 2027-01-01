@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<!-- الاتجاه على <html> كان بيسبب إزاحة طبقة الـsemantics على الويب
+     (−عرض الشاشة) فالكيبورد والماوس مش بيوصلوا للعناصر. Flutter
+     بيحدد الاتجاه من Directionality، فالوصف هنا يكفي. -->
+<html lang="ar">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Kokly — تطبيق مراسلة">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- منع كاش الصفحة نفسها: index.html بيشاور على باندل برقم البناء، فلو
+       الصفحة اتكاشت في المتصفح المستخدم بيفضل على نسخة قديمة للأبد. -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="theme-color" content="#0B1012">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Kokly">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png"/>
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png"/>
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Kokly</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!-- تحميل مسبق: main.dart.js أكبر ملف في أول فتح، فبنبدأ تنزيله بدري.
+       canvaskit نفسه بييجي من gstatic (tool/deploy_web.sh بيمسح النسخة
+       المحلية من الموقع)، فالـpreload القديم بتاع canvaskit/canvaskit.wasm
+       كان بيروح 404 على الموقع الحقيقي — طلب زيادة من غير فايدة. بدله
+       preconnect لنفس السيرفر اللي بيجيب canvaskit، عشان الـTLS يبقى
+       جاهز قبل الطلب. -->
+  <link rel="preload" href="main.dart.js" as="script">
+  <!-- الخطوط اللي التطبيق بيرسم بيها أول إطار. من غيرهم المتصفح بيكتشفهم
+       بعد ما الباندل يخلص ويشتغل، فبينزلوا بعديه بدل ما ينزلوا معاه
+       (القياس: الباندل خلص ٦٧٥٦ms والخطوط خلصت ٨٥٩٢ms — يعني ~١٫١ ثانية
+       زيادة على المسار الحرج). crossorigin مطلوب حتى لو نفس الأصل. -->
+  <link rel="preload" href="assets/assets/fonts/cairo/Cairo-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/cairo/Cairo-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
+  <!-- ملفين صغيرين (23KB) كانوا بيتنزّلوا متأخرين ويوقفوا المحرك ~360ms. -->
+  <link rel="preload" href="assets/FontManifest.json" as="fetch" type="application/json" crossorigin>
+  <link rel="preload" href="assets/fonts/MaterialIcons-Regular.otf" as="font" type="font/otf" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <!-- قاعدة البيانات: أول نداء REST هو اللي بيدفع تمن الـDNS والتوافق وTLS
+       كامل. القياس: التكلفة الثابتة للنداء الواحد ~٣٠٠–٤٢٠ مللي (TTFB)،
+       ففتح الاتصال بدري بيشيلها من أول نداء. dns-prefetch احتياطي
+       للمتصفحات اللي بتتجاهل preconnect على اتصال ضعيف. -->
+  <link rel="preconnect" href="https://mgfjceiordojeptwtspy.supabase.co" crossorigin>
+  <link rel="dns-prefetch" href="https://mgfjceiordojeptwtspy.supabase.co">
+
+  <style>
+    /* خط التطبيق نفسه لشاشة التحميل اللي في HTML. قبل كده كانت بتعتمد على
+       خطوط النظام («Noto Sans Arabic» …)، ولو الجهاز مش فيه خط عربي —
+       زي كروم بلا خطوط عربية أو أي متصفح على لينكس نضيف — النص بيطلع
+       مربعات. الملفين دول متعمولهم preload فوق، فالخط بيبقى جاهز قبل
+       أول رسم. */
+    @font-face {
+      font-family: 'CairoBoot';
+      src: url('assets/assets/fonts/cairo/Cairo-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'CairoBoot';
+      src: url('assets/assets/fonts/cairo/Cairo-SemiBold.ttf') format('truetype');
+      font-weight: 600 700;
+      font-display: block;
+    }
+    /* شاشة تحميل فورية من HTML: بترسم قبل ما أي حاجة من Flutter تنزل.
+       نفس لون التطبيق الداكن عشان مفيش وميض أبيض. */
+    :root { color-scheme: dark; }
+    /* خطوط النظام كسلسلة بديلة: لو خط عربي مش جاهز على الجهاز، المتصفح
+       ينزل لأقرب خط فيه عربي بدل ما يعرض مربعات. */
+    html, body {
+      font-family: system-ui, "Segoe UI", Tahoma, Arial, "Noto Sans Arabic",
+        "Noto Naskh Arabic", sans-serif;
+    }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      /* التطبيق كله جوه كانفس واحد، والصفحة نفسها مش محتاجة تسكرول. ولما
+         عنصر الفيديو (platform view) بيقف في الفلو العادي، عرضه بيوسّع
+         الصفحة فيبقى فيه سكرول أفقي — والمتصفح بيسكرولها في RTL (scrollLeft
+         سالب) فكل حاجة بتظهر متزحلقة وطبقة اللمس بتقيس على إحداثيات تانية.
+         overflow: hidden لوحدها بتخلي scrollLeft صفر دايمًا. */
+      overflow: clip;
+    }
+    /* بعض نسخ المحرك بتحط overflow على body لوحدها (أو المتصفح بيحسبها
+       hidden لما html عليها clip)، والحاوية اللي بتتسكرول فعلاً هي body.
+       بنثبتها على الاتنين صريح. */
+    html, body {
+      overflow: clip !important;
+      overflow-x: clip !important;
+      overflow-y: clip !important;
+    }
+    #boot {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 22px;
+      background: #0B1012;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      color: #E7ECEE;
+      z-index: 9999;
+      transition: opacity 240ms ease;
+    }
+    /* visibility كمان مش opacity بس: الغلاف كان بيفضل في الشجرة
+       (والمستخدم شايفه) لو الإزالة اتأخرت أو ما وصلتش. */
+    /* visibility بتتغيّر بعد الـopacity بمدة الحركة: من غيرها الغلاف كان
+       بيختفي فجأة بدل ما يخف. */
+    #boot.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 240ms ease, visibility 0s linear 240ms;
+    }
+    #boot .logo {
+      font-size: 30px; font-weight: 700; letter-spacing: .5px;
+      color: #00A884;
+    }
+    #boot .ring {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 3px solid rgba(0,168,132,.22);
+      border-top-color: #00A884;
+      animation: spin 900ms linear infinite;
+    }
+    /* النص العربي في غلاف التحميل بياخد خط التطبيق نفسه، مش خط النظام:
+       نفس سبب الـ@font-face فوق. */
+    #boot .hint {
+      font-family: 'CairoBoot', system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+      font-size: 14px; color: #8FA0A8; text-align: center; max-width: 280px; line-height: 1.7;
+    }
+    #boot .retry {
+      display: none;
+      margin-top: 4px;
+      padding: 10px 22px; border-radius: 10px; border: 0;
+      background: #00A884; color: #04110D;
+      font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* فيديو الـplatform view على الويب عنصر DOM، والمحرك بيحطه
+       `position: absolute` + `transform: translate(x,y)` من غير ما يحدد
+       left/top. يعني مكانه بيبدأ من "الموضع الطبيعي" للعنصر جوه أبوه، وده
+       في RTL يبدأ من الحافة اليمين — فالفيديو كان بيطلع معكوس أفقيًا على
+       يمين الشاشة (1084 بدل 12) وبينقص منه جزء.
+       الحل: نثبّت نقطة الأصل على الشمال (left/top = 0) ونجبر اتجاه
+       الحاويات على LTR. الاتجاه هنا للـhost بس؛ النص العربي جوه الكانفس
+       مش بيتأثر، والكانفاس نفسه مش بيعتمد على direction. */
+    flt-glass-pane,
+    flt-scene-host,
+    flt-platform-view-slot,
+    flt-clip,
+    flt-text-editing-host {
+      direction: ltr;
+    }
+    flt-platform-view-slot {
+      left: 0;
+      top: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #boot .ring { animation-duration: 3s; }
+    }
+  </style>
+</head>
+<body>
+  <div id="boot" role="status" aria-live="polite">
+    <div class="logo">Kokly</div>
+    <div class="ring"></div>
+    <!-- فاضي في الحالة العادية: التطبيق بيرسم نفس الجملة بعد أول إطار،
+         فكانت بتظهر مرتين ورا بعض. السطر بيتملي من الـJS في حالات
+         البطء/الفشل بس (شوف boot-guard تحت). اللوجو والسبينر كفاية. -->
+    <div class="hint" id="boot-hint"></div>
+    <button class="retry" id="boot-retry" onclick="bootRetry()">جرّب تاني</button>
+  </div>
+
+  <script>
+    // إعادة تحميل نظيفة من الغلاف.
+    //
+    // `location.reload()` لوحده بيرجّع نفس الملفات اللي الـservice worker
+    // خزّنها، فلو الكاش بايظ الصفحة بتفشل بنفس السبب تاني. بنمسح كاشنا
+    // (`rasael-<رقم البناء>` زي web/sw.js) قبل التحميل — ومسح كاش حد تاني
+    // على نفس الأصل غلط، فبنمسح اللي بالاسم ده بس.
+    function bootRetry() {
+      var done = false;
+      function reload() {
+        if (done) return;
+        done = true;
+        location.reload();
+      }
+      // سقف: لو مسح الكاش علّق، الضغطة ما تفضلش من غير نتيجة.
+      setTimeout(reload, 1500);
+      try {
+        if (!window.caches) { reload(); return; }
+        caches.keys().then(function (names) {
+          var mine = names.filter(function (n) { return n.indexOf('rasael-') === 0; });
+          return Promise.all(mine.map(function (n) { return caches.delete(n); }));
+        }).then(reload, reload);
+      } catch (e) {
+        reload();
+      }
+    }
+  </script>
+
+  <script id="boot-guard">
+    // 1) إخفاء شاشة التحميل عند أول إطار حقيقي من Flutter (مش عند تحميل
+    //    السكريبت). Flutter بيطلق الحدث ده لما يرسم أول إطار.
+    (function () {
+      var boot = document.getElementById('boot');
+      var hint = document.getElementById('boot-hint');
+      var retry = document.getElementById('boot-retry');
+      var done = false;
+
+      function hide() {
+        if (done) return;
+        done = true;
+        boot.classList.add('hidden');
+        setTimeout(function () { if (boot && boot.parentNode) boot.parentNode.removeChild(boot); }, 300);
+      }
+
+      window.addEventListener('flutter-first-frame', hide);
+
+      // السقف: مش بنشيل الغلاف لو المحرك عمره ما رسم. الغلاف الصادق
+      // ومعاه «جرّب تاني» أأمن من صفحة بيضا من غير أي مخرج (WebGL مقفول،
+      // أو أسماء عناصر المحرك اتغيّرت في نسخة فلاتر جاية).
+      function enginePainted() {
+        var canvas = document.querySelector(
+          'flt-scene-host canvas, flt-canvas-container canvas'
+        );
+        if (!canvas) return false;
+        var r = canvas.getBoundingClientRect();
+        return r.height > 0 && r.width > 0;
+      }
+      // ما ينفعش نخفي الغلاف بمؤقت قصير: على الشبكة الضعيفة التحميل
+      // البارد بياخد من دقيقة لحد ٦-٧ دقايق، والكانفس لسه فاضي في الفترة دي —
+      // فالمستخدم كان بيشوف شاشة سودا فاضية ويحسب التطبيق مات. الغلاف
+      // بيفضل لحد أول إطار حقيقي من Flutter، وأي مؤقت تاني بقى شبكة أمان
+      // طويلة بس (١٢ دقيقة) عشان ما يعلقش للأبد لو الحدث ما وصلش.
+      setTimeout(function () {
+        if (done) return;
+        // المحرك مرسمش: الغلاف يفضل (ومعاه مخرج) بدل صفحة بيضا.
+        if (!enginePainted()) return;
+        hide();
+      }, 720000);
+
+      // 2) الانتظار طال: بنقول إننا لسه بنحمّل — **من غير لوم الشبكة**.
+      //    النص القديم كان بيلوم الشبكة («الشبكة ضعيفة»)، والقياس بعدها
+      //    بيقول إن الإقلاع نفسه كان ثانية واحدة. الرسالة اللي بتتهم سبب
+      //    مش معروف بتخلّي المستخدم يعمل حاجة مش محتاجها.
+      setTimeout(function () {
+        if (done) return;
+        hint.textContent = 'بنجهّز التطبيق… لسه بنحمّل.';
+        retry.style.display = 'inline-block';
+      }, 12000);
+
+      // 3) بعد دقيقة: الصياغة بتتغيّر (بقت استنى كتير) والزرار أصلاً ظاهر.
+      setTimeout(function () {
+        if (done) return;
+        var host = document.querySelector('flt-glass-pane, flt-scene-host');
+        hint.textContent = host && !enginePainted()
+            // المحرك موجود والشاشة فاضية: بنقول للمستخدم يعمل إيه.
+            ? 'بنجهّز التطبيق… لو الشاشة فاضية، جرّب تاني.'
+            : 'بنجهّز التطبيق… التحميل بياخد وقت أطول من المتوقّع.';
+        retry.style.display = 'inline-block';
+      }, 60000);
+
+      // 4) شبكة أمان تانية: الغلاف بيتشال أول ما المحرك يبدأ يرسم فعلًا،
+      //    مش بس على حدث `flutter-first-frame`. الحدث ده لو ما وصلش (نسخة
+      //    محرك مختلفة، أو الغلاف محمّل بعد الحدث)، الغلاف كان بيفضل فوق
+      //    التطبيق شغّال ورا ومفيش حاجة بتشيله.
+      //    الشرط: **كانفس المحرك** بمقاس حقيقي (شوف `enginePainted` فوق).
+      //    ممنوع `flt-glass-pane`/`flt-scene-host`: بياخدوا `inset: 0` من
+      //    لحظة إنشائهم، يعني بوكس بعرض الشاشة **قبل أي فريم** — والاعتماد
+      //    عليهم كان بيشيل الغلاف والتطبيق لسه فاضي (شاشة سودا).
+      var frames = setInterval(function () {
+        if (done) { clearInterval(frames); return; }
+        if (enginePainted()) {
+          clearInterval(frames);
+          hide();
+        }
+      }, 400);
+    }());
+  </script>
+
+  <script src="flutter_bootstrap.js" async></script>
+
+  <!--
+    عناصر المحرك المخفية للحقول: Flutter بيعمل جوه flt-text-editing-host
+    فورم «transparentTextEditing» وجواه input.submitBtn(type=submit) لكل حقل
+    نص. المحرك بيحط عليهم aria-hidden وtabindex=-1 بنفسه، بس بعض أدوات
+    الوصول بتتجاهل aria-hidden وبتعرضهم كزرار «Submit». بنثبّت الصفتين هنا
+    تاني مع كل تغيير في الـDOM.
+
+    متلمسش أي حقل حقيقي: حقول الإدخال الفعلية (الإيميل، كلمة السر، مربع
+    الرسالة) بتتعمل جوه flt-semantics — ولو اتعمل عليهم aria-hidden قارئ
+    الشاشة بيفقد الحقل خالص. عشان كده الحصر على flt-text-editing-host بس،
+    ومفيش أي شيل للعنصر من الـDOM (ده بيكسر Enter في الحقول).
+  -->
+  <script>
+    (function () {
+      var scheduled = false;
+
+      // العنصر مخفي فعلًا ومش بيتشاف للمستخدم؟ الشرط ده مقصود: مفيش أي
+      // عنصر ظاهر بيتبس عليه، فمفيش خطر إننا نخفي حقل حقيقي.
+      function hiddenScaffold(el) {
+        if (el.closest('flt-text-editing-host')) return true;
+        if ((el.getAttribute('type') || '').toLowerCase() === 'submit') {
+          var r = el.getBoundingClientRect();
+          return (r.width === 0 && r.height === 0) ||
+              el.getAttribute('tabindex') === '-1';
+        }
+        return false;
+      }
+
+      function patch() {
+        scheduled = false;
+        // flt-text-editing-host: مرايا الحقول اللي المحرك بيعملها.
+        // input[type=submit]: زرار «Submit» المخفي اللي جوه الفورم بتاع كل
+        // حقل — قارئ الشاشة كان بيقراه مع إنه ٠×٠.
+        var nodes = document.querySelectorAll(
+          'flt-text-editing-host input, flt-text-editing-host textarea, ' +
+          'input[type="submit"]');
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          if (!hiddenScaffold(el)) continue;
+          if (el.getAttribute('aria-hidden') !== 'true') {
+            el.setAttribute('aria-hidden', 'true');
+          }
+          if (el.getAttribute('tabindex') !== '-1') {
+            el.setAttribute('tabindex', '-1');
+          }
+        }
+      }
+      function schedule() {
+        if (scheduled) return;
+        scheduled = true;
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(patch);
+        } else {
+          setTimeout(patch, 16);
+        }
+      }
+      patch();
+      if (window.MutationObserver) {
+        new MutationObserver(schedule).observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['aria-hidden', 'tabindex']
+        });
+      }
+    }());
+  </script>
+
+  <!-- PWA: service worker (network-first) so the app installs and works
+       offline without breaking the "no stale bundle" rule above.
+
+       تسجيل واحد بس على الـscope: لو فيه تسجيل موجود (نسخة أقدم من
+       التطبيق، أو SW تاني على نفس المسار)، بنسيب المتصفح يحدّثه بنفسه
+       بدل ما نسجّل فوقه — التسجيل التاني بيستبدل الأول وبيعمل دورة
+       تثبيت/إلغاء تظهر للمستخدم كإعادة تحميل. -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        var current = new URL('sw.js', location.href).href;
+        var had = false;
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          // **كل تسجيل قديم بيتشال.** كانت التسجيلات بتتراكم: نسخة
+          // `preview/b279` و`b283` و`b285` بتفضل مسجّلة، والجديد بيفضل
+          // `waiting` فالتحديث التلقائي ما بيحصلش أبدًا.
+          return Promise.all(regs.map(function (reg) {
+            var url = (reg.active && reg.active.scriptURL) ||
+                      (reg.waiting && reg.waiting.scriptURL) ||
+                      (reg.installing && reg.installing.scriptURL) || '';
+            if (url === current) { had = true; return null; }
+            return reg.unregister();
+          }));
+        }).catch(function () {}).then(function () {
+          if (had) {
+            // التسجيل الحالي موجود: مفيش داعي لتسجيل تاني.
+            //
+            // **مش بنبعت `SKIP_WAITING` من هنا.** `web/sw.js` فيه قرار
+            // موثّق (٢٠٢٥-١٢-٢٥) إن الـSW الجديد يستنى في `waiting` بدل ما
+            // ياخد تحكم في تاب شغال: التبديل في نص الجلسة كان بيعرض شاشة
+            // البوت للمستخدم (الجرد: 105540). التفعيل اليدوي مسموح من
+            // الصفحة بعد ما المستخدم يوافق، مش تلقائي عند التحميل.
+            return null;
+          }
+          return navigator.serviceWorker.register('sw.js').catch(function () {});
+        }).catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
+

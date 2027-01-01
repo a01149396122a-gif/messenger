@@ -1,0 +1,67 @@
+name: Targeted tests
+
+# تشغيل ملفات تست محددة على مرجع محدد — للمقارنة السريعة بين هيد وفرع أساس.
+#
+# ليه push مش workflow_dispatch؟ جيتهاب بيسمح بالـdispatch للـworkflows
+# الموجودة على الفرع الافتراضي بس، والفرع الافتراضي هنا `main` — فالملف ده
+# مش قابل للdispatch. فالتشغيل بيتم بكتابة `.targeted.json` ودفعه.
+#
+# `.targeted.json` شكله: {"ref": "<sha أو فرع>", "files": "test/a.dart test/b.dart"}
+#
+# مفيش بوابة هنا ومفيش تعديل على أي حالة — قراءة بس.
+
+on:
+  push:
+    paths:
+      - '.targeted.json'
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Africa/Cairo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Switch ref
+        run: |
+          set -euo pipefail
+          REF=$(python3 -c "import json;print(json.load(open('.targeted.json'))['ref'])")
+          FILES=$(python3 -c "import json;print(json.load(open('.targeted.json'))['files'])")
+          echo "TARGET=$REF"
+          echo "FILES=$FILES" >> "$GITHUB_ENV"
+          echo "TARGET_REF=$REF" >> "$GITHUB_ENV"
+          if [ "$REF" != "HEAD" ]; then
+            git fetch --depth=1 origin "$REF" || true
+            git checkout -q "$REF" 2>/dev/null || git checkout -q FETCH_HEAD
+          fi
+          git log --oneline -1
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Run the files
+        run: |
+          set -uo pipefail
+          echo "REF: $TARGET_REF"
+          echo "FILES: $FILES"
+          flutter test $FILES -r expanded 2>&1 | tee /tmp/targeted.log
+          echo "===== FAILING ====="
+          grep -oE "test/[^ :]+\.dart[^:]*: [^\[]*\[E\]" /tmp/targeted.log | sed 's/ \[E\]//' | sort -u || true
+          echo "===== TAIL ====="
+          tail -3 /tmp/targeted.log

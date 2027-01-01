@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  نصوص بلجن المكالمات (flutter_callkit_incoming) جواه بالإنجليزي: "Missed call"
+  و"Call back" و"Calling…" و"إذن الإشعارات" — ومفيش أي طريقة تتغيّر من Dart.
+  أندرويد بيدي أولوية لملفات التطبيق على ملفات المكتبات، فبنعرّف نفس الأسماء
+  هنا بالعربي وده بيلغي نسخة البلجن.
+-->
+<resources>
+    <string name="text_accept">قبول</string>
+    <string name="text_decline">رفض</string>
+    <string name="text_missed_call">مكالمة فائتة</string>
+    <string name="text_call_back">اتصل تاني</string>
+    <string name="text_calling">مكالمة جارية</string>
+    <string name="text_hang_up">إنهاء</string>
+    <string name="text_title_post_notification">إذن الإشعارات</string>
+    <string name="text_post_notification_message_required">محتاجين إذن الإشعارات عشان المكالمات والرسايل توصلك. فعّله من إعدادات الجهاز.</string>
+    <string name="explanation_for_special_use">إشعار ثابت طول المكالمة لحد ما تقفلها.</string>
+</resources>

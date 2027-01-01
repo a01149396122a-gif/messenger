@@ -1,0 +1,83 @@
+// عطل ٢٥٣: شاشة «بنجهّز التطبيق…» كانت بتفضل ثابتة للأبد لو طلب الإقلاع
+// علّق — مفيش مهلة ولا زرار إعادة محاولة، والمستخدم بيتحبس فيها.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:messenger/app.dart' show BootLoadingScreen;
+import 'package:messenger/data/boot_reload.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+Widget _app(Widget home) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: home,
+    );
+
+void main() {
+  test('بره الويب مفيش إعادة تحميل كاملة — قراءة البروفايل كفاية', () async {
+    expect(await cleanBootReload(), isFalse);
+  });
+
+  testWidgets('مفيش زرار في الحالة الطبيعية — الشكل زي ما هو',
+      (tester) async {
+    await tester.pumpWidget(_app(BootLoadingScreen(onRetry: () async {})));
+    expect(find.text('بنجهّز التطبيق…'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsNothing);
+
+    // ٩ ثواني: لسه طبيعي.
+    await tester.pump(const Duration(seconds: 9));
+    expect(find.text('جرّب تاني'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('نص «بياخد وقت أطول» بيظهر ومعاه زرار — مش رسالة بلا مخرج',
+      (tester) async {
+    await tester.pumpWidget(_app(BootLoadingScreen(onRetry: () async {})));
+    // ١٠ ثواني: النص بيقول إن التحميل بياخد وقت أطول.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.textContaining('بياخد وقت أطول'), findsOneWidget,
+        reason: 'النص مظهرش — التست بيسأل عن حالة مش موجودة');
+    expect(find.text('جرّب تاني'), findsOneWidget,
+        reason: 'رسالة بتقول فيه مشكلة من غير أي إجراء');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('بعد المهلة بيظهر مخرج «جرّب تاني» وبينفّذ إعادة المحاولة',
+      (tester) async {
+    var retries = 0;
+    await tester.pumpWidget(
+        _app(BootLoadingScreen(onRetry: () async => retries++)));
+
+    await tester.pump(const Duration(seconds: 11));
+    expect(
+      find.text('بنجهّز التطبيق… التحميل بياخد وقت أطول من المعتاد.'),
+      findsOneWidget,
+    );
+    // النص ده بيقول للمستخدم إن فيه مشكلة، فالزرار بيبقى معاه — مفيش
+    // رسالة «فيه مشكلة» من غير مخرج (كان قبل كده بيظهر بعد ١٥ ثانية).
+    expect(find.text('جرّب تاني'), findsOneWidget);
+
+    await tester.pump(BootLoadingScreen.retryAfter);
+    expect(find.text('جرّب تاني'), findsOneWidget);
+
+    await tester.tap(find.text('جرّب تاني'));
+    await tester.pump();
+
+    expect(retries, 1);
+    // رجعت للحالة الطبيعية: الزرار والنص التحذيري اختفوا.
+    expect(find.text('جرّب تاني'), findsNothing);
+    expect(find.text('بنجهّز التطبيق…'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
+  });
+}

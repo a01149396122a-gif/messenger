@@ -1,0 +1,24 @@
+audit/i18n-a11y @ 49043db  (فوق integration/next = d421a9d)
+
+الملفات دي هي كل اللي اتغيّرت في الفرع. انسخها فوق نفس المسارات.
+
+lib/theme/arabic_material_localizations.dart
+  + قص/نسخ/لصق/تحديد الكل، dialog/alertDialog/scrim، «بيحدّث»،
+    عدّاد المفاتيح وعدد الصفوف المحددة (أرقام عربية-هندية).
+test/theme/arabic_material_localizations_test.dart   (ملف جديد)
+  حارس: أي نص من دول رجع إنجليزي أو فيه حرف لاتيني = فشل.
+lib/features/settings/settings_kit.dart
+  شيفرون الصف: chevron_left (بيتقلب لليمين في RTL = للخلف) →
+  chevron_right + matchTextDirection.
+lib/features/chat/sticker_picker_sheet.dart
+  حشوة الهيدر fromLTRB فيزيائية → EdgeInsetsDirectional.
+lib/features/chat/chat_screen.dart
+  «اكتم دائماً» → «اكتم دائمًا».
+lib/features/calls/call_history_screen.dart
+lib/data/presence_status.dart
+  «امبارح» → «أمس» (توحيد مع قايمة المحادثات).
+test/call_history_test.dart
+  توقّع التست اتحدّث مع «أمس».
+
+محتاج تشغيل: flutter analyze + flutter test
+(خصوصًا test/call_history_test.dart و test/theme/arabic_material_localizations_test.dart)

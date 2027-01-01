@@ -1,0 +1,12 @@
+diff --git a/lib/features/chats/chat_list_screen.dart b/lib/features/chats/chat_list_screen.dart
+index 7f8ddea..dcfbc4b 100755
+--- a/lib/features/chats/chat_list_screen.dart
++++ b/lib/features/chats/chat_list_screen.dart
+@@ -258,7 +258,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
+       // قراءة الصف، برست رسايل بيفضل العدّاد متأخر (شوف: ٣ رسايل ورا
+       // بعض = الشارة فضلت «١»). العدّاد هنا بيتحسب من الـseq اللي في
+       // إيدينا، وقراءة الصف بعد كده بتأكّده أو بتصحّحه.
+-      _bumpUnreadFromEvent(chatId, event);
+       _changedChatIds.add(chatId);
+       _flashRow(chatId);
+       _scheduleChatChanges();

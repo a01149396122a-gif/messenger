@@ -1,0 +1,55 @@
+Microsoft Fluent Emoji 3D - Sticker Pack (static WebP)
+=======================================================
+
+PACK CONTENTS
+  160 static WebP stickers, 256x256 px, transparent background, each file well
+  under the 512 KB static limit (the largest is about 12 KB).
+
+OFFICIAL SOURCE
+  Repository: https://github.com/microsoft/fluentui-emoji
+  Files taken from: assets/<Emoji Name>/3D/<emoji>_3d.png
+  For emoji that ship in several skin tones the "Default" variant was used:
+  assets/<Emoji Name>/Default/3D/<emoji>_3d_default.png
+  The exact source path of every sticker is listed in MANIFEST.csv.
+
+LICENSE
+  MIT License. The repository's LICENSE file reads, in full:
+
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
+
+REQUIRED NOTICE FOR REDISTRIBUTION
+  The MIT license requires that "The above copyright notice and this permission
+  notice shall be included in all copies or substantial portions of the
+  Software." That is the full MIT text quoted above, including the line
+  "Copyright (c) Microsoft Corporation." Keep this NOTICE.txt with the files
+  when you redistribute them.
+
+MODIFICATIONS
+  Every sticker was converted from the source PNG to WebP (lossy, quality 90,
+  alpha preserved) and renamed to <category>_<nn>.webp. No cropping,
+  recolouring, resizing or other visual edits; the source 256x256 canvas is
+  kept. The conversion is a modification, so the MIT notice above must travel
+  with the pack.
+
+CATEGORY COUNTS
+  laugh 30, love 30, approve 29, sad 27, surprise 22, greet 22  (total 160)

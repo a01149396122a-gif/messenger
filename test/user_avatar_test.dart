@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/avatar_store.dart';
+import 'package:messenger/data/media_cache.dart';
+import 'package:messenger/features/common/user_avatar.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+import 'avatar_fixtures.dart';
+
+Widget _wrap(Widget child, {bool dark = true}) => MaterialApp(
+      theme: dark ? AppTheme.dark() : AppTheme.light(),
+      home: Scaffold(body: Center(child: child)),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(resetAvatars);
+  tearDown(resetAvatars);
+
+  group('الصورة الافتراضية', () {
+    testWidgets('شخص بلا صورة: أيقونة شخص على سطح الثيم، مفيش حرف',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.text('س'), findsNothing);
+    });
+
+    testWidgets('جروب بلا صورة: أيقونة مجموعة رمادية زي واتساب', (tester) async {
+      await tester.pumpWidget(_wrap(
+        const UserAvatar(name: 'الشلة', isGroup: true, radius: 26),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.groups), findsOneWidget);
+      expect(find.text('شل'), findsNothing);
+    });
+
+    testWidgets('صورة موجودة: بتتعرض الصورة بدل الأيقونة', (tester) async {
+      useLocalAvatarFiles();
+      await preloadAvatarImages(tester);
+      await tester.pumpWidget(_wrap(
+        const UserAvatar(
+          name: 'سارة',
+          uid: 'friend',
+          path: avatarWoman1,
+          radius: 26,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.person), findsNothing);
+    });
+
+    testWidgets('التحميل فشل: بترجع أيقونة الشخص (مفيش دايرة فاضية)',
+        (tester) async {
+      // كل تحميل بيرجع فاضي = نفس فشل التحميل على الجهاز
+      MediaCache.debugResolver = (_, __) async => null;
+      await tester.pumpWidget(_wrap(
+        const UserAvatar(
+          name: 'سارة',
+          uid: 'friend',
+          path: 'avatar/x/not-there.png',
+          radius: 26,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+    });
+  });
+
+  testWidgets('تغيير الصورة من الحساب التاني بيوصل للودجت فورًا',
+      (tester) async {
+    useLocalAvatarFiles();
+    await preloadAvatarImages(tester);
+    await tester.pumpWidget(_wrap(
+      const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.person), findsOneWidget);
+
+    // ده اللي بيحصل لما صاحب الصورة يرفع صورة والـ realtime يوصل
+    AvatarStore.instance.setUser('friend', avatarWoman2);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('حذف الصورة بيرجّع الأيقونة الافتراضية', (tester) async {
+    useLocalAvatarFiles();
+    await preloadAvatarImages(tester);
+    await tester.pumpWidget(_wrap(
+      const UserAvatar(
+        name: 'سارة',
+        uid: 'friend',
+        path: avatarWoman1,
+        radius: 26,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsOneWidget);
+
+    AvatarStore.instance.setUser('friend', null);
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.person), findsOneWidget);
+  });
+
+  group('حارس مسار الأفاتار', () {
+    test('مسارات التخزين بس اللي بتتحسب صورة', () {
+      expect(isStorageAvatarPath('avatar/u1/a.jpg'), isTrue);
+      expect(isStorageAvatarPath('chat/c1/a.jpg'), isTrue);
+      expect(isStorageAvatarPath('https://example.com/a.jpg'), isFalse);
+      expect(isStorageAvatarPath(''), isFalse);
+      expect(isStorageAvatarPath(null), isFalse);
+      expect(isStorageAvatarPath('u1/a.jpg'), isFalse);
+    });
+  });
+}
