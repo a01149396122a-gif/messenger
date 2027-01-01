@@ -237,7 +237,9 @@ void main() {
       ));
       await tester.tap(find.text('ابعت الكود'));
       // مش pumpAndSettle: عدّاد الإرسال بيجدّد نفسه كل ثانية، والـsettle
-      // بيمشي بالوقت لحد ما يخلص.
+      // بيمشي بالوقت لحد ما يخلص. بنفصل فريمين: واحد لبدء الـfuture وواحد
+      // لـsetState اللي بعده (الإرسال بقى async كامل).
+      await tester.pump();
       await tester.pump();
       await tester.pump();
 
@@ -258,7 +260,11 @@ void main() {
       await tester.pump();
 
       expect(auth.sendCodeCalls, 2);
-      expect(find.text('بعتنا كود جديد على a@b.com.'), findsOneWidget);
+      // النص القديم «بعتنا كود جديد على …» اتشال بقصد: السيرفر بيرجّع نجاح
+      // حتى لو الإيميل مش متسجل، فالنص ده كان بيأكد للمستخدم إن الإيميل
+      // مسجل (تسريب وجود حساب). الصياغة بقت محايدة —
+      // `AuthService.recoveryNeutral` (`auth_service.dart:403`).
+      expect(find.text(AuthService.recoveryNeutral), findsOneWidget);
     });
 
     testWidgets('بعد النجاح الرسالة بتقول إنه داخل فعلًا', (tester) async {
