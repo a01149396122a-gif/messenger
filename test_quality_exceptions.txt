@@ -151,3 +151,7 @@ test/link_wrap_test.dart | يقارن النص المعروض باللينك ا�
 test/permanent_send_rejection_test.dart | يصنّف رفض RLS (42501/403) كرفض دائم مقابل مؤقت — منطق تصنيف أخطاء، مفيش واجهة.
 test/status_viewer_canvas_contrast_test.dart | يقيس نسبة تباين ألوان كانفاس العارض — حساب ألوان، مفيش تفاعل.
 test/share_plan_test.dart | يستدعي SharePlan.from() على رسايل ثابتة ويقارن المسارات والأسماء — قرار مشاركة بحت، مفيش واجهة ولا حدث.
+test/call_hidden_for_me_test.dart | دالة نقية: callHiddenForMe على خرائط صفوف (مفيش واجهة ولا حدث)
+test/media_signed_url_retry_test.dart | يقيس إعادة محاولة signedUrl وقيمة الحالة الراجعة — مصدر الفشل والحل بدون واجهة
+test/profile_card_dedupe_test.dart | حارس طلب واحد لبطاقة نفس المستخدم: بيعدّ النداءات، مفيش واجهة
+test/status_video_audio_test.dart | يقيس إعدادات مشغل فيديو الحالة (صوت/لوب) من غير تشغيل مشغل حقيقي
