@@ -1,1 +1,1 @@
-{"ref": "audit/prod-readiness", "files": "test/sticker_time_pill_test.dart test/auth_account_flows_test.dart test/push_registration_error_text_test.dart", "note": "verify 5"}
+{"ref": "ce4d5a29", "files": "test/audit/media_behavior_parity_test.dart test/group_member_action_once_test.dart test/group_error_text_test.dart test/member_action_verification_test.dart test/permanent_rejection_scope_test.dart", "note": "RPT116: media parity + group member verification"}
