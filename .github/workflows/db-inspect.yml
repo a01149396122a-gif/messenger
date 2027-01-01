@@ -37,6 +37,40 @@ jobs:
             exit 1
           fi
 
+      - name: ٠) صلاحيات chat_members/chats/messages + شكل chat_list
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          echo '=== سياسات RLS ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select polrelid::regclass::text as tbl, polname,
+                   pg_get_expr(polqual, polrelid) as using_expr,
+                   pg_get_expr(polwithcheck, polrelid) as check_expr
+            from pg_policy
+            where polrelid in ('chat_members'::regclass, 'chats'::regclass,
+                               'messages'::regclass, 'message_reads'::regclass)
+            order by 1, 2;"
+          echo '=== RLS مفعّل؟ ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select relname, relrowsecurity, relforcerowsecurity
+            from pg_class
+            where relname in ('chat_members','chats','messages','message_reads')
+            order by 1;"
+          echo '=== chat_list: عدد الأعضاء في المحادثات الثنائية ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select c.id, c.type, c.title,
+                   jsonb_array_length((cl.members)::jsonb) as member_count,
+                   left((cl.members)::text, 400) as members
+            from chat_list cl join chats c on c.id = cl.id
+            where c.type = 'direct' limit 5;"
+          echo '=== عدد صفوف chat_members لكل محادثة ثنائية ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select cm.chat_id, count(*) as rows_in_table
+            from chat_members cm join chats c on c.id = cm.chat_id
+            where c.type = 'direct' group by 1 order by 2 desc limit 5;"
+
       - name: ١) كل SECURITY DEFINER + proconfig + proacl
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
