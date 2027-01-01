@@ -65,6 +65,7 @@ import '../../domain/models/chat_wallpaper.dart';
 import '../../data/gif_service.dart';
 import '../../data/image_compressor.dart';
 import '../../data/image_thumbnail.dart';
+import '../../data/media_failure.dart';
 import '../../data/media_service.dart';
 import '../../data/recent_stickers_store.dart';
 import 'camera_capture.dart';
@@ -6504,7 +6505,18 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       // وضع التحديد بياخد الأولوية: الدوس بيحدد بدل ما يفتح العارض.
       onTap: () =>
           _selecting ? _toggleSelection(message) : unawaited(_showImage(path)),
-      onError: (String? reason) => _markMediaFailed(message.id),
+      onError: (String? reason) {
+        // **401 `not_signed_in` = الجلسة ميتة، مش ملف بايظ.**
+        // قبل كده المستخدم كان بيشوف «مش قادر أحمّل الملف» ويفضل في الشات
+        // بجلسة ملغية — كل صورة بتفشل وكل نداء بيرجع 401، ومفيش حاجة
+        // تقوله إنه محتاج يدخل تاني. الصح: خروج نظيف، و`app.dart` بيودّيه
+        // شاشة الدخول من مستمع الحالة.
+        if (classifyMediaFailure(reason) == MediaFailureKind.sessionExpired) {
+          _handleExpiredSession();
+          return;
+        }
+        _markMediaFailed(message.id);
+      },
       onLoaded: () => _clearMediaFailure(message.id),
       onRetry: () => _retryMedia(message.id),
       retryToken: _mediaRetries[message.id] ?? 0,
@@ -6533,6 +6545,21 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// الصورة فشلت في التحميل أو الفك: بنعلّمها فشل عشان التك يبقى علامة
   /// خطأ بدل ✓ (الرسالة نفسها متحفوظة، فال✓ كانت بتقول للمستخدم إن كل
   /// حاجة تمام والصورة مش ظاهرة). بنسجّل مرة واحدة لكل رسالة.
+  /// جلسة انتهت فعليًا (401 `not_signed_in` بعد محاولة التجديد).
+  ///
+  /// مرة واحدة بس: الشات ممكن يكون فيه عشرين صورة كل واحدة بترجّع 401،
+  /// ومش عايزين عشرين خروج متزامن.
+  bool _sessionExpiredHandled = false;
+
+  void _handleExpiredSession() {
+    if (_sessionExpiredHandled) return;
+    _sessionExpiredHandled = true;
+    if (mounted) _toast('جلستك انتهت — سجّل دخول تاني');
+    // `signOut` بيمسح الجلسة من الذاكرة ومن التخزين المحلي، والمستمع في
+    // `app.dart` بيودّي المستخدم لشاشة الدخول.
+    unawaited(AuthService().signOut());
+  }
+
   void _markMediaFailed(String messageId) {
     if (_manualMedia[messageId]?.failure != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -8885,7 +8912,18 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           alwaysLoad: mine,
           overlay: overlay,
           onTap: () => unawaited(_showImage(path)),
-          onError: (String? reason) => _markMediaFailed(message.id),
+          onError: (String? reason) {
+        // **401 `not_signed_in` = الجلسة ميتة، مش ملف بايظ.**
+        // قبل كده المستخدم كان بيشوف «مش قادر أحمّل الملف» ويفضل في الشات
+        // بجلسة ملغية — كل صورة بتفشل وكل نداء بيرجع 401، ومفيش حاجة
+        // تقوله إنه محتاج يدخل تاني. الصح: خروج نظيف، و`app.dart` بيودّيه
+        // شاشة الدخول من مستمع الحالة.
+        if (classifyMediaFailure(reason) == MediaFailureKind.sessionExpired) {
+          _handleExpiredSession();
+          return;
+        }
+        _markMediaFailed(message.id);
+      },
           onLoaded: () => _clearMediaFailure(message.id),
           onRetry: () => _retryMedia(message.id),
           retryToken: _mediaRetries[message.id] ?? 0,
