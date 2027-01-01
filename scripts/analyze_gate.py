@@ -126,6 +126,15 @@ def main() -> int:
         # ناتج المحلّل مرتّب أبجديًا، فآخر ٨٠٠٠ حرف دايمًا `test/**` — وملفات
         # `lib/**` اللي فيها السبب بتتقص. الرن اللي فشل بـ+1 info كان مستحيل
         # يتشخّص من اللوج لهذا السبب بالظبط. فبنطبع lib/** كله لوحده.
+        # الأخطاء نفسها كانت بتتقص من اللوج: البوابة بتقول «أخطاء ٢» وبتطبع
+        # `lib/**` وآخر ٨٠٠٠ حرف بس، فأي خطأ في وسط ملفات `test/**` كان
+        # بيختفي. السطر ده بيطبع كل سطر شدته error مهما كان مكانه.
+        err_lines = [
+            l for l in output.splitlines() if _SEV.match(l) and "error" in l
+        ]
+        if err_lines:
+            print("--- أخطاء ---")
+            print("\n".join(err_lines))
         lib_lines = [l for l in output.splitlines() if "lib/" in l and "•" in l]
         if lib_lines:
             print("--- lib/** ---")
