@@ -95,13 +95,16 @@ void main() {
     expect(find.text('أهلاً بيك'), findsWidgets);
   });
 
-  testWidgets('RTL: السحب ناحية اليمين مالهوش رد', (tester) async {
+  // واتساب بيسلّح الرد في **الاتجاهين** (`swipe_to_reply.dart`)، والاتجاه
+  // بيحدد ناحية حركة الفقاعة وأيقونة الرد بس — مش تنفيذ الرد. التست القديم
+  // كان بيقيس قاعدة اتجاه واحدة.
+  testWidgets('RTL: السحب ناحية اليمين بيسلّح الرد كمان', (tester) async {
     await _open(tester);
     await _swipe(tester, t + slop + 20);
-    expect(_banner, findsNothing);
+    expect(_banner, findsOneWidget);
   });
 
-  testWidgets('LTR: الاتجاه معكوس — اليمين بيرد والشمال لأ', (tester) async {
+  testWidgets('LTR: الرد بيتسلّح في الاتجاهين', (tester) async {
     await _open(tester, rtl: false);
     await _swipe(tester, trigger + 1);
     expect(_banner, findsOneWidget);
@@ -109,8 +112,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await _open(tester, rtl: false);
-    await _swipe(tester, -(t + slop + 20));
-    expect(_banner, findsNothing);
+    await _swipe(tester, -(trigger + 1));
+    expect(_banner, findsOneWidget);
   });
 
   testWidgets('وقت التحديد المتعدد مفيش سحب', (tester) async {

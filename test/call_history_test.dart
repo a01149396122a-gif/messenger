@@ -95,14 +95,11 @@ double _contrast(Color a, Color b) {
 Future<void> _loadFonts() async {
   // التطبيق مبقاش بيفرض خط خاص (بياخد خط النظام)، وملفات الخط اتشالت من
   // الريبو، فمفيش حاجة نحمّلها هنا — سايبين خط الاختبار الافتراضي.
-  final root = Platform.environment['FLUTTER_ROOT'];
-  if (root == null || root.isEmpty) return;
-  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-  if (!icons.existsSync()) return;
-  final bytes = icons.readAsBytesSync();
-  final iconLoader = FontLoader('MaterialIcons')
-    ..addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
-  await iconLoader.load();
+  // مفيش تحميل هنا. تحميل MaterialIcons بيرمي رسالة نظام بتعمل
+  // `_SystemFontsNotifier` وينتج relayout callback مجدول بيفضل معلّق بعد ما
+  // الشجرة تتقفل، فالتست بيفشل بـ«An animation is still running even after
+  // the widget tree was disposed» — والملف نفسه بيقول إن التطبيق مبقاش
+  // بيفرض خط. `find.byIcon` مش محتاج الجليف.
 }
 
 Future<void> _shoot(WidgetTester tester, GlobalKey key, String name) async {
