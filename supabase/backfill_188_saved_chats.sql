@@ -1,3 +1,12 @@
+-- backfill_188_saved_chats.sql
+-- ⚠️ ده **مش patch** — ده سكربت تعبئة بيانات اتشغّل مرة واحدة باليد.
+-- اتسمّى زمان `patch_188_saved_backfill.sql` وكان بيتحسب باتش في الحارس
+-- (رقم 188 مكرر مع patch_188_saved_flag.sql، وكان بيطلب rollback لسكربت
+-- بيانات). اتسمّى من جديد عشان الحارس يقراه على حقيقته: سكربت، مش migration.
+-- سطر `schema_migrations` بيفضل باسمه القديم `patch_188_saved_backfill`
+-- (متلمسناهوش) — والاتنين بيشاوروا على نفس الشغل.
+-- التعبئة نفسها: ٢٣ صف (سطر schema_migrations بيقول كده).
+
 -- patch_188_saved_backfill.sql
 --
 -- تعبئة `chats.is_saved` للصفوف الموجودة. **مايتشغّلش قبل patch_188_saved_flag.sql**

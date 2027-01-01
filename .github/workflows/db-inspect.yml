@@ -1,0 +1,84 @@
+name: db inspect (read-only)
+
+# فحص **قراءة بس** على القاعدة الحيّة.
+#
+# البند: الـ٤٧ دالة `SECURITY DEFINER` اللي في الريبو — موجودة فعلًا على
+# القاعدة بنفس التعريف؟ وإيه `proconfig` / `proacl` الحقيقيين؟
+# (الريبو فيه تعليقات مسحوبة من الحيّ، لكن دي لقطة وقت الكتابة مش قراءة دلوقتي.)
+#
+# الحماية: `PGOPTIONS=-c default_transaction_read_only=on` — أي محاولة كتابة
+# بتفشل في السيرفر نفسه، مش بالاتفاق. والاستعلامات `select` بس.
+#
+# مش على كل push: بيتشغّل لما الملف ده يتغيّر، أو بالطلب.
+
+on:
+  push:
+    branches: [audit/prod-readiness]
+    paths:
+      - '.github/workflows/db-inspect.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: السر موجود؟
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::السر SUPABASE_DB_URL مش موجود في الريبو."
+            exit 1
+          fi
+
+      - name: ١) كل SECURITY DEFINER + proconfig + proacl
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select p.proname, p.prosecdef, p.proconfig, p.proacl
+            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.prosecdef
+            order by 1;" | tee /tmp/secdef.tsv
+          echo "عدد الدوال: $(wc -l < /tmp/secdef.tsv)"
+
+      - name: ٢) EXECUTE لـ anon / authenticated
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select p.proname, r.rolname
+            from pg_proc p
+            cross join aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+            join pg_roles r on r.oid = a.grantee
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and a.privilege_type = 'EXECUTE'
+              and r.rolname in ('anon', 'authenticated')
+            order by 1, 2;"
+
+      - name: ٣) EXECUTE للعامة (grantee = 0) — إضافة
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select p.proname
+            from pg_proc p
+            cross join aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and a.privilege_type = 'EXECUTE'
+              and a.grantee = 0
+            order by 1;"

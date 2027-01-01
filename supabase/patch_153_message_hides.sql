@@ -117,6 +117,9 @@ begin
 end;
 $$;
 
+revoke all on function public.delete_my_messages(uuid[]) from public;
+grant execute on function public.delete_my_messages(uuid[]) to authenticated;
+
 -- ------------------------------------------------------------
 -- ٣) سياسة القراءة: نفس التعريف الحالي + استثناء المخفي
 -- ------------------------------------------------------------
