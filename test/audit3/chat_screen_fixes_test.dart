@@ -190,7 +190,7 @@ void main() {
     // فـ`pumpAndSettle` واحدة بترجع قبل ما القايمة تظهر.
     await tester.pump();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تحديد رسايل'));
+    await tester.tap(find.text('تحديد الرسائل'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('٠ محدد'), findsNothing);
@@ -206,7 +206,7 @@ void main() {
     // فـ`pumpAndSettle` واحدة بترجع قبل ما القايمة تظهر.
     await tester.pump();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بحث في المحادثة'));
+    await tester.tap(find.text('بحث'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('مفيش نتايج'), findsNothing);
