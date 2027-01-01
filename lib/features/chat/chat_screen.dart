@@ -205,6 +205,10 @@ class ChatScreen extends StatefulWidget {
   /// تشخيص: كم مرة `_refreshAutoplay` لفّ على الرسايل.
   static int debugAutoplaySweeps = 0;
 
+  /// تشخيص: لو التست حطّها مش `null`، كل لفة بتكتب فيها هندسة كل فيديو
+  /// (موضعه وحجمه وجوه الحزام ولا لأ). في التطبيق بتفضل `null` فمفيش كلفة.
+  static List<String>? debugAutoplayTrace;
+
   /// كاش قياسات النص: عرض الوقت و«تم تعديل» والاقتباس.
   ///
   /// `TextPainter.layout()` بيشغّل تشكيل HarfBuzz للعربي على الـUI thread،
@@ -2385,20 +2389,33 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // تحت الكومبوزر مش محسوب.
     final double top = screen.height * 0.18;
     final double bottom = screen.height * 0.82;
+    final List<String>? trace = debugAutoplayTrace;
+    trace?.clear();
     String? best;
     double bestArea = 0;
     for (final ChatMessage m in _bySeq.values) {
       if (!m.isVideo || m.mediaExpired) continue;
       final BuildContext? ctx = _bubbleKeys[m.id]?.currentContext;
-      if (ctx == null) continue;
+      if (ctx == null) {
+        trace?.add('${m.id}: مفيش context للفقاعة');
+        continue;
+      }
       final RenderObject? render = ctx.findRenderObject();
-      if (render is! RenderBox || !render.attached || !render.hasSize) continue;
+      if (render is! RenderBox || !render.attached || !render.hasSize) {
+        trace?.add('${m.id}: الـRenderBox مش جاهز');
+        continue;
+      }
       final Offset at = render.localToGlobal(Offset.zero);
       final Rect rect =
           Rect.fromLTWH(at.dx, at.dy, render.size.width, render.size.height);
       final double visibleTop = rect.top.clamp(top, bottom);
       final double visibleBottom = rect.bottom.clamp(top, bottom);
       final double height = visibleBottom - visibleTop;
+      trace?.add('${m.id}: top=${rect.top.toStringAsFixed(1)} '
+          'bottom=${rect.bottom.toStringAsFixed(1)} '
+          'w=${rect.width.toStringAsFixed(1)} '
+          'h=${rect.height.toStringAsFixed(1)} '
+          'حزام=$top..$bottom باين=${height.toStringAsFixed(1)}');
       if (height <= 0) continue;
       final double area = height * rect.width;
       if (area > bestArea) {
@@ -2406,6 +2423,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         best = m.id;
       }
     }
+    trace?.add('القرار: best=$best (قبل: $_autoplayId)');
     final String? current = _autoplayId;
     if (best == current) return;
     _autoplayId = best;

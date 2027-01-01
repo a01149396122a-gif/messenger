@@ -53,8 +53,16 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     VideoPlayback.instance.stopAll();
+    ChatScreen.debugAutoplaySweeps = 0;
+    ChatScreen.debugAutoplayTrace = <String>[];
   });
-  tearDown(VideoPlayback.instance.stopAll);
+  tearDown(() {
+    VideoPlayback.instance.stopAll();
+    ChatScreen.debugAutoplayTrace = null;
+  });
+
+  /// آخر لفة مسح، مكتوبة — عشان الفشل يقول «ليه» مش بس «مش شغال».
+  String trace() => (ChatScreen.debugAutoplayTrace ?? <String>[]).join(' | ');
 
   testWidgets('الفيديو الباين بيتشغل تلقائيًا وصامت', (tester) async {
     final FakeRepository repo = FakeRepository(
@@ -77,7 +85,7 @@ void main() {
     await _settle(tester);
 
     expect(VideoPlayback.instance.active.value, 'v1',
-        reason: 'الفيديو اللي في الشاشة بيبدأ لوحده');
+        reason: 'الفيديو اللي في الشاشة بيبدأ لوحده — ${trace()}');
     expect(VideoPlayback.instance.muted.value, isTrue,
         reason: 'التشغيل التلقائي صامت');
   });
@@ -103,7 +111,8 @@ void main() {
     // (مقاس/تمرير) مش لقرار التشغيل.
     expect(ChatScreen.debugAutoplaySweeps, greaterThan(0),
         reason: 'مسح التشغيل التلقائي ماشتغلش خالص');
-    expect(VideoPlayback.instance.active.value, 'v1');
+    expect(VideoPlayback.instance.active.value, 'v1',
+        reason: 'فيديو لوحده في الشات — ${trace()}');
     await tester.pumpWidget(_app(const SizedBox.shrink()));
     await _settle(tester);
     expect(VideoPlayback.instance.active.value, isNull);
@@ -136,7 +145,7 @@ void main() {
     );
     await _settle(tester);
     expect(VideoPlayback.instance.active.value, 'v1',
-        reason: 'نفس الفيديو، مش تشغيل من الأول');
+        reason: 'نفس الفيديو، مش تشغيل من الأول — ${trace()}');
   });
 
   test('الكتم حالة مشتركة: التشغيل التلقائي بيكتم، والزرار بيفتح الصوت', () {
