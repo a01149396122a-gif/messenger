@@ -462,9 +462,17 @@ void main() {
     // البحث رجع فاضي والقايمة رجعت.
     expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsNothing);
     expect(find.text('سارة'), findsOneWidget);
-    // «امسح البحث» بيخرج من وضع البحث كمان (مش بيمسح النص بس): شريط
-    // البحث بيتقفل، فمفيش حقل نص على الشاشة أصلاً.
-    expect(find.byType(TextField), findsNothing);
+    // «امسح البحث» بيمسح النص وبيسيب وضع البحث مفتوح — قرار مكتوب في
+    // `chat_list_screen.dart:657`: المستخدم بيمسح عشان يكتب تاني، مش عشان
+    // يقفل الشريط. القفل من زرار الرجوع.
+    expect(find.byType(TextField), findsOneWidget,
+        reason: 'شريط البحث بيفضل مفتوح بعد المسح');
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller?.text ??
+          '',
+      isEmpty,
+      reason: 'النص اتمسح',
+    );
   });
 
   testWidgets('الإعدادات: مفيش صف «اللغة» بلا إجراء', (tester) async {
