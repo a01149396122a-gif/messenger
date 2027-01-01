@@ -10932,7 +10932,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       out.writeln(_exportTime(at) + ' ' + sender + ': ' + body);
     }
     await Clipboard.setData(ClipboardData(text: out.toString()));
-    if (mounted) _toast('المحادثة اتنسخت — الصقها في أي مكان');
+    if (mounted) _toast('المحادثة في الكليبورد');
   }
 
   static String _two(int value) => value.toString().padLeft(2, '0');

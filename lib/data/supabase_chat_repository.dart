@@ -1396,8 +1396,17 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           .seedFromLegacy(settings.mediaAutoDownload));
       return settings;
     }
-    final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
-    final settings = PrivacySettings.fromMap(row);
+    // `maybeSingle` مش `single`: الصف بيتعمل بـtrigger عند إنشاء الحساب
+    // (patch_060)، لكن لو اتمسح (أدمن/ترحيل) `single` بيرمي للأبد والشاشة
+    // تفضل واقعة على «محمّلتش» — والمستخدم مالهوش ذنب. الافتراضيات أصدق.
+    final row = await _db
+        .from('privacy_settings')
+        .select()
+        .eq('user_id', me)
+        .maybeSingle();
+    final settings = row == null
+        ? PrivacySettings.defaults
+        : PrivacySettings.fromMap(row);
     PrivacyPresenceCache.instance.updateFrom(settings);
     // العمود القديم كان بيحفظ شبكات تنزيل صور الشات بس. بنستخدمه مرة
     // واحدة كبذرة لإعداد التنزيل التلقائي المحلي لو المستخدم غيّره بنفسه.
