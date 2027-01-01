@@ -26,10 +26,15 @@ class _CountingClient extends http.BaseClient {
     if (gate != null) await gate.future;
     // PostgREST: قايمة فاضية = صفر ردود فعل.
     final List<int> body = utf8.encode(jsonEncode(<dynamic>[]));
+    // `request` إلزامي عمليًا: postgrest 2.9.2 بيقرا
+    // `response.request!.method` في `_parseResponse` (postgrest_builder.dart:462)،
+    // وبيرمي Null check operator لو الـStreamedResponse مش حاططه — وده اللي
+    // كان بيفشل التستات التلاتة قبل أي نداء حقيقي.
     return http.StreamedResponse(
       Stream<List<int>>.value(body),
       200,
       headers: <String, String>{'content-type': 'application/json'},
+      request: request,
     );
   }
 }
