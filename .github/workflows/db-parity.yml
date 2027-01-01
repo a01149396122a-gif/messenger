@@ -9,6 +9,15 @@ on:
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
+  # مؤقت: `workflow_dispatch` عبر الـAPI بيشتغل بس لو الووركفلو موجود على
+  # الفرع الافتراضي (`main`)، وإحنا على `audit/prod-readiness`. المسار ده
+  # بيدي أول تشغيل حقيقي من غير دمج، ومحدود بملفات الحارس نفسه عشان
+  # مايتحوّلش لـ«على كل push».
+  push:
+    branches: [audit/prod-readiness]
+    paths:
+      - '.github/workflows/db-parity.yml'
+      - 'tool/db_parity.py'
 
 permissions:
   contents: read
