@@ -10935,8 +10935,17 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// مش بنبعت حاجة في الجروب: الرسالة الخاصة لازم تطلع من الجروب فعلًا،
   /// مش تتبعت جواه بعلامة سرية محدش على السيرفر بيفهمها.
   Future<void> _openPrivateReply(ChatMessage message) async {
-    final String uid = message.senderId;
-    if (uid.isEmpty || uid == widget.me.id) return;
+    final String uid = message.senderId.trim();
+    // **مفيش رجوع صامت**: دوسة مابتعملش حاجة من غير سبب ظاهر أسوأ من رسالة
+    // خطأ. `sender_id` ممكن يكون فاضي (حساب اتحذف أو صف قديم).
+    if (uid.isEmpty) {
+      _toast('مش قادر أفتح محادثة خاصة — صاحب الرسالة مش معروف');
+      return;
+    }
+    if (uid == widget.me.id) {
+      _toast('الرد الخاص بيتفتح على رسالة حد تاني');
+      return;
+    }
     try {
       final String chatId = await widget.repository.createDirectChat(uid);
       if (!mounted) return;
@@ -10955,6 +10964,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         ),
       ));
     } catch (error) {
+      // السبب الحقيقي في اللوج، والمستخدم بيشوف رسالة مفهومة.
+      debugPrint('[private_reply] ERROR $error');
       if (mounted) _toast(AuthService.arabicError(error));
     }
   }
