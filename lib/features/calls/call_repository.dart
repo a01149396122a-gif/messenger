@@ -9,6 +9,14 @@ import 'call_models.dart';
 ///
 /// الجداول محمية بـ RLS: طرفي المكالمة بس يقدروا يقرأوا، والمتصل هو اللي
 /// ينشئ الصف، وأي إشارة لازم تيجي من طرف في المكالمة.
+/// المدخل ده مخفي عندي؟ (اللي أنا طرف فيه بس هو اللي بيتشيّك)
+bool callHiddenForMe(Map<String, dynamic> row, String me) {
+  final Object? caller = row['caller_id'];
+  if (caller == me) return row['hidden_for_caller'] == true;
+  if (row['callee_id'] == me) return row['hidden_for_callee'] == true;
+  return false;
+}
+
 class CallRepository {
   CallRepository({SupabaseClient? db}) : _override = db;
 
@@ -225,9 +233,23 @@ class CallRepository {
         .or('caller_id.eq.$me,callee_id.eq.$me')
         .order('started_at', ascending: false)
         .range(offset, offset + limit - 1);
+    // الفلترة في السيرفر (RLS) هي الحكم؛ السطر ده احتياطي لو الـpolicy لسه
+    // ما اتنفّذتش على القاعدة. من غيره «حذفت» بيبان وهو لسه بيوصل.
     return (rows as List)
-        .map((row) => CallSession.fromMap(Map<String, dynamic>.from(row as Map)))
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .where((row) => !callHiddenForMe(row, me))
+        .map(CallSession.fromMap)
         .toList();
+  }
+
+  /// حذف مدخل من سجل المكالمات **عند صاحبه بس**.
+  ///
+  /// الصف واحد للطرفين، فالحذف المباشر بيمسحه عند الاتنين. الدالة بتعلّم
+  /// عمود الإخفاء بتاع المستخدم الحالي (`hidden_for_caller`/`hidden_for_callee`)،
+  /// والـRLS بتستثني المخفي من أي `select`.
+  Future<void> hideCallForMe(String callId) async {
+    if (callId.isEmpty) return;
+    await _db.rpc('hide_call_for_me', params: <String, dynamic>{'p_call': callId});
   }
 
   /// عدد المكالمات الفائتة في محادثة (اللي أنا المستقبل فيها).
