@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/oauth.dart';
@@ -253,6 +254,36 @@ class AuthService {
     // كاش الميديا وكاشات الرام (لينكات موقّعة، بلاطات الخلفية) ملك الحساب
     // اللي خرج: جهاز مشترك مايفضلش فيه صور حد تاني بعد الخروج.
     await _clearMediaCacheAfterSignOut(uid);
+    // **ومسح الجلسة من التخزين المحلي — مش بس من الرام.**
+    //
+    // العيب اللي الفحص لقاه: بعد الخروج + reload، التطبيق رجع «داخل»
+    // بتوكن أقدم من الخروج. `signOut` في المكتبة بيشيل الجلسة من الذاكرة،
+    // لكن أي كتابة متأخرة (تجديد توكن كان في الطريق، أو حدث auth وصل بعد
+    // الخروج) بترجّعها للتخزين — والـreload بيقراها ويدخل تاني.
+    // والـ`local` scope بيخلي التوكن ده **صالح على السيرفر**، فالمشكلة مش
+    // شكلية: جهاز مشترك يفضل داخل بعد ما صاحبه خرج.
+    await _clearPersistedSession();
+  }
+
+  /// بتمسح مفتاح جلسة Supabase من التخزين المحلي (SharedPreferences على
+  /// الموبايل وlocalStorage على الويب — نفس المخزن).
+  ///
+  /// بنمسح بالمفتاح الفعلي (`sb-<ref>-auth-token` ومشتقاته) بدل ما نعتمد
+  /// على المكتبة، لأن ده آخر خط دفاع: لو أي كتابة متأخرة رجّعت الجلسة،
+  /// المسح ده هو اللي بيمنعها من إنها تفضل.
+  Future<void> _clearPersistedSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final doomed = prefs
+          .getKeys()
+          .where((String k) => k.startsWith('sb-') && k.contains('auth-token'))
+          .toList(growable: false);
+      for (final String key in doomed) {
+        await prefs.remove(key);
+      }
+    } catch (_) {
+      // مفيش تخزين (اختبار/منصة مش مدعومة): الخروج نفسه نجح خلاص.
+    }
   }
 
   /// معرّف الحساب الحالي، أو null لو مفيش عميل/جلسة. مش بيرمي: الخروج
@@ -301,6 +332,7 @@ class AuthService {
       signingOutManually = false;
     }
     await _clearMediaCacheAfterSignOut(uid);
+    await _clearPersistedSession();
   }
 
   /// خروج من الأجهزة التانية بس: الجلسة على الجهاز ده بتفضل مفتوحة.
