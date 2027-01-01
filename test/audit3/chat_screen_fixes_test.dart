@@ -130,7 +130,7 @@ void main() {
     expect(find.textContaining('٦:٥٠'), findsWidgets);
   });
 
-  testWidgets('الكومبوزر على 320: الحقل مقروء والكاميرا في الشرائح',
+  testWidgets('الكومبوزر على 320: الحقل مقروء والكاميرا ظاهرة',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1.0;
@@ -174,9 +174,11 @@ void main() {
     final double fieldWidth = tester.getSize(find.byType(TextField)).width;
     expect(fieldWidth, greaterThan(80),
         reason: 'كان ~40dp فالنص بينزل حرف في سطر');
-    // الكاميرا في الكبسولة اتشالت على العرض الضيق (موجودة في شرائح
-    // المرفقات بنفس الفعل).
-    expect(find.byTooltip('كاميرا'), findsNothing);
+    // الكاميرا بقت ظاهرة على أي عرض: `chat_composer_bar.dart` بيقول
+    // «الكاميرا دايمًا ظاهرة، على أي عرض» — الاختفاء تحت عرض معيّن كان
+    // بيسيب زرار أساسي من غير بديل واضح. اللي بيمنع الرفع الغلط هو حارس
+    // الرفع نفسه، مش إخفاء الزرار.
+    expect(find.byTooltip('كاميرا'), findsOneWidget);
     expect(find.byTooltip('مرفقات'), findsOneWidget);
   });
 

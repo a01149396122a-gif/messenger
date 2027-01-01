@@ -145,8 +145,11 @@ void main() {
         reason: 'حالة باسم مش في صفحة التحديثات');
     expect(find.text('كريم'), findsOneWidget,
         reason: 'حالة كريم مش في صفحة التحديثات');
-    expect(find.text('حالة جديدة'), findsNWidgets(2),
-        reason: 'الصفوف مش مكتوب عليها «حالة جديدة»');
+    // كريم موجود في `mySeenIds` في الـfixture، فصفه «شوهدت» مش «حالة جديدة».
+    expect(find.text('حالة جديدة'), findsOneWidget,
+        reason: 'صف باسم مش مكتوب عليه «حالة جديدة»');
+    expect(find.text('شوهدت'), findsOneWidget,
+        reason: 'صف كريم المفروض «شوهدت» لأنه في mySeenIds');
   });
 
   testWidgets('الدوس على صف بيفتح عارض صاحبه', (WidgetTester tester) async {
@@ -168,7 +171,9 @@ void main() {
     await tester.tap(find.text('باسم'));
     await _openFrames(tester);
     await tester.tap(find.byIcon(Icons.more_vert_rounded));
-    await tester.pumpAndSettle();
+    // مش `pumpAndSettle`: العارض بيقدّم الحالة بمؤقت شغال، والانتظار الكامل
+    // بيقفل القايمة قبل ما نقيسها.
+    await _openFrames(tester);
 
     expect(find.text('كتم حالات صاحب الحالة'), findsOneWidget,
         reason: 'خيار الكتم مش موجود في عارض الحالة');
