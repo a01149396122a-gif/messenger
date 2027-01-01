@@ -1176,9 +1176,9 @@ class FakeRepository implements ChatRepository {
   /// false عشان يشوف مسار «ما نفّذش» بدل «تم».
   bool memberChangesApply = true;
 
-  Future<void> _patchMembers(
+  void _patchMembers(
     String chatId,
-    ChatMemberInfo Function(List<ChatMemberInfo>) update,
+    List<ChatMemberInfo> Function(List<ChatMemberInfo>) update,
   ) {
     final int i = _chats.indexWhere((ChatSummary c) => c.id == chatId);
     if (i < 0) return;
