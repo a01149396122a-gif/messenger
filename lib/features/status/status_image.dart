@@ -183,6 +183,20 @@ class _StatusImageState extends State<StatusImage> {
 double statusVideoVolume({required bool web, required bool muted}) =>
     (web || muted) ? 0.0 : 1.0;
 
+/// هل الفيديو يتشغّل مكتوم؟
+///
+/// على الويب بنبدأ مكتوم (المتصفح بيمنع الصوت قبل تفاعل)، والمستخدم بيفتحه
+/// بزرار السماعة في العارض — من غير الزرار ده مكانش فيه أي طريقة يسمع
+/// حالة فيديو على الويب. على أندرويد/آيفون الصوت شغال من الأول، والكتم
+/// بس لما المستخدم كاتم صاحب الحالة.
+@visibleForTesting
+bool statusVideoMuted({
+  required bool web,
+  required bool authorMuted,
+  required bool soundOn,
+}) =>
+    authorMuted || (web && !soundOn);
+
 class StatusVideo extends StatefulWidget {
   const StatusVideo({
     super.key,
@@ -308,11 +322,26 @@ class _StatusVideoState extends State<StatusVideo> {
   @override
   void didUpdateWidget(StatusVideo oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final controller = _controller;
+    if (controller == null) return;
+    // زرار السماعة بيغيّر الكتم بعد ما الفيديو اشتغل. الصوت كان بيتظبط مرة
+    // واحدة وقت التحميل، فالزرار كان هيبان شغال ومايعملش حاجة.
+    if (widget.muted != oldWidget.muted) {
+      unawaited(() async {
+        try {
+          await controller.setVolume(statusVideoVolume(
+            web: kIsWeb,
+            muted: widget.muted,
+          ));
+          if (!widget.muted) await controller.play();
+        } catch (_) {
+          // مشغل اتقفل في النص.
+        }
+      }());
+    }
     // الضغط الطويل في العارض بيوقف الحالة: الفيديو لازم يوقف معاها،
     // وإلا شريط التقدم بيقف والفيديو بيكمّل لحد آخره.
     if (oldWidget.play == widget.play) return;
-    final controller = _controller;
-    if (controller == null) return;
     unawaited(() async {
       try {
         if (widget.play) {

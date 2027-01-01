@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -95,6 +96,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   /// نسبة تنزيل الحالة اللي بتتحفظ (null = الحجم الكلي مش معروف).
   final ValueNotifier<double?> _saveProgress = ValueNotifier<double?>(null);
   bool _authorMuted = false;
+
+  /// صوت فيديو الحالة على الويب. بيبدأ مقفول لأن المتصفح بيمنع التشغيل
+  /// التلقائي بالصوت، والزرار في الهيدر بيفتحه — من غيره حالة الفيديو على
+  /// الويب كانت بتتفرج من غير صوت ومفيش أي طريقة تسمعها.
+  bool _soundOn = false;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -773,7 +779,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                 item: item,
                 key: ValueKey<String>(item.id),
                 paused: _paused,
-                muted: _authorMuted,
+                muted: statusVideoMuted(
+                  web: kIsWeb,
+                  authorMuted: _authorMuted,
+                  soundOn: _soundOn,
+                ),
                 onVideoDuration: (duration) =>
                     _applyVideoDuration(item.id, duration),
               ),
@@ -813,6 +823,15 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                               onMute: _isMine ? null : _toggleMute,
                               onReport: _isMine ? null : _report,
                               muted: _authorMuted,
+                              // زرار السماعة: فيديو على الويب بس، ومش لما
+                              // المستخدم كاتم صاحب الحالة (الكتم ساعتها مقصود).
+                              onToggleSound: kIsWeb &&
+                                      item.isVideo &&
+                                      !_authorMuted
+                                  ? () =>
+                                      setState(() => _soundOn = !_soundOn)
+                                  : null,
+                              soundOn: _soundOn,
                             ),
                           ],
                         ),
@@ -1130,6 +1149,8 @@ class _Header extends StatelessWidget {
     required this.onMute,
     required this.onReport,
     required this.muted,
+    this.onToggleSound,
+    this.soundOn = false,
   });
 
   final StatusGroup group;
@@ -1144,6 +1165,10 @@ class _Header extends StatelessWidget {
   final VoidCallback? onMute;
   final VoidCallback? onReport;
   final bool muted;
+
+  /// زرار الصوت: null = مش موجود (أندرويد، أو الحالة مش فيديو، أو كتم مقصود).
+  final VoidCallback? onToggleSound;
+  final bool soundOn;
 
   @override
   Widget build(BuildContext context) {
@@ -1236,6 +1261,24 @@ class _Header extends StatelessWidget {
                 ],
               ),
             ),
+            if (onToggleSound != null) ...<Widget>[
+              SizedBox(
+                width: Sizes.touchTargetMin,
+                height: Sizes.touchTargetMin,
+                child: IconButton(
+                  key: const Key('status-sound-toggle'),
+                  tooltip: soundOn ? 'كتم صوت الحالة' : 'تشغيل صوت الحالة',
+                  onPressed: onToggleSound,
+                  icon: Icon(
+                    soundOn
+                        ? Icons.volume_up_rounded
+                        : Icons.volume_off_rounded,
+                    color: context.colors.onMedia,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.u8),
+            ],
             if (isMine && onDelete != null) ...<Widget>[
               // مساحة اللمس على التوكن؛ الأيقونة نفسها مش بتكبر.
               SizedBox(
