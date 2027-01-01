@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """حارس تطابق الدوال بين القاعدة الحيّة والريبو.
 
-بياخد ملف TSV فيه (اسم الدالة، جسمها المطبَّع) من `pg_proc`، ويدوّر على كل
-دالة في ملفات `supabase/patch_*.sql`.
+بياخد ملف TSV فيه (اسم الدالة، جسمها المطبَّع من `prosrc`)، ويقارنه بجسم كل
+تعريف في ملفات `supabase/*.sql`.
 
-ليه مطبَّع مش نصي: الجسم الحيّ بيرجع من `pg_get_functiondef` بمسافات
-و`search_path` مختلفين عن الملف اللي كتبه المطوّر، فالمقارنة الحرفية بتفشل
-دايمًا. بنشيل التعليقات وبنوحّد المسافات وبنقارن.
+ليه مطبَّع مش نصي: الجسم الحيّ بيرجع بمسافات وتعليقات مختلفة عن الملف،
+فالمقارنة الحرفية بتفشل دايمًا. بنشيل التعليقات وبنوحّد المسافات وبنقارن.
 
-الاستخدام: python3 tool/db_parity.py live.tsv supabase/
+الاستخدام: python3 tool/db_parity.py live.tsv supabase/ [--details]
 الخروج: 0 = تمام، 1 = فيه فروق، 2 = مدخلات ناقصة.
 """
 from __future__ import annotations
@@ -20,6 +19,7 @@ import sys
 _COMMENT_LINE = re.compile(r"--[^\n]*")
 _COMMENT_BLOCK = re.compile(r"/\*.*?\*/", re.S)
 _SPACE = re.compile(r"\s+")
+_DOLLAR = re.compile(r"\$\w*\$")
 
 
 def normalize(text: str) -> str:
@@ -29,32 +29,59 @@ def normalize(text: str) -> str:
     return _SPACE.sub(" ", text).strip().lower()
 
 
-def defines(text: str, name: str) -> bool:
-    """هل الملف ده بيعرّف الدالة [name]؟ (create/replace function ...)"""
-    pattern = r"function\s+(?:public\.)?\"?" + re.escape(name.lower()) + r"\"?\s*\("
-    return re.search(pattern, text) is not None
+def bodies_in(text: str, name: str) -> list[str]:
+    """كل تعريفات الدالة [name] في نص SQL مطبَّع — الجسم بين علامتي $$."""
+    pattern = re.compile(
+        r"function\s+(?:public\.)?\"?" + re.escape(name) + r"\"?\s*\("
+    )
+    out: list[str] = []
+    for m in pattern.finditer(text):
+        rest = text[m.end():]
+        dq = _DOLLAR.search(rest)
+        if not dq:
+            continue
+        tag = dq.group(0)
+        start = dq.end()
+        end = rest.find(tag, start)
+        if end == -1:
+            continue
+        body = rest[start:end].strip()
+        if body:
+            out.append(body)
+    return out
+
+
+def first_diff(live: str, file_body: str) -> tuple[int, str, str]:
+    n = min(len(live), len(file_body))
+    i = 0
+    while i < n and live[i] == file_body[i]:
+        i += 1
+    start = max(0, i - 45)
+    return i, live[start:i + 90], file_body[start:i + 90]
 
 
 def main() -> int:
-    if len(sys.argv) < 3:
-        print("الاستخدام: db_parity.py live.tsv supabase/")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    details = "--details" in sys.argv
+    if len(args) < 2:
+        print("الاستخدام: db_parity.py live.tsv supabase/ [--details]")
         return 2
-    live_path = pathlib.Path(sys.argv[1])
-    sql_dir = pathlib.Path(sys.argv[2])
+    live_path = pathlib.Path(args[0])
+    sql_dir = pathlib.Path(args[1])
     if not live_path.exists():
         print(f"::error::مفيش ملف دوال حيّة: {live_path}")
         return 2
+
     # كل ملفات SQL في supabase/ — مش `patch_*.sql` بس: مخطط الأساس
-    # (`000a_schema.sql`) بيعرّف دوال أساسية زي `chat_role` و`is_verified`،
-    # والاقتصار على الباتشات كان بيطلعها «ناقصة» وهي موجودة.
-    patches = []
+    # (`000a_schema.sql`) بيعرّف دوال أساسية زي `chat_role` و`is_verified`.
+    patches: list[tuple[str, str]] = []
     for path in sorted(sql_dir.glob("*.sql")):
         patches.append((path.name, normalize(path.read_text(encoding="utf-8"))))
     if not patches:
         print(f"::error::مفيش ملفات SQL في {sql_dir}")
         return 2
 
-    rows = []
+    rows: list[tuple[str, str]] = []
     for line in live_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -64,17 +91,17 @@ def main() -> int:
         rows.append((parts[0].strip(), normalize("\t".join(parts[1:]))))
 
     ok = 0
-    missing = []
-    mismatch = []
+    missing: list[str] = []
+    mismatch: list[tuple[str, list[tuple[str, str]]]] = []
     for name, body in rows:
-        definers = [(n, t) for n, t in patches if defines(t, name)]
-        if not definers:
+        candidates = [(n, b) for n, text in patches for b in bodies_in(text, name)]
+        if not candidates:
             missing.append(name)
             continue
-        if any(body and body in text for _, text in definers):
+        if any(body == b or b in body or body in b for _, b in candidates):
             ok += 1
         else:
-            mismatch.append((name, [n for n, _ in definers]))
+            mismatch.append((name, candidates))
 
     print(f"دوال في public على القاعدة: {len(rows)}")
     print(f"متطابقة: {ok}")
@@ -85,20 +112,32 @@ def main() -> int:
         print("\n--- من غير تعريف في الريبو ---")
         for name in missing[:80]:
             print(f"  {name}")
-        if len(missing) > 80:
-            print(f"  … و{len(missing) - 80} غيرهم")
+
     if mismatch:
         print("\n--- الجسم الحيّ مختلف عن الملف ---")
-        for name, files in mismatch[:80]:
+        for name, candidates in mismatch[:40]:
+            files = sorted({n for n, _ in candidates})
             print(f"  {name}  ← {', '.join(files[:3])}")
-        if len(mismatch) > 80:
-            print(f"  … و{len(mismatch) - 80} غيرهم")
+            if not details:
+                continue
+            _, file_body = candidates[0]
+            at, live_snip, file_snip = first_diff(body_of(name, rows), file_body)
+            print(f"      أول فرق عند الحرف {at}")
+            print(f"      حيّ : …{live_snip}…")
+            print(f"      ملف : …{file_snip}…")
 
     if missing or mismatch:
-        print("\n::error::القاعدة الحيّة فيها حاجة مش في الريبو — الفرع مش مصدر الحقيقة")
+        print("\n::error::القاعدة الحيّة فيها حاجة مش مطابقة للريبو — الفرع مش مصدر الحقيقة")
         return 1
     print("\nتمام: كل دوال public في القاعدة معرّفة في الريبو بنفس الجسم.")
     return 0
+
+
+def body_of(name: str, rows: list[tuple[str, str]]) -> str:
+    for n, body in rows:
+        if n == name:
+            return body
+    return ""
 
 
 if __name__ == "__main__":

@@ -9,7 +9,8 @@ on:
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
-  # مؤقت: `workflow_dispatch` عبر الـAPI بيشتغل بس لو الووركفلو موجود على
+  # **مؤقت — يتشال بعد الدمج في main.** `workflow_dispatch` عبر الـAPI
+  # بيشتغل بس لو الووركفلو موجود على
   # الفرع الافتراضي (`main`)، وإحنا على `audit/prod-readiness`. المسار ده
   # بيدي أول تشغيل حقيقي من غير دمج، ومحدود بملفات الحارس نفسه عشان
   # مايتحوّلش لـ«على كل push».
@@ -63,7 +64,7 @@ jobs:
           echo "دوال اتحادت: $(wc -l < /tmp/live.tsv)"
 
       - name: قارن بملفات supabase/patch_*.sql
-        run: python3 tool/db_parity.py /tmp/live.tsv supabase/
+        run: python3 tool/db_parity.py /tmp/live.tsv supabase/ --details
 
       - name: التقرير في ملخص التشغيل
         if: always()
