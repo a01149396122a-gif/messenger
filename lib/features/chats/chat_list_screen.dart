@@ -1910,6 +1910,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     final generation = ++_fullLoadGeneration;
     _fullLoadInFlight = true;
+    // النداء اللي بدأ ده بيلبّي أي طلب مستني: لو سيبنا العلم شغال،
+    // finally بتاع النداء ده هيعمل نداء تاني بعد ما الطلب اتنفّذ خلاص
+    // — نداءين على السيرفر لإعادة اتصال واحدة.
+    _fullLoadQueued = false;
     if (!silent && mounted) setState(() => _loading = true);
     try {
       // عند إعادة المزامنة نحافظ على عدد الصفحات المفتوحة.
