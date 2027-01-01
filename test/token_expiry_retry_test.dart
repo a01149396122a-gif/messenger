@@ -127,7 +127,33 @@ void main() {
         reason: 'الرسالة خرجت من الطابور بعد ما اتبعتت');
   });
 
-  test('رفض السيرفر العادي لسه بيستنى ساعة وبيتعدّ كرفض', () async {
+  // الرفض العابر (مش صلاحيات، مش توكن) لسه بيستنى ساعة وبيتعدّ كرفض.
+  // كان التست بيستخدم 42501 — وده بقى **رفض دائم** بقصد (`message_send_rejection`
+  // بيحوّله لرسالة «مش مسموح تبعت في المحادثة دي» من أول مرة، لأن إعادة
+  // المحاولة مستحيلة النجاح). فالتست بيقيس النوعين كل واحد بحالته.
+  test('رفض السيرفر العابر لسه بيستنى ساعة وبيتعدّ كرفض', () async {
+    resetOutbox();
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    repo.sendErrors['مرفوض'] = const PostgrestException(
+      message: 'internal error',
+      code: 'XX000',
+    );
+    await Outbox.instance.enqueue(item('c-reject', 'مرفوض'));
+
+    await OutboxFlusher.flush(repository: repo, uid: 'me');
+
+    final stored = (await Outbox.instance.all()).single;
+    expect(stored.rejections, 1);
+    expect(stored.failed, isFalse,
+        reason: 'رفض عابر مش نهائي: لسه بيتحاول، مش علامة فشل');
+    final wait = stored.nextAttemptAt!.difference(DateTime.now());
+    expect(wait, greaterThan(const Duration(minutes: 30)),
+        reason: 'الاستنيا الطويلة للرفض الحقيقي، مش للتوكن');
+  });
+
+  // 42501 = RLS: مش عضو / محظور / الحساب مش مفعّل. إعادة المحاولة بعد ساعة
+  // مستحيلة النجاح، فالعنصر بيتعلم دائم بسبب مفهوم للمستخدم من أول مرة.
+  test('رفض الصلاحيات 42501 بيتعلم دائم بسبب مفهوم من أول مرة', () async {
     resetOutbox();
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     repo.sendErrors['مرفوض'] = const PostgrestException(
@@ -139,9 +165,9 @@ void main() {
     await OutboxFlusher.flush(repository: repo, uid: 'me');
 
     final stored = (await Outbox.instance.all()).single;
-    expect(stored.rejections, 1);
-    final wait = stored.nextAttemptAt!.difference(DateTime.now());
-    expect(wait, greaterThan(const Duration(minutes: 30)),
-        reason: 'الاستنيا الطويلة للرفض الحقيقي، مش للتوكن');
+    expect(stored.failed, isTrue);
+    expect(stored.permanentError, isNotEmpty,
+        reason: 'الفشل الدائم لازم يقول للمستخدم السبب');
+    expect(stored.nextAttemptAt, isNull, reason: 'مفيش إعادة محاولة');
   });
 }

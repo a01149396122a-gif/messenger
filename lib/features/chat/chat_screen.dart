@@ -2026,8 +2026,12 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           continue;
         }
         if (!mounted) return;
-        _reconcileFailures.remove(id);
+        // العدّاد بيتصفّر **بس** لما الرسالة تتأكد فعلًا. قبل كده كان
+        // بيتصفّر مع كل رد، حتى لما السيرفر يقول «مفيش صف» — فالعدّاد
+        // عمره ما بيوصل ٣، والرسالة اللي ضاعت من الطابور تفضل بساعة
+        // «بتتبعت» للأبد بدل ما تتحول لعلامة فشل بزر «حاول تاني».
         if (confirmed != null) {
+          _reconcileFailures.remove(id);
           setState(() {
             _put(confirmed!);
             _outgoing.removeWhere((e) => e.clientMsgId == id);

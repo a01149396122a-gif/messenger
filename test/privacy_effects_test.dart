@@ -314,6 +314,9 @@ void main() {
         }
       }
       readers.sort();
+      // `patch_190` بيذكره في سطر توثيق (سجل الهجرات)، و`patch_195` بيقراه
+      // في دالة قراءة إعدادات — الاتنين مش بيكتبوا على محادثات موجودة.
+      // القايمة بتكبر بالاسم مع سبب، مش بتتوسّع لماتشر عام.
       expect(
           readers,
           <String>[
@@ -321,8 +324,20 @@ void main() {
             'patch_132_default_disappearing_ROLLBACK.sql',
             'patch_138_privacy_default_disappearing_grant.sql',
             'patch_138_privacy_default_disappearing_grant_ROLLBACK.sql',
+            'patch_190_schema_migrations.sql',
+            'patch_195_live_functions_boot.sql',
           ],
           reason: 'أي ملف تاني بيلمس الافتراضي = احتمال تطبيقه على محادثات موجودة');
+
+      // الملفين الجداد مالهمش أي كتابة على المحادثات: 190 توثيق و195 قراءة.
+      for (final String extra in <String>[
+        'patch_190_schema_migrations.sql',
+        'patch_195_live_functions_boot.sql',
+      ]) {
+        final String body = _sql(extra).toLowerCase();
+        expect(body.contains('update public.chats'), isFalse,
+            reason: '$extra بيكتب على المحادثات — الافتراضي هيتطبق على الموجود');
+      }
 
       final String sql = _sql('patch_132_default_disappearing.sql');
       // تريجر الإدخال بس: مفيش update ولا after update.
