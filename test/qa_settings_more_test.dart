@@ -265,8 +265,8 @@ void main() {
 
     // الصف بيفتح «إعدادات تحديث التطبيق» — الفحص بقى جوّاها.
     expect(find.byType(UpdateSettingsScreen), findsOneWidget);
-    expect(find.text('تحديث رسايل تلقائيًا'), findsOneWidget);
-    expect(find.text('تحديث رسايل متوفر'), findsOneWidget);
+    expect(find.text('تحديث Kokly تلقائيًا'), findsOneWidget);
+    expect(find.text('تحديث Kokly متوفر'), findsOneWidget);
 
     // والفحص من جوه الشاشة ما بيعلّقش.
     final Finder check = find.text('التحقق من التحديثات');

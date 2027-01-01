@@ -86,7 +86,7 @@ class KeepAliveService {
       if (await FlutterForegroundTask.isRunningService) return true;
       final result = await FlutterForegroundTask.startService(
         serviceId: _serviceId,
-        notificationTitle: 'رسايل شغال في الخلفية',
+        notificationTitle: 'Kokly شغال في الخلفية',
         notificationText: 'بيستقبل الرسايل الجديدة',
         notificationInitialRoute: '/',
         callback: keepAliveStartCallback,

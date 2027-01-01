@@ -101,7 +101,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('مكالمة صوتية'));
     await tester.pumpAndSettle();
-    expect(find.text('مفيش حد على رسايل بالرقم ده'), findsOneWidget);
+    expect(find.text('مفيش حد على Kokly بالرقم ده'), findsOneWidget);
   });
 
   testWidgets('C5 من غير صاحب حساب مفيش زرار «رسالة» بلا شاشة',

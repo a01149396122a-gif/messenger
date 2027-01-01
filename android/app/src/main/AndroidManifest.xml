@@ -52,7 +52,7 @@
          عشان WebRTC يختار المسار الصح. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <application
-        android:label="رسايل"
+        android:label="Kokly"
         android:name="${applicationName}"
         android:allowBackup="false"
         android:fullBackupContent="false"
@@ -93,7 +93,7 @@
                  مرة من الـactivity ومرة من الـalias. الأيقونة بتتبدّل
                  بتفعيل alias وتعطيل التاني، فالأكشن لازم يكون في مكان
                  واحد بس. -->
-            <!-- «شارك مع رسايل» من أي تطبيق تاني: نص/لينك، صورة، أو ملف. -->
+            <!-- «شارك مع Kokly» من أي تطبيق تاني: نص/لينك، صورة، أو ملف. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -155,7 +155,7 @@
             </intent-filter>
         </activity>
         <!-- استقبال حزمة ملصقات من تطبيق ملصقات تاني.
-             الفلتر الأول هو اللي بيخلّي «رسايل» تظهر في نفس القائمة
+             الفلتر الأول هو اللي بيخلّي «Kokly» تظهر في نفس القائمة
              اللي فيها واتساب وواتساب للأعمال وStickerConv:
              تطبيقات الملصقات بتعمل queryIntentActivities على الأكشن ده
              وبتعرض كل تطبيق مسجّل عليه.
@@ -173,7 +173,7 @@
             android:exported="true"
             android:launchMode="standard"
             android:excludeFromRecents="true"
-            android:label="رسايل"
+            android:label="Kokly"
             android:theme="@style/Theme.Rasayel.StickerImport"
             android:configChanges="orientation|keyboardHidden|screenSize|locale|layoutDirection">
             <intent-filter>

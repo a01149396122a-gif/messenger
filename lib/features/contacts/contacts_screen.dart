@@ -1024,7 +1024,7 @@ class _ContactRow extends StatelessWidget {
                 ],
               ),
             ),
-            // شارة «رسايل»: بتفرّق الجهة اللي عندها حساب من غيرها من غير
+            // شارة «Kokly»: بتفرّق الجهة اللي عندها حساب من غيرها من غير
             // ما تغيّر ارتفاع الصف.
             if (onApp)
               Container(
@@ -1038,7 +1038,7 @@ class _ContactRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(Radii.pill),
                 ),
                 child: Text(
-                  'رسايل',
+                  'Kokly',
                   style: context.texts.labelSmall
                       ?.copyWith(color: context.colors.primary),
                 ),

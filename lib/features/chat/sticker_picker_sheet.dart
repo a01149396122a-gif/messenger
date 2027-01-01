@@ -1862,7 +1862,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       icon: Icons.emoji_emotions_outlined,
       title: 'مفيش ملصقات لسه',
       description: 'من أي تطبيق ملصقات: اضغط «إضافة» هناك واختار '
-          '«رسايل» من القائمة. أو اضغط «استيراد» وهات '
+          '«Kokly» من القائمة. أو اضغط «استيراد» وهات '
           'صور من جهازك. الملصقات اللي بتبعتها بتفضل معاك على كل أجهزتك.',
       actionLabel: 'استيراد ملصقات',
       onAction: _importing ? null : _import,

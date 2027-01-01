@@ -469,7 +469,7 @@ class AppLockService {
       if (kIsWeb) return UnlockResult.unavailable;
       try {
         ok = await _localAuth.authenticate(
-          localizedReason: 'افتح رسايل ببصمة إيدك',
+          localizedReason: 'افتح Kokly ببصمة إيدك',
           options: const AuthenticationOptions(
             biometricOnly: true,
             stickyAuth: true,

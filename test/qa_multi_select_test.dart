@@ -160,8 +160,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إلغاء التحديد'));
     await tester.pumpAndSettle();
-    // اسم التطبيق في الهيدر بقى «رسايل» (كان «رسايل»).
-    expect(find.text('رسايل'), findsOneWidget);
+    // اسم التطبيق في الهيدر بقى «Kokly» (كان «رسايل»).
+    expect(find.text('Kokly'), findsOneWidget);
     expect(find.text('سارة'), findsOneWidget);
     expect(find.byTooltip('أرشفة'), findsNothing);
   });

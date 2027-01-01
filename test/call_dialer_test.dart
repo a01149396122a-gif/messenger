@@ -121,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked, '15');
     // مفيش مطابقة: رسالة واضحة بدل ما الزرار يعمل حاجة في صمت.
-    expect(find.text('مفيش حد على رسايل بالرقم ده'), findsOneWidget);
+    expect(find.text('مفيش حد على Kokly بالرقم ده'), findsOneWidget);
   });
 
   testWidgets('مخزن المفضلة بيفوّر ويشيل', (WidgetTester tester) async {

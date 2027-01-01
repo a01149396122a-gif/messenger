@@ -38,7 +38,7 @@ void main() {
     lock.lockNow();
     await pumpLock(tester);
 
-    expect(find.text('رسايل مقفول'), findsOneWidget);
+    expect(find.text('Kokly مقفول'), findsOneWidget);
     expect(find.text('نسيت الرقم السري؟'), findsOneWidget);
     // مفيش حقل نص مكشوف للرقم السري: الأرقام بتتلمس من اللوحة.
     expect(find.byType(TextField), findsNothing);
@@ -105,13 +105,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('رسايل مقفول'), findsOneWidget);
+    expect(find.text('Kokly مقفول'), findsOneWidget);
     expect(find.text('محتوى المحادثات'), findsOneWidget,
         reason: 'المحتوى بيفضل في الشجرة (حالته محفوظة) بس متغطي');
 
     await lock.unlockWithPin('4821');
     await tester.pumpAndSettle();
-    expect(find.text('رسايل مقفول'), findsNothing);
+    expect(find.text('Kokly مقفول'), findsNothing);
     expect(find.text('محتوى المحادثات'), findsOneWidget);
   });
 }

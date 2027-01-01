@@ -130,7 +130,7 @@ class _NotificationsSettingsScreenState
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('افتح إشعارات رسايل من إعدادات الجهاز.')));
+            content: Text('افتح إشعارات Kokly من إعدادات الجهاز.')));
     }
     if (mounted) await _loadPermission();
   }

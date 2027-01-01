@@ -414,7 +414,7 @@ mixin _ChatBoot on _ChatBootBase {
     }
     if (kIsWeb) {
       // لصق صورة (Ctrl+V) أو سحب ملف على المحادثة: نفس مسار الملف الجاي
-      // من «شارك مع رسايل» — معاينة، تعليق، وبعدها إرسال.
+      // من «شارك مع Kokly» — معاينة، تعليق، وبعدها إرسال.
       final intake = web_intake.WebFileIntake.instance;
       _webFiles = intake.files.listen(
         (PickedMedia media) => unawaited(_stageIncomingShare(media)),
