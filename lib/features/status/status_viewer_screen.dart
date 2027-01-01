@@ -311,12 +311,14 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     }
     _markIfNeeded();
     _refreshMuteState();
-    // الصورة بس هي اللي بنستنى أول فريم بتاعها: الفيديو ليه مدة معروفة
-    // والمشغل بيبلّغ عنها، وتستات المدة بتفتح العارض من غير مشغل فلو
-    // استنينا إشارة جاهزية الفيديو المؤقت كان ما بدأش خالص.
-    final waitsForFirstFrame =
-        _item.isImage && (_item.mediaPath ?? '').isNotEmpty;
-    _mediaReady = !waitsForFirstFrame;
+    // بنستنى الميديا تبقى جاهزة قبل ما العدّاد يمشي — صورة أو فيديو.
+    // الفيديو كان بيبدأ مؤقته وهو لسه بيفتح، فالمستخدم بيخسر أول ثانية أو
+    // اتنين من الفيديو (أو بيشوف سبينر والعدّاد بيمشي). إشارة الجاهزية
+    // بتيجي من `StatusVideo.onReady` بعد ما المشغل يتفتح، أو لما يفشل —
+    // عشان العارض ما يعلّقش لو الفيديو مش هيفتح.
+    final waitsForMedia =
+        (_item.isImage || _item.isVideo) && (_item.mediaPath ?? '').isNotEmpty;
+    _mediaReady = !waitsForMedia;
     _progress
       ..stop()
       ..duration = _itemDuration
@@ -953,6 +955,7 @@ class _StatusCanvas extends StatelessWidget {
           play: !paused,
           muted: muted,
           onDuration: onVideoDuration,
+          onReady: onMediaReady,
         ),
       );
     }

@@ -336,6 +336,9 @@ class _StatusVideoState extends State<StatusVideo> {
     } catch (_) {
       await controller.dispose();
       if (mounted) setState(() => _failed = true);
+      // فشل الفتح = خلاص مفيش حاجة بنستناها: العارض لازم يبدأ مؤقته ويعرض
+      // رسالة الخطأ، مش يفضل واقف على سبينر للأبد.
+      widget.onReady?.call();
     }
   }
 
