@@ -105,7 +105,9 @@ void main() {
     // «الدردشات» موجودة كمان في التبويب السفلي، فبنتأكد من وجودها
     // على الأقل (عنوان القسم) مش من عددها.
     expect(find.text('الدردشات'), findsWidgets);
-    expect(find.text('سارة'), findsOneWidget);
+    // «سارة» بتظهر مرتين: صف الدردشة، وصف رسالة جوه قسم «رسايل فيها» بيحمل
+    // اسم الدردشة نفسه — الاتنين صح.
+    expect(find.text('سارة'), findsWidgets);
     expect(find.text('منى'), findsNothing);
     expect(tester.takeException(), isNull);
 
