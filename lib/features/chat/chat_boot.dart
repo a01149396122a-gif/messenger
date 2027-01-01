@@ -314,6 +314,11 @@ void _pruneSignedUrls();
 void _put(ChatMessage message);
 Future<void> _refreshCeilings();
 Future<void> _refreshChatRow();
+
+/// الهيدر بيقرا من صف المحادثة (`_liveChat`) مش من الميتا: اسم المجموعة
+/// والصورة مش في `ChatMeta`. رسالة نظام معناها حاجة في المجموعة اتغيّرت،
+/// فنقرا الصف كامل — مش الميتا بس.
+Future<void> _refreshLiveChat();
 Future<void> _refreshPresence();
 void _repairMissingMedia(Iterable<ChatMessage> messages);
 Future<void> _restoreDraft();
@@ -1049,6 +1054,10 @@ mixin _ChatBoot on _ChatBootBase {
         // «من يقدر يبعت»). بنقرا الإعداد تاني بدل ما نستنى إعادة فتح الشات.
         if (incoming.any((m) => m.type == 'system')) {
           unawaited(_refreshChatRow());
+          // **اسم المجموعة مش في `ChatMeta`.** تغيير الاسم بيوصل كرسالة
+          // نظام، و`_refreshChatRow` بيحدّث الإعدادات والعدد بس — فالهيدر
+          // كان بيفضل على الاسم القديم لحد ما الشات يتقفل ويتفتح.
+          unawaited(_refreshLiveChat());
           // «خرجت/اتشلت» بيوصل كرسالة نظام كمان: بنسأل العضوية هنا بدل ما
           // نستنى إعادة فتح الشات.
           unawaited(_verifyMembership());

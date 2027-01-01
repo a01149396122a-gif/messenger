@@ -537,6 +537,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   /// قراءة الصف بعد إشارة التغيير. الفشل صامت: الهيدر يفضل على آخر نسخة
   /// معروفة بدل ما الشاشة ترمي أو تعرض خطأ لتحديث هيدر.
+  @override
   Future<void> _refreshLiveChat() async {
     try {
       final ChatSummary? fresh = await widget.repository.loadChat(widget.chat.id);
