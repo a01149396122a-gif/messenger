@@ -1578,14 +1578,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بيرجّع ٢ من ٩، والمحادثة المؤرشفة مكانتش بتتلاقى بالاسم خالص.
   ///
   /// المقفولة والمحظورة لسه مستبعدة: دي حجب، مش فلتر عرض.
-  List<ChatSummary> _searchPool(List<ChatSummary> chats) {
+  /// تطبيع عربي للبحث في القايمة — نفس قاعدة باقي البحث في التطبيق:
+  /// تشكيل، أ/إ/آ ← ا، ى ← ي، ة ← ه.
+  static String _normSearch(String input) {
+    var t = input.trim().toLowerCase();
+    t = t.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
+    return t
+        .replaceAll(RegExp('[أإآٱ]'), 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه');
+  }
+
+  /// المحادثات اللي داخلة في نتايج البحث.
+  ///
+  /// **الفلترة بالنص كانت ناقصة:** الدالة كانت بتشيل المحادثات المقفولة
+  /// والمحظوظة وبس، ومابتلمسش كلمة البحث خالص — فكتابة أي حاجة كانت
+  /// بترجّع **كل** المحادثات، والحالة الفاضية («مفيش نتايج») عمرها ما كانت
+  /// بتظهر. الفلترة بقت هنا: الاسم أو آخر رسالة.
+  List<ChatSummary> _searchPool(List<ChatSummary> chats, String query) {
+    final String q = _normSearch(query);
     return chats.where((ChatSummary c) {
       if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
-      if (c.isGroup || _blocked.isEmpty) return true;
-      for (final id in c.memberIds) {
-        if (id != widget.me.id && _blocked.contains(id)) return false;
+      if (!c.isGroup && _blocked.isNotEmpty) {
+        for (final id in c.memberIds) {
+          if (id != widget.me.id && _blocked.contains(id)) return false;
+        }
       }
-      return true;
+      if (q.isEmpty) return true;
+      return _normSearch(c.title).contains(q) ||
+          _normSearch(c.lastMessageText).contains(q);
     }).toList();
   }
 
@@ -4440,7 +4461,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// شاشة نتايج البحث (ك-٣): أقسام بعناوين صغيرة رمادية — «الدردشات»
   /// الأول، وبعدها «المجموعات المشتركة»، وبعدهم الرسايل اللي فيها الكلمة.
   Widget _buildSearchResults(List<ChatSummary> chats, String query) {
-    final List<ChatSummary> matches = _searchPool(chats);
+    final List<ChatSummary> matches = _searchPool(chats, query);
     final List<ChatSummary> direct = <ChatSummary>[
       for (final ChatSummary c in matches)
         if (!c.isGroup) c,
@@ -4471,14 +4492,29 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         );
       }
-      return ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+      // الحالة الفاضية لازم تبان على أي شاشة.
+      //
+      // قبل كده كانت `ListView` فيها الفلاتر + مسافة = ١٦٪ من الشاشة قبل
+      // نص «مفيش نتايج». على شاشة قصيرة (أو في تست بـ٨٠٠px) النص كان
+      // بيتزحلق تحت الحد فالـListView ما بيبنيهوش أصلًا — المستخدم يشوف
+      // شاشة فاضية من غير أي رسالة ولا طريق خروج. `Column` + `Expanded`
+      // بيخلّي النص في النص بالظبط مهما كان الارتفاع.
+      return Column(
         children: <Widget>[
           // الفلاتر ظاهرة هنا كمان: مفيش نتايج خالص هو بالظبط الوقت اللي
           // المستخدم محتاج يغيّر الفلتر فيه.
           ..._buildHitSection(),
-          SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
-          ChatSearchEmpty(onClear: _clearSearchText),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                  top: MediaQuery.sizeOf(context).height * 0.08,
+                ),
+                child: ChatSearchEmpty(onClear: _clearSearchText),
+              ),
+            ),
+          ),
         ],
       );
     }
