@@ -172,6 +172,43 @@ void main() {
     expect(crop.bottom, lessThanOrEqualTo(image.height));
   });
 
+  // على الويب مفيش `File`: المتصفح بيرجّع بايتات بس. قبل كده «إنشاء ملصق
+  // من صورة» كان بيقف على «مش قادر أجهّز الصورة» لأن المحرّر بياخد ملف.
+  testWidgets('إنشاء ملصق من بايتات (الويب) بيفكّ الصورة ويسمح بالحفظ',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final Uint8List png = File('test/fixtures/pink.png').readAsBytesSync();
+    final _FakeSink sink = _FakeSink();
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: StickerEditorScreen(
+        bytes: png,
+        sink: sink,
+        ownerId: 'u1',
+        store: _FakeStore(<StickerPack>[]),
+        imageConverter: (_) async => _webpWithSize(4096),
+      ),
+    ));
+    final Finder saveButton =
+        find.byKey(const ValueKey<String>('sticker-save'));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+      final dynamic w = tester.widget(saveButton);
+      if (w.onPressed != null) break;
+    }
+    final dynamic finalW = tester.widget(saveButton);
+    expect(finalW.onPressed, isNotNull,
+        reason: 'المحرّر ما فكّش الصورة من البايتات');
+    expect(find.text('مش قادر أقرا الصورة دي.'), findsNothing);
+  });
+
   testWidgets('لو WebP مش هينزل تحت الحد بتظهر رسالة قبل الإنشاء',
       (tester) async {
     final _FakeSink sink = _FakeSink();

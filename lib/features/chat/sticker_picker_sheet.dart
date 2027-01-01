@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
@@ -466,7 +467,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       }
       if (!mounted || picked == null) return;
       final File? file = picked.localFile;
-      if (file == null) {
+      // على الويب مفيش ملف على الجهاز: الصورة بتوصل بايتات بس، والمحرّر
+      // بياخد البايتات بدل الملف.
+      final Uint8List? bytes = picked.bytes;
+      if (file == null && bytes == null) {
         if (mounted) setState(() => _error = 'مش قادر أجهّز الصورة');
         return;
       }
@@ -474,6 +478,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           .push<CreatedSticker>(AppPageRoute<CreatedSticker>(
         builder: (_) => StickerEditorScreen(
           image: file,
+          bytes: bytes,
           sink: widget.sink,
           ownerId: widget.ownerId,
           store: widget.store,
