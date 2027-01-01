@@ -212,7 +212,8 @@ void main() {
       // شكل قديم قبل توحيد ألوان الاقتباس مع الاسم.
       final quoteCard = find.byType(ChatReplyQuote).first;
       expect(find.byType(ChatReplyQuote), findsAtLeastNWidgets(1));
-      final quoteColor = tester.element(quoteCard).colors.quoteOutBar;
+      final quoteColor =
+          AppChatColors.of(tester.element(quoteCard)).quoteOutBar;
       // العرض من التوكن Space.u4 (4dp) — مقاس من لقطة المستخدم:
       // الشريط 11px على 1080 = 4.2dp. كان 3dp.
       final bar = find.descendant(
