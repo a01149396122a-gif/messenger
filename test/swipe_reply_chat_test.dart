@@ -64,7 +64,9 @@ Future<void> _swipe(WidgetTester tester, double dx) async {
   await tester.pumpAndSettle();
 }
 
-Finder get _banner => find.textContaining('رد على');
+// كارت الرد في الكومبوزر بقى يعرض اسم صاحب الرسالة لوحده (مفيش «رد على»
+// مكتوبة)، فالعلامة الموثوقة هي زرار إلغاء الرد اللي جواه.
+Finder get _banner => find.byTooltip('إلغاء الرد');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -88,7 +90,8 @@ void main() {
     await _open(tester);
     await _swipe(tester, -(trigger + 1));
     expect(_banner, findsOneWidget);
-    expect(find.text('رد على سارة'), findsOneWidget);
+    expect(find.text('سارة'), findsWidgets,
+        reason: 'كارت الرد بيقول اسم صاحب الرسالة');
     expect(find.text('أهلاً بيك'), findsWidgets);
   });
 

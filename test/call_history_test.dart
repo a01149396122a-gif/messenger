@@ -189,8 +189,10 @@ void main() {
     );
     expect(find.byIcon(Icons.call_received), findsOneWidget);
     expect(find.byIcon(Icons.call_made), findsNWidgets(2));
-    // الفونت بيسيب relayout callback مجدول؛ من غير فريمات أخيرة بيتنفّذ
-    // بعد ما الشجرة تتقفل والتست بيفشل بـ«animation is still running».
+    // الفونت بيسيب relayout callback مجدول. بنفصل الشجرة **جوه** التست
+    // وبنسيب الفريمات تتنفّذ، وإلا الـcallback بيشتغل بعد ما الـbinding
+    // بيقفل الشجرة والتست بيفشل بـ«animation is still running».
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
 
