@@ -535,7 +535,18 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   Future<void> _refreshLiveChat() async {
     try {
       final ChatSummary? fresh = await widget.repository.loadChat(widget.chat.id);
-      if (!mounted || fresh == null) return;
+      if (!mounted) return;
+      if (fresh == null) {
+        // **مش عضو خلاص** (اتشلت من المجموعة): الصف اختفى من السيرفر.
+        // القايمة كانت بتشيله، بس الشات المفتوح كان بيفضل معروض — يعني
+        // المطرود بيفضل شايف رسايل جروب مش بتاعه. بنقفل الشاشة ونقول
+        // السبب بدل ما نسيبها.
+        // نفس علم المغادرة: الكومبوزر بيتقفل والعدد يتصحّح.
+        setState(() => _leftGroup = true);
+        _toast('مش عضو في الجروب ده');
+        _closeAfterLeave();
+        return;
+      }
       setState(() => _liveChat = fresh);
     } catch (_) {
       // شبكة وقعت لحظة: الإشارة الجاية هتعيد المحاولة.
