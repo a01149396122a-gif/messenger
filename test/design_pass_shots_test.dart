@@ -382,22 +382,31 @@ void main() {
         ),
     // بديل لقطات الشريط اللي اتشالت: نفس التلات أوضاع (عادي/فاضي/خطأ)
     // على المدخل الحقيقي — `StatusPage` في تاب «التحديثات».
+    // `Scaffold` حواليها: `StatusPage` جسم شاشة مش شاشة، و`ListTile` جواها
+    // بيرمي «No Material widget found» من غير Material في الشجرة (اتشافت
+    // في التوليد 53181225078 — dp_status_page 320/360 فشلوا بيه).
     // `now` مثبّت عشان التجميع (جديد/متشاف) ما يتغيّرش مع تاريخ التشغيل:
     // الحالات في `_feed()` متأرخة ٢٠٢٦-١٢-٢٠، ومن غير التثبيت بتبقى منتهية.
-    'dp_status_page': () => StatusPage(
-          repository: FakeStatusRepository(feed: _feed()),
-          me: _me,
-          now: () => DateTime(2026, 12, 20, 21),
+    'dp_status_page': () => Scaffold(
+          body: StatusPage(
+            repository: FakeStatusRepository(feed: _feed()),
+            me: _me,
+            now: () => DateTime(2026, 12, 20, 21),
+          ),
         ),
-    'dp_status_page_empty': () => StatusPage(
-          repository: FakeStatusRepository(),
-          me: _me,
-          now: () => DateTime(2026, 12, 20, 21),
+    'dp_status_page_empty': () => Scaffold(
+          body: StatusPage(
+            repository: FakeStatusRepository(),
+            me: _me,
+            now: () => DateTime(2026, 12, 20, 21),
+          ),
         ),
-    'dp_status_page_error': () => StatusPage(
-          repository: FakeStatusRepository()..loadError = StateError('offline'),
-          me: _me,
-          now: () => DateTime(2026, 12, 20, 21),
+    'dp_status_page_error': () => Scaffold(
+          body: StatusPage(
+            repository: FakeStatusRepository()..loadError = StateError('offline'),
+            me: _me,
+            now: () => DateTime(2026, 12, 20, 21),
+          ),
         ),
     // **متشال بقصد (٢٠٢٦-٠١-٠١):** `dp_status` · `dp_status_empty` ·
     // `dp_status_error` كانوا بيصوّروا `StatusTray`، والمكوّن ده **مش
