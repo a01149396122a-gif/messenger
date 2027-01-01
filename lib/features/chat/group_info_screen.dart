@@ -17,6 +17,7 @@ import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
 import '../../data/saved_chat.dart';
 import '../../data/user_realtime.dart';
+import 'member_action_verification.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
@@ -1037,10 +1038,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         });
       }
       final bool applied = after != null &&
-          (action == 'remove'
-              ? !after.members.any((m) => m.userId == member.userId)
-              : after.members.any(
-                  (m) => m.userId == member.userId && m.role == newRole));
+          memberActionApplied(
+            action: action,
+            userId: member.userId,
+            members: after.members,
+            newRole: newRole,
+          );
       if (!applied) throw const MemberActionNotApplied();
       // مش بنستنى الكتابة على الديسك: تحديث الكاش مش جزء من العملية،
       // والمستخدم مش لازم يستنى الـisolate عشان يشوف «تم».
