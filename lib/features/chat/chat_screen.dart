@@ -2287,7 +2287,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         Space.u8,
       ),
       child: Text(
-        'لم يتم العثور على رسائل',
+        ChatSearchFilter.emptyText(_searchType),
         key: const Key('chat-search-empty'),
         textAlign: TextAlign.center,
         style: context.texts.bodyMedium?.copyWith(

@@ -221,8 +221,8 @@ class ChatSearchFilters extends StatelessWidget {
             'text': 'نص',
             'image': 'صور',
             'video': 'فيديو',
-            'file': 'ملفات',
             'voice': 'صوت',
+            'file': 'ملفات',
             // «روابط» مش نوع رسالة في الموديل — الرسالة اللي فيها URL هي
             // رسالة نصية. الفلتر بيمسك اللي جوّه لينكات، زي واتساب.
             'link': 'روابط',
@@ -285,6 +285,28 @@ class ChatSearchFilter {
   /// هل الرسالة فيها رابط؟ (مش نوع رسالة، نوع محتوى.)
   static bool hasLink(ChatMessage m) =>
       !m.isDeleted && _linkPattern.hasMatch(m.content);
+
+  /// سطر «مفيش حاجة» لكل شريحة. الشريحة اللي المستخدم مختارها هي اللي بتقول
+  /// السبب: «لم يتم العثور على رسائل» على شريحة «روابط» مش بتقول للمستخدم
+  /// إنه كان بيدوّر في الروابط بس.
+  static String emptyText(String? type) {
+    switch (type) {
+      case 'text':
+        return 'مفيش رسائل نصية';
+      case 'image':
+        return 'مفيش صور';
+      case 'video':
+        return 'مفيش فيديوهات';
+      case 'voice':
+        return 'مفيش رسائل صوتية';
+      case 'file':
+        return 'مفيش ملفات';
+      case 'link':
+        return 'مفيش روابط';
+      default:
+        return 'لم يتم العثور على رسائل';
+    }
+  }
 
   bool typeMatches(ChatMessage m) {
     switch (type) {

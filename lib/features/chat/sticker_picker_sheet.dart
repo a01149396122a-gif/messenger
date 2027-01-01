@@ -273,7 +273,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     try {
       caps = await widget.store.stickerCapabilities();
     } catch (_) {
-      caps = StickerCapabilities.none;
+      // «مش قادر أتحقق» ≠ «مفيش الميزة». `none` كانت بتخفي «ضيف لحزمة» و«عدّل»
+      // لما التحقق يفشل، فالمستخدم يفتكر الميزة اتشالت من التطبيق.
+      caps = StickerCapabilities.unknown;
     }
     if (!mounted) return;
     setState(() => _caps = caps);
