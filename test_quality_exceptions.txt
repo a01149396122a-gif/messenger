@@ -155,3 +155,4 @@ test/call_hidden_for_me_test.dart | دالة نقية: callHiddenForMe على خ
 test/media_signed_url_retry_test.dart | يقيس إعادة محاولة signedUrl وقيمة الحالة الراجعة — مصدر الفشل والحل بدون واجهة
 test/profile_card_dedupe_test.dart | حارس طلب واحد لبطاقة نفس المستخدم: بيعدّ النداءات، مفيش واجهة
 test/status_video_audio_test.dart | يقيس إعدادات مشغل فيديو الحالة (صوت/لوب) من غير تشغيل مشغل حقيقي
+test/chat_search_type_filter_test.dart | بيقيس قواعد ChatSearchFilter (النوع بيحدد النتيجة والتبديل بيمسح نتايج الشريحة القديمة) على مدخلات مباشرة، مفيش واجهة تتشغّل؛ القواعد نفسها مستخدمة في شريط البحث وورقة «كل النتايج».
