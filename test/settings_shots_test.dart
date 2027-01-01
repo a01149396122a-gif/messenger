@@ -261,11 +261,12 @@ void main() {
       // بيرمي «Bad state: No element».
       final Finder scrollable = find.byType(Scrollable);
       if (scrollable.evaluate().isNotEmpty) {
-        await tester.scrollUntilVisible(
-          find.text('اللغة'),
-          200,
-          scrollable: scrollable.first,
-        );
+        // سحب بمقدار ثابت + ensureVisible بدل scrollUntilVisible: الحلقة
+        // الداخلية بتعيد تقييم الـfinder كل لفة، ولو الشجرة اتغيّرت في النص
+        // بترمي «Bad state: No element».
+        await tester.drag(scrollable.first, const Offset(0, -400));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('اللغة'));
         await tester.pumpAndSettle();
       }
       // صف اللغة معلوماتي بالكامل: بيقول مصدر اللغة في وصفه زي واتساب

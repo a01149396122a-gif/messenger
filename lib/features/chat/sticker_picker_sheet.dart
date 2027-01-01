@@ -1150,13 +1150,22 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u16, Space.u16, Space.u8),
+              // **العنوان مرن مش ثابت.** الهيدر ده فيه ٥ أزرار (الأخيرة،
+              // إنشاء، استيراد، حزمة واتساب، مجلد واتساب) والعنوان. على
+              // تليفون ٣٩٠ العرض المتاح ٣٨٠، والصف كان بيطفح ٢٢ بكسل
+              // (RenderFlex overflowed by 22 pixels) — يعني آخر زرار
+              // مقصوص ومش بيتدوس. العنوان بياخد اللي فاضل وبيتقصّ بنقاط.
               child: Row(
                 children: <Widget>[
-                  Text(
-                    'إدارة الملصقات',
-                    style: sheetContext.typography.listTitle.copyWith(
-                      fontSize: TypeSizes.s16,
-                      color: sheetContext.colors.textPrimary,
+                  Flexible(
+                    child: Text(
+                      'إدارة الملصقات',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sheetContext.typography.listTitle.copyWith(
+                        fontSize: TypeSizes.s16,
+                        color: sheetContext.colors.textPrimary,
+                      ),
                     ),
                   ),
                   const Spacer(),
