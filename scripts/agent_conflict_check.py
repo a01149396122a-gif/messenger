@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import html
 import os
+import fnmatch
 import re
 import subprocess
 import sys
@@ -115,6 +116,41 @@ def specific_golden_reason(message: str) -> bool:
     return False
 
 
+GOLDENS_REASON_FILE = "goldens_reason.txt"
+
+
+def golden_file_reasons(ref: str) -> list[tuple[str, str]]:
+    """سطور `goldens_reason.txt` على [ref]: (نمط المسار، السبب).
+
+    الشكل زي `test_quality_exceptions.txt`: `path | السبب`. السبب لازم يعدّي
+    نفس شرط الرسالة (مش كلمة عامة زي «تحديث»)، عشان الملف ما يبقاش باب
+    خلفي يمرّر أي تغيير لقطة.
+    """
+    try:
+        raw = git("show", f"{ref}:{GOLDENS_REASON_FILE}")
+    except Exception:
+        return []
+    out: list[tuple[str, str]] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "|" not in line:
+            continue
+        pattern, reason = line.split("|", 1)
+        out.append((pattern.strip(), reason.strip()))
+    return out
+
+
+def golden_file_authorizes(ref: str, path: str) -> bool:
+    for pattern, reason in golden_file_reasons(ref):
+        if not fnmatch.fnmatch(path, pattern):
+            continue
+        # نفس شرط رسالة الكوميت بالحرف — سبب مسمّى ومفيد، مش كلمة عامة.
+        if specific_golden_reason(f"goldens-reason: {reason}"):
+            print(f"golden authorized by {GOLDENS_REASON_FILE}: {path}")
+            return True
+    return False
+
+
 def is_goldens_workflow_bot() -> bool:
     """Recognize only the trusted bot running the dedicated update workflow."""
     if os.environ.get("GITHUB_ACTOR") != "github-actions[bot]":
@@ -125,6 +161,11 @@ def is_goldens_workflow_bot() -> bool:
 
 def golden_change_is_authorized(base: str, ref: str, path: str) -> bool:
     if is_goldens_workflow_bot():
+        return True
+    # بديل رسالة الكوميت: ملف أسباب في الريبو. الحارس كان بيقرا السبب من
+    # رسالة الكوميت بس، فأي دمج لقطات جاي من فرع تاني (زي goldens/regen)
+    # كان بيفضل أحمر مهما كان السبب — والحل الوحيد كان إعادة كتابة التاريخ.
+    if golden_file_authorizes(ref, path):
         return True
     commits = git("rev-list", f"{base}..{ref}", "--", path).splitlines()
     if not commits:
