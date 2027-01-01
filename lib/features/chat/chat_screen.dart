@@ -2358,8 +2358,15 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// منه يشتغل من غير صوت. اللي خرج من الشاشة بيتوقف، ومفيش صوت بيشتغل
   /// لوحده — المستخدم هو اللي بيدوس عشان يسمع.
   @override
-  /// آخر مرة لفّينا على الرسايل ندور على فيديو باين.
-  DateTime _autoplayAt = DateTime.fromMillisecondsSinceEpoch(0);
+  /// آخر فريم لفّينا فيه على الرسايل ندور على فيديو باين.
+  ///
+  /// **وقت الفريم، مش وقت الساعة.** الفاصل تحت كان بـ`DateTime.now()`، وساعة
+  /// التست مابتتقدمش مع `pump(Duration)` — فأول لفة كانت بتحجز الـ٢٠٠ms
+  /// الحقيقية كلها، وكل لفة بعدها كانت بتترمي، حتى لو رسايل جديدة وصلت.
+  /// النتيجة: الفيديو اللي لوحده في الشات عمره ما اتشغل في التست (ولافّ
+  /// وماسح فعلًا، بس قبل ما الرسايل تتحمّل). وقت الفريم بيتحرك مع الـpump
+  /// وفي التطبيق هو نفسه وقت الساعة.
+  Duration _autoplayAt = Duration.zero;
 
   /// أقل فاصل بين لفتين. كل بناء للشات كان بيجدول لفة، وكل لفة بتلف على
   /// كل الرسايل وتعمل `localToGlobal` لكل فيديو — على ١٢٠Hz ده عشرات
@@ -2368,15 +2375,13 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   void _scheduleAutoplay({bool force = false}) {
     if (_autoplayScheduled || !mounted) return;
-    if (!force &&
-        DateTime.now().difference(_autoplayAt) < _autoplayMinGap) {
-      return;
-    }
     _autoplayScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((Duration stamp) {
       _autoplayScheduled = false;
       if (!mounted) return;
-      _autoplayAt = DateTime.now();
+      // الفاصل بيتقاس جوّه الفريم اللي اتنادى منه، مش وقت الجدولة.
+      if (!force && stamp - _autoplayAt < _autoplayMinGap) return;
+      _autoplayAt = stamp;
       _refreshAutoplay();
     });
   }
