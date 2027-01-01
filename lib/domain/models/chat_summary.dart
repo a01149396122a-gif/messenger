@@ -188,6 +188,33 @@ class ChatSummary {
   /// آخر رسالة أنا قرأتها في المحادثة دي.
   final int myLastReadSeq;
 
+  /// علامة آخر رسالة بالنسبة للمستخدم [meId].
+  ///
+  /// البيانات كلها موجودة في `chat_list` من غير أي عمود جديد:
+  /// `last_sender_id` (هل آخر رسالة منّي؟)، `seq` (آخر seq في المحادثة)،
+  /// و`members[].last_read_seq` (قراءة الطرف التاني في الفردية). في الجروب
+  /// بناخد **أقل** قراءة بين الأعضاء التانيين: الرسالة بتتقري لما الكل يقراها.
+  ///
+  /// `last_delivered_seq` مش في الـview، فمفيش حالة «اتوصلت» رمادية — الحالة
+  /// دي محتاجة عمود في الـview (migration) ولسه مش مطلوبة.
+  ChatLastMessageTick lastMessageTickFor(String meId) {
+    final String? sender = lastSenderId;
+    if (sender == null || sender.isEmpty || sender != meId) {
+      return ChatLastMessageTick.none;
+    }
+    if (seq <= 0) return ChatLastMessageTick.none;
+    int? othersMin;
+    for (final ChatMemberInfo member in members) {
+      if (member.userId == meId) continue;
+      final int read = member.lastReadSeq;
+      othersMin = othersMin == null || read < othersMin ? read : othersMin;
+    }
+    if (othersMin == null) return ChatLastMessageTick.sent;
+    return othersMin >= seq
+        ? ChatLastMessageTick.read
+        : ChatLastMessageTick.sent;
+  }
+
   /// عدد غير المقروء — جاي محسوب من السيرفر (seq المحادثة ناقص آخر قراءة).
   final int unreadCount;
 
@@ -209,6 +236,13 @@ class ChatSummary {
   /// مين يقدر يضيف أعضاء للمجموعة: `all` أو `admins` (patch_143).
   /// `null` = العمود مش على السيرفر، فالصف بيختفي.
   final String? addPermission;
+
+/// علامة آخر رسالة في صف القايمة — زي واتساب.
+///
+/// [none]: آخر رسالة مش منّي (أو مفيش رسالة) → مفيش علامة خالص.
+/// [sent]: اتبعتت للسيرفر.
+/// [read]: الطرف التاني قراها (في الجروب: كل الأعضاء التانيين).
+enum ChatLastMessageTick { none, sent, read }
 
   /// المحادثة دي «الرسائل المحفوظة»؟ جاي من `chats.is_saved` (patch_188).
   ///

@@ -3630,6 +3630,44 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// سطر المعاينة لما فيه مسودة: كلمة «مسودة» بلون العلامة، ونص المسودة
   /// بلون السطر العادي — عشان يبان إن ده مش آخر رسالة.
+  /// سطر المعاينة مع علامة آخر رسالة قبله (زي واتساب).
+  ///
+  /// العلامة بتتقص مع النص: `Expanded` على النص و`Flexible` على العلامة،
+  /// فالصف مايفيضش على الشاشات الضيقة.
+  Widget _tickedSubtitle(
+    String subtitle,
+    ChatLastMessageTick tick,
+    int unread,
+  ) {
+    final bool read = tick == ChatLastMessageTick.read;
+    // نفس لون علامات الشات: أزرق لما تتقري، ورمادي فاتح قبل كده.
+    final Color color =
+        read ? context.colors.primary : context.colors.textTertiary;
+    return Row(
+      mainAxisSize: MainAxisSize.max,
+      children: <Widget>[
+        Icon(
+          read ? Icons.done_all_rounded : Icons.done_rounded,
+          size: Sizes.iconSm,
+          color: color,
+        ),
+        const SizedBox(width: Space.u4),
+        Expanded(
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: WaListRowText.subtitle.copyWith(
+              color: unread > 0
+                  ? context.colors.textPrimary
+                  : context.colors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _draftSubtitle(String draft, int unread) {
     final TextStyle style = WaListRowText.subtitle.copyWith(
       color: unread > 0
@@ -3673,6 +3711,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       local: _localPreviews[chat.id],
     );
 
+    // علامة آخر رسالة: ✓ اتبعتت · ✓✓ (أزرق) اتقريت. بتظهر بس لو آخر
+    // رسالة منّي — نفس واتساب.
+    final ChatLastMessageTick tick = chat.lastMessageTickFor(widget.me.id);
     final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
     final isPinned = _flags[chat.id]?.pinned ?? false;
@@ -3763,8 +3804,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           : null,
       // المسودة: «مسودة:» بلون العلامة ووزن أعلى (زي واتساب) بدل ما تكون
       // نص عادي ملزوق في آخر الرسالة.
-      subtitle: draft.isEmpty ? subtitle : null,
-      subtitleWidget: draft.isEmpty ? null : _draftSubtitle(draft, unread),
+      subtitle: draft.isEmpty && tick == ChatLastMessageTick.none
+          ? subtitle
+          : null,
+      subtitleWidget: draft.isNotEmpty
+          ? _draftSubtitle(draft, unread)
+          : (tick == ChatLastMessageTick.none
+              ? null
+              : _tickedSubtitle(subtitle, tick, unread)),
       subtitleStyle: WaListRowText.subtitle,
       subtitleColor: unread > 0
           ? context.colors.textPrimary
