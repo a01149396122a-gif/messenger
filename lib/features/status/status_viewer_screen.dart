@@ -40,6 +40,7 @@ class StatusViewerScreen extends StatefulWidget {
     this.onSaved,
     this.onNewStatus,
     this.avatarImages,
+    this.videoBuilder,
   });
 
   final List<StatusGroup> groups;
@@ -54,6 +55,13 @@ class StatusViewerScreen extends StatefulWidget {
   final DateTime Function()? now;
   final Duration textDuration;
   final Duration imageDuration;
+
+  /// بديل مشغل الفيديو في الاختبارات: بياخد الحالة ودالة «جاهز».
+  ///
+  /// المشغل الحقيقي بيبلّغ الجاهزية بعد ما يفتح. الاختبار اللي بيفتح العارض
+  /// من غير مشغل بيمرّر بديل بينادي `onReady` — العدّاد بيستنى إشارة حقيقية
+  /// زي الإنتاج، بدل ما الاختبار يفترض إن الفيديو جاهز من الأول.
+  final Widget Function(StatusItem item, VoidCallback onReady)? videoBuilder;
 
   /// بيتنادى بعد «حفظ على الجهاز» بنجاح (SnackBar عند الشاشة الأم).
   final ValueChanged<String>? onSaved;
@@ -812,6 +820,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                 onVideoDuration: (duration) =>
                     _applyVideoDuration(item.id, duration),
                 onMediaReady: _onMediaReady,
+                videoBuilder: widget.videoBuilder,
               ),
               const _Scrims(),
               Positioned.fill(
@@ -927,7 +936,11 @@ class _StatusCanvas extends StatelessWidget {
     this.muted = false,
     this.onVideoDuration,
     this.onMediaReady,
+    this.videoBuilder,
   });
+
+  /// بديل مشغل الفيديو في الاختبارات (شوف `StatusViewerScreen.videoBuilder`).
+  final Widget Function(StatusItem item, VoidCallback onReady)? videoBuilder;
 
   /// أول فريم من الميديا اترسم — العارض بيبدأ المؤقت من هنا.
   final VoidCallback? onMediaReady;
@@ -948,15 +961,17 @@ class _StatusCanvas extends StatelessWidget {
     final t = statusTokensOf(context);
 
     if (item.isVideo && (item.mediaPath ?? '').isNotEmpty) {
+      final Widget? stub = videoBuilder?.call(item, () => onMediaReady?.call());
       return ColoredBox(
         color: t.viewerCanvas,
-        child: StatusVideo(
-          path: item.mediaPath!,
-          play: !paused,
-          muted: muted,
-          onDuration: onVideoDuration,
-          onReady: onMediaReady,
-        ),
+        child: stub ??
+            StatusVideo(
+              path: item.mediaPath!,
+              play: !paused,
+              muted: muted,
+              onDuration: onVideoDuration,
+              onReady: onMediaReady,
+            ),
       );
     }
 
