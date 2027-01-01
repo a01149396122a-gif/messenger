@@ -79,6 +79,7 @@ test/presence_service_test.dart | قيد المراجعة — في خطة تحو
 test/pure_logic_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/push_open_pending_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/push_payload_resolve_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
+test/push_registration_error_text_test.dart | يثبّت خريطة نص فشل تسجيل الإشعارات (خطأ المنصة ← صياغة عربية) — قيم راجعة من دالة ثابتة، مفيش فعل واجهة ولا حدث.
 test/push_payload_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/quality/voice_zero_byte_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
 test/read_ceiling_rebuild_test.dart | قيد المراجعة — في خطة تحويل الـ١٢٠ ملف
