@@ -19,6 +19,9 @@ on:
     paths:
       - '.github/workflows/db-parity.yml'
       - 'tool/db_parity.py'
+      # أي ملف SQL جديد لازم يفضل مطابق للحيّ — ده مش «على كل push»،
+      # ده على تغيير في الـSQL نفسه بس.
+      - 'supabase/*.sql'
 
 permissions:
   contents: read
