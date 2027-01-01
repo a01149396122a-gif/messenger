@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
@@ -20,7 +22,11 @@ import 'record_channel_mock.dart';
 const String _stickerAsset = 'assets/stickers/fluent/love_01.webp';
 
 /// نفس لون وحواف الكبسولة في `chat_screen.dart` (`_StickerMetaPill`).
-const Color _pillBackground = Color(0x73000000);
+///
+/// اللون اتغيّر من أسود ٤٥٪ (`0x73000000`) لأسود ٦٥٪ (`0xA6000000`) لأجل
+/// التباين (`chat_screen.dart` — تعليق `_StickerMetaPill.background`)،
+/// والتست كان لسه على اللون القديم.
+const Color _pillBackground = Color(0xA6000000);
 const Color _pillText = Color(0xFFFFFFFF);
 
 ChatSummary _direct() => const ChatSummary(
@@ -117,6 +123,13 @@ void main() {
     expect(widget.style?.color, _pillText,
         reason: 'لون الوقت مش فاتح على الكبسولة الغامقة');
 
+    // التباين على أسوأ حالة (ملصق أبيض تحت الكبسولة) لازم يعدّي ٤٫٥:١
+    // (AA للنص العادي). التست بيثبّت الحد ده، مش رقم اللون.
+    final double ratio = _contrastOnWhite(_pillBackground);
+    expect(ratio, greaterThanOrEqualTo(4.5),
+        reason: 'تباين الوقت على ملصق أبيض ${ratio.toStringAsFixed(1)}:١ '
+            '— أقل من ٤٫٥:١');
+
     // الكبسولة على الملصق مش تحته: مستطيلها بيتقاطع مع مستطيل الملصق.
     final Rect sticker = tester.getRect(_stickerFinder);
     final Rect pill = tester.getRect(_pillFinder);
@@ -145,4 +158,17 @@ void main() {
 AssetImage? stickerAssetOf(ImageProvider provider) {
   if (provider is ResizeImage) return stickerAssetOf(provider.imageProvider);
   return provider is AssetImage ? provider : null;
+}
+
+/// تباين اللون الناتج عن دمج [overlay] (شفاف) على ملصق أبيض مع النص الأبيض.
+///
+/// الكبسولة شفافة، فالسطح اللي المستخدم بيشوفه = دمج الأسود على الملصق
+/// اللي تحتها. أسوأ حالة = ملصق أبيض.
+double _contrastOnWhite(Color overlay) {
+  final double srgb = 1 - overlay.a; // أسود فوق أبيض
+  final double lin = srgb <= 0.03928
+      ? srgb / 12.92
+      : math.pow((srgb + 0.055) / 1.055, 2.4).toDouble();
+  final double l = 0.2126 * lin + 0.7152 * lin + 0.0722 * lin;
+  return (1.0 + 0.05) / (l + 0.05);
 }
