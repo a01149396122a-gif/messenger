@@ -237,6 +237,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   int _fullLoadGeneration = 0;
   bool _fullLoadInFlight = false;
 
+  /// طلب تحديث صامت وصل وإحنا بنحمّل: بيتنفّذ بعد ما الشغال يخلص بدل ما
+  /// يتبلع. قبل كده إعادة الاتصال وسط تحميل كانت بتضيع خالص والقايمة
+  /// تفضل على حالها القديم لحد التحديث اللي بعده.
+  bool _fullLoadQueued = false;
+
   /// اتسجل قياس «القايمة وصلت» مرة واحدة في التشغيل ده.
   bool _bootMarked = false;
 
@@ -1897,7 +1902,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   Future<void> _load({bool silent = false}) async {
     // نداء صامت والتحميل لسه شغال = نفس الاستعلام مرتين على السيرفر.
-    if (silent && _fullLoadInFlight) return;
+    // بنستنى الشغال بدل ما نبلع الطلب: إعادة الاتصال بتوصل في نص تحميل
+    // كتير، وكانت بتضيع.
+    if (silent && _fullLoadInFlight) {
+      _fullLoadQueued = true;
+      return;
+    }
     final generation = ++_fullLoadGeneration;
     _fullLoadInFlight = true;
     if (!silent && mounted) setState(() => _loading = true);
@@ -2028,6 +2038,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (generation == _fullLoadGeneration) {
         _fullLoadInFlight = false;
         if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
+        if (_fullLoadQueued && mounted) {
+          _fullLoadQueued = false;
+          unawaited(_load(silent: true));
+        }
       }
     }
   }

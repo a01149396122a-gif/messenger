@@ -136,13 +136,13 @@ void main() {
 
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
 
-      // مدة التحول بتيجي من إعداد الحركة مش من رقم في الشاشة.
-      final switcher = tester.widget<AnimatedSwitcher>(
-        find.byType(AnimatedSwitcher),
-      );
-      final motion = Theme.of(tester.element(find.byType(AnimatedSwitcher)))
-          .extension<AppMotion>()!;
-      expect(switcher.duration, motion.fast);
+      // التحول نفسه هو اللي بنقيسه: الأيقونة بقت «إرسال» بمفتاحها.
+      // الفحص القديم كان بيدوّر على `AnimatedSwitcher` — الودجت ده اتشال
+      // من الكومبوزر، فالتست كان بيفشل بـ«No element» على تفصيلة تنفيذ
+      // مش موجودة. (قاعدة «المدة من إعداد الحركة» محروس عليها في
+      // design_lint_test.)
+      expect(find.byKey(const ValueKey<String>('send')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('mic')), findsNothing);
 
       await tester.tap(find.byIcon(Icons.send_rounded));
       await tester.pumpAndSettle();
