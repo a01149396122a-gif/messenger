@@ -259,16 +259,21 @@ void main() {
       // تمرير صريح على الـScrollable بتاع الشاشة: `scrollUntilVisible`
       // من غير `scrollable` بيدوّر على أول Scrollable في الشجرة، ولو مالقاش
       // بيرمي «Bad state: No element».
-      final Finder scrollable = find.byType(Scrollable);
-      if (scrollable.evaluate().isNotEmpty) {
-        // سحب بمقدار ثابت + ensureVisible بدل scrollUntilVisible: الحلقة
-        // الداخلية بتعيد تقييم الـfinder كل لفة، ولو الشجرة اتغيّرت في النص
-        // بترمي «Bad state: No element».
-        await tester.drag(scrollable.first, const Offset(0, -400));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('اللغة'));
+      // القايمة كسولة: صف «اللغة» مش في الشجرة غير لما يتقرب من الشاشة،
+      // فـ`ensureVisible` لوحده بيرمي «Bad state: No element». بنسحب حلقة
+      // قصيرة لحد ما الصف يتبني، وبعدها بنثبّته في العرض.
+      for (var i = 0;
+          i < 12 && find.text('اللغة').evaluate().isEmpty;
+          i++) {
+        final Finder scrollable = find.byType(Scrollable);
+        if (scrollable.evaluate().isEmpty) break;
+        await tester.drag(scrollable.first, const Offset(0, -300));
         await tester.pumpAndSettle();
       }
+      expect(find.text('اللغة'), findsWidgets,
+          reason: 'صف اللغة مالوش طريق للوصول بالسحب');
+      await tester.ensureVisible(find.text('اللغة'));
+      await tester.pumpAndSettle();
       // صف اللغة معلوماتي بالكامل: بيقول مصدر اللغة في وصفه زي واتساب
       // («العربية (لغة الجهاز)»)، ومفيش عليه onTap — فالضغط مايفتحش شاشة
       // ومايطلعش سنيكبار بيوعد باختيار مش موجود.
