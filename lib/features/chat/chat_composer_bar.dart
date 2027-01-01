@@ -594,7 +594,7 @@ class ChatComposerBar extends StatelessWidget {
                         height: 18,
                         width: 18,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2,
+                          strokeWidth: Sizes.spinnerStroke,
                           color: c.sendBtnIcon,
                         ),
                       )

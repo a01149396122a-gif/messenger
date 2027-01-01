@@ -969,6 +969,15 @@ abstract final class Sizes {
   /// سُمك حلقة التحميل الدائرية الصغيرة.
   static const double spinnerStroke = 2;
 
+  /// أيقونات أصغر من [iconSm] المستخدمة فعلًا في الشاشات — القيمة زي ما هي
+  /// في مكانها الأصلي (صفر تغيير بصري)، الاسم بس بيوصفها.
+  ///
+  /// سهم «تحويل» صغير جوه قائمة الرسالة (chat_bubble_core): ١٣.
+  static const double iconMicro = 13;
+
+  /// علامة «+» جوه دايرة صغيرة في زر «إنشاء ملصق» (sticker_picker_sheet): ١٧.
+  static const double iconCompact = 17;
+
   /// ارتفاع صف حزمة في شيت الملصقات المطوّل.
   static const double stickerRowHeight = 52;
 

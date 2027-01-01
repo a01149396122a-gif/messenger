@@ -470,7 +470,7 @@ mixin _ChatBubbleCore on _ChatBubbleCoreBase {
                                                 Icons.forward_rounded,
                                                 textDirection:
                                                     TextDirection.rtl,
-                                                size: 13,
+                                                size: Sizes.iconMicro,
                                                 color: context
                                                     .colors.textSecondary,
                                               ),

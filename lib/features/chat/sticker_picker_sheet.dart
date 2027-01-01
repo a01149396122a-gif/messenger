@@ -829,7 +829,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           visualDensity: VisualDensity.compact,
           onPressed: () => setState(() => _searchOpen = true),
           icon: const Icon(Icons.search,
-              size: 24, color: StickerPanelMetrics.modeSelected),
+              size: Sizes.iconLg, color: StickerPanelMetrics.modeSelected),
         ),
         Expanded(child: Center(child: _modePill())),
         TextButton(
@@ -1110,7 +1110,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                             Border.all(color: context.colors.border, width: 1),
                       ),
                       child: Icon(Icons.add,
-                          size: 12, color: context.colors.textPrimary),
+                          size: Sizes.iconMicro, color: context.colors.textPrimary),
                     ),
                   ),
                 ],
@@ -1799,15 +1799,15 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Container(
-                width: 20,
-                height: 20,
+                width: Sizes.iconMd,
+                height: Sizes.iconMd,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   color: Color(0xFF25D366),
                 ),
-                child: const Icon(Icons.add, size: 17, color: Colors.white),
+                child: const Icon(Icons.add, size: Sizes.iconCompact, color: Colors.white),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: Space.u2),
               Text(
                 'إنشاء\nملصق',
                 textAlign: TextAlign.center,
