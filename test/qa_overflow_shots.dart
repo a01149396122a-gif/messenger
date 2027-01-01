@@ -77,7 +77,8 @@ void main() {
 
   testWidgets('shot: قايمة ⋮', (WidgetTester tester) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('المزيد'));
+    // تولتيب زر قايمة الهيدر في قايمة المحادثات بقى «خيارات».
+    await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('shots/qa/overflow_menu_412.png'));
