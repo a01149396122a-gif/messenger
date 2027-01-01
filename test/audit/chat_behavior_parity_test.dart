@@ -157,7 +157,8 @@ Future<void> _swipe(WidgetTester tester, String text, double dx) async {
 /// للسطر في المحادثة نفسها. الشيت فضل بس لزرار «كل النتايج».
 Future<Finder> _search(WidgetTester tester, String query) async {
   await _chatMenu(tester);
-  await tester.tap(find.text('بحث في المحادثة'));
+  // بند القايمة اسمه «بحث» (كان «بحث في المحادثة»).
+  await tester.tap(find.text('بحث'));
   await _settle(tester);
   await tester.pumpAndSettle();
   final Finder bar = find.byType(ChatSearchBar);
