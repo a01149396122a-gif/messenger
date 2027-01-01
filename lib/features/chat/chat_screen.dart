@@ -6524,32 +6524,37 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   }
 
   /// عدّاد محاولات تحميل الميديا لكل رسالة. بيتحط في `key` بتاع الفقاعة،
-  /// فقيمة جديدة = إعادة بناء = تحميل جديد. **سقف ٣** عشان فشل دائم ما
-  /// يبقاش لوب نداءات على السيرفر.
+  /// فقيمة جديدة = إعادة بناء = تحميل جديد.
   final Map<String, int> _mediaRetries = <String, int>{};
-  static const int _maxMediaRetries = 3;
 
-  /// «حاول تاني» على فقاعة مكسورة: محاولة تحميل حقيقية (نداء جديد)، بسقف.
+  /// «حاول تاني» على فقاعة مكسورة: محاولة تحميل حقيقية (نداء جديد).
+  ///
+  /// **مفيش سقف** — كان فيه سقف ٣، وبعده الزرار بيبقى ميّت: الضغط بيطلع
+  /// توست ومش بيعمل أي طلب. الفحص داس ٣ مرات على فقاعة فاشلة وشاف **صفر
+  /// طلبات** وحسبه زرار ميت (وهو فعليًا كده بعد السقف). زرار المستخدم
+  /// بيدوسه بنفسه مالوش سقف — اللي بيمنع اللوب هو **تهدئة ثانية واحدة**
+  /// بين الضغطات، عشان دوسة مكررة بالغلط ما تبقاش ١٠ طلبات.
   void _retryMedia(String messageId) {
-    final int done = _mediaRetries[messageId] ?? 0;
-    if (done >= _maxMediaRetries) {
-      _toast('جرّبنا $done مرات — القناة نفسها مش راضية تنزّل الملف ده');
+    final DateTime now = DateTime.now();
+    final DateTime? last = _mediaRetryAt[messageId];
+    if (last != null && now.difference(last) < const Duration(seconds: 1)) {
       return;
     }
+    _mediaRetryAt[messageId] = now;
     setState(() {
-      _mediaRetries[messageId] = done + 1;
+      _mediaRetries[messageId] = (_mediaRetries[messageId] ?? 0) + 1;
       _manualMedia.remove(messageId);
     });
   }
 
-  /// الصورة فشلت في التحميل أو الفك: بنعلّمها فشل عشان التك يبقى علامة
-  /// خطأ بدل ✓ (الرسالة نفسها متحفوظة، فال✓ كانت بتقول للمستخدم إن كل
-  /// حاجة تمام والصورة مش ظاهرة). بنسجّل مرة واحدة لكل رسالة.
   /// جلسة انتهت فعليًا (401 `not_signed_in` بعد محاولة التجديد).
   ///
   /// مرة واحدة بس: الشات ممكن يكون فيه عشرين صورة كل واحدة بترجّع 401،
   /// ومش عايزين عشرين خروج متزامن.
   bool _sessionExpiredHandled = false;
+
+  /// وقت آخر ضغطة «حاول تاني» لكل رسالة (تهدئة ثانية واحدة).
+  final Map<String, DateTime> _mediaRetryAt = <String, DateTime>{};
 
   void _handleExpiredSession() {
     if (_sessionExpiredHandled) return;
@@ -6560,6 +6565,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     unawaited(AuthService().signOut());
   }
 
+  /// الصورة فشلت في التحميل أو الفك: بنعلّمها فشل عشان التك يبقى علامة
+  /// خطأ بدل ✓ (الرسالة نفسها متحفوظة، فال✓ كانت بتقول للمستخدم إن كل
+  /// حاجة تمام والصورة مش ظاهرة). بنسجّل مرة واحدة لكل رسالة.
   void _markMediaFailed(String messageId) {
     if (_manualMedia[messageId]?.failure != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
