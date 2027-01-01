@@ -67,8 +67,14 @@ void main() {
     )));
     await tester.pumpAndSettle();
     expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    // شبكة الأمان بتحاول تحديث القايمة كل ٢٠ ثانية (مقصودة: لو البث سكت)،
+    // فبعد ٢١ ثانية لازم يكون فيه تحديث زيادة. التست القديم كان بيقول
+    // «مفيش تحديث» — ده كان قبل شبكة الأمان.
     await tester.pump(const Duration(seconds: 21));
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    final int afterIdle =
+        repo.calls.where((call) => call.startsWith('loadChats:')).length;
+    expect(afterIdle, 2,
+        reason: 'شبكة الأمان (٢٠ ثانية) ماشتغلتش');
     final before = rows.first;
     rows[0] = ChatSummary(
       id: before.id,
@@ -89,7 +95,9 @@ void main() {
     expect(find.textContaining('رسالة وصلت دلوقتي'), findsOneWidget);
     reconnects.add(repo.me.id);
     await tester.pumpAndSettle();
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(2));
+    // إعادة الاتصال = تحديث واحد زيادة، مهما كان اللي قبله.
+    expect(repo.calls.where((call) => call.startsWith('loadChats:')),
+        hasLength(afterIdle + 1));
     await tester.pumpWidget(const SizedBox());
     await changes.close();
     await reconnects.close();

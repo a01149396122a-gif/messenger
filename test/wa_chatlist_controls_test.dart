@@ -53,8 +53,11 @@ ChatSummary _direct({
         ),
       ],
       lastMessageText: preview,
+      // تاريخ نسبي مش ثابت: `SmartDateAr` بيعرض وقت للساعة للنهارده،
+      // وتاريخ مختصر لليوم اللي فات. التاريخ الثابت (٢٠٢٦-١٢-٢٤) بقى بعد
+      // ٦ أيام فالصف بيعرض «٢٤/١٢» مش «٢:٠٠» — والتست كان بيدوّر على «:».
       lastMessageAt:
-          DateTime(2026, 12, 24, 2, 0).subtract(Duration(minutes: minutes)),
+          DateTime.now().subtract(Duration(minutes: minutes)),
       lastSenderId: uid,
       unreadCount: unread,
     );
