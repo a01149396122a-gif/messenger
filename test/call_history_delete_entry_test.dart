@@ -111,4 +111,37 @@ void main() {
     expect(find.text('سارة'), findsWidgets,
         reason: 'الصف اتشال رغم إن الحذف فشل');
   });
+
+  // طريقة واتساب: ضغط مطوّل على صف المكالمة → تأكيد → حذف. ده المسار اللي
+  // عبدالله هيجرّبه، فلازم يشتغل من غير ما يفتح شاشة التفاصيل.
+  testWidgets('ضغط مطوّل على الصف بيفتح تأكيد الحذف وبيحذف',
+      (WidgetTester tester) async {
+    final _Repo repo = _Repo(<CallSession>[_call()]);
+    await _pump(tester, repo);
+
+    await tester.longPress(find.text('سارة').first);
+    await tester.pumpAndSettle();
+    expect(find.text('تحذف المكالمة من السجل؟'), findsOneWidget,
+        reason: 'الضغط المطوّل ما فتحش تأكيد الحذف');
+
+    await tester.tap(find.text('حذف'));
+    await tester.pumpAndSettle();
+
+    expect(repo.hidden, <String>['c1']);
+    expect(find.text('سارة'), findsNothing);
+  });
+
+  testWidgets('إلغاء في تأكيد الحذف بيسيب المدخل زي ما هو',
+      (WidgetTester tester) async {
+    final _Repo repo = _Repo(<CallSession>[_call()]);
+    await _pump(tester, repo);
+
+    await tester.longPress(find.text('سارة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+
+    expect(repo.hidden, isEmpty, reason: 'الحذف اتنفّذ رغم الإلغاء');
+    expect(find.text('سارة'), findsWidgets);
+  });
 }

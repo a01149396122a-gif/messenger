@@ -411,6 +411,34 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     );
   }
 
+  /// ضغط مطوّل على صف المكالمة = حذف المدخل (نفس طريقة واتساب).
+  ///
+  /// التأكيد قبل الحذف: الحذف مالوش رجعة من الواجهة، والضغط المطوّل ممكن
+  /// يحصل بالغلط أثناء السكرول.
+  Future<void> _confirmHideEntry(CallSession call) async {
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تحذف المكالمة من السجل؟'),
+        content: const Text(
+            'بتتشال من سجلك انت بس — الطرف التاني بيفضل شايف مكالمته.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'حذف',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await _hideEntry(call);
+  }
+
   /// حذف مدخل من السجل عند المستخدم الحالي.
   ///
   /// الصف واحد للطرفين، فالحذف المباشر بيمسحه عند الاتنين — الدالة بتخفي
@@ -1138,6 +1166,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       peerName: peerName,
                       onCallBack: callBack,
                       onTap: () => _showDetails(call, peerName, callBack),
+                      onLongPress: () => _confirmHideEntry(call),
                       isFavourite: _favourites.contains(call.id),
                       onToggleFavourite: () => _toggleFavourite(call),
                       // الصف كله بيتصل تاني، مش أيقونة صغيرة بس: قبل كده
@@ -1253,6 +1282,7 @@ class _CallRow extends StatelessWidget {
     required this.peerName,
     this.onCallBack,
     this.onTap,
+    this.onLongPress,
     this.isFavourite = false,
     this.onToggleFavourite,
   });
@@ -1269,6 +1299,9 @@ class _CallRow extends StatelessWidget {
   /// اللمس على الصف كله (نفس فعل زرار الاتصال التاني).
   final VoidCallback? onTap;
 
+  /// ضغط مطوّل على الصف: حذف المدخل — نفس طريقة واتساب.
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
     final outgoing = call.callerId == mine;
@@ -1281,6 +1314,7 @@ class _CallRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         constraints: const BoxConstraints(
           minHeight: CallTokens.historyRowMinHeight,
