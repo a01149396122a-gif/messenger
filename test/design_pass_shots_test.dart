@@ -29,6 +29,7 @@ import 'package:messenger/features/permissions/permissions_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/features/settings/account_settings_screen.dart';
+import 'package:messenger/features/status/status_page.dart';
 import 'package:messenger/features/settings/help_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -378,6 +379,25 @@ void main() {
           repository: _chatsRepo(),
           chat: _groupChat(),
           me: _me,
+        ),
+    // بديل لقطات الشريط اللي اتشالت: نفس التلات أوضاع (عادي/فاضي/خطأ)
+    // على المدخل الحقيقي — `StatusPage` في تاب «التحديثات».
+    // `now` مثبّت عشان التجميع (جديد/متشاف) ما يتغيّرش مع تاريخ التشغيل:
+    // الحالات في `_feed()` متأرخة ٢٠٢٦-١٢-٢٠، ومن غير التثبيت بتبقى منتهية.
+    'dp_status_page': () => StatusPage(
+          repository: FakeStatusRepository(feed: _feed()),
+          me: _me,
+          now: () => DateTime(2026, 12, 20, 21),
+        ),
+    'dp_status_page_empty': () => StatusPage(
+          repository: FakeStatusRepository(),
+          me: _me,
+          now: () => DateTime(2026, 12, 20, 21),
+        ),
+    'dp_status_page_error': () => StatusPage(
+          repository: FakeStatusRepository()..loadError = StateError('offline'),
+          me: _me,
+          now: () => DateTime(2026, 12, 20, 21),
         ),
     // **متشال بقصد (٢٠٢٦-٠١-٠١):** `dp_status` · `dp_status_empty` ·
     // `dp_status_error` كانوا بيصوّروا `StatusTray`، والمكوّن ده **مش
