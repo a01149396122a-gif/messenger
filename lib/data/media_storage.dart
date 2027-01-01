@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_failure.dart';
 import 'media_service.dart';
 import 'media_stalled.dart';
 import 'wall_clock.dart';
@@ -874,6 +875,10 @@ class FallbackMediaStorage implements MediaStorage {
   final MediaStorage _primary;
   final MediaStorage _legacy;
 
+  /// المسارات اللي جرّبنا عليها الباكت القديم. محاولة واحدة لكل مسار عشان
+  /// مايبقاش فيه لوب بين المصدرين على نفس الملف.
+  final Set<String> _legacyTried = <String>{};
+
   // التطبيق القديم كان بيحفظ <chatId>/<uid>/<name> من غير بادئة.
   // الدالة الجديدة بترفض الشكل ده قبل ما ترجع URL، فاقراه من الباكت القديم.
   bool _isLegacyChatPath(String path) =>
@@ -914,6 +919,30 @@ class FallbackMediaStorage implements MediaStorage {
     } catch (_) {
       primaryError = const MediaReadFailure('read_url_unknown');
     }
+    // **الاحتياطي بيتجرّب على «مش موجود» بس.**
+    //
+    // قبل كده كان بيتجرّب على أي فشل: 401 (جلسة باطلة)، 403، مهلة، شبكة
+    // قطعت — كلهم كانوا بيضربوا طلب تاني على `storage/v1/object/sign/
+    // chat-media/...` بيرجّع 400 `NoSuchKey` دايمًا بعد التحويل لـB2.
+    // يعني طلبين وخطأين لسبب واحد، والخطأ التاني كان بيغطّي السبب الحقيقي.
+    //
+    // الباكت القديم ماله معنى غير للملفات اللي اترفعت قبل التحويل، ودول
+    // B2 بيرجّع لهم `no_such_key`/404. الحالات التانية ليها مساراتها
+    // (401 → `sessionExpired`، شبكة → إعادة محاولة) — والاحتياطي مش هيساعد
+    // فيها.
+    //
+    // **مؤقت بطبيعته:** الملف القديم بيتحمّل مرة وبيدخل الكاش. لما الملفات
+    // القديمة تتنقل أو تخلص، السطر ده (و`SupabaseMediaStorage`) يتشالوا.
+    if (primaryError != null &&
+        classifyMediaFailure(primaryError.reason) != MediaFailureKind.missing) {
+      throw primaryError;
+    }
+    // محاولة واحدة بس لكل مسار: لو الاحتياطي فشل كمان، خلاص — مفيش لوب.
+    if (!_legacyTried.add(path)) {
+      if (primaryError != null) throw primaryError;
+      return null;
+    }
+    if (_legacyTried.length > 500) _legacyTried.clear();
     // الدالة ممكن ترمي (شبكة، 4xx، CORS) — قبل كده الاستثناء كان بيوقف
     // السطر اللي بعده، فالمسار القديم ماكانش بيتجرّب خالص.
     final legacy = await _safe(() => _legacy.readUrl(path));
@@ -942,9 +971,19 @@ class FallbackMediaStorage implements MediaStorage {
       // السبب بيتحفظ، والبحث بيكمّل في الباكت القديم — الفشل بيطلع
       // للمستخدم بس لو كل المحاولات فشلت.
       primaryError = error;
-    } catch (_) {
-      // أي فشل تاني من المصدر الأساسي: بنكمّل للاحتياطي برضه.
+    } catch (error) {
+      // نفس قاعدة `readUrl`: «مش موجود» بس هو اللي بيجرّب الباكت القديم.
+      // شبكة قطعت أو 401 مش هيتصلحوا بطلب تاني على باكت تاني.
+      if (error is MediaReadFailure &&
+          classifyMediaFailure(error.reason) != MediaFailureKind.missing) {
+        rethrow;
+      }
     }
+    if (!_legacyTried.add(path)) {
+      if (primaryError != null) throw primaryError;
+      return null;
+    }
+    if (_legacyTried.length > 500) _legacyTried.clear();
     final legacy = await _safe(() => _legacy.download(path));
     if (legacy != null) return legacy;
     if (primaryError != null) throw primaryError;
