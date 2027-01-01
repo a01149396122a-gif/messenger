@@ -8637,7 +8637,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// رد الحالة: `metadata.status_reply` كان بيتكتب ومحدش بيقراه، فالرد كان
   /// بيوصل نص عريان. الكارت بيقوله «رد على حالة» + اللمحة المحفوظة.
   Widget? _quoteCard(ChatMessage message, {required bool mine}) {
-    if (message.replyTo != null) return _replyQuote(message);
+    // **الرد على رسالة مالوش دخل هنا**: اقتباسه بيترسم أصلًا من
+    // `MessageBubble`/`_Quote` (`design/widgets/message_bubble.dart:324`).
+    // أول ما ضفنا الكارت هنا كمان، الفقاعة بقت تعرض **كارتين اقتباس** فوق
+    // بعض — ريجريشن اتشاف على البريفيو، مش في التست.
     final StatusReply? statusReply = StatusReply.fromMetadata(message.metadata);
     if (statusReply == null) return null;
     return ChatReplyQuote(
