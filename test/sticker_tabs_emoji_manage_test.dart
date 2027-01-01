@@ -57,7 +57,12 @@ void main() {
     ]);
     await pump(tester, store);
 
-    await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_manage')));
+    // المفتاح اتغيّر: «إدارة» بقى زرار نصي في الهيدر بمفتاح
+    // `sticker_panel_manage` (sticker_picker_sheet.dart:838)، والتست كان
+    // لسه بيدوّر على `sticker_tab_manage` القديم — يعني العنصر موجود
+    // ومفتاحه اتغيّر، مش إنه اتشال.
+    await tester.tap(
+        find.byKey(const ValueKey<String>('sticker_panel_manage')));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
