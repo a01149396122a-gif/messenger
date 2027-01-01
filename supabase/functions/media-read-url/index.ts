@@ -156,6 +156,24 @@ async function hasLiveMessageForPath(
 }
 
 const MAX_BATCH_PATHS = 20;
+/// `media_read_batch` بتاخد statement timeout على الدفعات الكبيرة (اتقاس ٣٢.٦ث
+/// على n=8) والـworker بيتم قتله قبل ما يرجع أي رد — العميل بيشوف 546 ومفيش
+/// استجابة خالص. نداءات أصغر + سقف زمني لكل نداء = الفنكشن بترجع دايمًا.
+const BATCH_RPC_CHUNK = 6;
+const BATCH_RPC_TIMEOUT_MS = 4000;
+
+/// سباق بين وعد وسقف زمني. بيرجّع `fallback` لو الوعد اتأخر أو رفض —
+/// الفنكشن بترجع رد ناقص بدل ما الـworker يتم قتله (546، مفيش رد خالص).
+/// (المؤقت بيتمسح لما الوعد يحسم، فمفيش تايمرات معلّقة.)
+function raceTimeout<T>(p: PromiseLike<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    Promise.resolve(p).then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      () => { clearTimeout(timer); resolve(fallback); },
+    );
+  });
+}
 /// أقصى حجم لجسم الطلب (بيتقرا قبل المصادقة).
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -269,27 +287,46 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
   // لو وقعت. المسارات اللي `supported = false` (status وأي شكل مش مدعوم)
   // بتاخد نفس المسار القديم كمان، بنفس الكود.
   let batchMap: Map<string, { slot: number | null; supported: boolean; readable: boolean | null; allowed: boolean | null }> | null = null;
+  // نداء واحد لكل BATCH_RPC_CHUNK مسار بدل نداء ضخم واحد.
+  let degraded = false;
+  const allPaths = items.map((item) => item.path);
+  const chunkPaths: string[][] = [];
+  for (let i = 0; i < allPaths.length; i += BATCH_RPC_CHUNK) {
+    chunkPaths.push(allPaths.slice(i, i + BATCH_RPC_CHUNK));
+  }
   try {
-    const { data, error } = await admin.rpc("media_read_batch", {
-      p_uid: uid,
-      p_paths: items.map((item) => item.path),
-    });
-    if (error) {
-      console.log(JSON.stringify({ event: "media_read_batch_failed", error: error.message }));
-    } else if (Array.isArray(data)) {
-      batchMap = new Map();
-      for (const row of data) {
-        if (!row || typeof row.path !== "string") continue;
-        batchMap.set(row.path, {
-          slot: typeof row.slot === "number" ? row.slot : null,
-          supported: row.supported === true,
-          readable: row.readable === true ? true : row.readable === false ? false : null,
-          allowed: row.allowed === true ? true : row.allowed === false ? false : null,
-        });
+    for (const chunk of chunkPaths) {
+      try {
+        const { data, error } = await raceTimeout<any>(
+          admin.rpc("media_read_batch", { p_uid: uid, p_paths: chunk }),
+          BATCH_RPC_TIMEOUT_MS,
+          { data: null, error: { message: `timeout_${BATCH_RPC_TIMEOUT_MS}ms` } },
+        );
+        if (error) {
+          degraded = true;
+          console.log(JSON.stringify({ event: "media_read_batch_failed", n: chunk.length, error: error.message }));
+          continue;
+        }
+        if (Array.isArray(data)) {
+          if (!batchMap) batchMap = new Map();
+          for (const row of data) {
+            if (!row || typeof row.path !== "string") continue;
+            batchMap.set(row.path, {
+              slot: typeof row.slot === "number" ? row.slot : null,
+              supported: row.supported === true,
+              readable: row.readable === true ? true : row.readable === false ? false : null,
+              allowed: row.allowed === true ? true : row.allowed === false ? false : null,
+            });
+          }
+        }
+      } catch (error) {
+        degraded = true;
+        console.log(JSON.stringify({ event: "media_read_batch_threw", n: chunk.length, error: String(error) }));
       }
     }
   } catch (error) {
-    console.log(JSON.stringify({ event: "media_read_batch_threw", error: String(error) }));
+    degraded = true;
+    console.log(JSON.stringify({ event: "media_read_batch_setup_threw", error: String(error) }));
     batchMap = null;
   }
 
@@ -446,7 +483,8 @@ async function serveBatch(admin: any, uid: string, rawPaths: string[]): Promise<
   }));
 
   results.push(...resolved);
-  return json({ results });
+  // 200 مع نتايج ناقصة أحسن من 546 من غير أي رد.
+  return json({ results, degraded });
 }
 
 Deno.serve(async (req) => {
@@ -486,7 +524,13 @@ Deno.serve(async (req) => {
     if (paths.length > MAX_BATCH_PATHS) {
       return json({ error: "too_many_paths", max: MAX_BATCH_PATHS }, 400);
     }
-    return await serveBatch(admin, uid, paths);
+    try {
+      return await serveBatch(admin, uid, paths);
+    } catch (error) {
+      // أي انفجار غير متوقع: رد 200 بالمسارات نفسها وdegraded بدل ما الـworker يموت.
+      console.log(JSON.stringify({ event: "batch_failed", n: paths.length, error: String(error) }));
+      return json({ results: paths.map((p) => ({ path: p, error: "degraded" })), degraded: true });
+    }
   }
 
   const parsed = parseObjectPath(body.path);
