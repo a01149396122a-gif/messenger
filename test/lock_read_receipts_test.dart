@@ -12,6 +12,15 @@ import 'fake_repository.dart';
 
 /// علامات القراءة والقفل: شات مفتوح ورا شاشة القفل مينفعش يعلّم الرسايل
 /// مقروءة، لأن صاحبها هيفتكر إن اللي قدام الجهاز شافها.
+
+/// نفس سبب `lock_push_open_test`: شاشة القفل بترسم مؤشر مستمر، فـ
+/// `pumpAndSettle` بيفضل يلف لحد مهلته (١٠ دقايق) ويقع بـTimeout.
+Future<void> pumpFrames(WidgetTester tester, [int frames = 10]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -44,7 +53,7 @@ void main() {
 
     final repo = repoWithMessages();
     await tester.pumpWidget(chatApp(repo, directChat()));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(repo.calls.any((c) => c.startsWith('markRead')), isFalse);
@@ -53,7 +62,7 @@ void main() {
   testWidgets('والتطبيق مفتوح: علامة القراءة بتتبعت زي الأول', (tester) async {
     final repo = repoWithMessages();
     await tester.pumpWidget(chatApp(repo, directChat()));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(repo.calls.any((c) => c.startsWith('markRead')), isTrue);
