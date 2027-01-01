@@ -280,7 +280,7 @@ class _ChatThemeDefaultsScreenState extends State<ChatThemeDefaultsScreen> {
                     0,
                   ),
                   child: Text(
-                    'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
+                    'الخلفية دي على الجهاز ده، وكل محادثة ليها خلفية خاصة.',
                     style: context.texts.bodySmall,
                   ),
                 ),
