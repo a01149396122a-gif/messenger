@@ -24,6 +24,7 @@ class StatusPage extends StatefulWidget {
     this.refreshTick = 0,
     this.now,
     this.loadTimeout = const Duration(seconds: 15),
+    this.pollInterval = const Duration(seconds: 20),
   });
 
   final StatusRepository repository;
@@ -35,14 +36,28 @@ class StatusPage extends StatefulWidget {
   /// سبينر للأبد — المستخدم بيشوف شاشة «فاضية» ومفيش خطأ ولا زرار إعادة.
   final Duration loadTimeout;
 
+  /// الفاصل بين قراءات الفيد التلقائية.
+  ///
+  /// مفيش اشتراك realtime على جدول الحالات، فمن غير ده الصف الجديد كان
+  /// بيظهر بس بعد سحب للأسفل أو تغيير تبويب — المستخدم يفتح «التحديثات»
+  /// ويفضل شايف قايمة قديمة وهي واقفة قدامه. القراءة ساكتة (مفيش سبينر)،
+  /// وبتقف وانت بره التطبيق.
+  final Duration pollInterval;
+
   @override
   State<StatusPage> createState() => _StatusPageState();
 }
 
-class _StatusPageState extends State<StatusPage> {
+class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
   StatusFeed _feed = const StatusFeed.empty();
   bool _loading = true;
   String? _error;
+
+  /// مؤقّت التحديث التلقائي، وحراسة ضد قراءتين في نفس الوقت (المؤقّت
+  /// والسحب مع بعض).
+  Timer? _poll;
+  bool _fetching = false;
+  bool _paused = false;
 
   /// آخر حالة اتنشرت من الشاشة دي.
   ///
@@ -58,7 +73,30 @@ class _StatusPageState extends State<StatusPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
+    _poll = Timer.periodic(widget.pollInterval, (_) {
+      if (_paused) return;
+      unawaited(_load(silent: true));
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // بره التطبيق مفيش داعي لقراءات: بتاكل نت وبطارية، والنتيجة مش
+    // باينة لحد ما المستخدم يرجع. عند الرجوع بنقرا مرة على طول.
+    final bool paused = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive;
+    if (paused == _paused) return;
+    _paused = paused;
+    if (!paused) unawaited(_load(silent: true));
   }
 
   @override
@@ -68,6 +106,8 @@ class _StatusPageState extends State<StatusPage> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (_fetching) return;
+    _fetching = true;
     if (!silent) setState(() => _loading = true);
     try {
       final feed =
@@ -104,6 +144,8 @@ class _StatusPageState extends State<StatusPage> {
           SnackBar(content: Text(failure.message)),
         );
       }
+    } finally {
+      _fetching = false;
     }
   }
 
