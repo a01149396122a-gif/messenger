@@ -62,6 +62,10 @@ class _AppEmptyStateState extends State<AppEmptyState> {
       // القفل على طول زي الأول.
       final Object? result = (action as Function)();
       if (result is Future<void>) await result;
+    } catch (error) {
+      // النداء نفسه بيرمي فشل (شبكة/صلاحية): الزرار بيرجع حالته، والسبب
+      // بيتطبع. من غير الـcatch ده الخطأ بيطلع كـunhandled async error.
+      debugPrint('[retry] action failed: $error');
     } finally {
       // لو الشاشة اتقفلت أو الصفحة اتغيّرت، الحالة بتتمسح مع الويدجت.
       if (mounted) setState(() => _busy = false);

@@ -31,7 +31,7 @@ void main() {
     await tester.pumpWidget(wrap(AppEmptyState(
       icon: Icons.error_outline_rounded,
       title: 'الخصوصية محمّلتش',
-      description: 'جرّب تاني',
+      description: 'حصل خطأ في تحميل الإعدادات',
       actionLabel: 'جرّب تاني',
       isError: true,
       // `async` مش `return`: الـonAction نوعه `VoidCallback`، فالدالة اللي
@@ -72,7 +72,7 @@ void main() {
     await tester.pumpWidget(wrap(AppEmptyState(
       icon: Icons.error_outline_rounded,
       title: 'حصل خطأ',
-      description: 'جرّب تاني',
+      description: 'حصل خطأ في تحميل الإعدادات',
       actionLabel: 'جرّب تاني',
       isError: true,
       onAction: () async {
