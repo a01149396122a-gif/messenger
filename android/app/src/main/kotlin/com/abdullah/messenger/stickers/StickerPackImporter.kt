@@ -33,7 +33,7 @@ sealed class StickerImportError(val code: String, val userMessageAr: String, val
     )
     class SecurityBlocked(detail: String) : StickerImportError(
         "SECURITY_BLOCKED_BY_SOURCE",
-        "المصدر مانع قراءة الحزمة من تطبيق تاني. جرّب مشاركة الملصقات من التطبيق نفسه، أو تصديرها كملف .wastickers ثم ابعته لرسايل.",
+        "المصدر مانع قراءة الحزمة من تطبيق تاني. جرّب مشاركة الملصقات من التطبيق نفسه، أو تصديرها كملف .wastickers ثم ابعته لـKokly.",
         detail,
     ) {
         override val showTechnicalDetailsToUser: Boolean get() = false

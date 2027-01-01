@@ -29,7 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
 
-/// نافذة إضافة حزمة ملصقات لرسايل.
+/// نافذة إضافة حزمة ملصقات لـKokly.
 ///
 /// ليه Activity منفصلة ومش MainActivity: تطبيقات الملصقات بتفتحنا بـ
 /// startActivityForResult، وأندرويد بيبعت للمرسل RESULT_CANCELED فورًا لو
@@ -329,7 +329,7 @@ class StickerImportActivity : Activity() {
             showErrorAndFinishOption(StickerImportError.InvalidIntent("Missing stream URI"))
             return
         }
-        showLoading("بضيف الملصق لرسايل…")
+        showLoading("بضيف الملصق لـKokly…")
         ioExecutor.execute {
             val res = try {
                 val mime = contentResolver.getType(uri).orEmpty()
@@ -352,7 +352,7 @@ class StickerImportActivity : Activity() {
             showErrorAndFinishOption(StickerImportError.InvalidIntent("No URIs shared"))
             return
         }
-        showLoading("بضيف ${uris.size} ملصق لرسايل…")
+        showLoading("بضيف ${uris.size} ملصق لـKokly…")
         ioExecutor.execute {
             val res = try {
                 importer.importFromWebpUris(uris)
@@ -468,9 +468,9 @@ class StickerImportActivity : Activity() {
             setPadding(0, dp(20), 0, 0)
         }
         val primaryLabel = when {
-            p.isUpdate -> "تحديث في رسايل"
+            p.isUpdate -> "تحديث في Kokly"
             p.isSameVersion -> "إعادة الإضافة"
-            else -> "ضيفها لرسايل"
+            else -> "ضيفها لـKokly"
         }
         val addBtn = buildButton(primaryLabel, COLOR_ACCENT_SOLID, COLOR_ON_ACCENT, null) {
             onConfirmAdd()
@@ -487,7 +487,7 @@ class StickerImportActivity : Activity() {
     private fun showSuccess(pack: StoredStickerPack) {
         card.removeAllViews()
         card.addView(TextView(this).apply {
-            text = "اتضافت «${pack.name}» في رسايل"
+            text = "اتضافت «${pack.name}» في Kokly"
             setTextColor(COLOR_MINT_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTypeface(typeface, Typeface.BOLD)
