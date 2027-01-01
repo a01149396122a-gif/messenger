@@ -111,19 +111,24 @@ void main() {
     expect(find.text('حذف عندي'), findsOneWidget);
   });
 
-  testWidgets('رد خاص: بيتبعت بـ private_to', (tester) async {
+  testWidgets('رد خاص: بيفتح محادثة فردية ومفيش رسالة في الجروب',
+      (tester) async {
+    // «رد خاص» زي واتساب: بيطلع من الجروب لمحادثة فردية مع صاحب الرسالة.
+    // قبل كده كان بيبعت رسالة في الجروب بعلامة `private_to` السيرفر
+    // مابيعرفهاش — يعني اللي بعتها فاكرها خاصة وهي وصلت للكل.
+    repo.extraChats['chat-new'] = directChat();
     await openChat(tester, chat: groupChat());
     await openMenu(tester, 'رسالة سارة');
     await openOverflow(tester);
     await tester.tap(find.text('رد خاص').last);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'رد خاص عليك');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send_rounded).first);
-    await tester.pumpAndSettle();
-    final ChatMessage? sent = repo.sent.isEmpty ? null : repo.sent.last;
-    expect(sent?.metadata?['private_to'], 'friend');
-    expect(sent?.replyTo, 'g1');
+
+    expect(repo.calls, contains('createDirectChat:friend'),
+        reason: 'المحادثة الفردية لازم تتعمل/تتفتح مع صاحب الرسالة');
+    expect(find.byTooltip('إلغاء الرد'), findsOneWidget,
+        reason: 'الرد لازم يبدأ على الرسالة الأصلية');
+    // **مفيش أي حاجة اتبعتت في الجروب** — ده كان عيب الخصوصية.
+    expect(repo.sent, isEmpty, reason: 'مفيش رسالة اتبعتت في الجروب');
   });
 
   testWidgets('فردية: مفيش «حذف للجميع» على رسالة الطرف التاني', (tester) async {

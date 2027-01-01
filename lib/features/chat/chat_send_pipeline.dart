@@ -71,8 +71,6 @@ mixin _ChatSendPipeline on State<ChatScreen> {
     Map<String, dynamic>? replyMeta, {
     String? permanentReason,
   });
-  String? get _privateReplyUid;
-  set _privateReplyUid(String? value);
   Future<void> _queueMedia({
     required File file,
     required String name,
@@ -228,11 +226,10 @@ mixin _ChatSendPipeline on State<ChatScreen> {
     }
 
     final replyTo = _replyingTo?.id;
-    // `private_to` بيرجع يتكتب زي الأصل (قرار عبدالله ٢٤ ديسمبر).
-    final Map<String, dynamic>? replyMeta = <String, dynamic>{
-      ...?_replyMetadata(replyTo),
-      if (_privateReplyUid != null) 'private_to': _privateReplyUid,
-    };
+    // مفيش `private_to` هنا: «رد خاص» بقى بيفتح محادثة فردية من الشاشة،
+    // والميتاداتا دي كانت بتتبعت مع رسالة في الجروب والسيرفر مكانش
+    // بيعرفها — يعني اللي بعتها فاكرها خاصة وهي وصلت للكل.
+    final Map<String, dynamic>? replyMeta = _replyMetadata(replyTo);
     final clientId = newClientMessageId();
 
     // 1) تظهر على الشاشة في نفس اللحظة، من غير ما نستنى السيرفر.
@@ -253,7 +250,6 @@ mixin _ChatSendPipeline on State<ChatScreen> {
       _outgoing.insert(0, optimistic);
       _input.clear();
       _replyingTo = null;
-      _privateReplyUid = null;
     });
     // الرقم ده هو الفقاعة نفسها: كل اللي قبله في المسار متزامن، والشبكة
     // بتبدأ بعده. أي تأخير هنا يعني فريم تقيل، مش طلب.
@@ -351,8 +347,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
           replyTo: replyTo,
           // **السياق لازم يمشي مع الصف.** من غير `replyMeta` الرسالة اللي
           // بتضرب حد السرعة بتتبعت بعدين كرسالة عادية: لقطة الرد بتضيع
-          // (فالرد يبان مش رد)، و`private_to` بيضيع — يعني رد خاص يتبعت
-          // لكل أعضاء المحادثة. ده تسريب، مش شكل.
+          // (فالرد يبان مش رد).
           metadata: replyMeta,
         ));
         if (!mounted) return;

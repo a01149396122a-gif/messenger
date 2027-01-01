@@ -219,6 +219,7 @@ class ChatScreen extends StatefulWidget {
     this.initialMessageId,
     this.enterSends = false,
     this.initialText,
+    this.initialReplyTo,
     this.initialShare,
     this.initialShares,
     this.permissionService,
@@ -252,6 +253,10 @@ class ChatScreen extends StatefulWidget {
   /// نص جاي من بره التطبيق (مشاركة من تطبيق تاني، أو لينك): بيتحط في مربع
   /// الكتابة والمستخدم بيراجعه ويبعته بنفسه.
   final String? initialText;
+
+  /// رسالة مفتوحة الشات وهي **مقتبسة في الكومبوزر** — «رد خاص» من جروب
+  /// بيفتح محادثة فردية والرد بيبدأ على الرسالة الأصلية.
+  final ChatMessage? initialReplyTo;
 
   /// ملف جاي من «شارك مع Kokly»: بيفتح شاشة المعاينة والتعليق زي ما لو
   /// المستخدم اختاره من الجهاز.
@@ -488,13 +493,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   @override
   ChatMessage? _replyingTo;
 
-  /// «رد خاص»: معرّف الشخص اللي الرد متوجّه له بعينه (جروبات بس).
-  /// «رد خاص»: الحالة بتتسجّل هنا بس، ومش بتتبعت في الميتاداتا (شوف
-  /// `_sendText`). الحقل سايبه لحد ما الفلترة على السيرفر تتبني — ساعتها
-  /// بس يرجع يتكتب في `private_to`.
-  // ignore: unused_field
-  @override
-  String? _privateReplyUid;
+
 
   /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
   @override
@@ -516,6 +515,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   @override
   void initState() {
     super.initState();
+    final ChatMessage? replyTo = widget.initialReplyTo;
+    if (replyTo != null) _replyingTo = replyTo;
     _chatChangeSub = UserRealtime.instance.chatChanges.listen((event) {
       final Object? id = event['chat_id'];
       if (id is! String || id != widget.chat.id) return;
@@ -5556,7 +5557,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       case MessageContextAction.idReply:
         setState(() {
           _replyingTo = message;
-          _privateReplyUid = null;
         });
       case MessageContextAction.idInfo:
         unawaited(showMessageInfoSheet(
@@ -5574,10 +5574,11 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           ),
         ));
       case MessageContextAction.idReplyPrivately:
-        setState(() {
-          _replyingTo = message;
-          _privateReplyUid = message.senderId;
-        });
+        // زي واتساب: «رد خاص» بيفتح **محادثة فردية** مع صاحب الرسالة،
+        // والرسالة الأصلية مقتبسة في الكومبوزر هناك. قبل كده كان بيبعت
+        // رسالة في الجروب نفسه ومعاها `private_to` — والسيرفر مكانش
+        // بيعرفه، فالرسالة كانت بتوصل للجروب كله واللي بعتها فاكرها خاصة.
+        unawaited(_openPrivateReply(message));
       case MessageContextAction.idPin:
       case MessageContextAction.idUnpin:
         unawaited(_togglePin(message));
@@ -6687,7 +6688,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             if (!mounted) return;
             setState(() {
               _replyingTo = m;
-              _privateReplyUid = null;
             });
           },
         ),
@@ -10928,6 +10928,35 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         : 'messenger://chat/${widget.chat.id}';
     await Clipboard.setData(ClipboardData(text: link));
     if (mounted) _toast('اتنسخ رابط المحادثة');
+  }
+
+  /// «رد خاص»: بنفتح محادثة فردية مع صاحب الرسالة والرد بيبدأ عليها.
+  ///
+  /// مش بنبعت حاجة في الجروب: الرسالة الخاصة لازم تطلع من الجروب فعلًا،
+  /// مش تتبعت جواه بعلامة سرية محدش على السيرفر بيفهمها.
+  Future<void> _openPrivateReply(ChatMessage message) async {
+    final String uid = message.senderId;
+    if (uid.isEmpty || uid == widget.me.id) return;
+    try {
+      final String chatId = await widget.repository.createDirectChat(uid);
+      if (!mounted) return;
+      final ChatSummary? chat = await widget.repository.loadChat(chatId);
+      if (!mounted) return;
+      if (chat == null) {
+        _toast('مش قادر أفتح المحادثة — جرّب تاني');
+        return;
+      }
+      await Navigator.of(context).push(AppPageRoute<void>(
+        builder: (_) => ChatScreen(
+          repository: widget.repository,
+          me: widget.me,
+          chat: chat,
+          initialReplyTo: message,
+        ),
+      ));
+    } catch (error) {
+      if (mounted) _toast(AuthService.arabicError(error));
+    }
   }
 
   Future<void> _openChatMenu() async {
