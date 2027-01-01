@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// نتيجة آخر فحص لكود الدعوة (`is_allowed`)، محفوظة على الجهاز لكل مستخدم.
@@ -43,6 +44,10 @@ class InviteStateCache {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key(uid));
-    } catch (_) {}
+    } catch (e) {
+      // الكاش بيتشال للتنظيف: فشله مش بيكسر حاجة، بس لازم يبان في اللوج
+      // بدل ما يختفي — كاش قديم لحساب اتغيّر معناه حالة غلط بعدين.
+      debugPrint('invite_state_cache.clear: $e');
+    }
   }
 }

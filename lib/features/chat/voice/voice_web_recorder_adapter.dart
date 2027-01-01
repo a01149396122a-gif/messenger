@@ -4,6 +4,8 @@ import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'package:web/web.dart' as web;
 
 import 'audio_recorder_adapter.dart';
@@ -171,7 +173,11 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
       // onstop ممكن ما يوصلش لو التاب اتقفل أو التراك وقف فجأة.
       await stopped.future
           .timeout(const Duration(seconds: 10)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
-    } catch (_) {}
+    } catch (e) {
+      // مش خطأ مستخدم: ده وقف تسجيل اتأخر. بيتسجل عشان لو التسجيلات
+      // بدأت تعلّق نعرف من اللوج بدل ما يفضل صامت.
+      debugPrint('voice_web_recorder: stop timeout: $e');
+    }
     _recorder = null;
     // النوع اللي سجل بيه فعلًا: هو المرجع لاسم الملف ونوع الرفع.
     if (recorder.mimeType.isNotEmpty) _mime = recorder.mimeType;

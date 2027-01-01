@@ -391,7 +391,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // بنحدّث الكاش بس: إلغاء التفعيل مش مسار موجود، والصلاحية الحقيقية
       // على السيرفر بتتحقق مع كل استعلام.
       await InviteStateCache.instance.save(userId, activated);
-    } catch (_) {}
+    } catch (e) {
+      // تحديث كاش التفعيل: الفشل مش بيمنع الإقلاع، بس بيسيب الكاش قديم.
+      debugPrint('app: invite cache save failed: $e');
+    }
   }
 
   /// مخرج شاشة الإقلاع: إعادة تحميل نظيفة.
