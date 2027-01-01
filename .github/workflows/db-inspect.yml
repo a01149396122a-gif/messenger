@@ -37,6 +37,20 @@ jobs:
             exit 1
           fi
 
+      - name: ٠-ب) حالة الحسابين في GoTrue (جلسات/بان/حذف)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select u.id, u.email, u.created_at, u.email_confirmed_at,
+                   u.banned_until, u.deleted_at, u.last_sign_in_at,
+                   (select count(*) from auth.sessions s where s.user_id = u.id) as sessions
+            from auth.users u
+            where u.id in ('23b8edb0-7c38-4347-9beb-e910b91a6386',
+                           '2bc9d3a6-b0e2-454c-8859-ed21d62586b5');"
+
       - name: ٠) صلاحيات chat_members/chats/messages + شكل chat_list
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
