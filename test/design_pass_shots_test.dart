@@ -467,6 +467,15 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(_app(dark: dark, home: build()));
     await tester.pumpAndSettle();
+    // **الشغل الـasync الحقيقي مش بيخلص جوه `pump`**: الاختبار شغال في
+    // FakeAsync، وقراءة `AssetManifest` (حزمة الملصقات المدمجة
+    // `BuiltinStickers.available()`، سطر 390 في sticker_picker_sheet)
+    // محتاجة زمن حقيقي. من غير السطر ده، `dp_stickers` كانت بتلتقط قبل ما
+    // الحزمة توصل → بانل فاضي (اتشافت في التوليد 53176939824).
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
+    await tester.pumpAndSettle();
     // شاشة المساعدة بتعمل مهلة 5 ثواني على قراءة الأذونات، وبتفضل معلّقة
     // في الاختبار (مفيش منصة بترد) — بنستناها تخلص بدل ما الاختبار يقع.
     await tester.pump(const Duration(seconds: 20));
