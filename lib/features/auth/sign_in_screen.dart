@@ -179,6 +179,17 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  /// بيشيل رسالة الخطأ (وزرار «ابعت التأكيد تاني») أول ما المستخدم يعدّل
+  /// أي حقل — الرسالة بتتكلم عن محاولة قديمة، مش عن اللي بيكتبه دلوقتي.
+  void _clearErrorOnEdit() {
+    if (_error == null && !_needsConfirm) return;
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _needsConfirm = false;
+    });
+  }
+
   /// إعادة إرسال لينك تأكيد الإيميل.
   Future<void> _resendConfirm() async {
     final email = _email.text.trim();
@@ -568,6 +579,10 @@ class _SignInScreenState extends State<SignInScreen> {
                               FilteringTextInputFormatter.deny(RegExp(r'\s')),
                             ],
                             style: context.typography.body,
+                            // الخطأ اللي ظهر من محاولة فاشلة بيتشال أول ما
+                            // المستخدم يعدّل: الرسالة الحمرا وهي واقفة على حقل
+                            // اتصلّح بتخلّي المستخدم يفتكر إنه لسه غلط.
+                            onChanged: (_) => _clearErrorOnEdit(),
                             decoration: settingsFieldDecoration(
                               context,
                               labelText: 'الإيميل',
@@ -624,6 +639,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             // ما المستخدم يصلّح الحقل الأول، لأن الفاليديشن
                             // بيشتغل على الحقل اللي اتغيّر بس.
                             onChanged: (_) {
+                              _clearErrorOnEdit();
                               if (_autovalidate) {
                                 _formKey.currentState?.validate();
                               }

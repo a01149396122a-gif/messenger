@@ -2812,7 +2812,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
     );
     if (sure != true || !mounted) return;
-    await signOut();
+    // نفس مسار الإعدادات (settings_screen:305-307): الخروج ممكن يفشل
+    // والشبكة مقطوعة، ومن غير catch الشاشة بتفضل على المحادثات من غير أي
+    // إشارة — المستخدم بيفتكر إنه خرج وهو لسه داخل.
+    try {
+      await signOut();
+    } catch (_) {
+      if (mounted) _toast('الخروج مكملش. جرّب تاني.');
+    }
   }
 
   /// الإعدادات من أيقونة الهيدر (كانت بند في قائمة ⋮).
