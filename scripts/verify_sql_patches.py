@@ -192,15 +192,19 @@ def main() -> int:
         # بقى: **فشل** لو مفيش search_path خالص أو فيه مرجع جدول غير مؤهّل
         # (ده اللي بيخلي search_path خطر فعلًا)، و**تحذير** لو المسار مش
         # فاضي. السبب مكتوب هنا عشان اللي بعده يعرف ليه، مش في رسالة كوميت.
-        if SECURITY_DEFINER_RE.search(text):
-            if not SEARCH_PATH_RE.search(text):
+        # التعليقات بتتشال قبل الفحص: كلمة «SECURITY DEFINER» مكتوبة في
+        # تعليق (زي patch_204 اللي بيشرح إن الدوال مش SECURITY DEFINER)
+        # كانت بتفشّل الفحص على ملف مفيهوش ولا دالة.
+        code = COMMENT_RE.sub(" ", text)
+        if SECURITY_DEFINER_RE.search(code):
+            if not SEARCH_PATH_RE.search(code):
                 errors.append(f"SECURITY DEFINER without any SET search_path in {name}")
-            elif not EMPTY_SEARCH_PATH_RE.search(text):
+            elif not EMPTY_SEARCH_PATH_RE.search(code):
                 warnings.append(
                     f"search_path not empty in {name} (SET search_path TO 'public'...) "
                     "— مقبول: كل المراجع مؤهّلة؛ يتثبّت على '' أول مرة نلمس القاعدة"
                 )
-            unq = unqualified_refs(text, tables)
+            unq = unqualified_refs(code, tables)
             if unq:
                 errors.append(
                     f"SECURITY DEFINER with unqualified table reference(s) {sorted(unq)} in {name}"
