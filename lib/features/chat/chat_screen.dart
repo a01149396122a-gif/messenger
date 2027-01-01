@@ -2389,7 +2389,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // تحت الكومبوزر مش محسوب.
     final double top = screen.height * 0.18;
     final double bottom = screen.height * 0.82;
-    final List<String>? trace = debugAutoplayTrace;
+    final List<String>? trace = ChatScreen.debugAutoplayTrace;
     trace?.clear();
     String? best;
     double bestArea = 0;
