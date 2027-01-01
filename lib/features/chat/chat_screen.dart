@@ -28,6 +28,7 @@ import '../../design/widgets/keyboard_shortcut_scope.dart';
 import '../../design/widgets/app_menu.dart';
 import '../../design/widgets/wa_date_picker.dart';
 import '../../design/numerals.dart';
+import 'permanent_rejection_scope.dart';
 import 'chat_formatting.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -1812,16 +1813,28 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   @override
   Future<void> _clearStalePermanentRejections() async {
     if (_permanentRejections.isEmpty) return;
-    final List<String> ids =
-        _permanentRejections.keys.toList(growable: false);
-    for (final String id in ids) {
+    // مربوط بالشات: بناخد من الطابور عناصر **المحادثة دي** بس. الخريطة
+    // `_permanentRejections` مفاتيحها clientMsgId من غير chatId، فمسحها على
+    // طول كان ممكن يمسح رفض شات تاني لأن إرسال هنا نجح — والرفض الدائم
+    // صلاحية على المحادثة، ونجاح هنا مش دليل إن السبب زال هناك.
+    final List<String> stale = stalePermanentRejectionIds(
+      chatId: widget.chat.id,
+      items: await Outbox.instance.all(),
+    );
+    if (!mounted || stale.isEmpty) return;
+    for (final String id in stale) {
       await Outbox.instance.remove(id).catchError((Object _) {});
     }
     if (!mounted) return;
+    final List<OutboxItem> remaining =
+        await Outbox.instance.forChat(widget.chat.id);
+    if (!mounted) return;
     setState(() {
-      _permanentRejections.clear();
-      _outboxPermanent = 0;
-      _outboxPermanentReason = null;
+      for (final String id in stale) {
+        _permanentRejections.remove(id);
+      }
+      // العدّادات بتتحسب من الطابور نفسه بعد الشيل، مش بالتصفير.
+      _applyOutboxCounts(remaining);
     });
   }
 
