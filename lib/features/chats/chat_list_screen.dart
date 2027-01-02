@@ -1603,10 +1603,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final bool archived = _flags[c.id]?.archived ?? false;
     if (archived != _showArchived) return false;
     if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
-    if (c.isGroup || _blocked.isEmpty) return true;
-    for (final id in c.memberIds) {
-      if (id != widget.me.id && _blocked.contains(id)) return false;
-    }
+    // **المحادثة المحظورة بتفضل في القايمة** زي واتساب: البانر والكتابة
+    // المقفولة فوقها بيقولوا إنها محظورة، والقايمة ما بتنطّش. الفلترة كانت
+    // بتخفي الصف بعد الحظر وتعيده بعد فك الحظر — وده كان بيخلي المستخدم
+    // يشوف القايمة بتتغيّر لوحدها.
     return true;
   }
 
@@ -1630,11 +1630,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final String q = query.trim();
     return chats.where((ChatSummary c) {
       if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
-      if (!c.isGroup && _blocked.isNotEmpty) {
-        for (final id in c.memberIds) {
-          if (id != widget.me.id && _blocked.contains(id)) return false;
-        }
-      }
       if (q.isEmpty) return true;
       return ArText.matches(c.titleFor(widget.me.id), q) ||
           ArText.matches(c.lastMessageText, q);

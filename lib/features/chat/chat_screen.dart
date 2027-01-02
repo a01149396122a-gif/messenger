@@ -3620,7 +3620,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         _blockedIds.add(other);
         _otherBlocked = true;
       });
-      _toast('اتحظر — المحادثة هتختفي من القايمة');
+      _toast('اتحظر');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -4223,7 +4223,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         title: Text(blocking ? 'حظر $name؟' : 'إلغاء حظر $name؟'),
         content: Text(
           blocking
-              ? 'مش هيقدر يبعتلك رسايل، والمحادثة دي هتختفي من القايمة. تقدر ترجع في أي وقت من الإعدادات.'
+              ? 'مش هيقدر يبعتلك رسايل. المحادثة هتفضل في القايمة، والكتابة فيها هتتقفل. تقدر ترجع في أي وقت من الإعدادات.'
               : 'هتقدر تتكلموا تاني والمحادثة هترجع للقايمة.',
           style: context.typography.body,
         ),
@@ -4259,7 +4259,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         // الحظر مابيقفلش المحادثة: بتفضل مفتوحة للقراءة، وشريط فوق
         // بيقول إنك حظرته، ومربع الكتابة مقفول. ده اللي واتساب بيعمله —
         // الخروج من الشات بيسيب المستخدم مش فاهم حصل إيه.
-        _toast('اتحظر — المحادثة هتختفي من القايمة');
+        _toast('اتحظر');
       } else {
         await widget.repository.unblockUser(other);
         if (!mounted) return;
