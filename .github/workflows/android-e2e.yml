@@ -199,6 +199,18 @@ jobs:
           fi
           ls "$ANDROID_AVD_HOME"
 
+      - name: adb على PATH لكل الخطوات
+        # كل خطوة كانت بتصدّر PATH محليًا (`export PATH="$SDK/platform-tools:..."`)،
+        # فالخطوات اللي مش بتعمل كده — «Run scenario» و«Upload evidence»
+        # و«Logcat» — ماكانتش بتلاقي `adb` خالص: `adb: command not found`،
+        # فـ`adb devices` بترجع فاضي، والسيناريو يقول «مفيش جهاز متصل»
+        # ويطلع E2E INCONCLUSIVE. ده وقّع ٥٣٢٤٣٠١٥٦٣٠ و٥٣١٢٧٧٠٨٨٥٣
+        # و٥٣١٢٦٠٢٢١٦٨ — تلات رنّات، ولا واحد فيهم فشل تطبيق.
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+
       - name: Boot emulator
         # سقف على الخطوة نفسها. رنّان اتعلّقوا ساعتين ونص في الخطوة دي
         # (الـjob كله ٦٠ دقيقة، بس خطوة بلا سقف بتمسك الـrunner).
