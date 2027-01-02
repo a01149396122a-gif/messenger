@@ -11204,14 +11204,26 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     _toast(was ? 'اتشالت من المفضلة' : 'اتضافت للمفضلة');
   }
 
-  /// «حذف الدردشة»: بتتشال للطرفين (RPC `delete_chat`)، وبعدها بنخرج من
-  /// الشاشة لأن المحادثة مش موجودة.
+  /// «حذف الدردشة».
+  ///
+  /// في الجروب: بتتشال للطرفين (`delete_chat` — الـRPC ده **للمجموعات بس**
+  /// بالتصميم، شوف `patch_145`).
+  ///
+  /// في الفردي: مفيش «حذف للطرفين» في التصميم — الرسايل بتتمسح **عندي أنا
+  /// بس** (`clear_chat`). قبل كده الديالوج كان بيوعد بحذف عند الطرفين
+  /// وبيستدعي `delete_chat`، فالسيرفر يرد «groups only» والمستخدم يشوف
+  /// «العملية دي للمجموعات بس» بعد ما وافق على حذف. النص بقى يقول الحقيقة.
   Future<void> _deleteChatEverywhere() async {
+    final bool group = widget.chat.isGroup;
     final bool? sure = await showAppDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: const Text('حذف الدردشة؟'),
-        content: const Text('المحادثة هتتشال من عندك وعند الطرف التاني.'),
+        content: Text(
+          group
+              ? 'المحادثة هتتشال من عندك وعند الطرف التاني.'
+              : 'الرسايل هتتمسح من عندك انت بس. الطرف التاني هيفضل شايفها.',
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -11227,9 +11239,13 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     );
     if (sure != true || !mounted) return;
     try {
-      await widget.repository.deleteChat(widget.chat.id);
+      if (group) {
+        await widget.repository.deleteChat(widget.chat.id);
+      } else {
+        await widget.repository.clearChat(widget.chat.id);
+      }
       if (!mounted) return;
-      _toast('اتحذفت المحادثة');
+      _toast(group ? 'اتحذفت المحادثة' : 'اتمسحت الرسايل من عندك');
       Navigator.of(context).maybePop();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
