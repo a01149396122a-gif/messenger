@@ -378,6 +378,17 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   /// الخصوصية على حالة بداية الجلسة لحد إعادة التشغيل.
   void _invalidateBootExtras() {
     _bootExtras = null;
+    // **`_bootExtrasUid` لازم يتصفّر كمان.** من غيرها `_bootExtrasOnce`
+    // بتشوف الـuid زي ما هو، وتفتكر إن اللقطة موجودة، وترجّع
+    // `_bootExtras!` — واللي بقى null — فترمي «Null check operator used
+    // on a null value».
+    //
+    // ده كان بيكسر حاجتين بعد أي حظر أو تغيير خصوصية:
+    //   * `myBlockedIds()` بيرمي → تحميل قايمة المحادثات يفشل كله → القايمة
+    //     تفضل على حالتها القديمة (الصف المحظور ظاهر ٢٦ ثانية لحد reload).
+    //   * شاشة الخصوصية تفضل «محمّلتش. جرّب تاني» — مسار القراءة من
+    //     اللقطة بيرمي قبل أي طلب شبكة.
+    _bootExtrasUid = null;
   }
 
   Future<Map<String, dynamic>?> _bootExtrasOnce() {
