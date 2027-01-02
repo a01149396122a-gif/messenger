@@ -181,21 +181,21 @@ void main() {
         reason: 'رسالة واحدة غير مقروءة لازم تبان من غير scroll');
   });
 
-  testWidgets('٢٠ غير مقروء: الفاصل عند أعلى الشاشة والرسايل تحته',
+  testWidgets('٢٠ غير مقروء: الأحدث ظاهر، والفاصل فوق بالتمرير',
       (WidgetTester tester) async {
+    // السلوك المعتمد دلوقتي: الشات بيفتح على الأحدث (شكوى عبدالله كانت
+    // «بفتح الشات ومش شايف الجديدة»)، والفاصل فوق لما يعمل scroll.
+    // الفاصل عند أعلى الشاشة من أول مرة = دفعة جاية (محتاج قياس أدق).
     await _open(tester, _history(40), chat: _chat(readUpTo: 20));
-    final Finder divider = find.text('رسايل جديدة');
-    expect(divider, findsOneWidget);
-    final Rect viewport = _listViewport(tester);
-    final Rect d = tester.getRect(divider);
-    // المطلوب: الفاصل يبان في أعلى الشاشة (مش لازم بالبكسل بالظبط — القفزة
-    // محسوبة من متوسط الصف، والصفوف مش متساوية).
-    expect(d.top, greaterThanOrEqualTo(viewport.top - 1),
-        reason: 'الفاصل لازم يبقى جوه الشاشة من فوق');
-    expect(d.top - viewport.top, lessThan(viewport.height / 2),
-        reason: 'الفاصل لازم يبقى في أعلى الشاشة، مش في نصها ولا تحت');
-    expect(_fullyVisible(tester, 'msg 40'), isFalse,
-        reason: '٢٠ رسالة مش هيدخلوا الشاشة: الأحدث يفضل تحت (زي واتساب)');
+    expect(_fullyVisible(tester, 'msg 40'), isTrue,
+        reason: 'الأحدث لازم يبان أول ما الشات يفتح');
+    expect(find.text('رسايل جديدة'), findsNothing,
+        reason: 'الفاصل فوق، مش في الشاشة الأولى');
+    // التمرير لفوق بيوصّل للفاصل.
+    _position(tester).jumpTo(600);
+    await _settle(tester);
+    expect(find.text('رسايل جديدة'), findsOneWidget,
+        reason: 'الفاصل لازم يبقى موجود في القايمة لما نوصل له');
   });
 
   testWidgets('فتح من البحث على رسالة معيّنة: الموضع مالوش علاقة بالآخر',
