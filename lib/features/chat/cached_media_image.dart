@@ -256,6 +256,11 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _webUrls.remove(_webKey(path, bucket));
   }
 
+  /// نفس [_forgetWebUrl] من برّه الودجت («حاول تاني» على الويب).
+  static void forgetWebUrl(String path, String? bucket) {
+    _webUrls.remove(_webKey(path, bucket));
+  }
+
   static String _webKey(String path, String? bucket) =>
       bucket == null ? path : '$bucket|$path';
 
@@ -279,6 +284,17 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       return cached.url;
     }
     final String? url = await signedUrlWithRetry(_signedUrl, path, bucket);
+    if (url == null) {
+      // **السبب مش بيضيع.** `signedUrl` بترجّع null، والتصنيف في الفقاعة
+      // بيقرا `lastFailureFor(path)` — من غير التسجيل ده كان 401
+      // `not_signed_in` بيتقرا «مجهول» فالمستخدم يفضل في شات بجلسة ميتة.
+      MediaCache.instance.recordFailure(
+        path,
+        MediaService.instance.lastSignedUrlFailure ?? 'signed_url_unavailable',
+      );
+    } else {
+      MediaCache.instance.clearFailure(path);
+    }
     if (url != null) {
       // سقف قبل الإضافة: أقدم مدخل بيمشي الأول.
       while (_webUrls.length >= maxCachedWebUrls) {

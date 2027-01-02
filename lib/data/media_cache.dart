@@ -95,6 +95,15 @@ class MediaCache {
   /// سبب آخر فشل لمسار، أو null لو آخر محاولة نجحت.
   String? lastFailureFor(String path) => _failures[path];
 
+  /// تسجيل سبب فشل جاي من برّه الكاش (زي فشل اللينك الموقّع على الويب).
+  ///
+  /// من غيرها كل فشل مش من مسار التنزيل كان بيتقرا «مجهول» في الفقاعة،
+  /// وأهم حالة ضايعة: 401 `not_signed_in` = الجلسة خلصت.
+  void recordFailure(String path, String reason) => _recordFailure(path, reason);
+
+  /// مسح السبب المسجّل — «حاول تاني» لازم يمسحه، وإلا الفقاعة تفضل مكسورة.
+  void clearFailure(String path) => _failures.remove(path);
+
   static String _reasonOf(Object error) {
     if (error is MediaReadFailure) return error.reason;
     final text = error.toString();

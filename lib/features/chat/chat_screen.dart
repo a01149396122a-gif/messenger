@@ -6165,6 +6165,16 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // محاولة واحدة في الوقت الواحد: دوسة تانية أثناء التنزيل كانت بتبدأ
     // تنزيل تاني فوق الأول.
     if (_manualMedia[message.id]?.progress != null) return;
+    // **الويب مفيش فيه قرص.** `MediaCache` مسار ملفات، فبيرمي قبل أي طلب
+    // شبكة — والنتيجة إن زرار «حاول تاني» كان بيدوس من غير ما يطلع ولا
+    // طلب واحد. الصح على الويب: نمسح اللينك الموقّع المحفوظ وسبب الفشل،
+    // ونسيب الفقاعة تعيد التحميل بنداء شبكة حقيقي.
+    if (kIsWeb) {
+      CachedMediaImage.forgetWebUrl(path, null);
+      MediaCache.instance.clearFailure(path);
+      setState(() => _manualMedia.remove(message.id));
+      return;
+    }
     _downloadProgress[message.id] = ValueNotifier<double>(0);
     setState(
         () => _manualMedia[message.id] = const _ManualMediaState(progress: 0));

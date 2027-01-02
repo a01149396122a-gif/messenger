@@ -10,6 +10,7 @@ import 'data/app_route_observer.dart';
 import 'data/auto_download_settings.dart';
 import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
+import 'data/media_service.dart';
 import 'data/boot_reload.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_list_cache.dart';
@@ -193,6 +194,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // جلسة ميتة والسيرفر بيقول `not_signed_in`: خروج نظيف من أي شاشة.
+    // المستمع تحت بيودّي المستخدم لشاشة الدخول.
+    MediaService.onSessionExpired = () {
+      unawaited(_auth.signOut());
+    };
     // الضبط الذاتي — صفر تدخّل من المستخدم:
     // ١) خدمة أمامية شغّالة طول المكالمة بس، بتتظبط لوحدها.
     // ٢) فحص صلاحية الشاشة الكاملة في الخلفية؛ لو ناقصة بتتسجل في اللوج
