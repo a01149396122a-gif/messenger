@@ -19,6 +19,7 @@ import 'chat_favourites_store.dart';
 import '../../data/batch_receipts.dart';
 import '../../data/bulk_mark_read.dart';
 import '../../data/chat_repository.dart';
+import '../../data/session_expiry.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../design/widgets/design.dart';
 import '../../domain/models/app_user.dart';
@@ -550,6 +551,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           }
           loaded[id] = updated;
         } catch (e, st) {
+          // جلسة ميتة: بنوقف الدفعة كلها بدل ما كل محادثة تطلع 401 لوحدها.
+          if (SessionExpiry.reportIfExpired(e)) {
+            _changedChatIds.clear();
+            return;
+          }
           // لو النت وقع، المزامنة عند رجوع الاتصال بتجيب الحالة الحالية.
           // أي حاجة تانية — وأهمها خطأ في ChatSummary.fromMap لمحادثة
           // جديدة — كانت بتتبلع هنا فيختفي الصف من غير أثر.
@@ -2072,6 +2078,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       unawaited(_syncLocalPreviews(chats));
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;
+      // جلسة ميتة: بانر «حصل خطأ غير متوقع» وإعادة محاولة كل ٢٠ ثانية
+      // بتوكن مرفوض مش حل — التطبيق بيخرج ويودّي المستخدم للدخول،
+      // والمؤقتات بتقف عشان مايفضلش يضرب السيرفر على باقة المستخدم.
+      if (SessionExpiry.reportIfExpired(e)) {
+        _realtimeFallback?.cancel();
+        _realtimeFallback = null;
+        _outboxTimer?.cancel();
+        _outboxTimer = null;
+        _fullLoadQueued = false;
+        _changedChatIds.clear();
+        setState(() {
+          _loading = false;
+          _error = null;
+        });
+        return;
+      }
       // مفيش نت: بنعرض آخر قايمة محفوظة بدل شاشة خطأ فاضية، ومعاها
       // سطر واضح إن اللي معروض قديم.
       final cached = await ChatListCache.instance.load(widget.me.id);

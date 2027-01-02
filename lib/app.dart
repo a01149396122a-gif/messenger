@@ -10,6 +10,7 @@ import 'data/app_route_observer.dart';
 import 'data/auto_download_settings.dart';
 import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
+import 'data/session_expiry.dart';
 import 'data/media_service.dart';
 import 'data/boot_reload.dart';
 import 'data/avatar_store.dart';
@@ -196,9 +197,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     // جلسة ميتة والسيرفر بيقول `not_signed_in`: خروج نظيف من أي شاشة.
     // المستمع تحت بيودّي المستخدم لشاشة الدخول.
-    MediaService.onSessionExpired = () {
-      unawaited(_auth.signOut());
-    };
+    MediaService.onSessionExpired = _endSession;
+    // ونفس الحكاية لأي نداء مصادَق بيرجع 401 (الإقلاع، القايمة،
+    // الفلاجز): كان بيفضل يعيد المحاولة للأبد بتوكن مرفوض — ١٥ طلب
+    // فاشل في ٤٥ ثانية على باقة المستخدم ومفيش شاشة دخول.
+    SessionExpiry.onExpired = _endSession;
     // الضبط الذاتي — صفر تدخّل من المستخدم:
     // ١) خدمة أمامية شغّالة طول المكالمة بس، بتتظبط لوحدها.
     // ٢) فحص صلاحية الشاشة الكاملة في الخلفية؛ لو ناقصة بتتسجل في اللوج
@@ -241,6 +244,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         _profileFuture = null;
         if (endedOnItsOwn) _sessionEnded = true;
         if (nextUser != null) _sessionEnded = false;
+        // جلسة جديدة = العلم القديم مالوش لازمة، وإلا أول 401 في الجلسة
+        // الجديدة كان هيتقري كأنه جلسة ماتت خلاص.
+        if (nextUser != null) SessionExpiry.reset();
       });
       // الخروج بيغيّر شاشة الجذر، لكن المسارات اللي اتعملها push (الإعدادات،
       // البروفايل، الحوارات) بتفضل فوقها في الـNavigator — وده اللي كان
@@ -274,6 +280,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (passwordResetWithLink) {
       _recoverySub = _auth.recoveryEvents.listen((_) => _openNewPassword());
     }
+  }
+
+  /// جلسة ماتت: خروج نظيف مرة واحدة، والمستمع فوق بيودّي المستخدم
+  /// لشاشة الدخول. `signOut` بيمسح التوكن من الذاكرة ومن التخزين المحلي،
+  /// فمافيش طلب تاني بيطلع بيه.
+  void _endSession() {
+    if (!mounted) return;
+    setState(() => _sessionEnded = true);
+    unawaited(_auth.signOut());
   }
 
   /// شاشة كلمة سر جديدة بعد اللينك (الويب).

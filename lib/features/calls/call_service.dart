@@ -14,6 +14,7 @@ import 'call_ringer.dart';
 import 'call_repository.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/peer_name_cache.dart';
+import '../../data/session_expiry.dart';
 import '../../data/user_realtime.dart';
 import '../../data/wall_clock.dart';
 import '../../data/page_visibility_io.dart'
@@ -830,6 +831,9 @@ class CallService {
     // مكانش بيمنع السؤال والتاب في الخلفية (اتقاس ١٥ طلب على
     // `call_sessions` في ٦٢ ثانية).
     if (!_foreground || pageHidden) return;
+    // جلسة ميتة: مفيش فايدة نسأل `call_sessions` بتوكن مرفوض — كان
+    // بيسأل كل ٤ ثواني وكل مرة 401. الاستئناف بيبقى بعد الدخول من جديد.
+    if (SessionExpiry.isDead) return;
     // القراءة البطيئة (٣٠ ثانية) متقفولة افتراضيًا لحد ما اختبار
     // «المكالمة بترن بعد قطع الشبكة» يعدّي على المحاكي. تفويت مكالمة
     // واردة أسوأ عطل في التطبيق، فالتغيير ده ما ينزلش قبل إثبات.

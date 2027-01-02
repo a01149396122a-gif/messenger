@@ -25,6 +25,7 @@ import '../domain/models/avatar_update.dart';
 import '../domain/models/business_profile.dart';
 import '../domain/models/chat_summary.dart';
 import 'account_state.dart';
+import 'session_expiry.dart';
 import 'contact_match_service.dart';
 import 'message_delivery.dart';
 import 'media_storage.dart' show activeMediaStorage;
@@ -1225,7 +1226,13 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     try {
       return await _fetchBootSnapshotOnce();
     } catch (e) {
-      if (!isAuthNotReadyError(e)) rethrow;
+      if (!isAuthNotReadyError(e)) {
+        // 401 على `boot_snapshot` وتوكن مخزّن = الجلسة ماتت، مش عطل
+        // شبكة: بنبلّغ عشان التطبيق يمسح التوكن ويودّي المستخدم للدخول،
+        // بدل ما الإقلاع يعيد المحاولة للأبد بتوكن مرفوض.
+        SessionExpiry.reportIfExpired(e);
+        rethrow;
+      }
       await _waitForSession();
       return _fetchBootSnapshotOnce();
     }
@@ -2914,7 +2921,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
-    final rows = await _db.rpc('my_chat_flags');
+    final dynamic rows;
+    try {
+      rows = await _db.rpc('my_chat_flags');
+    } catch (e) {
+      // نفس حكاية `boot_snapshot`: 401 هنا معناه جلسة ميتة، والشاشة
+      // كانت بتعيد النداء كل دورة من غير أي فايدة.
+      SessionExpiry.reportIfExpired(e);
+      rethrow;
+    }
     final out = <String, ChatFlags>{};
     if (rows is List) {
       for (final row in rows) {
