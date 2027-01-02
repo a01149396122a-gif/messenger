@@ -1208,8 +1208,12 @@ mixin _ChatBoot on _ChatBootBase {
     final int? firstUnread = _firstUnreadSeq;
     final bool hasUnread = firstUnread != null &&
         rows.any((ChatMessage m) => m.seq >= firstUnread);
+    // لسه مفيش داتا: أول بناء بيحصل قبل ما الرسايل توصل، فلو علّمنا
+    // «اتظبط» هنا، الموضع ما بيتحسبش أبدًا بعد كده — وده كان بيخلّي
+    // القاعدة كلها ماتشتغلش في الفتحة الحقيقية.
+    if (rows.isEmpty) return;
     // الشات مفتوح على رسالة معيّنة (بحث/رد): الموضع ملك `_jumpToSeq`.
-    if (!hasUnread || widget.initialMessageId != null || rows.isEmpty) {
+    if (!hasUnread || widget.initialMessageId != null) {
       _openedPositioned = true;
       return;
     }
