@@ -3656,6 +3656,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   ///
   /// العلامة بتتقص مع النص: `Expanded` على النص و`Flexible` على العلامة،
   /// فالصف مايفيضش على الشاشات الضيقة.
+  /// شاتات اتطبع لها سطر التشخيص مرة واحدة (تشخيص مؤقت).
+  final Set<String> _tickDiag = <String>{};
+
   Widget _tickedSubtitle(
     String subtitle,
     ChatLastMessageTick tick,
@@ -3743,6 +3746,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // علامة آخر رسالة: ✓ اتبعتت · ✓✓ (أزرق) اتقريت. بتظهر بس لو آخر
     // رسالة منّي — نفس واتساب.
     final ChatLastMessageTick tick = chat.lastMessageTickFor(widget.me.id);
+    // تشخيص مؤقت (بيتشال بعد القياس): القيم الخام اللي العلامة بتتحسب منها.
+    // مرة واحدة لكل شات في الجلسة عشان اللوج ما يغرقش.
+    if (_tickDiag.add(chat.id)) {
+      ChatMemberInfo? other;
+      for (final ChatMemberInfo m in chat.members) {
+        if (m.userId != widget.me.id) {
+          other = m;
+          break;
+        }
+      }
+      debugPrint('[tick] id=${chat.id} lastSender=${chat.lastSenderId} '
+          'me=${widget.me.id} seq=${chat.seq} '
+          'read=${other?.lastReadSeq} delivered=${other?.lastDeliveredSeq} '
+          'members=${chat.members.length} tick=$tick');
+    }
     final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
     final isPinned = _flags[chat.id]?.pinned ?? false;
