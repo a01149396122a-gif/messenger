@@ -17,6 +17,7 @@ import 'fake_repository.dart';
 Future<ChatSummary> chatWith(
   FakeRepository repo, {
   required int otherRead,
+  int otherDelivered = 0,
 }) async {
   final String me = repo.me.id;
   return ChatSummary(
@@ -40,19 +41,22 @@ Future<ChatSummary> chatWith(
           role: ChatRole.member,
           username: 'other',
           displayName: 'سارة',
-          lastReadSeq: otherRead),
+          lastReadSeq: otherRead,
+          lastDeliveredSeq: otherDelivered),
     ],
   );
 }
 
-Future<AppChatColors> pumpList(WidgetTester tester, int otherRead) async {
+Future<AppChatColors> pumpList(WidgetTester tester, int otherRead,
+    {int delivered = 0}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
   final FakeRepository repo = FakeRepository();
-  final ChatSummary c = await chatWith(repo, otherRead: otherRead);
+  final ChatSummary c =
+      await chatWith(repo, otherRead: otherRead, otherDelivered: delivered);
   await tester.pumpWidget(MaterialApp(
     theme: AppTheme.dark(),
     home: ChatListScreen(
@@ -150,7 +154,8 @@ void main() {
   });
 
   testWidgets('اتوصلت بس: ✓✓ رمادي (مش أزرق)', (WidgetTester tester) async {
-    final AppChatColors colors = await pumpList(tester, 9);
+    // ✓✓ رمادي = وصل للطرف التاني (lastDeliveredSeq) ومحدش قراه لسه.
+    final AppChatColors colors = await pumpList(tester, 9, delivered: 10);
 
     final Finder tick = find.byIcon(Icons.done_all_rounded);
     expect(tick, findsOneWidget);
