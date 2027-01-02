@@ -531,6 +531,11 @@ abstract class ChatRepository {
   /// الأعضاء والعضوية بتتشال.
   Future<void> deleteChat(String chatId);
 
+  /// حذف المحادثة **عندي أنا بس**: الرسايل تتمسح من عندي والقايمة تخفيها
+  /// (`chat_members.hidden_at`، patch_208). الطرف التاني ما بيتأثرش،
+  /// والمحادثة ترجع لوحدها أول رسالة جديدة منه — بقايمة فاضية.
+  Future<void> deleteChatForMe(String chatId);
+
   /// هل تسليم الملكية متاح على السيرفر؟ (patch_144)
   ///
   /// false = الدالة مش موجودة (الترحيل ما اتطبّقش) أو أنا مش مالك، وفي

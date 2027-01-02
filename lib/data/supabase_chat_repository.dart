@@ -2915,6 +2915,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   }
 
   @override
+  Future<void> deleteChatForMe(String chatId) async {
+    // دالة واحدة على السيرفر: `cleared_seq = seq` + `hidden_at = now()`.
+    // قبل patch_208 كان `clear_chat` + أرشفة، والأرشفة مش حذف: المحادثة
+    // كانت بتظهر في «المؤرشفة» والمستخدم يسأل «فين اللي مسحته؟».
+    await _db.rpc('delete_chat_for_me', params: {'p_chat': chatId});
+    invalidateChatListCache();
+  }
+
+  @override
   Future<void> setChatArchived(String chatId, bool archived) async {
     await _db.rpc('set_chat_archived', params: {
       'p_chat': chatId,

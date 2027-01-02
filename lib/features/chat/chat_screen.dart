@@ -11243,12 +11243,11 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       if (group) {
         await widget.repository.deleteChat(widget.chat.id);
       } else {
-        // مفيش «حذف للطرفين» في الفردي، ومفيش RPC بيشيل المحادثة من قايمتي
-        // أنا. أقرب حاجة للسلوك اللي المستخدم متوقعه: الرسايل تتمسح عندي
-        // (`clear_chat`) والمحادثة تخرج من القايمة الرئيسية بالأرشفة —
-        // وتفضل موجودة في «المؤرشفة» لو رجع لها.
-        await widget.repository.clearChat(widget.chat.id);
-        await widget.repository.setChatArchived(widget.chat.id, true);
+        // مفيش «حذف للطرفين» في الفردي. `delete_chat_for_me` (patch_208)
+        // بتمسح الرسايل عندي وتخفي المحادثة من قايمتي — **مش أرشفة**:
+        // المحادثة ما بتظهرش في «المؤرشفة»، وبترجع لوحدها أول رسالة جديدة
+        // من الطرف التاني بقايمة فاضية.
+        await widget.repository.deleteChatForMe(widget.chat.id);
       }
       if (!mounted) return;
       _toast(group ? 'اتحذفت المحادثة' : 'اتمسحت المحادثة من عندك');

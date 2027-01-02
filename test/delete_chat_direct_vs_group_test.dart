@@ -68,10 +68,11 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'حذف'));
     await tester.pumpAndSettle();
 
-    expect(repo.calls, contains('clearChat:${chat.id}'),
-        reason: 'الرسايل لازم تتمسح عندي أنا');
-    expect(repo.calls, contains('setChatArchived:${chat.id}:true'),
-        reason: 'المحادثة لازم تخرج من القايمة الرئيسية');
+    expect(repo.calls, contains('deleteChatForMe:${chat.id}'),
+        reason: 'مسح عندي + إخفاء من قايمتي — مش أرشفة');
+    expect(repo.calls.where((String c) => c.startsWith('setChatArchived:')),
+        isEmpty,
+        reason: 'الأرشفة حاجة تانية: المحادثة كانت بتظهر في «المؤرشفة»');
     expect(
       repo.calls.where((String c) => c == 'deleteChat:${chat.id}'),
       isEmpty,
