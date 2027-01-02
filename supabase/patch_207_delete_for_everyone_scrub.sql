@@ -92,9 +92,12 @@ begin
   -- **جوهر الإصلاح**: النص والميديا بيتمسحوا من الصف نفسه. اللي بيفضل
   -- هو الهيكل (id, seq, sender, created_at, deleted_at) عشان الترتيب
   -- والـplaceholder يشتغلوا.
+  -- `content = ' '` مش `''`: القيد `messages_content_len` بيشترط
+  -- `char_length(content) between 1 and 4000`، فالسلسلة الفاضية بترفض
+  -- للكل (مش للستيكر بس). مسافة واحدة بتعدّي القيد ومفيهاش أي نص.
   update public.messages
      set deleted_at = now(),
-         content    = '',
+         content    = ' ',
          type       = 'text',
          metadata   = coalesce(metadata, '{}'::jsonb)
                       - 'path' - 'thumb' - 'name' - 'size' - 'mime'
@@ -148,16 +151,18 @@ grant execute on function public.delete_message_for_everyone(p_id uuid) to authe
 alter table public.messages disable trigger messages_guard_update;
 
 update public.messages
-   set content  = '',
+   set content  = ' ',
        metadata = '{}'::jsonb
  where deleted_at is not null
-   and (content <> '' or metadata <> '{}'::jsonb);
+   and (content <> ' ' or metadata <> '{}'::jsonb);
 
 alter table public.messages enable trigger messages_guard_update;
 
 -- ---------- ٣) التحقق ----------
 -- المفروض يرجّع صفر:
 --   select count(*) from public.messages
---    where deleted_at is not null and (content <> '' or metadata ? 'path');
+--    where deleted_at is not null and (btrim(content) <> '' or metadata ? 'path');
+--   -- والـtrigger رجع شغال:
+--   select tgenabled from pg_trigger where tgname = 'messages_guard_update';  -- 'O'
 
 commit;

@@ -726,11 +726,13 @@ class SettingsRadioTile<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = value == groupValue;
+    // `container: true` مش تزيين: من غيرها عقدة الوصول بتندمج في الـListTile
+    // وبتطلع `role=button` + `aria-current` (الماسح شافها كده). الحاوية
+    // المستقلة + `checked` + `inMutuallyExclusiveGroup` هي اللي بتطلع
+    // `role=radio` + `aria-checked` — يعني قارئ الشاشة يقول «راديو، محدد».
     return Semantics(
+      container: true,
       selected: selected,
-      // `checked` كمان مش `selected` بس: قارئ الشاشة على الويب بيعرض
-      // `aria-checked` للراديو، و`aria-selected` مش معرّفة على عنصر
-      // `role=radio`. من غيرها الخيار المختار مش معلن خالص.
       checked: selected,
       inMutuallyExclusiveGroup: true,
       child: ListTile(
