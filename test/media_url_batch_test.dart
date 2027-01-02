@@ -189,4 +189,31 @@ void main() {
     expect(batches, hasLength(1));
     expect(singles, isEmpty, reason: 'مفيش طلب فردي زيادة بعد ٤٠١');
   });
+
+  test('فشل مجموعة متتالي لنفس المسار: طلب واحد مش اتنين', () async {
+    // الدوسة الواحدة بتعمل تحميلين متتاليين (زرار التحميل جوّا الفقاعة +
+    // `retryToken` من برّه). التاني بيبدأ بعد ما الأول خلص، فالتجميع
+    // المتزامن مش بيمسكه — والفشل هنا فشل مجموعة (جلسة)، فإعادته في نفس
+    // الثانية مش هتنجح.
+    storage.debugInvokeReadUrlChunk = (List<String> paths) async {
+      batches.add(paths);
+      throw const MediaReadFailure('read_url_401_not_signed_in');
+    };
+    storage.debugReadUrlSingle = (String path) async {
+      singles.add(path);
+      return urlFor(path);
+    };
+
+    await expectLater(
+      storage.readUrl('chat/c/u/a.jpg'),
+      throwsA(isA<MediaReadFailure>()),
+    );
+    await expectLater(
+      storage.readUrl('chat/c/u/a.jpg'),
+      throwsA(isA<MediaReadFailure>()),
+    );
+
+    expect(batches, hasLength(1), reason: 'نداء واحد للدوسة الواحدة');
+    expect(singles, isEmpty);
+  });
 }

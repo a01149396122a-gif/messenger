@@ -690,6 +690,25 @@ class B2MediaStorage implements MediaStorage {
   final Map<String, Future<MediaUrl?>> _inFlightUrls =
       <String, Future<MediaUrl?>>{};
 
+  /// فشل **مجموعة** (جلسة ميتة، أو الدالة ردّت بخطأ عام) لنفس المسار،
+  /// لنافذة قصيرة.
+  ///
+  /// **المشكلة اللي بيقفلها:** دوسة واحدة على «حاول تاني» كانت بتطلّع ٤
+  /// طلبات لنفس الملف: تحميل بيفشل، الفقاعة بتتبني من جديد (زرار التحميل
+  /// جوّها + `retryToken` من برّه) فتحميل تاني بيبدأ بعد ما الأول خلص.
+  /// `_inFlightUrls` بتلم المتزامن بس، فالمتتالي كان بيعدّي — وكل واحد
+  /// بيعمل نداء مجمّع، وبعده نداء فردي لكل مسار.
+  ///
+  /// النافذة على **فشل المجموعة** بس: ده فشل مش خاص بالمسار (جلسة أو
+  /// صلاحية)، فإعادة الطلب في نفس الثانية مش هتنجح، ومفيش داعي نضرب
+  /// السيرفر تاني. فشل مسار واحد أو `null` من غير سبب مالوش علاقة —
+  /// إعادة المحاولة الحقيقية (`_signedUrlWithRetry`) لازم تفضل شغالة.
+  static const Duration duplicateFailureWindow =
+      Duration(seconds: 1); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  final Map<String, ({DateTime at, MediaReadFailure error, StackTrace? stack})>
+      _recentFailures = <
+          String, ({DateTime at, MediaReadFailure error, StackTrace? stack})>{};
+
   @override
   Future<MediaUrl?> readUrl(String path) {
     // المفتاح مقصوص زي ما السيرفر بيقصّ المسار قبل ما يقارن: مسار فيه
@@ -697,8 +716,25 @@ class B2MediaStorage implements MediaStorage {
     final key = path.trim();
     final running = _inFlightUrls[key];
     if (running != null) return running;
+    final recent = _recentFailures[key];
+    if (recent != null &&
+        clock.now().difference(recent.at) < duplicateFailureWindow) {
+      return Future<MediaUrl?>.error(recent.error, recent.stack);
+    }
     final future = _queueUrl(key);
     _inFlightUrls[key] = future;
+    unawaited(future.then((MediaUrl? url) {
+      _recentFailures.remove(key);
+    }, onError: (Object error, StackTrace stack) {
+      if (error is! MediaReadFailure) return;
+      if (_recentFailures.length > 200) {
+        final DateTime cutoff =
+            clock.now().subtract(duplicateFailureWindow);
+        _recentFailures
+            .removeWhere((String _, dynamic value) => value.at.isBefore(cutoff));
+      }
+      _recentFailures[key] = (at: clock.now(), error: error, stack: stack);
+    }));
     return future.whenComplete(() {
       if (identical(_inFlightUrls[key], future)) _inFlightUrls.remove(key);
     });
@@ -732,7 +768,10 @@ class B2MediaStorage implements MediaStorage {
       // الفردي كان بيضاعف الطلبات الفاشلة بدل ما يقول للمستخدم إن جلسته
       // خلصت. الفشل بيتوزّع على كل الـCompleters عشان مفيش فقاعة تفضل
       // معلّقة على «بتحمّل».
-      if (error is MediaReadFailure && error.reason.startsWith('read_url_401')) {
+      if (error is MediaReadFailure) {
+        // النداء المجمّع بيرمي `MediaReadFailure` لما الفشل يخص **كل**
+        // المسارات (جلسة ميتة، أو الدالة ردّت بخطأ عام). السقوط للمسار
+        // الفردي ساعتها بيضاعف الطلبات الفاشلة بدل ما يقول السبب.
         for (final completer in batch.values) {
           if (!completer.isCompleted) completer.completeError(error, stack);
         }
@@ -817,6 +856,11 @@ class B2MediaStorage implements MediaStorage {
     }
     if (response.status != 200) return const <String, MediaUrl>{};
     final data = response.data;
+    if (data is Map && data['error'] is String) {
+      // رد ٢٠٠ ومعاه `error`: الفشل للمجموعة كلها (جلسة، صلاحية، خطأ
+      // عام). السقوط للمسار الفردي كان بيعمل طلب فاشل زيادة لكل مسار.
+      throw MediaReadFailure('read_url_${response.status}_${data['error']}');
+    }
     if (data is! Map || data['results'] is! List) {
       return const <String, MediaUrl>{};
     }
