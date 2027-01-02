@@ -85,12 +85,15 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(step);
       await tester.pump();
     }
-    // **مش pumpAndSettle:** العارض بيشغّل عدّاد (Ticker) بيرسم كل فريم،
-    // وpumpAndSettle بيقدّم الوقت لحد ما الحالة تخلص وتتقفل لوحدها — كان
-    // بيعمل «قفل» كاذب ويخلّي التست يعدّي أو يفشل لسبب مش بتاعنا.
+    // **مش pumpAndSettle — السطر اللي كان هنا هو نفسه اللي بيفشل:**
+    // العارض شغّال بـTicker بيرسم كل فريم، فـpumpAndSettle ما بيوصلش لحالة
+    // ساكنة أبدًا طول ما العارض مفتوح (timeout). الـpumps المحدودة دي بتقدّم
+    // ٣٠٠ms — وقت كفاية لإعادة قراءة الفيد، من غير انتظار سكون مستحيل.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    await tester.pumpAndSettle();
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
 
   List<StatusGroup> groupsOf(StatusItem item) => <StatusGroup>[
