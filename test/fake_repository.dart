@@ -652,12 +652,17 @@ class FakeRepository implements ChatRepository {
 
   final Map<String, ReactionSummary> reactions = <String, ReactionSummary>{};
 
+  /// معرّفات الرسايل اللي اتسأل عنها في كل نداء `loadReactions` — بالترتيب.
+  /// الاختبار بيقراها عشان يتأكد إن نفس الرسالة ما اتسألتش مرتين في فتح واحد.
+  final List<List<String>> reactionIdSets = <List<String>>[];
+
   @override
   Future<Map<String, ReactionSummary>> loadReactions({
     required String chatId,
     required List<String> messageIds,
   }) async {
     calls.add('loadReactions');
+    reactionIdSets.add(List<String>.from(messageIds));
     await _gate();
     return Map<String, ReactionSummary>.from(reactions);
   }
