@@ -92,12 +92,15 @@ begin
   -- **جوهر الإصلاح**: النص والميديا بيتمسحوا من الصف نفسه. اللي بيفضل
   -- هو الهيكل (id, seq, sender, created_at, deleted_at) عشان الترتيب
   -- والـplaceholder يشتغلوا.
-  -- `content = ' '` مش `''`: القيد `messages_content_len` بيشترط
-  -- `char_length(content) between 1 and 4000`، فالسلسلة الفاضية بترفض
-  -- للكل (مش للستيكر بس). مسافة واحدة بتعدّي القيد ومفيهاش أي نص.
+  -- **القيد الحيّ** (مختلف عن اللي في الريبو):
+  --   sticker → char_length = 0 بالظبط
+  --   voice   → <= 4000
+  --   غيره    → بين 1 و 4000
+  -- فالتعبير لازم يفرّق: ستيكر '' والباقي ' '. أي تعبير واحد للكل بيفشل
+  -- على أحد النوعين (23514).
   update public.messages
      set deleted_at = now(),
-         content    = ' ',
+         content    = case when type = 'sticker' then '' else ' ' end,
          type       = 'text',
          metadata   = coalesce(metadata, '{}'::jsonb)
                       - 'path' - 'thumb' - 'name' - 'size' - 'mime'
@@ -151,17 +154,24 @@ grant execute on function public.delete_message_for_everyone(p_id uuid) to authe
 alter table public.messages disable trigger messages_guard_update;
 
 update public.messages
-   set content  = ' ',
+   set content  = case when type = 'sticker' then '' else ' ' end,
        metadata = '{}'::jsonb
  where deleted_at is not null
-   and (content <> ' ' or metadata <> '{}'::jsonb);
+   and (
+     (type = 'sticker' and content <> '')
+     or (type <> 'sticker' and content <> ' ')
+     or metadata <> '{}'::jsonb
+   );
 
 alter table public.messages enable trigger messages_guard_update;
 
 -- ---------- ٣) التحقق ----------
 -- المفروض يرجّع صفر:
 --   select count(*) from public.messages
---    where deleted_at is not null and (btrim(content) <> '' or metadata ? 'path');
+--    where deleted_at is not null
+--      and ((type = 'sticker' and content <> '')
+--        or (type <> 'sticker' and btrim(content) <> '')
+--        or metadata ? 'path');
 --   -- والـtrigger رجع شغال:
 --   select tgenabled from pg_trigger where tgname = 'messages_guard_update';  -- 'O'
 

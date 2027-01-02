@@ -394,12 +394,17 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   Future<Map<String, dynamic>?> _bootExtrasOnce() {
     final me = _db.auth.currentUser?.id;
     if (me == null) return Future<Map<String, dynamic>?>.value(null);
-    if (_bootExtrasUid != me) {
-      _bootExtrasUid = me;
-      _bootExtras = _fetchBootExtras();
-      _profileFromExtras = false;
-    }
-    return _bootExtras!;
+    // **مفيش `!` هنا.** الشرط القديم كان بيفحص الـuid وبس ويرجّع
+    // `_bootExtras!` — فأي إبطال بيصفّر اللقطة ويسيب الـuid كان بيرمي
+    // «Null check operator used on a null value». الشرط بقى على الاتنين
+    // مع بعض: اللقطة موجودة **و** بتاعة نفس الحساب.
+    final Future<Map<String, dynamic>?>? existing = _bootExtras;
+    if (existing != null && _bootExtrasUid == me) return existing;
+    _bootExtrasUid = me;
+    _profileFromExtras = false;
+    final Future<Map<String, dynamic>?> fresh = _fetchBootExtras();
+    _bootExtras = fresh;
+    return fresh;
   }
 
   Future<Map<String, dynamic>?> _fetchBootExtras() async {
