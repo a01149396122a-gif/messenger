@@ -11810,12 +11810,17 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             children: [
               // عدّاد تشخيصي: الفحص بيقراه من شجرة الـsemantics في أي لحظة
               // (الماركرات نادرة، العدّاد مش نادر). مش ظاهر للمستخدم.
-              Semantics(
-                container: true,
-                label: 'chatdiag rows=$_diagPainted in=$_diagRowsIn '
-                    'firstFrame=${_diagFirstFrameLogged ? 1 : 0}',
-                child: const SizedBox(width: Space.u1, height: Space.u1),
-              ),
+              //
+              // `kDebugMode` بس: كان بيتبني في نسخة الريلز كمان، فكل مستخدم
+              // كان شايل عقدة وصول زيادة في كل شاشة محادثة. أداة قياس داخلية
+              // ملهاش لازمة في بيلد بيطلع للناس.
+              if (kDebugMode)
+                Semantics(
+                  container: true,
+                  label: 'chatdiag rows=$_diagPainted in=$_diagRowsIn '
+                      'firstFrame=${_diagFirstFrameLogged ? 1 : 0}',
+                  child: const SizedBox(width: Space.u1, height: Space.u1),
+                ),
               if (_searchMode) _searchChrome(),
               // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
               const OfflineStrip(),

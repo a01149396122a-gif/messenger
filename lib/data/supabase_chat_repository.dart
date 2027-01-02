@@ -2902,11 +2902,16 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       chatId,
       until != null && until.isAfter(DateTime.now()),
     ));
+    invalidateChatListCache();
   }
 
+  // الأرشفة والتثبيت والكتم كلهم بيغيّروا القايمة (ترتيبها أو فلترها أو
+  // راياتها). من غير إلغاء الكاش القصير، اللي بيغيّرهم من **جوه الشات**
+  // يرجع للقايمة في نفس التانية فيشوف نسخة قديمة → «الزرار مبيعملش حاجة».
   @override
   Future<void> setChatPin(String chatId, bool pinned) async {
     await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
+    invalidateChatListCache();
   }
 
   @override
@@ -2915,6 +2920,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'p_chat': chatId,
       'p_archived': archived,
     });
+    invalidateChatListCache();
   }
 
   @override
