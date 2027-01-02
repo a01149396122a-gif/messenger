@@ -1,1 +1,1 @@
-{"ref": "581e1b894ceb9036a1fec29aaea1921db895ca63", "files": "test/notification_identity_test.dart test/delete_chat_direct_vs_group_test.dart test/pinned_starred_deleted_filter_test.dart test/chat_initial_fetch_not_gated_test.dart test/design_lint_test.dart"}
+{"ref": "10409e2b094168d735b028fe701b693d8c392f6f", "files": "test/group_add_permission_test.dart test/design_lint_test.dart test/delete_chat_direct_vs_group_test.dart"}
