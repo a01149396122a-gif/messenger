@@ -497,8 +497,12 @@ class B2MediaStorage implements MediaStorage {
       throw StateError('media-upload-url returned an invalid response');
     }
     final url = Uri.parse(data['url'] as String);
-    final headers = <String, String>{
-      'Content-Type': media.mime,
+    // **نفس القيمة اللي التوقيع اتعمل بيها.** `media-upload-url` بيقصّ
+    // الجزء اللي بعد `;` (بيوقّع على `audio/ogg`)، وهنا كنا بنبعت النوع
+    // الخام (`audio/ogg;codecs=opus`). B2 بيقارن الهيدر بالتوقيع فبيرفض
+    // الـPUT — وده اللي بيكسر رفع الصوت على الويب (النوع اللي بيتولد هناك
+    // بيبقى فيه `;codecs=opus`).
+    'Content-Type': media.mime.split(';').first.trim(),
       if (data['headers'] is Map)
         for (final entry in (data['headers'] as Map).entries)
           entry.key.toString(): entry.value.toString(),
