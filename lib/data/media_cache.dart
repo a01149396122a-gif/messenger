@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'browser_cache.dart' as browser_cache;
 import 'local_message_store.dart';
 import 'media_storage.dart';
+import 'media_url_cache.dart';
 import 'sticker_import.dart';
 import 'app_settings.dart';
 import '../core/settings/app_settings_store.dart';
@@ -80,6 +81,10 @@ class MediaCache {
   /// بينده عليهم كلهم — ده كمان خصوصية: جهاز مشترك مايفضلش فيه صور حد
   /// تاني بعد الخروج.
   static final List<void Function()> _memoryCaches = <void Function()>[];
+
+  /// كاش لينكات باكت الملصقات (باكته مش خارج من `MediaStorage`).
+  static final MediaUrlCache _stickerUrls =
+      MediaUrlCache(storeId: 'stickers');
 
   static void registerMemoryCache(void Function() clear) {
     _memoryCaches.add(clear);
@@ -521,6 +526,20 @@ class MediaCache {
         if (response.statusCode < 200 || response.statusCode >= 300) {
           await response.drain<void>();
           _recordFailure(path, 'http_${response.statusCode}');
+          // ٤٠٣/٤٠٤: اللينك المحفوظ مش مقبول — فات معاده قبل ما ساعة
+          // الجهاز تحس، أو الحالة/الرسالة اللي كانت بتسمح بالقراءة
+          // اتشالت. بيتشال من الكاش عشان المحاولة التانية توقّع لينك
+          // جديد بدل ما تعيد نفس الميت.
+          if (response.statusCode == 403 || response.statusCode == 404) {
+            if (bucketId == stickerBucket) {
+              _stickerUrls.remove(path, bucketId: bucketId);
+            } else {
+              // اللينك بيتشال من كاش طبقة التخزين نفسها، عشان المحاولة
+              // التانية توقّع واحد جديد.
+              await (debugStorage ?? activeMediaStorage)
+                  .forgetSignedUrl(path);
+            }
+          }
           continue;
         }
 
@@ -722,11 +741,35 @@ class MediaCache {
   }
 
   /// لينك قراءة مؤقت (15 دقيقة) من نفس المصدر.
+  ///
+  /// باكت الملصقات مش خارج من `MediaStorage` (بيمرّ على SDK سوبابيز
+  /// مباشرة)، فكاشه هنا. مسارات المحادثات بتتكاش جوّه
+  /// `MediaStorage.readUrl` بنفسها بمفتاح المسار.
   Future<String?> _signedUrl(String path, String bucketId) async {
     if (bucketId == stickerBucket) {
-      return await Supabase.instance.client.storage
+      final MediaUrlCache cache = _stickerUrls;
+      await cache.ensureRestored();
+      final DateTime now = DateTime.now();
+      final CachedSignedUrl? cached =
+          cache.lookup(path, bucketId: bucketId, now: now);
+      if (cached != null) return cached.url;
+      final url = await Supabase.instance.client.storage
           .from(bucketId)
           .createSignedUrl(path, 900);
+      if (url.isNotEmpty) {
+        cache.store(
+          path,
+          url: url,
+          provider: 'supabase',
+          // نفس عمر اللينك اللي طلبناه فوق.
+          expiresAt: now.add(
+            const Duration(seconds: 900), // design-lint: ok (عمر لينك، مش حركة)
+          ),
+          now: now,
+          bucketId: bucketId,
+        );
+      }
+      return url;
     }
     final media = await (debugStorage ?? activeMediaStorage).readUrl(path);
     return media?.url;
@@ -992,6 +1035,9 @@ class MediaCache {
 
   /// بيمسح كل الكاشات اللي في الرام (لينكات موقّعة، صور على الـGPU...).
   static void clearMemoryCaches() {
+    // لينك القراءة الموقّع بيموت مع الجلسة: حساب تاني مش لازم يستخدم لينك
+    // اتوقّع لحساب قبله، حتى لو اللينك نفسه لسه في وقته.
+    MediaUrlCache.clearAll();
     for (final clear in List<void Function()>.of(_memoryCaches)) {
       try {
         clear();
