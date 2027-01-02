@@ -194,7 +194,8 @@ const String _num = r'(?:0*[1-9]\d*(?:\.\d+)?|0?\.\d*[1-9]\d*)';
 final Map<String, List<RegExp>> _rules = <String, List<RegExp>>{
   'لون مثبت': <RegExp>[RegExp(r'Color\(0x'), RegExp(r'Color\.fromARGB')],
   'لون من Material': <RegExp>[RegExp(r'(?<![A-Za-z])Colors\.')],
-  'اسم خط مثبت': <RegExp>[RegExp(r'fontFamily\s*:')],
+  // اسم عيلة خط مكتوب حرفيًا. `AppFonts.x` توكن مش اسم حرفي، فمسموح.
+  'اسم خط مثبت': <RegExp>[RegExp(r'fontFamily\s*:(?!\s*AppFonts\.)')],
   'حجم خط مثبت': <RegExp>[RegExp(r'fontSize:\s*(?:\d|\?)')],
   'منحنى حركة مثبت': <RegExp>[RegExp(r'(?<![A-Za-z])Curves\.')],
   'شفافية خام': <RegExp>[

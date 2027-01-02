@@ -411,7 +411,7 @@ TextSpan chatTextSpan(String text, TextStyle style) {
       TextSpan(
         text: buffer.toString(),
         style: current == TextDirection.ltr
-            ? style.copyWith(fontFamily: AppFonts.family) // design-lint: ok (العربي بخط الشات واللاتيني بخط الواجهة — موثّق في AppFonts)
+            ? style.copyWith(fontFamily: AppFonts.family)
             : null,
       ),
     );
