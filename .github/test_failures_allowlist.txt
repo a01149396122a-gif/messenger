@@ -53,7 +53,6 @@ test/qa_chat_menu_fix_test.dart :: ⋮ فيه البنود اللي مش في ا
 test/qa_chat_menu_fix_test.dart :: رد خاص: بيتبعت بـ private_to
 test/qa_chat_menu_fix_test.dart :: حذف للجميع: تأكيد، والإلغاء مابيبعتش
 test/qa_chat_menu_fix_test.dart :: حذف للجميع: التأكيد بيحذف
-test/poll_widgets_test.dart :: شاشة الإنشاء الكتابة في آخر خيار بتزوّد خيار جديد لحد ١٢
 test/upload_error_message_test.dart :: خطأ حجم من غير حد معروف: مفيش رقم مخترع
 test/qa_chatlist_menu_test.dart :: SHOT هيدر القايمة + شريط البحث
 test/qa_chatlist_menu_test.dart :: SHOT قائمة ⋮ في الدردشات

@@ -225,6 +225,15 @@ void main() {
     });
   });
 
+
+  /// حقول الخيارات الفاضية: النص الظاهر «إضافة نص» هو `hintText`، و`find.text`
+  /// بيلاقيه في الحقل الفاضي وفي حقل لسه بيخفي الـhint بعد الكتابة — فالعدّ
+  /// بالنص كان بيطلع ٢ بدل ١. بنعد الحقول نفسها اللي لسه فاضية.
+  Finder emptyOptions() => find.byWidgetPredicate((Widget w) =>
+      w is TextField &&
+      (w.controller?.text ?? '').isEmpty &&
+      w.decoration?.hintText == 'إضافة نص');
+
   group('شاشة الإنشاء', () {
     TextButton sendButton(WidgetTester tester) =>
         tester.widget<TextButton>(find.widgetWithText(TextButton, 'إرسال'));
@@ -238,7 +247,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('طرح سؤال'), findsOneWidget);
-      expect(find.text('إضافة نص'), findsNWidgets(2));
+      expect(emptyOptions(), findsNWidgets(2));
       expect(sendButton(tester).onPressed, isNull);
     });
 
@@ -256,19 +265,24 @@ void main() {
       // الحقل الأول مش الأخير، فالكتابة فيه ما بتزوّدش خيار: الحقول
       // (السؤال + خيارين) = ٣، وفاضي واحد بس هو الخيار التاني.
       await tester.enterText(find.byType(TextField).at(1), 'الجمعة');
+      // الـhint بيتلاشى بأنيميشن: بمب واحد بيسيبه في الشجرة، فـ«إضافة نص»
+      // بتتلقى مرتين (الحقل الفاضي + الـhint اللي لسه بيتلاشى).
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(TextField), findsNWidgets(3));
-      expect(find.text('إضافة نص'), findsOneWidget);
+      expect(emptyOptions(), findsOneWidget);
 
       // الكتابة في **آخر** خيار هي اللي بتزوّد اللي بعده.
       await tester.enterText(find.byType(TextField).at(2), 'السبت');
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(TextField), findsNWidgets(4));
-      expect(find.text('إضافة نص'), findsOneWidget);
+      expect(emptyOptions(), findsOneWidget);
 
-      // كل كتابة في الأخير بتزوّد حقل: من الحقل ٣ لحد ١١ (الخيارات ٣..١٢).
-      // عند الخيار ١٢ العدد وصل السقف، فمفيش حقل جديد بعدها.
-      for (int index = 3; index <= 11; index++) {
+      // كل كتابة في الأخير بتزوّد حقل. الشاشة دايمًا بتسيب حقل فاضي في
+      // الآخر، فلازم نكتب في الحقل ١٢ كمان: ساعتها العدد وصل السقف (١٢)
+      // فمفيش حقل جديد بعده، والخيار الـ١٢ بيتحفظ بنصه بدل ما يفضل فاضي.
+      for (int index = 3; index <= 12; index++) {
         await tester.enterText(
           find.byType(TextField).at(index),
           'خيار ${index + 1}',
@@ -277,7 +291,7 @@ void main() {
       }
       // ١٢ خيار + حقل السؤال = ١٣ حقل، ومفيش خيار فاضي ولا «إضافة نص».
       expect(find.byType(TextField), findsNWidgets(13));
-      expect(find.text('إضافة نص'), findsNothing);
+      expect(emptyOptions(), findsNothing);
       expect(find.textContaining('الحد الأقصى'), findsOneWidget);
     });
 
