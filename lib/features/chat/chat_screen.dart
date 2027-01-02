@@ -11222,7 +11222,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         content: Text(
           group
               ? 'المحادثة هتتشال من عندك وعند الطرف التاني.'
-              : 'الرسايل هتتمسح من عندك انت بس. الطرف التاني هيفضل شايفها.',
+              : 'الرسايل هتتمسح من عندك انت بس، والمحادثة هتتشال من القايمة. '
+                  'الطرف التاني هيفضل شايفها.',
         ),
         actions: <Widget>[
           TextButton(
@@ -11242,10 +11243,15 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       if (group) {
         await widget.repository.deleteChat(widget.chat.id);
       } else {
+        // مفيش «حذف للطرفين» في الفردي، ومفيش RPC بيشيل المحادثة من قايمتي
+        // أنا. أقرب حاجة للسلوك اللي المستخدم متوقعه: الرسايل تتمسح عندي
+        // (`clear_chat`) والمحادثة تخرج من القايمة الرئيسية بالأرشفة —
+        // وتفضل موجودة في «المؤرشفة» لو رجع لها.
         await widget.repository.clearChat(widget.chat.id);
+        await widget.repository.setChatArchived(widget.chat.id, true);
       }
       if (!mounted) return;
-      _toast(group ? 'اتحذفت المحادثة' : 'اتمسحت الرسايل من عندك');
+      _toast(group ? 'اتحذفت المحادثة' : 'اتمسحت المحادثة من عندك');
       Navigator.of(context).maybePop();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));

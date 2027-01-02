@@ -3790,6 +3790,10 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'blocked_id': uid,
     });
     _invalidateBootExtras();
+    // المحادثة بتختفي من القايمة أول ما الحظر يتفعّل، وترجع أول ما يتفك.
+    // الكاش القصير كان بيرجّع الصف القديم لحد reload يدوي — نفس عيلة
+    // الأرشفة.
+    invalidateChatListCache();
   }
 
   @override
@@ -3802,6 +3806,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         .eq('blocker_id', me)
         .eq('blocked_id', uid);
     _invalidateBootExtras();
+    invalidateChatListCache();
   }
 
   @override
