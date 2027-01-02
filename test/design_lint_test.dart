@@ -282,7 +282,10 @@ const Map<String, String> _ratchetKeys = <String, String>{
 ///
 /// الرقم مقصود إنه يفضل ثابت: الماركر مش طريقة لتمرير قيمة ليها توكن.
 /// النقص مسموح (بيتحدّث لما حد ينضّف)، والزيادة لازم تتحل هنا الأول.
-const int _markerBudget = 386;
+// ٣٨٧: +١ في ٢ يناير — `supabase_chat_repository.dart` (شبكة أمان seq بعد
+// أول رسم): `Timer(Duration(milliseconds: 300))` لتأجيل عمل، مش حركة ولا
+// قيمة تصميم، فمالهاش توكن.
+const int _markerBudget = 387;
 
 const List<String> _exemptions = <String>[
   'Colors.transparent', // مش لون، ده «من غير خلفية»
