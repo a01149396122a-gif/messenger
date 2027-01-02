@@ -55,6 +55,10 @@ class ChatListCache {
         ..write(':')
         ..write(chat.lastMessageType ?? '')
         ..write(':')
+        // آخر مرسل: العلامة ✓/✓✓ بتتحسب منه، فتغيّره لوحده لازم يكتب الكاش
+        // من جديد — وإلا الصف بيفضل بعلامة قديمة لحد ما حقل تاني يتغيّر.
+        ..write(chat.lastSenderId ?? '')
+        ..write(':')
         ..write(chat.photoUrl ?? '')
         ..write(':')
         ..write(chat.sendPermission ?? '')

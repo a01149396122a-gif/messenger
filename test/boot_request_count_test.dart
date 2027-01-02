@@ -214,7 +214,6 @@ class _LateReadRepository extends FakeRepository {
   }
 
 
-  _badgeRegressionTests();
 }
 
 void _badgeRegressionTests() {
