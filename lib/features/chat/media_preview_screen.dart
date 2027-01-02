@@ -221,7 +221,13 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       // المنشور، وكل التلميحات اللي شغالة سطر واحد.
                       // بنرسمه إحنا فوق الحقل: نفس الشكل على الموبايل
                       // والويب، ومش معتمد على تخطيط الـdecorator.
+                      // الـStack لازم ياخد عرض الحقل كامل: التلميح بيتحط
+                      // `Positioned.fill` فبياخد نفس مقاس الـStack. بالوضع
+                      // الافتراضي الـStack بياخد مقاس أكبر ولد (الـTextField
+                      // الجوهري) فالتلميح بيتحصر في صندوق ضيّق ويطلع حرف
+                      // واحد على الويب.
                       child: Stack(
+                        fit: StackFit.passthrough,
                         children: <Widget>[
                           TextField(
                         controller: _caption,
@@ -256,7 +262,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           ),
                         ),
                           ),
-                          ValueListenableBuilder<TextEditingValue>(
+                          Positioned.fill(
+                            child: ValueListenableBuilder<TextEditingValue>(
                             valueListenable: _caption,
                             builder: (BuildContext context,
                                 TextEditingValue value, Widget? _) {
@@ -285,6 +292,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                 ),
                               );
                             },
+                          ),
                           ),
                         ],
                       ),

@@ -36,12 +36,18 @@ void main() {
     final Finder hint = find.text('اكتب تعليق…');
     expect(hint, findsOneWidget, reason: 'تلميح الحقل لازم يكون في الشجرة');
     final Size size = tester.getSize(hint);
+    // الصندوق اللي التلميح بيتحط جواه = العرض المتاح فعليًا. مقاس الـText
+    // لوحده هو عرض النص الطبيعي، فمش بيثبت إن الصندوق واسع.
+    final Finder box =
+        find.ancestor(of: hint, matching: find.byType(Padding)).first;
+    final Size boxSize = tester.getSize(box);
     // ignore: avoid_print
-    print('HINT_WIDTH ${screen.width}: ${size.width}');
+    print('HINT_BOX ${screen.width}: ${boxSize.width} (text ${size.width})');
     expect(
-      size.width,
-      greaterThan(60),
-      reason: 'عرض التلميح المقيس ${size.width}px على ${screen.width}',
+      boxSize.width,
+      greaterThan(250),
+      reason: 'صندوق التلميح ${boxSize.width}px على ${screen.width} — '
+          'لو ضيّق يبقى الحرف بيتقص',
     );
   });
   }
