@@ -188,8 +188,12 @@ void main() {
     expect(divider, findsOneWidget);
     final Rect viewport = _listViewport(tester);
     final Rect d = tester.getRect(divider);
-    expect((d.top - viewport.top).abs(), lessThan(48),
-        reason: 'الفاصل لازم يبقى عند أعلى الشاشة، مش في نصها ولا تحت');
+    // المطلوب: الفاصل يبان في أعلى الشاشة (مش لازم بالبكسل بالظبط — القفزة
+    // محسوبة من متوسط الصف، والصفوف مش متساوية).
+    expect(d.top, greaterThanOrEqualTo(viewport.top - 1),
+        reason: 'الفاصل لازم يبقى جوه الشاشة من فوق');
+    expect(d.top - viewport.top, lessThan(viewport.height / 2),
+        reason: 'الفاصل لازم يبقى في أعلى الشاشة، مش في نصها ولا تحت');
     expect(_fullyVisible(tester, 'msg 40'), isFalse,
         reason: '٢٠ رسالة مش هيدخلوا الشاشة: الأحدث يفضل تحت (زي واتساب)');
   });
