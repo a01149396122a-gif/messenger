@@ -89,6 +89,7 @@ class WebFileIntake {
 
   Future<void> _emit(web.File file, String type) async {
     try {
+      final mime = type.isEmpty ? 'application/octet-stream' : type;
       final buffer = await file.arrayBuffer().toDart;
       final Uint8List bytes = buffer.toDart.asUint8List();
       if (bytes.isEmpty || _files.isClosed) return;
@@ -120,7 +121,6 @@ class WebFileIntake {
         _reject('الملف مش صورة/فيديو/صوت سليم — جرّب ملف تاني');
         return;
       }
-      final mime = type.isEmpty ? 'application/octet-stream' : type;
       final rawName = file.name.trim();
       _files.add(PickedMedia.fromBytes(
         bytes: bytes,
