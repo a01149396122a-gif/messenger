@@ -14,6 +14,7 @@ import '../features/calls/call_kit_service.dart';
 import '../features/calls/call_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
+import 'notifications/notification_identity.dart';
 import 'notified_log.dart';
 import 'peer_name_cache.dart';
 import 'push_diagnostics.dart';
@@ -143,7 +144,11 @@ class PushService {
       silent: '${message.data['silent'] ?? ''}' == '1',
       // اسم الجروب في الحمولة: من غيره إشعار الجروب بيبقى اسم المرسل بس.
       chatTitle: '${message.data['chat_title'] ?? ''}',
-      isGroup: '${message.data['is_group'] ?? ''}' == '1',
+      isGroup: flagIsTrue(message.data['is_group']),
+      // مين بعت: رسالة المستخدم نفسه مالهاش إشعار، ولا رسالة لسه في
+      // طابور الإرسال بتاعه.
+      senderId: payload.senderId,
+      clientMsgId: payload.clientMsgId,
     ));
   }
 

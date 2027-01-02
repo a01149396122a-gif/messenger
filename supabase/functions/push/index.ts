@@ -16,6 +16,7 @@
 // عشان الدالة ما تقعش لو مكتبة بعيدة اتغيّرت أو وقعت.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildPushTitle } from "../_shared/notification_title.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -163,11 +164,18 @@ async function sendFcm(
   //
   // العنوان = اسم المرسل (خصوصية: مفيش نص الرسالة على شاشة القفل).
   // الردّ من الإشعار لسه شغال عبر `supports_inline_reply` في الـdata.
-  const senderLabel = String(data.sender_name ?? "").trim();
+  // العنوان من دالة مشتركة مع اختبار: نفس القاعدة اللي في التطبيق
+  // (`notification_identity.dart`). قبل كده إشعار الجروب كان اسم المرسل
+  // بس، والمستخدم مش عارف ده أنهي جروب.
+  const title = buildPushTitle({
+    senderName: data.sender_name,
+    chatTitle: data.chat_title,
+    isGroup: data.is_group,
+  });
   const message: Record<string, unknown> = {
     token,
     notification: {
-      title: senderLabel.length > 0 ? senderLabel : "رسالة جديدة",
+      title,
       body: "افتح التطبيق عشان تشوف الرسالة",
     },
     data,
@@ -365,41 +373,11 @@ async function sendIncomingCall(callId: string): Promise<Response> {
     await admin.from("device_tokens").delete().in("token", dead);
   }
 
-  // **التسليم من رد FCM، مش من بلاغ العميل.**
-  //
-  // على أندرويد، جهاز المستقبل ممكن يكون مجمّد (XOS/أندرويد ١٥) فمحرك
-  // Flutter ما بيقومش يبعت `mark_delivered` — والمرسل يفضل شايف ✓ واحدة
-  // لحد ما المستقبل يفتح التطبيق. ورد FCM الناجح معناه إن الرسالة وصلت
-  // لجهاز المستقبل فعلًا، فده تعريف «اتسلّمت» زي واتساب بالظبط.
-  //
-  // بلاغ العميل (`mark_delivered` من التطبيق) بيفضل شغال ومش بيتأثر —
-  // بيكمّل لنفس الرقم أو أعلى.
-  const deliveredUsers = [
-    ...new Set(
-      targets
-        .filter((_t, i) => results[i]?.ok === true)
-        .map((t) => t.userId),
-    ),
-  ];
-  for (const uid of deliveredUsers) {
-    try {
-      // تحديث مباشر على الجدول بـservice role — من غير دالة SQL ولا
-      // migration. الشرط `lt` (مع `is null` للحالة الأولى) بيضمن إن الرقم
-      // ما يرجعش لورا أبدًا، ولو القيمة أحدث أصلًا مفيش كتابة خالص.
-      // التريجر `tg_delivery_receipt` (patch_085) بيبث البلاغ للمرسل من
-      // نفس الـUPDATE، فالمرسل بيشوف ✓✓ من غير ما جهاز المستقبل يشتغل.
-      await admin
-        .from("chat_members")
-        .update({ last_delivered_seq: message.seq })
-        .eq("chat_id", message.chat_id)
-        .eq("user_id", uid)
-        .or(
-          `last_delivered_seq.is.null,last_delivered_seq.lt.${message.seq}`,
-        );
-    } catch (_) {
-      // best-effort: فشل البلاغ ما يمنعش الإرسال ولا يرجّع خطأ للسيرفر.
-    }
-  }
+  // مفيش هنا بلاغ تسليم: علامة ✓✓ بتاعة الرسايل، مش المكالمات. الكود اللي
+  // كان هنا كان منقول من مسار الرسايل وبيشاور على `targets` و`message`
+  // (مش موجودين في الدالة دي)، فكان بيرمي ReferenceError بعد ما الإشعار
+  // اتبعت فعلًا — يعني كل مكالمة واردة كانت الدالة بترد 500، والـoutbox
+  // بيسجّلها فشل ويتعيد إرسالها.
 
   return json({
     sent: results.filter((r) => r.ok).length,
@@ -455,7 +433,7 @@ Deno.serve(async (req) => {
   // 2) نتأكد إن الرسالة فعلاً في الجدول (الحقيقة من الداتابيز نفسها)
   const { data: message } = await admin
     .from("messages")
-    .select("id, chat_id, sender_id, seq, deleted_at, type, content, metadata, created_at")
+    .select("id, chat_id, sender_id, seq, deleted_at, type, content, metadata, created_at, client_msg_id")
     .eq("id", messageId)
     .maybeSingle();
 
@@ -484,7 +462,10 @@ Deno.serve(async (req) => {
     .filter((m: { muted_until: string | null }) =>
       !m.muted_until || Date.parse(m.muted_until) <= now
     )
-    .map((m: { user_id: string }) => m.user_id);
+    .map((m: { user_id: string }) => m.user_id)
+    // شبكة أمان فوق `neq("user_id", message.sender_id)`: المرسل مايستقبلش
+    // إشعار على رسالته، ولا لو الاستعلام اتغيّر بعدين بالغلط.
+    .filter((id: string) => id !== message.sender_id);
   if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
 
   const modes = new Map<string, "alert" | "silent">();
@@ -565,6 +546,9 @@ Deno.serve(async (req) => {
           body: bodyText,
           seq: String(message.seq ?? ""),
           message_id: message.id,
+          // مفتاح الإرسال بتاع العميل: التطبيق بيستخدمه يمنع إشعار رسالة
+          // لسه في طابور الإرسال بتاعه.
+          ...(message.client_msg_id ? { client_msg_id: String(message.client_msg_id) } : {}),
           sent_at: sentAt,
           ...(t.inlineReply ? { supports_inline_reply: "1" } : {}),
           // فوق سقف المحادثة: تحديث صامت لنفس الإشعار + عدّاد

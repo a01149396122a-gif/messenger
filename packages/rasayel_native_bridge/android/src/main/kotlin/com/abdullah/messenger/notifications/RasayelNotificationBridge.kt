@@ -109,6 +109,10 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     /// اسم التطبيق في الملخّص — المانيفست بيعرّفه كنص مباشر (android:label).
     private const val APP_LABEL = "Kokly"
 
+    /// اسم المرسل لما مفيش أي اسم متاح. **مش فاضي**: كارت من غير اسم بيدوّر
+    /// زي إشعار بايظ، والمستخدم مش عارف مين كلّمه.
+    private const val FALLBACK_SENDER = "رسالة جديدة"
+
     /// لون الإشعار لو ريسورس `rasayel_notif_accent` مش موجود (نفس قيمته).
     private const val FALLBACK_ACCENT = 0xFFB0263A.toInt()
 
@@ -452,6 +456,13 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         avatarBytes: ByteArray? = null,
         ownerId: String? = null,
     ): Map<String, Any?> {
+        // الاسم اللي بيتعرض مايطلعش فاضي أبدًا: اسم المرسل، وإلا اسم
+        // المحادثة، وإلا «رسالة جديدة». الدارت بيبعت الاتنين فاضيين لما
+        // القايمة المحلية تكون لسه ما اتحمّلتش (محادثة جديدة، أو التطبيق
+        // لسه صاحي)، وكان الكارت بيطلع من غير اسم.
+        val effectiveSender = senderName.ifBlank { chatTitle }.ifBlank { FALLBACK_SENDER }
+        val effectiveChat = chatTitle.ifBlank { effectiveSender }
+
         // الحجز قبل أي بناء أو عرض: لو رسالة تانية بنفس المفتاح جاية من
         // isolate تاني، الخسران بيرجع هنا ومابيعملش notify خالص.
         val ledger = RasayelNotifDb.get(context)
@@ -483,11 +494,11 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 context = context,
                 chatId = chatId,
                 messageId = messageId,
-                senderName = senderName,
+                senderName = effectiveSender,
                 body = body,
                 timestampMs = timestampMs,
                 isSelf = false,
-                chatTitle = chatTitle,
+                chatTitle = effectiveChat,
                 channelId = channelId,
                 isGroup = isGroup,
                 ownerId = ownerId,
@@ -669,7 +680,11 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             return true
         }
 
-        val chatTitle = entry.optString("chatTitle", APP_LABEL)
+        // المخزّن ممكن يكون فاضي (محادثة جديدة قبل ما القايمة تتحمّل).
+        // عنوان الكارت بيقع على اسم التطبيق، لكن **اسم المرسل** مايقعش
+        // عليه أبدًا — ده اللي كان بيخلي الإشعار يقول «Kokly» بدل اسم واحد.
+        val storedChatTitle = entry.optString("chatTitle", "").trim()
+        val chatTitle = storedChatTitle.ifBlank { APP_LABEL }
         val channelId = entry.optString("channelId", CHANNEL_DIRECT)
         val isGroup = entry.optBoolean("isGroup", false)
 
@@ -685,7 +700,8 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             val sender = if (isSelf) {
                 null
             } else {
-                val name = message.optString("sender", chatTitle).ifEmpty { chatTitle }
+                val name = message.optString("sender", "").ifBlank { storedChatTitle }
+                    .ifBlank { FALLBACK_SENDER }
                 Person.Builder()
                     .setName(name)
                     .setKey("$chatId:$name")
@@ -927,11 +943,11 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             context = context,
             chatId = chatId,
             messageId = messageId,
-            senderName = senderName,
+            senderName = senderName.ifBlank { chatTitle }.ifBlank { FALLBACK_SENDER },
             body = body,
             timestampMs = timestampMs,
             isSelf = false,
-            chatTitle = chatTitle.ifEmpty { senderName },
+            chatTitle = chatTitle.ifBlank { senderName }.ifBlank { FALLBACK_SENDER },
             channelId = channelId,
             isGroup = isGroup,
         )

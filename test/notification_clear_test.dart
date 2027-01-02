@@ -10,6 +10,7 @@ import 'package:messenger/data/notification_counts.dart';
 import 'package:messenger/data/app_route_observer.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/notification_service.dart';
+import 'package:messenger/data/notifications/notification_identity.dart';
 import 'package:messenger/data/push_service.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
@@ -188,7 +189,12 @@ void main() {
       'العيلة',
       reason: 'مفيش اسم مرسل: اسم الجروب لوحده أنفع من «رسالة جديدة»',
     );
-    expect(NotificationService.notificationTitle(), 'Kokly');
+    expect(
+      NotificationService.notificationTitle(),
+      notificationFallbackTitle,
+      reason: 'مفيش أي اسم: «رسالة جديدة» مش اسم التطبيق — الإشعار لازم '
+          'يقول مين كلّم، ولما مفيش، مايقولش Kokly',
+    );
   });
 
   test('الوسائط بتقول نوعها مش «رسالة جديدة»', () {

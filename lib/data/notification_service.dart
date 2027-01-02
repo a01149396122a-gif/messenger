@@ -31,9 +31,11 @@ import 'native_notification_bridge.dart';
 import 'notifications/applied_action_store.dart';
 import 'notifications/legacy_fl_notification_presenter.dart';
 import 'notifications/native_notification_presenter.dart';
+import 'notifications/notification_identity.dart';
 import 'notifications/notification_presenter.dart';
 import 'notifications/notification_presenter_selector.dart';
 import 'outbox.dart';
+import 'peer_name_cache.dart';
 import 'push_health_ledger.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
@@ -902,6 +904,12 @@ class NotificationService with WidgetsBindingObserver {
         silent: silent,
         muted: muted,
         messageId: (messageId == null || messageId.isEmpty) ? 'seq:$seq' : messageId,
+        // patch_206: الإشارة بقت بتحمل هوية المرسل. قبل كده الاسم كان
+        // بييجي من قايمة المحادثات بس، ومحادثة جديدة أو قايمة لسه ما
+        // اتحمّلتش = إشعار باسم التطبيق بدل اسم اللي بعت.
+        senderName: _signalText(data['sender_name']),
+        chatTitle: _signalText(data['chat_title']),
+        isGroup: flagIsTrue(data['is_group']),
       );
       return;
     }
@@ -938,6 +946,9 @@ class NotificationService with WidgetsBindingObserver {
       silent: silent,
       muted: muted,
       messageId: message.id,
+      senderName: _signalText(data['sender_name']),
+      chatTitle: _signalText(data['chat_title']),
+      isGroup: flagIsTrue(data['is_group']),
     );
   }
 
@@ -1003,6 +1014,10 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   /// بيعرض إشعار الرسالة من نص جاهز، ويرجّع الحجز لو العرض نفسه فشل.
+  ///
+  /// [senderName] و[chatTitle] و[isGroup] جايين من حمولة الإشارة نفسها
+  /// (patch_206). القايمة المحلية هي المصدر الأول (أحدث)، والحمولة هي
+  /// الاحتياطي اللي بيمنع العنوان يطلع باسم التطبيق لمحادثة لسه ما اتحمّلتش.
   Future<void> _showSignalNotification({
     required String chatId,
     required String uid,
@@ -1012,15 +1027,40 @@ class NotificationService with WidgetsBindingObserver {
     bool silent = false,
     bool muted = false,
     String? messageId,
+    String senderName = '',
+    String chatTitle = '',
+    bool isGroup = false,
   }) async {
     // محادثة مكتومة: الرسالة العادية مالهاش إشعار، والمنشن بس هو اللي بيعدّي.
     if (muted && !((await _mentioned(text)) ?? false)) return;
     final chat = _chats[chatId];
-    final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
+    // كاش الأسماء على الجهاز: المصدر الثالث، ومن غير شبكة. بيغطي الحالة
+    // اللي القايمة والحمولة الاتنين فيها ناقصين (سيرفر قديم لسه ما بيبعتش
+    // sender_name، والاسم اتشاف قبل كده في مكالمة أو رسالة).
+    await PeerNameCache.instance.load();
+    final String resolvedSender = firstNonEmpty(<String?>[
+      senderId == null ? null : chat?.nameOf(senderId),
+      senderName,
+      senderId == null ? null : PeerNameCache.instance.nameFor(senderId),
+    ]) ??
+        '';
+    final String resolvedChat = firstNonEmpty(<String?>[
+      chat?.titleFor(uid),
+      chatTitle,
+    ]) ??
+        '';
+    final bool group = chat?.isGroup ?? isGroup;
+    // الاسم اللي اتعرف هنا بيتحفظ، فالإشعار الجاي من نفس الشخص بيبقى معاه
+    // اسم حتى لو الحمولة جت ناقصة.
+    if (senderId != null && resolvedSender.isNotEmpty) {
+      unawaited(PeerNameCache.instance.remember(<String, String>{
+        senderId: resolvedSender,
+      }));
+    }
     final title = notificationTitle(
-      senderName: name,
-      chatTitle: chat?.titleFor(uid) ?? '',
-      isGroup: chat?.isGroup ?? false,
+      senderName: resolvedSender,
+      chatTitle: resolvedChat,
+      isGroup: group,
     );
 
     final shown = await _show(
@@ -1030,12 +1070,20 @@ class NotificationService with WidgetsBindingObserver {
       silent: silent,
       messageId: messageId,
       senderId: senderId,
-      senderName: name,
-      chatTitle: chat?.titleFor(uid) ?? '',
-      isGroup: chat?.isGroup ?? false,
+      senderName: resolvedSender,
+      chatTitle: resolvedChat,
+      isGroup: group,
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
+  }
+
+  /// قيمة نصية من حمولة الإشارة، بعد trim. الفاضي بيرجع فاضي مش `null`،
+  /// عشان [firstNonEmpty] تقدر تختار اللي بعده.
+  static String _signalText(Object? value) {
+    if (value is String) return value.trim();
+    if (value is num) return '$value';
+    return '';
   }
 
   /// نص الإشعار لما الرسالة مش نص: صورة وفيديو وصوت وملصق وملف.
@@ -1108,11 +1156,13 @@ class NotificationService with WidgetsBindingObserver {
     String chatTitle = '',
     bool isGroup = false,
   }) {
-    final sender = senderName.trim();
-    final chat = chatTitle.trim();
-    if (sender.isEmpty) return chat.isEmpty ? 'Kokly' : chat;
-    if (isGroup && chat.isNotEmpty) return '$chat · $sender';
-    return sender;
+    // القاعدة نفسها في `notification_identity.dart`: دارت خالص بيتختبر من
+    // غير بلجنات، ومشترك بين المسار ده وبين أي مسار تاني بيبني عنوان.
+    return buildNotificationTitle(
+      senderName: senderName,
+      chatTitle: chatTitle,
+      isGroup: isGroup,
+    );
   }
 
   /// معاينة فورية لشكل إشعار نوع معيّن — من غير عدّاد ولا سجل.
@@ -1586,6 +1636,8 @@ class NotificationService with WidgetsBindingObserver {
     bool silent = false,
     String chatTitle = '',
     bool isGroup = false,
+    String? senderId,
+    String? clientMsgId,
   }) async {
     if (suppressForActiveChat(
       isActiveChat: chatId == _activeChatId,
@@ -1596,6 +1648,12 @@ class NotificationService with WidgetsBindingObserver {
     final muted = _mutedChats.contains(chatId);
     final uid = _uid;
     if (uid == null) return;
+    // رسالة أنا بعتها: مفيش إشعار — لا من جهاز تاني على نفس الحساب، ولا
+    // من رسالة لسه في الطابور. الفحص قبل التأخير عشان ما نستناش ثانية
+    // على إشعار هنرميه.
+    if (_isOwnPush(senderId: senderId, clientMsgId: clientMsgId, uid: uid)) {
+      return;
+    }
 
     await Future<void>.delayed(const Duration(milliseconds: 1200)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     if (suppressForActiveChat(
@@ -1636,6 +1694,32 @@ class NotificationService with WidgetsBindingObserver {
       isGroup: chat?.isGroup ?? isGroup,
     );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
+  }
+
+  /// هل الإشعار ده بتاع رسالة أنا بعتها؟
+  ///
+  /// اتنين فحصين مستقلين: المرسل هو نفس المستخدم (أي جهاز على نفس الحساب)،
+  /// أو الرسالة لسه في طابور الإرسال بتاعي (`client_msg_id`).
+  static bool _isOwnPush({
+    String? senderId,
+    String? clientMsgId,
+    String? uid,
+  }) {
+    bool pending = false;
+    final String clientId = (clientMsgId ?? '').trim();
+    if (clientId.isNotEmpty) {
+      try {
+        pending = Outbox.instance.hasPending(clientId);
+      } catch (_) {
+        pending = false;
+      }
+    }
+    return shouldSkipSelfPush(
+      senderId: senderId,
+      currentUserId: uid,
+      clientMsgId: clientId,
+      ownClientMsgIds: pending ? <String>{clientId} : const <String>{},
+    );
   }
 
   /// هل الرسالة دي فيها منشن لاسم المستخدم بتاعي؟
@@ -1694,13 +1778,37 @@ class NotificationService with WidgetsBindingObserver {
     )) {
       return;
     }
-    final sender = '${data['sender_name'] ?? ''}';
+    // الاسم: الحمولة الأول، وبعدها كاش الأسماء على الجهاز (الـisolate
+    // الخلفي مالوش جلسة ولا قايمة محادثات، فلو الحمولة جت من سيرفر قديم
+    // من غير `sender_name` كان العنوان بيطلع باسم التطبيق).
+    await PeerNameCache.instance.load();
+    final String senderFromPayload = _signalText(data['sender_name']);
+    final String senderId = _signalText(data['sender_id']);
+    final String sender = firstNonEmpty(<String?>[
+          senderFromPayload,
+          senderId.isEmpty ? null : PeerNameCache.instance.nameFor(senderId),
+        ]) ??
+        '';
+    if (senderId.isNotEmpty && sender.isNotEmpty) {
+      unawaited(PeerNameCache.instance.remember(<String, String>{senderId: sender}));
+    }
     final body = '${data['body'] ?? ''}';
     // الـisolate الخلفي مفيش فيه قايمة محادثات ولا مستخدم، فبنقرا الكتم
     // والمستخدم من التخزين. من غير كده المحادثة المكتومة كانت بتنبه عادي
     // (أي دفع يوصل للجهاز بيتعرض).
     await _ensureMutedLoaded();
     await _ensureUid();
+    // رسالة أنا بعتها (من الجهاز ده أو من جهاز تاني على نفس الحساب):
+    // مفيش إشعار. السيرفر بيستثني المرسل أصلًا (patch_084 و`neq user_id`
+    // في دالة push)، والفحص ده مستقل عنه: النسخة المنشورة من الدالة ممكن
+    // تكون قديمة، والحمولة ممكن توصل من مسار تالت.
+    if (_isOwnPush(
+      senderId: _signalText(data['sender_id']),
+      clientMsgId: _signalText(data['client_msg_id']),
+      uid: _uid,
+    )) {
+      return;
+    }
     // المنشن بيعدّي الكتم: السيرفر بيبعت للمذكور حتى لو كاتم (patch_111).
     // ولو مش عارفين اسم المستخدم بنسمح — إشعار زيادة أهون من إشعار ضايع.
     if (_mutedChats.contains(chatId) && !((await _mentioned(body)) ?? true)) {
@@ -1712,14 +1820,14 @@ class NotificationService with WidgetsBindingObserver {
       title: notificationTitle(
         senderName: sender,
         chatTitle: '${data['chat_title'] ?? ''}',
-        isGroup: '${data['is_group'] ?? ''}' == '1',
+        isGroup: flagIsTrue(data['is_group']),
       ),
       body: body.isEmpty ? 'رسالة جديدة' : body,
       silent: '${data['silent'] ?? ''}' == '1',
       messageId: messageId.isEmpty && seq != null ? 'seq:$seq' : messageId,
       senderName: sender,
       chatTitle: '${data['chat_title'] ?? ''}',
-      isGroup: '${data['is_group'] ?? ''}' == '1',
+      isGroup: flagIsTrue(data['is_group']),
     );
     if (!shown) {
       await NotifiedLog.instance.releaseAll(keys);
