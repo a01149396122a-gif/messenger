@@ -3664,8 +3664,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final bool doubleTick = tick == ChatLastMessageTick.read ||
         tick == ChatLastMessageTick.delivered;
     final bool read = tick == ChatLastMessageTick.read;
+    // **نفس لون الفقاعة بالحرف.** كان `colors.primary` — والـprimary في
+    // التطبيق **أخضر** (#21C063)، فالقايمة كانت بتقول «اتقريت» بالأخضر
+    // والفقاعة تقولها بالأزرق (#53BDEB): شاشتين بلونين لحالة واحدة.
+    // `statusRead` هو نفس الثابت اللي الفقاعة بتقرا منه
+    // (`chat_screen.dart` و`chat_bubble_core.dart`)، فمفيش رقم جديد هنا.
     final Color color =
-        read ? context.colors.primary : context.colors.textSecondary;
+        read ? context.colors.statusRead : context.colors.textSecondary;
     return Row(
       mainAxisSize: MainAxisSize.max,
       children: <Widget>[
