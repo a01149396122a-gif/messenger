@@ -167,6 +167,8 @@ class MediaVerifyFailed implements Exception {
 /// محوّلة لأسباب يفهمها الكلاينت.
 enum MediaVerifyFailure {
   notFound,
+  /// الحجم على B2 مختلف عن اللي الكلاينت قاله — رفع اتقطع أو ناقص.
+  sizeMismatch,
   notConfigured,
   headFailed,
   notAllowed,
@@ -189,6 +191,7 @@ MediaVerifyFailure mediaVerifyFailureFrom(String? code) =>
       'not_signed_in' =>
         MediaVerifyFailure.notAllowed,
       'oversize_deleted' => MediaVerifyFailure.tooLarge,
+      'size_mismatch' => MediaVerifyFailure.sizeMismatch,
       _ => MediaVerifyFailure.unknown,
     };
 
@@ -575,7 +578,10 @@ class B2MediaStorage implements MediaStorage {
     // غير بعد ما السيرفر يتأكد من حجم الأوبجكت نفسه في B2.
     final verified = await _uploadFunction(
       'media-verify',
-      <String, dynamic>{'path': path},
+      // الحجم المعلَن لازم يروح للسيرفر عشان يقارنه بالحجم الحقيقي على B2.
+      // من غيره الدالة بتقيس الوجود والحد الأقصى بس، ورفع اتقطع (١٢ بايت
+      // من صورة، أو ١٢ ميجا كلها أصفار) بيعدّي كأنه نجاح.
+      <String, dynamic>{'path': path, 'size': media.size},
       size: media.size,
     ).timeout(functionTimeout);
     final result = verified.data;

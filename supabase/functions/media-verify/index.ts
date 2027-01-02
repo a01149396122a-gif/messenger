@@ -186,6 +186,26 @@ Deno.serve(async (req) => {
   const byMime = headMime ? limitForMime(headMime) : null;
   const limit = byExt !== null && byMime !== null ? Math.min(byExt, byMime) : (byExt ?? byMime ?? UNKNOWN_MAX);
 
+  // الحجم المعلَن من الكلاينت مقابل الحجم الحقيقي على B2.
+  // رفع اتقطع بيسيب أوبجكت بحجم أقل (أو بافر مش مكتوب بحجم أكبر) — و`head`
+  // بيرجّع اللي على B2 فعلاً، فالمقارنة دي هي اللي بتكشفه. قبل كده الدالة
+  // كانت بتقيس الوجود والحد الأقصى بس، فـ12 بايت من صورة و12 ميجا أصفار
+  // عدّوا كأنهم نجاح.
+  const declared = Number((body as { size?: unknown }).size ?? 0);
+  if (Number.isFinite(declared) && declared > 0 && size !== declared) {
+    const del = await aws.fetch(`${base}/${path}`, { method: "DELETE" });
+    const deleted = del.ok || del.status === 404;
+    const released = deleted ? await releaseSlot(admin, path) : false;
+    console.log(JSON.stringify({
+      event: "media_verify_size_mismatch",
+      path, size, declared, slot, deleted, released,
+    }));
+    return json({
+      ok: false, error: "size_mismatch", size, declared,
+      deleted, released,
+    }, 409);
+  }
+
   if (size > limit) {
     const del = await aws.fetch(`${base}/${path}`, { method: "DELETE" });
     // الحجز بيتفك بس لو الملف اتشال فعلاً: لو الـDELETE فشل والملف لسه على B2،
