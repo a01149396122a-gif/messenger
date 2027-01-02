@@ -1203,9 +1203,6 @@ mixin _ChatBoot on _ChatBootBase {
       _pinJumpScheduled = false;
       if (!mounted || !_scroll.hasClients) return;
       if (!force && !_atBottom) return;
-      // المستخدم مرّر لفوق بنفسه: مفيش أي تثبيت بعد كده، حتى لو الشغل
-      // المؤجّل لسه بيوصل ويعيد البناء.
-      if (_userScrolledUp) return;
       final ScrollPosition position = _scroll.positions.last;
       if (position.pixels != position.minScrollExtent) {
         position.jumpTo(position.minScrollExtent);

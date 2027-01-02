@@ -1185,7 +1185,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       _schedulePinToNewest(force: true);
     }
     final bool atBottom = metrics.extentBefore <= 40;
-    if (!atBottom) _userScrolledUp = true;
     final bool far = metrics.extentBefore > _fabHideWithin;
     if (atBottom != _atBottom || far != _farFromBottom.value) {
       _atBottom = atBottom;
