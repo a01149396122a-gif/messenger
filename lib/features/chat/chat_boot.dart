@@ -1215,22 +1215,37 @@ mixin _ChatBoot on _ChatBootBase {
     }
     _openedPositioned = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final ScrollPosition position = _scroll.positions.last;
-      // المحتوى كله بيدخل الشاشة: مفيش حاجة تتظبط.
-      if (position.maxScrollExtent <= 0) return;
+      _attemptPositionOnUnread(firstUnread);
+    });
+  }
+
+  /// محاولة تظبيط الموضع على الفاصل. بتتكرر لحد ٤ فريمات لأن القايمة lazy:
+  /// أول فريم ممكن يكون فيه صفوف قليلة (الكاش)، والقفزة التقديرية على
+  /// extent صغير بتوقف بعيد عن الفاصل، فالفاصل ما يتبناش أبدًا.
+  void _attemptPositionOnUnread(int firstUnread, {int attempt = 0}) {
+    if (!mounted || !_scroll.hasClients) return;
+    final ScrollPosition position = _scroll.positions.last;
+    // المحتوى كله بيدخل الشاشة: مفيش حاجة تتظبط.
+    if (position.maxScrollExtent <= 0) return;
+    if (attempt == 0 || _unreadDividerKey.currentContext == null) {
       // قفزة تقديرية عشان صف الفاصل يدخل نطاق البناء.
       _approximateJump(firstUnread);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
-        final ScrollPosition pos = _scroll.positions.last;
-        if (pos.pixels <= pos.viewportDimension) {
-          // الجديد كله بيدخل شاشة واحدة: القاع هو اللي المستخدم متوقعه.
-          pos.jumpTo(pos.minScrollExtent);
-          return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final ScrollPosition pos = _scroll.positions.last;
+      if (_unreadDividerKey.currentContext == null) {
+        if (attempt < 4) {
+          _attemptPositionOnUnread(firstUnread, attempt: attempt + 1);
         }
-        _alignDividerToTop();
-      });
+        return;
+      }
+      if (pos.pixels <= pos.viewportDimension) {
+        // الجديد كله بيدخل شاشة واحدة: القاع هو اللي المستخدم متوقعه.
+        pos.jumpTo(pos.minScrollExtent);
+        return;
+      }
+      _alignDividerToTop();
     });
   }
 
