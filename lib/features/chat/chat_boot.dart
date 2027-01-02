@@ -438,7 +438,11 @@ mixin _ChatBoot on _ChatBootBase {
       // بالسبب. الرفض الصامت كان بيخلي المستخدم يدوس تاني وتالت ومش عارف
       // إيه اللي حصل.
       _webRejections = intake.rejections.listen((String message) {
-        if (mounted) _toast(message);
+        if (!mounted) return;
+        debugPrint('[intake] مرفوض: $message');
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(message)),
+        );
       });
       intake.start();
     }
