@@ -1469,6 +1469,9 @@ class _MediaViewerState extends State<MediaViewer>
         child: Container(
           height: Sizes.touchTargetMin,
           alignment: Alignment.center,
+          // حشوة أفقية صريحة: من غيرها القرص بياخد عرض النص بالظبط، وأي
+          // ضغط في الشريط بيقصّ الكلمة لحرف واحد («رد» بقت «ر»).
+          padding: const EdgeInsets.symmetric(horizontal: Space.u16),
           decoration: BoxDecoration(
             color: c.card,
             borderRadius: BorderRadius.circular(Radii.r24),
