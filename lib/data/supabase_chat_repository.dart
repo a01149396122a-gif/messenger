@@ -1981,6 +1981,8 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
     var catching = false;
     var rerun = false;
+    /// أول مرة نشترك في القناة = فتح الشات (مش إعادة اتصال).
+    var firstSubscribe = true;
     Timer? signalDebounce;
     /// إشارات `seq` المستنية تتجمّع في نداء واحد.
     final Set<int> pendingSeqs = <int>{};
@@ -2051,7 +2053,12 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     /// الفتح مش محتاجه أصلًا: الاستعلام الأساسي بيرجّع آخر الرسايل، فأي
     /// حاجة أحدث منه هي فيه. اللي محتاجه هو **الدورة الدورية** (٣٠ ثانية)
     /// بعد ما الشات يبقى مفتوح، عشان تلحق أي إشارة ضاعت.
-    Future<void> catchUp({bool seqSafetyNet = false}) async {
+    /// [initial] = أول فتح للمحادثة: آخر [limit] رسالة بس، من غير حلقة
+    /// الـrevision. قياس ٢ يناير على الويب: الفتح كان بيطلع **٧ نداءات**
+    /// `messages` — الصفحة الأولى، حلقة revision، شبكة أمان seq، ونداءات
+    /// الشاشة بعدهم. الفتح مش محتاج غير آخر رسايل؛ التعديل/الحذف اللي حصل
+    /// واحنا بره بيلحقه الـresume وإعادة الاتصال.
+    Future<void> catchUp({bool seqSafetyNet = false, bool initial = false}) async {
       if (controller.isClosed) return;
       if (catching) {
         rerun = true;
@@ -2072,6 +2079,18 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // النتيجة، والمخزن ده هيتشال مع الاشتراك.
           if (controller.isClosed) return;
           state.seedInitial(rows.map(ChatMessage.fromMap).toList());
+        } else if (initial) {
+          // أول فتح: آخر صفحة بس. مفيش حلقة revision ولا شبكة أمان.
+          final rows = await _db
+              .from('messages')
+              .select(kMessageColumns)
+              .eq('chat_id', chatId)
+              .order('seq', ascending: false)
+              .limit(limit);
+          if (controller.isClosed) return;
+          if (rows.isNotEmpty) {
+            state.applyChanges(rows.map(ChatMessage.fromMap).toList());
+          }
         } else {
           // كل اللي revision بتاعه أكبر من مؤشرنا: الجديد والمتعدّل
           // والمحذوف في نفس الاستعلام.
@@ -2376,7 +2395,11 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                 await controller.close();
                 return;
               }
-              await catchUp();
+              // أول اشتراك = الفتح: صفحة واحدة بس. بعد إعادة الاتصال
+              // بيمشي على الـrevision عشان يلحق اللي فات.
+              final bool first = firstSubscribe;
+              firstSubscribe = false;
+              await catchUp(initial: first);
             }());
           } else if (status == RealtimeSubscribeStatus.channelError ||
               status == RealtimeSubscribeStatus.timedOut ||
