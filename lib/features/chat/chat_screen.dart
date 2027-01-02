@@ -3483,6 +3483,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   }
 
   Future<void> _chatMenu(String action) async {
+    // أثر في الكونسول: «حذف الدردشة» كان بيقفل المنيو من غير ديالوج ولا
+    // توست ولا أي سطر — يعني البند ما وصلش للـhandler أصلاً. السطر ده
+    // بيقول البند وصل ولا لأ قبل أي منطق.
+    debugPrint('[chatMenu] $action');
     try {
       switch (action) {
         case 'select':
