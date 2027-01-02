@@ -60,40 +60,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     super.dispose();
   }
 
-  /// تشخيص مؤقت: ٤ نسخ من نفس التلميح جنب بعض.
-  Widget _hintDiag(AppChatColors c) {
-    const TextStyle base = TextStyle(fontSize: 14);
-    return Container(
-      color: const Color(0xFF222222),
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          // (أ) لاتيني — يفصل الخط/الاتجاه عن الودجت.
-          const Text('A: Add a comment', style: base),
-          // (ب) عربي من غير ellipsis ولا maxLines.
-          const Text('B: اكتب تعليق…', style: base, softWrap: true),
-          // (ج) عربي في Text عادي جوه Container بعرض صريح.
-          Container(
-            width: double.infinity,
-            color: const Color(0xFF333333),
-            child: const Text('C: اكتب تعليق…', style: base),
-          ),
-          // (د) عرض الـconstraints اللي واصلة للنص نفسه.
-          LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints cons) {
-              debugPrint('HINTDIAG maxWidth=${cons.maxWidth}');
-              return Text(
-                'D: maxW=${cons.maxWidth.toStringAsFixed(1)}',
-                style: base,
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _send() async {
     final caption = _caption.text.trim();
     final send = widget.onSend;
@@ -235,11 +201,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                 ),
               ),
             ),
-            // ── تشخيص مؤقت لتلميح التعليق ──────────────────────────
-            // بيتفعّل بـ`?hintdiag=1` على الويب بس. الغرض: نفصل عيب
-            // الخط/الاتجاه عن عيب الودجت في جولة واحدة. يتشال بعد ما
-            // نعرف السبب.
-            if (Uri.base.queryParameters['hintdiag'] == '1') _hintDiag(c),
             Container(
               color: c.mediaScrimStrong,
               padding: const EdgeInsets.symmetric(
