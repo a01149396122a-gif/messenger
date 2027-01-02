@@ -1,2 +1,0 @@
-only:test/qa_message_info_test.dart
-reason:تثبيت وقت الرسالة في التست — اللقطة لازم تتولد من جديد بعد التثبيت
