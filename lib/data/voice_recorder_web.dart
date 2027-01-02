@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
+import 'voice_playback_support.dart';
+
 /// خطأ من المتصفح بنص مفهوم لـ[VoiceService] (بيصنّفه لنوع السبب).
 class VoiceRecorderError implements Exception {
   VoiceRecorderError(this.message);
@@ -49,11 +51,15 @@ class VoiceRecorderWeb {
 
   /// امتداد الملف اللي بيتحفظ بيه الاسم — الباكيت بيحدد النوع من mime اللي
   /// بنبعته، والامتداد للعرض بس.
-  String get extension => mime.startsWith('audio/ogg') ? 'ogg' : 'm4a';
+  String get extension => audioExtensionForMime(mime);
 
   /// الصيغة اللي المتصفح ده بيسجل بيها من القائمة، أو null لو مفيش.
   static String? supportedMime() {
     for (final mime in candidateMimes) {
+      // **مايتسجلش نوع المشغّل مايعرفوش.** التسجيل بنوع مش مدعوم كان
+      // بيرفع رسالة صوت بتطلع في الشات ومابتعملش حاجة لما تتلمس، والقايمة
+      // المشتركة (`data/voice_playback_support.dart`) هي المرجع.
+      if (!isVoicePlaybackMime(mime)) continue;
       try {
         if (web.MediaRecorder.isTypeSupported(mime)) return mime;
       } catch (_) {

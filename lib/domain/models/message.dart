@@ -1,4 +1,5 @@
 import '../../data/video_media.dart';
+import '../../data/voice_playback_support.dart';
 
 /// حالة الرسالة وهي لسه على الجهاز (مش موجودة في الداتابيز).
 ///
@@ -192,20 +193,11 @@ class ChatMessage {
   bool get isForwarded => metadata?['forwarded'] == true;
 
   /// امتدادات الصوت المعروفة.
-  static const Set<String> audioExtensions = <String>{
-    'mp3',
-    'm4a',
-    'm4b',
-    'aac',
-    'ogg',
-    'opus',
-    'wav',
-    'webm',
-    'mp4',
-    '3gp',
-    'amr',
-    'caf',
-  };
+  ///
+  /// القايمة نفسها في `data/voice_playback_support.dart` عشان المشغّل
+  /// والتسجيل والرسالة يقروا من مصدر واحد؛ الرسالة بتحوّل الامتداد لنوعه
+  /// من نفس الخريطة.
+  static const Set<String> audioExtensions = voiceAudioExtensions;
 
   /// الرسالة الصوتية دي فيها حاجة تتشغّل فعلًا؟
   ///
@@ -213,26 +205,22 @@ class ChatMessage {
   /// بـ`.mp4` أو من غير امتداد كانت بتقع في خانة «المرفق ده مش صوت» —
   /// يعني مفيش زرار تشغيل خالص والدوس على الفقاعة مش بيعمل حاجة. الـmime
   /// `audio/*` دليل أقوى من الامتداد.
-  bool get isVoicePlayable {
-    if (!isVoice) return false;
-    final stored = attachmentPath;
-    if (stored == null) return false;
-    final mime = attachmentMime?.toLowerCase();
-    if (mime != null && mime.isNotEmpty && mime.startsWith('audio/')) return true;
-    final clean = stored.split('?').first;
-    final dot = clean.lastIndexOf('.');
-    if (dot >= 0 && dot < clean.length - 1) {
-      if (audioExtensions.contains(clean.substring(dot + 1).toLowerCase())) {
-        return true;
-      }
-    }
-    // **رسالة نوعها `voice` وليها ملف مرفوع = صوت، مهما كان الـmime.**
-    // رسايل مسجّلة بـmime فاضي أو بامتداد مش في القايمة كانت بتطلع من غير
-    // زرار تشغيل خالص، والدوس على الفقاعة مش بيعمل حاجة — يعني المستخدم
-    // شايف رسالة صوتية ومش قادر يسمعها ومش فاهم ليه. المشغّل بيقول
-    // «مش قادر أشغّلها» لو الملف مش صوت فعلًا، وده أصدق من زرار غايب.
-    return true;
-  }
+  bool get isVoicePlayable =>
+      isVoice &&
+      shouldAttemptVoicePlayback(
+        storedMime: attachmentMime,
+        path: attachmentPath,
+      );
+
+  /// النوع اللي التشغيل هيمشي بيه فعلًا: المخزّن لو صوت، وإلا المستنتج من
+  /// امتداد المسار (`null` = مفيش دليل).
+  ///
+  /// الرسايل اللي الـmime بتاعها فاضي أو `audio/mpeg` (٣ + ٢ على القاعدة)
+  /// كانت بتتعامل كأنها مش صوت لأن القايمة القديمة مكانش فيها `mpeg`؛
+  /// دالة [voicePlaybackMime] بتحوّل النوع لشكله القياسي وبتسقط على
+  /// الامتداد لما الميتاداتا تضيع.
+  String? get voiceMime =>
+      voicePlaybackMime(storedMime: attachmentMime, path: attachmentPath);
 
   /// طول الرسالة الصوتية بالثواني (من الـ metadata).
   ///

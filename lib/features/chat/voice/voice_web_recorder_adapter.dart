@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'package:web/web.dart' as web;
 
+import '../../../data/voice_playback_support.dart';
 import 'audio_recorder_adapter.dart';
 
 /// مسجل الويب: `MediaRecorder` مباشرة، من غير مكتبة `record`.
@@ -119,6 +120,9 @@ class WebAudioRecorderAdapter implements AudioRecorderAdapter {
   web.MediaRecorder _buildRecorder(web.MediaStream stream, int bitRateBps) {
     Object? lastError;
     for (final mime in candidates) {
+      // نفس حارس المسجّل التاني: مايتسجلش نوع المشغّل مايعرفوش، وإلا
+      // الرسالة بتوصل وتطلع في الشات من غير ما تشتغل.
+      if (!isVoicePlaybackMime(mime)) continue;
       try {
         return web.MediaRecorder(
           stream,

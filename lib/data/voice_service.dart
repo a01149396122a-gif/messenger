@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'crash_reporting.dart';
 import 'permission_service.dart';
+import 'voice_playback_support.dart';
 import 'voice_recorder_web_stub.dart'
     if (dart.library.js_interop) 'voice_recorder_web.dart';
 
@@ -508,7 +509,10 @@ class VoiceService {
     final stamp = DateTime.now().millisecondsSinceEpoch;
     return RecordedVoice.bytes(
       bytes: bytes,
-      name: 'صوت_$stamp.${mime.startsWith('audio/ogg') ? 'ogg' : 'm4a'}',
+      // الامتداد من النوع نفسه: ملف MP3 كان بيتسمى `.m4a` لأن الشرط كان
+      // «ogg ولا m4a»، وده بيلخبط كل حاجة بتعتمد على الامتداد (المشاركة،
+      // الحفظ على الجهاز، والمتصفح).
+      name: 'صوت_$stamp.${audioExtensionForMime(mime)}',
       duration: duration,
       size: bytes.lengthInBytes,
       mime: mime,
