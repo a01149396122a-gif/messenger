@@ -53,7 +53,9 @@ void main() {
     final source =
         File('lib/features/chats/chat_list_screen.dart').readAsStringSync();
     // (أ) فتح المحادثة.
-    final openAt = source.indexOf('Future<void> _pushChat(ChatSummary chat) {');
+    // الميثود بقت `async` (التوقيع اتغيّر من `{` لـ`async {`)، فالمُعرّف
+    // الثابت هو الاسم والمعامل، مش شكل التوقيع بالكامل.
+    final openAt = source.indexOf('_pushChat(ChatSummary chat)');
     expect(openAt, greaterThan(0));
     expect(source.indexOf('ManualUnreadStore.instance.clear(chat.id)', openAt),
         greaterThan(openAt),

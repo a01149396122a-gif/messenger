@@ -33,6 +33,12 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await lock.resetForTest();
+    // الحساب الحقيقي (PBKDF2 في isolate) مش بيخلص جوه zone التست
+    // (`_hashPinAsync` في app_lock_service.dart) — التست كان بيعلّق للأبد
+    // وبيقتل الرن كله. بنحقن حساب رخيص حتمي، ومنطق القفل الحقيقي هو اللي
+    // بيتقاس (نفس اللي app_lock_service_test.dart بيعمله).
+    lock.hashOverride = (String pin, List<int> salt, int iterations) async =>
+        <int>[...pin.codeUnits, ...salt];
     await lock.load();
   });
 

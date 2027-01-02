@@ -55,7 +55,6 @@ test/qa_chat_menu_fix_test.dart :: حذف للجميع: تأكيد، والإل�
 test/qa_chat_menu_fix_test.dart :: حذف للجميع: التأكيد بيحذف
 test/poll_widgets_test.dart :: شاشة الإنشاء الكتابة في آخر خيار بتزوّد خيار جديد لحد ١٢
 test/upload_error_message_test.dart :: خطأ حجم من غير حد معروف: مفيش رقم مخترع
-test/network_bytes_batch_test.dart :: عشرين تنزيل = صفر كتابة لحد الدفعة
 test/qa_chatlist_menu_test.dart :: SHOT هيدر القايمة + شريط البحث
 test/qa_chatlist_menu_test.dart :: SHOT قائمة ⋮ في الدردشات
 test/outbox_image_preview_test.dart :: الصورة بتبان في المحادثة فورًا قبل ما الرفع يخلص
@@ -96,19 +95,16 @@ test/wa_call_shots_test.dart :: شاشة المكالمة الواردة ٤١٢
 test/chat_redesign_test.dart :: الزر المتحول مايك والحقل فاضي، ويتحول لسهم إرسال أول ما يكتب حرف
 test/chat_redesign_test.dart :: الزر المتحول الزر الدائري 48 ولونه من الباليت
 test/chat_redesign_test.dart :: كارت الاقتباس شريط 4 على اليمين ونص سطر واحد بيتقصّر
-test/search_jump_test.dart :: اختيار نتيجة بحث بينقل القايمة للرسالة
 test/outbox_bar_layout_test.dart :: السبب والزرار جنب بعض — 1280
 test/outbox_bar_layout_test.dart :: السبب والزرار جنب بعض — 412
 test/outbox_bar_layout_test.dart :: السبب والزرار جنب بعض — 320
 test/call_fixes_test.dart :: F3 الكتم معطّل من غير تراك صوت
-test/lock_read_receipts_test.dart :: والتطبيق مقفول: مفيش علامة قراءة بتتبعت
 test/receipts_presence_test.dart :: حالة الطرف التاني بعد النافذة بيبقى آخر ظهور بالدقايق
 test/receipts_presence_test.dart :: رسالتي: ✓ واحدة لحد التسليم، بعدها ✓✓ رمادي، وبعد القراءة ✓✓ أزرق
 test/receipts_presence_test.dart :: آخر ظهور قديم بيظهر بالنص، والبروفايل بيفتح من الاسم
 test/receipts_presence_test.dart :: المجموعة مش بتسأل عن آخر ظهور
 test/group_add_permission_test.dart :: فشل الحفظ: الصف بيفضل على القيمة القديمة وبيظهر سبب
 test/profile_signout_test.dart :: زر تسجيل خروج بيفتح ديالوج التأكيد
-test/saved_chat_dangling_id_test.dart :: الـid المحفوظ بيشاور على محادثة موجودة ومش في القايمة: بتفتح
 test/group_create_errors_test.dart :: أخطاء إنشاء المجموعة بالعربي admins only
 test/qa_settings_more_test.dart :: الإبلاغ عن مجموعة من قائمتها بيبعت نوع chat
 test/qa_settings_more_test.dart :: البحث بيلاقي «قفل» ويفتح قفل التطبيق
@@ -137,7 +133,6 @@ test/soft_delete_commit_test.dart :: الخروج قبل مهلة التراجع
 test/status_video_duration_test.dart :: statusDurationLabel ٦٠ ثانية تطلع دقيقة مش 0:60
 test/file_batch_parallel_test.dart :: دفعة ملفين: الرفعين بيبدأوا مع بعض
 test/wa_rich_cards_shots_test.dart :: زر التحويل بيظهر جنب بطاقات الوسائط بس
-test/sign_in_small_viewport_test.dart :: ١٢٨٠×٧٢٠: الفورم بيتسكرول وزرار الإنشاء بيتبقى قابل للضغط
 test/boot_request_count_test.dart :: الرجوع من شات: الصف بيتقرا تاني لما القراءة تتأخر
 test/settings_behavior_test.dart :: back returns from privacy and delete is only under account
 test/chat_flow_test.dart :: البحث في الشات يرجّع النتيجة من الريبو
@@ -149,7 +144,6 @@ test/p27_fixes_test.dart :: الكومبوزر مش بيفيض على ٣٩٠
 test/ui_polish_294_search_states_test.dart :: نتيجة: أقسام «الدردشات» و«المجموعات المشتركة»
 test/wa_dark_2026_test.dart :: باليت واتساب الداكن ٢٠٢٦ فقاعة الوارد #1F272A والصادر #134D37
 test/wa_dark_2026_test.dart :: بطاقة المستند والتفاعل المعلّق شريحة التفاعل 29dp بحلقة 2.5dp
-test/theme_mode_test.dart :: الاختيار بيتحفظ وبيرجع بعد إعادة التشغيل
 test/motion_real_shots_test.dart :: حركة: حوار على شاشة حقيقية
 test/motion_real_shots_test.dart :: حركة: قايمة المحادثات ← المحادثة
 test/motion_real_shots_test.dart :: حركة: الشيت على شاشة حقيقية
@@ -257,7 +251,6 @@ test/audit/regression_all_test.dart :: regression: voice_recording_test
 test/audit/call_paths_behavior_test.dart :: CallScreen: إلغاء المكالمة الصادرة بيقفل الخدمة
 test/audit/settings_inventory_test.dart :: جرد شاشات الإعدادات
 test/audit/sticker_pack_features_audit_test.dart :: بحث الحزم: بيفلتر بالاسم والقفل بيرجّع
-test/lock_push_open_test.dart :: إشعار والتطبيق مقفول: المحادثة بتستنى لحد الفتح
 test/audit/chat_diag_test.dart :: الدوس على فقاعة صورة
 test/audit/chat_behavior_parity_test.dart :: بحث في المحادثة: النتيجة بتوصل وتنط للسطر
 test/audit/chat_behavior_parity_test.dart :: بحث في المحادثة: النتيجة القديمة تنط لها الشاشة
@@ -283,7 +276,6 @@ test/shots/adv_search_bar_shots_test.dart :: شريط البحث 412
 test/avatar_letter_test.dart :: UserAvatar اسم من غير صورة: أول حرف على لون اللوحة
 test/avatar_letter_test.dart :: RsAvatar child + اسم: مفيش أيقونة ولا حرف «؟»
 test/p27_voice_shot_test.dart :: voice bubble internals
-test/message_menu_rules_test.dart :: رسالة صورة: مفيش تعديل ومفيش نسخ ومفيش مشاركة
 test/auth_account_flows_test.dart :: تسجيل الخروج الخروج بيكمل حتى لو إلغاء توكن الإشعارات فشل
 test/auth_account_flows_test.dart :: تسجيل الخروج فشل الخروج نفسه بيقول للمستخدم بدل ما يفضل ساكت
 test/auth_account_flows_test.dart :: حذف الحساب رد الدالة بيتحوّل لرسالة عربية: 401 و429 وغيرهم
@@ -296,8 +288,6 @@ test/sign_in_field_shots_test.dart :: حقول الدخول 320 نهاري
 test/sign_in_field_shots_test.dart :: حقول الدخول 320 ليلي
 test/sign_in_field_shots_test.dart :: حقول الدخول 412 نهاري
 test/sign_in_field_shots_test.dart :: حقول الدخول 412 ليلي
-test/manual_unread_cleared_test.dart :: الشاشة بتشيل العلامة في التلات حالات
-test/status_mute_failure_test.dart :: فشل الكتم بيقول للمستخدم بدل ما الاستثناء يطير
 test/user_avatar_test.dart :: الصورة الافتراضية جروب بلا صورة: أيقونة مجموعة رمادية زي واتساب
 test/group_parity_render_test.dart :: معلومات المجموعة — داكن 412
 test/group_parity_render_test.dart :: مجموعة جديدة — اختيار الأعضاء — داكن 412
@@ -331,7 +321,6 @@ test/press_shots_test.dart :: chips_idle
 test/press_shots_test.dart :: chips_held
 test/press_shots_test.dart :: quick_held
 test/media_limits_table_parity_test.dart :: ترتيب المسار: تحويل قبل فحص حد الصورة
-test/media_storage_test.dart :: تصنيف أخطاء الرفع الملف الكبير = فشل دائم برسالة عربية
 test/permissions_files_test.dart :: حد المرفق الصورة ٢٠٠ ميجا (قرار 2026-12-25) والفيديو ١٥٠
 test/permissions_files_test.dart :: حد المرفق رسالة «الملف كبير» بتقول الحد الحقيقي مش ١٠ ميجا
 test/video_support_test.dart :: حد الحجم الصورة ٢٠٠ والفيديو ١٥٠

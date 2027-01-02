@@ -8,6 +8,25 @@ import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
 /// البند، وزرار «⋮» بيفتح باقي البنود بأسمائها. أي تست بيدوس على بند لازم
 /// يدوّر عليه في المكانين، مش في النص بس.
 
+
+/// بديل `pumpAndSettle` الآمن هنا: شاشة المحادثة بترسم مؤشر باستمرار
+/// (مفيش «استقرار»)، فـ`pumpAndSettle` بيلف لحد مهلته ويقع بـTimeout.
+/// بنجرّب الاستقرار بمهلة قصيرة، ولو ما حصلش بنمشي ببمبات محدودة —
+/// كفاية لفتح/قفل القوائم.
+Future<void> settleMenu(WidgetTester tester) async {
+  try {
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 3),
+    );
+  } catch (_) {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+}
+
 /// البند: نص ظاهر (قايمة الزيادة) أو تلميح (كبسولة الأيقونات).
 Finder messageMenuLabel(String label) {
   final Finder byText = find.text(label);
@@ -26,7 +45,7 @@ Future<bool> openMessageOverflow(WidgetTester tester) async {
   );
   if (more.evaluate().isEmpty) return false;
   await tester.tap(more.first);
-  await tester.pumpAndSettle();
+  await settleMenu(tester);
   return find.byType(PopupMenuItem<String>).evaluate().isNotEmpty;
 }
 
@@ -47,7 +66,7 @@ Future<void> expectInMenu(
   if (opened) {
     // نقفل قايمة ⋮ بالضغط على الـbarrier (بره القايمة).
     await tester.tapAt(const Offset(4, 560));
-    await tester.pumpAndSettle();
+    await settleMenu(tester);
   }
   expect(inOverflow, present, reason: 'البند «$label» في القائمة');
 }
@@ -60,9 +79,9 @@ Future<void> tapMessageMenuLabel(WidgetTester tester, String label) async {
     target = messageMenuLabel(label);
   }
   await tester.ensureVisible(target.first);
-  await tester.pumpAndSettle();
+  await settleMenu(tester);
   await tester.tap(target.first);
-  await tester.pumpAndSettle();
+  await settleMenu(tester);
 }
 
 /// «حذف للجميع» بيسأل قبل ما ينفّذ (حوار «حذف للجميع؟»). بيدوس «حذف» لو ظهر.
@@ -81,5 +100,5 @@ Future<void> confirmDeleteDialog(
     matching: find.text(choose),
   );
   await tester.tap(option.last);
-  await tester.pumpAndSettle();
+  await settleMenu(tester);
 }

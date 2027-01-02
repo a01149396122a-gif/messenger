@@ -34,9 +34,9 @@ Future<FakeRepository> _open(WidgetTester tester, ChatMessage message) async {
     },
   );
   await tester.pumpWidget(_app(repo, chat));
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
   await tester.pump(const Duration(milliseconds: 350));
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
   return repo;
 }
 
@@ -68,7 +68,7 @@ ChatMessage _msg({
 
 Future<void> _openMenu(WidgetTester tester, String anchor) async {
   await tester.longPress(find.textContaining(anchor).first);
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
 }
 
 /// القائمة بتتسحب جواها لو البنود أطول من الشاشة.
@@ -76,6 +76,16 @@ Future<void> _tapItem(WidgetTester tester, String label) async {
   await tapMessageMenuLabel(tester, label);
   // البند في ⋮ بيفتح دايلوج التأكيد، والاختيار اللي جواه هو اللي بينفّذ.
   await confirmDeleteDialog(tester, choose: label);
+}
+
+
+/// بديل `pumpAndSettle`: شاشة المحادثة فيها مؤشر بيرسم باستمرار، فمفيش
+/// «استقرار» — `pumpAndSettle` بيلف لحد مهلته (١٠ دقايق) ويقع بـTimeout.
+/// البمبات محدودة بعدد، فبتقيس نفس السلوك من غير ما تستنى استقرار مش هيحصل.
+Future<void> pumpFrames(WidgetTester tester, [int frames = 12]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 void main() {
@@ -123,7 +133,7 @@ void main() {
     await _tapItem(tester, 'حذف عندي');
     // بعد مهلة التراجع، النداء لازم يروح للحذف عندي مش للحذف للجميع.
     await tester.pump(const Duration(seconds: 7));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(repo.calls.where((c) => c == 'deleteMessage:m1'), isEmpty,
         reason: 'الحذف للجميع بعد النافذة مش مسموح');
     expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')).length, 1);
@@ -138,7 +148,7 @@ void main() {
     await expectInMenu(tester, 'حذف عندي');
     await _tapItem(tester, 'حذف للجميع');
     await tester.pump(const Duration(seconds: 7));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(repo.calls.where((c) => c == 'deleteMessage:m1').length, 1);
     expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')), isEmpty);
   });

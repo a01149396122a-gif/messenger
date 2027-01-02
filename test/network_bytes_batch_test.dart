@@ -11,6 +11,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // `flutter_test_config.dart` بيقفل التجميع لكل التستات (المؤقت المعلّق
+  // بيكسر `!timersPending`)، فالتست ده كان بيقيس مسار «كتابة فورية» ويطالب
+  // بتجميع — مستحيل يعدّي. هنا بنفتح مسار الإنتاج صريح، زي
+  // `app_settings_network_flush_test.dart`.
+  setUp(() {
+    AppSettings.batchNetworkFlush = true;
+  });
+
+  tearDown(() {
+    AppSettings.instance.cancelPendingFlush();
+    AppSettings.batchNetworkFlush = false;
+  });
+
   test('عشرين تنزيل = صفر كتابة لحد الدفعة', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final AppSettings settings = AppSettings.instance;

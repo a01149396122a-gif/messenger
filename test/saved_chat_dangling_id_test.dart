@@ -41,10 +41,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// المحفوظات بقت صف في القايمة نفسها (اتشال من قايمة ⋮)، فبنتفتحها
+  /// بالدوس على الصف.
   Future<void> openSaved(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('خيارات').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('المحفوظات').last);
+    await tester.tap(find.text(SavedChat.title).first);
     await tester.pumpAndSettle();
   }
 
@@ -67,7 +67,26 @@ void main() {
       lastMessageText: '',
       lastMessageAt: DateTime(2026, 1, 1),
     );
-    repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    // الصف اللي في القايمة نسخة قديمة (id تاني)، والـid المحفوظ محليًا
+    // بيشاور على محادثة موجودة على السيرفر بس مش في الصفحة المحمّلة —
+    // الفتحة لازم تستخدم الـid المحفوظ.
+    final ChatSummary staleRow = ChatSummary(
+      id: 'saved-stale',
+      type: ChatType.group,
+      title: SavedChat.title,
+      myRole: ChatRole.owner,
+      seq: 1,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: 'me',
+            role: ChatRole.owner,
+            username: 'abdullah',
+            displayName: 'عبدالله'),
+      ],
+      lastMessageText: '',
+      lastMessageAt: DateTime(2026, 1, 1),
+    );
+    repo = FakeRepository(chats: <ChatSummary>[directChat(), staleRow]);
     repo.extraChats['saved-1'] = saved;
     await SavedChat.remember('me', 'saved-1');
 

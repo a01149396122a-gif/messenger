@@ -71,6 +71,16 @@ class _RateLimitRepo extends FakeRepository {
   }
 }
 
+
+/// بديل `pumpAndSettle`: شاشة المحادثة فيها مؤشر بيرسم باستمرار، فمفيش
+/// «استقرار» — `pumpAndSettle` بيلف لحد مهلته (١٠ دقايق) ويقع بـTimeout.
+/// البمبات محدودة بعدد، فبتقيس نفس السلوك من غير ما تستنى استقرار مش هيحصل.
+Future<void> pumpFrames(WidgetTester tester, [int frames = 12]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -100,22 +110,22 @@ void main() {
       ),
       home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
     ));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     final Finder hint = find.text('فهمت');
     if (hint.evaluate().isNotEmpty) {
       await tester.tap(hint.first);
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
     }
 
     // رد على الرسالة الأصلية.
     await tester.longPress(find.text('الرسالة الأصلية').first);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.tap(find.text('رد على الرسالة'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.enterText(find.byType(TextField).last, 'ردي على الأصل');
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.tap(find.byIcon(Icons.send_rounded).last);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     // الرسالة في الطابور، **ومعاها لقطة الرد**.
     final List<OutboxItem> pending = await Outbox.instance.forChat('chat-1');

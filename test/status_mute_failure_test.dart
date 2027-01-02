@@ -45,7 +45,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    // الشاشة بقت بتفتح القائمة بـ`AppMenuButton` (خلفية معتمة وراها)،
+    // فمفيش `PopupMenuButton` في الشجرة — بنفتحها من التولتيب بتاعها.
+    await tester.tap(find.byTooltip('المزيد'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(PopupMenuItem<String>), findsWidgets);

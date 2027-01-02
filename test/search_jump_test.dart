@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/chat_search_bar.dart';
 import 'package:messenger/features/chat/search_messages_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -53,35 +54,36 @@ void main() {
     // على 390 البحث في قايمة ⋮ (الأيقونة المباشرة للشاشات العريضة).
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بحث في المحادثة').last);
+    // بند القائمة عنده مفتاح ثابت (`chat_menu_search`) والنص اتغيّر من
+    // «بحث في المحادثة» لـ«بحث» — بنمسك المفتاح مش الليبل.
+    await tester.tap(find.byKey(const ValueKey<String>('chat_menu_search')));
     await tester.pumpAndSettle();
+    // البحث بقى شريط في الهيدر (`ChatSearchBar`) مش الشيت القديم:
+    // «بحث» في قائمة ⋮ بيدخل وضع البحث جوه المحادثة.
     await tester.enterText(
       find.descendant(
-        of: find.byType(SearchMessagesSheet),
+        of: find.byType(ChatSearchBar),
         matching: find.byType(TextField),
       ),
       'الخميس',
     );
-    // الشيت بيستنى شوية قبل ما يبعت الطلب (debounce).
+    // الشريط بيستنى شوية قبل ما يبعت الطلب (debounce).
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('searchMessages:الخميس'));
 
-    // نتيجة واحدة قديمة (seq 5) — القايمة لازم تسيب آخر الشات وتروح لها.
-    final results = find.descendant(
-      of: find.byType(SearchMessagesSheet),
-      matching: find.byType(ListTile),
-    );
-    expect(results, findsOneWidget);
-    await tester.tap(results);
-    // الشيت بيقفل، والتنقّل بيستنى الفقاعة تتبني (فيه إعادة محاولة بمؤقت).
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-
+    // النتيجة الوحيدة قديمة (seq 5). الشريط بينقّل لأول نتيجة لوحده
+    // والسهمين بيمشوا بينها — المهم إن القايمة سابت آخر الشات.
+    expect(find.byType(ChatSearchBar), findsOneWidget,
+        reason: 'وضع البحث مفتحش');
     expect(find.byType(SearchMessagesSheet), findsNothing,
-        reason: 'الشيت ما اتقفلش');
+        reason: 'الشيت القديم اتفتح بدل شريط البحث');
     expect(position.pixels, greaterThan(0),
-        reason: 'القايمة فضلت عند آخر رسالة — التنقّل ماحصلش');
+        reason: 'القايمة فضلت عند آخر رسالة — التنقّل للنتيجة ماحصلش');
+
+    // قفل البحث بيلغي مؤقت التنقّل/الهايلايت — من غيره بيفضل معلّق بعد
+    // ما الشجرة تتقفل و`!timersPending` بيفشّل التست من غير عيب منتج.
+    await tester.tap(find.byTooltip('إغلاق البحث'));
+    await tester.pumpAndSettle();
   });
 }
