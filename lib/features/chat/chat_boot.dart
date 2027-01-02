@@ -1251,5 +1251,24 @@ mixin _ChatBoot on _ChatBootBase {
     position.jumpTo(
       unreadExtent.clamp(position.minScrollExtent, position.maxScrollExtent),
     );
+    // تصحيح واحد بعد ما الفاصل يتبني: التقدير من `maxScrollExtent` وقت أول
+    // بناء بيكون على محتوى لسه ما اتبنيش، فبيوقف بعيد. الفاصل بقى مبني
+    // بعد القفزة، فبنقيسه ونظبط مرة واحدة.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final RenderObject? divider =
+          _unreadDividerKey.currentContext?.findRenderObject();
+      final RenderObject? viewportObject =
+          _scroll.position.context.storageContext.findRenderObject();
+      if (divider is! RenderBox || viewportObject is! RenderBox) return;
+      if (!divider.attached || !viewportObject.attached) return;
+      final double delta = divider.localToGlobal(Offset.zero).dy -
+          viewportObject.localToGlobal(Offset.zero).dy;
+      if (delta.abs() < 1) return;
+      final ScrollPosition pos = _scroll.positions.last;
+      pos.jumpTo(
+        (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+      );
+    });
   }
 }
