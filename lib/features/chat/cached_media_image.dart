@@ -651,7 +651,19 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               // لينك مكسور ما يفضلش في الكاش: الدوس على «جرّب تاني»
               // كان بيرجّع نفس اللينك الميت.
               _forgetWebUrl(widget.path, widget.bucket);
-              return broken(context, error, stack);
+              // على الويب الصورة بتيجي بـ`Image.network`، فالصورة التالفة
+              // بتفشل هنا مش في مسار الملف. `NetworkImageLoadException`
+              // معناها الطلب نفسه فشل (شبكة/كود حالة) — أي خطأ تاني معناه
+              // البايتات وصلت والفك هو اللي وقع = الملف تلف. من غير التفرقة
+              // دي الفقاعة كانت بتقول «مش قادر أحمّل الملف» + «حاول تاني»
+              // على ملف مش هيتحمّل أبدًا (اتأكد على الويب ٢ يناير).
+              final bool bytesArrived = error is! NetworkImageLoadException;
+              return broken(
+                context,
+                error,
+                stack,
+                reason: bytesArrived ? 'corrupt' : null,
+              );
             })
         : Image(
             image: _decodedFile(context, source as File),
