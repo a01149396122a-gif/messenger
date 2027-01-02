@@ -87,11 +87,17 @@ void main() {
     }
     // **مش pumpAndSettle — السطر اللي كان هنا هو نفسه اللي بيفشل:**
     // العارض شغّال بـTicker بيرسم كل فريم، فـpumpAndSettle ما بيوصلش لحالة
-    // ساكنة أبدًا طول ما العارض مفتوح (timeout). الـpumps المحدودة دي بتقدّم
-    // ٣٠٠ms — وقت كفاية لإعادة قراءة الفيد، من غير انتظار سكون مستحيل.
+    // ساكنة أبدًا طول ما العارض مفتوح (timeout).
+    //
+    // و**مش عدد ثابت من الـpumps**: قفلة الـroute نفسها حركة (~٣٠٠ms)، فلو
+    // وقفنا قبلها الـ`findsNothing` بيفشل والعارض كان بيتقفل عادي. بنقدّم
+    // وقت لحد ما العارض يختفي، بسقف ٣ ثواني — ومهلة عرض الحالة ٥ دقايق
+    // (`status_viewer_screen.dart:562`)، ف٣ ثواني عمرها ما تقفلها لوحدها:
+    // أي قفلة في التست ده بتبقى من التحقق، مش من العدّاد.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 60; i++) {
+      if (find.byType(StatusViewerScreen).evaluate().isEmpty) break;
       await tester.pump(const Duration(milliseconds: 50));
     }
   }
