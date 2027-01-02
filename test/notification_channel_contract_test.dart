@@ -49,10 +49,14 @@ void main() {
         ),
         'قناة افتراضية في المانيفست',
       );
+      // القناة الافتراضية في دالة البوش بقت من ملف مشترك (patch_215):
+      // الجهاز بياخد قناته حسب وضعه المسجّل، والافتراضي هو قناة الصوت.
+      final String alertMode =
+          read('supabase/functions/_shared/push_alert_mode.ts');
       final String pushChannel = match1(
-        push,
-        RegExp(r'channel_id:\s*"([^"]+)"'),
-        'channel_id في حمولة FCM',
+        alertMode,
+        RegExp(r'export const CHANNEL_LOUD = "([^"]+)"'),
+        'القناة الافتراضية في حمولة FCM',
       );
       final String dartChannel = match1(
         dart,
@@ -65,6 +69,10 @@ void main() {
         'ثابت القناة في كوتلن',
       );
 
+      expect(push.contains('channel_id: channelId'),
+          isTrue,
+          reason: 'حمولة FCM لازم تستخدم قناة الجهاز (patch_215) مش قناة '
+              'ثابتة، وإلا «صامت/مقفول» مايسريش والتطبيق مقفول');
       expect(pushChannel, manifestChannel,
           reason: 'حمولة FCM بتطلب قناة مش هي الافتراضية في المانيفست');
       expect(dartChannel, manifestChannel,

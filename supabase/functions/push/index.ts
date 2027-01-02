@@ -18,6 +18,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildPushTitle } from "../_shared/notification_title.ts";
 import { pushRecipients } from "../_shared/push_recipients.ts";
+import { alertChannelFor, deviceWantsPush } from "../_shared/push_alert_mode.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -149,6 +150,9 @@ async function sendFcm(
   token: string,
   data: PushData,
   inlineReply: boolean,
+  /// قناة إشعارات النظام لهذا الجهاز حسب وضعه المسجّل (patch_215).
+  /// الافتراضية = نفس القناة القديمة، فالعميل القديم مايتأثرش.
+  channelId: string = "messages_channel_v2",
 ): Promise<{ token: string; ok: boolean; dead: boolean }> {
   const accessToken = await googleAccessToken();
   // **notification + data دايمًا، بـHIGH.** قبل كده كان data-only للأجهزة
@@ -185,8 +189,11 @@ async function sendFcm(
       ttl: "3600s",
       notification: {
         // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في شانل
-        // عام من غير صوت. الاسم متطابق مع MainActivity.
-        channel_id: "messages_channel_v2",
+        // عام من غير صوت. الأسماء متطابقة مع
+        // `RasayelNotificationChannels.kt` ومع المانيفست، والقناة بتتحدد
+        // لوضع تنبيه الجهاز (صوت/صامت/باهت) عشان إعدادات التطبيق تسري
+        // على الإشعار اللي النظام بيرسمه والتطبيق مقفول.
+        channel_id: channelId,
         // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
         tag: "chat_" + (data.chat_id ?? ""),
       },
@@ -495,7 +502,7 @@ Deno.serve(async (req) => {
 
   const { data: tokens } = await admin
     .from("device_tokens")
-    .select("token, user_id, supports_inline_reply, device_id, updated_at")
+    .select("token, user_id, supports_inline_reply, device_id, updated_at, alert_mode")
     .in("user_id", memberIds);
 
   // إشعار واحد لكل جهاز: نفس الجهاز ممكن يكون عنده أكتر من توكن (تنصيب
@@ -504,6 +511,8 @@ Deno.serve(async (req) => {
     token: string;
     userId: string;
     inlineReply: boolean;
+    /// وضع التنبيه المختار على الجهاز: loud/silent/faded/off (patch_215).
+    alertMode: string | null;
     updatedAt: number;
   };
   const byDevice = new Map<string, Target>();
@@ -514,6 +523,7 @@ Deno.serve(async (req) => {
       supports_inline_reply?: boolean | null;
       device_id?: string | null;
       updated_at?: string | null;
+      alert_mode?: string | null;
     };
     const key = `${row.user_id}:${row.device_id ?? row.token}`;
     const at = row.updated_at ? Date.parse(row.updated_at) || 0 : 0;
@@ -523,13 +533,20 @@ Deno.serve(async (req) => {
         token: row.token,
         userId: row.user_id,
         inlineReply: row.supports_inline_reply === true,
+        alertMode: row.alert_mode ?? null,
         updatedAt: at,
       });
     }
   }
-  if (byDevice.size === 0) return json({ sent: 0 });
+  // «مقفول» على الجهاز = مفيش إشعار خالص. قبل patch_215 الجهاز ده كان
+  // بيستقبل إشعار النظام رغم إن المستخدم قافل النوع من الإعدادات.
+  const wanted = [...byDevice.values()].filter((t) => deviceWantsPush(t.alertMode));
+  const closedDevices = byDevice.size - wanted.length;
+  if (wanted.length === 0) {
+    return json({ sent: 0, skipped: "closed on all devices" });
+  }
 
-  const targets = [...byDevice.values()].slice(0, MAX_TOKENS);
+  const targets = wanted.slice(0, MAX_TOKENS);
   const results = await Promise.all(
     targets.map((t) =>
       sendFcm(
@@ -553,6 +570,7 @@ Deno.serve(async (req) => {
           ...(modes.get(t.userId) === "silent" ? { silent: "1" } : {}),
         },
         t.inlineReply,
+        alertChannelFor(t.alertMode),
       )
     ),
   );
@@ -566,7 +584,8 @@ Deno.serve(async (req) => {
     sent: results.filter((r) => r.ok).length,
     dead: dead.length,
     failed: results.filter((r) => !r.ok && !r.dead).length,
-    data_only: [...byDevice.values()].filter((t) => t.inlineReply).length,
+    data_only: wanted.filter((t) => t.inlineReply).length,
+    closed: closedDevices,
     silent: [...byDevice.keys()].filter((k) => modes.get(k.split(":")[0]) === "silent").length,
   });
 });

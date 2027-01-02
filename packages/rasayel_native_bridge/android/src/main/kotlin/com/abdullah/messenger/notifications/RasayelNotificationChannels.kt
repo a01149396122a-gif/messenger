@@ -72,8 +72,46 @@ class RasayelNotificationChannels(
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
 
+        // نسختين من قناة النظام للوضعين اللي المستخدم بيختارهم في الإعدادات
+        // (patch_215): «صامت» بيبان من غير رنة، و«باهت» بيبان في الدرج من
+        // غير نافذة فوق الشاشة. قبل كده الإشعار اللي النظام بيرسمه والتطبيق
+        // مقفول كان بيرن دايمًا، حتى لو المستخدم قافل الصوت أو مختار صامت.
+        //
+        // الأسماء هنا **لازم** تطابق `_shared/push_alert_mode.ts` (اللي
+        // بيختار القناة في حمولة FCM) — عقد بيتأكد في
+        // `test/notification_channel_contract_test.dart`.
+        val fcmSilentChannel = NotificationChannel(
+            FCM_CHANNEL_SILENT,
+            "الرسايل (من غير صوت)",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "إشعارات الرسايل من غير رنة — صوت الإشعار مقفول من إعدادات التطبيق"
+            group = GROUP_MESSAGES
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(true)
+            setShowBadge(true)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
+
+        val fcmQuietChannel = NotificationChannel(
+            FCM_CHANNEL_QUIET,
+            "الرسايل (باهت)",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "إشعارات الرسايل في الدرج بس، من غير نافذة فوق الشاشة"
+            group = GROUP_MESSAGES
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(true)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
+
         val wanted = listOf(
             fcmChannel,
+            fcmSilentChannel,
+            fcmQuietChannel,
             NotificationChannel(
                 RasayelNotificationBridge.CHANNEL_CALLS,
                 "المكالمات الواردة",
@@ -304,6 +342,12 @@ class RasayelNotificationChannels(
 
     companion object {
         const val LEGACY_CHANNEL_V2 = "messages_channel_v2"
+
+        /// قناة النظام لما المستخدم يقفل الصوت (patch_215).
+        const val FCM_CHANNEL_SILENT = "messages_channel_v2_silent"
+
+        /// قناة النظام لشكل «باهت» (patch_215).
+        const val FCM_CHANNEL_QUIET = "messages_channel_v2_quiet"
         const val GROUP_MESSAGES = "messages_group_v1"
 
         val MESSAGE_VARIANTS = setOf(

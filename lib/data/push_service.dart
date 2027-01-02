@@ -15,6 +15,7 @@ import '../features/calls/call_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notifications/notification_identity.dart';
+import 'notifications/push_alert_mode.dart';
 import 'notified_log.dart';
 import 'peer_name_cache.dart';
 import 'push_diagnostics.dart';
@@ -400,6 +401,9 @@ class PushService {
         supportsInlineReply: true,
         deviceId: await _deviceId(),
         deviceName: await currentDeviceName(),
+        // وضع التنبيه المختار على الجهاز — بيتكتب مع التوكن في نفس النداء
+        // لأن الصف بيتمسح ويتكتب من جديد مع كل تسجيل (patch_215).
+        alertMode: currentPushAlertMode().wire,
       );
       return true;
     } catch (error) {

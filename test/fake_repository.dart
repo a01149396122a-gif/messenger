@@ -1520,9 +1520,15 @@ class FakeRepository implements ChatRepository {
     bool supportsInlineReply = false,
     String? deviceId,
     String? deviceName,
+    String? alertMode,
   }) async {
     calls.add('saveDeviceToken');
+    // وضع التنبيه اللي التطبيق بعته مع التوكن (patch_215).
+    lastSavedAlertMode = alertMode;
   }
+
+  /// آخر وضع تنبيه اتسجل مع التوكن — للاختبارات.
+  String? lastSavedAlertMode;
 
   /// أجهزة الحساب في التست — بيتحكم فيها من بره.
   List<LinkedDevice> devices = <LinkedDevice>[];

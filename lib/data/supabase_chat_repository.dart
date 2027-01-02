@@ -657,6 +657,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     bool supportsInlineReply = false,
     String? deviceId,
     String? deviceName,
+    String? alertMode,
   }) async {
     // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)،
     // وبتشيل صف نفس الجهاز القديم لما التوكن يتغيّر (device_id).
@@ -666,6 +667,9 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'p_platform': 'android',
       'p_device_id': deviceId,
       'p_device_name': deviceName,
+      // وضع التنبيه: دالة البوش بتختار قناة إشعارات النظام منه، وبعد
+      // patch_215 «مقفول» معناه مفيش إشعار خالص للجهاز ده.
+      'p_alert_mode': alertMode,
     });
   }
 

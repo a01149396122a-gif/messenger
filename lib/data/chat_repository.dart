@@ -198,6 +198,9 @@ abstract class ChatRepository {
     bool supportsInlineReply = false,
     String? deviceId,
     String? deviceName,
+    /// وضع التنبيه المختار على الجهاز (patch_215): loud/silent/faded/off.
+    /// `null` = مايتغيّرش المحفوظ (عميل قديم).
+    String? alertMode,
   });
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.

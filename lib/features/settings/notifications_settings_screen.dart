@@ -172,8 +172,12 @@ class _NotificationsSettingsScreenState
                       title: 'النغمة',
                       subtitle: 'صوت لما توصلك رسالة',
                       value: value,
-                      onChanged: (next) =>
-                          AppSettings.instance.setNotificationSound(next),
+                      onChanged: (next) {
+                        AppSettings.instance.setNotificationSound(next);
+                        // الوضع المسجّل مع التوكن بيتغيّر مع النغمة: قناة
+                        // إشعارات النظام بتتحدد منه (patch_215).
+                        unawaited(PushService.instance.retryIfNeeded());
+                      },
                     ),
                   ),
                   ValueListenableBuilder<bool>(
@@ -183,8 +187,10 @@ class _NotificationsSettingsScreenState
                       title: 'الاهتزاز',
                       subtitle: 'اهتزاز مع الإشعار',
                       value: value,
-                      onChanged: (next) =>
-                          AppSettings.instance.setNotificationVibrate(next),
+                      onChanged: (next) {
+                        AppSettings.instance.setNotificationVibrate(next);
+                        unawaited(PushService.instance.retryIfNeeded());
+                      },
                     ),
                   ),
                   ValueListenableBuilder<bool>(
@@ -411,6 +417,10 @@ class _NotificationsSettingsScreenState
     );
     if (picked == null || picked == current) return;
     await NotificationAlertStore.instance.set(kind, picked);
+    // «مقفول»/«صامت»/«باهت» لازم يسروا على إشعار النظام كمان (التطبيق
+    // مقفول)، مش على اللي التطبيق بيرسمه بس: بنعيد كتابة التوكن بوصفه
+    // الجديد فورًا بدل ما نستنى رجوع للتطبيق.
+    unawaited(PushService.instance.retryIfNeeded());
     // «مقفول»: مفيش إشعار يتعرض، فالمعاينة هتكون مربكة — بنسيبها.
     if (!picked.delivers) return;
     // المعاينة الفورية: نفس المسار الحقيقي بنفس شكل التنبيه.
