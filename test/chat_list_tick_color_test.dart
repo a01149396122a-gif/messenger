@@ -163,4 +163,84 @@ void main() {
     expect(icon.color, colors.secondaryText);
     expect(icon.color, isNot(colors.statusRead));
   });
+
+  testWidgets('رسالة لسه في الطابور: ⏱ رمادية في القايمة',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final FakeRepository base = FakeRepository();
+    final ChatSummary c = await chatWith(base, otherRead: 10);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: FakeRepository(chats: <ChatSummary>[c]),
+        auth: AuthService(),
+        me: base.me,
+        pendingChatIds: <String>{c.id},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final Finder clock = find.byIcon(Icons.schedule_rounded);
+    expect(clock, findsOneWidget, reason: 'الرسالة المستنية لازم يكون عليها ⏱');
+    expect(find.byIcon(Icons.done_all_rounded), findsNothing,
+        reason: 'ساعة واحدة بس — مش ✓✓ معاها');
+    final Icon icon = tester.widget<Icon>(clock);
+    expect(icon.color, AppChatColors.of(
+            tester.element(find.byType(ChatListScreen))).secondaryText);
+  });
+
+  testWidgets('الجروب: ✓✓ أزرق من group_min_read_seq', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final FakeRepository base = FakeRepository();
+    final ChatSummary c = ChatSummary(
+      id: 'g1',
+      type: ChatType.group,
+      title: 'فريق',
+      myRole: ChatRole.member,
+      seq: 7,
+      lastSenderId: base.me.id,
+      lastMessageText: 'آخر رسالة',
+      lastMessageAt: DateTime(2026, 12, 20, 4, 29),
+      // الـview بيبعت أقل قراءة عند الأعضاء التانيين، والأعضاء نفسهم
+      // بيرجعوا من غير قراءة في الجروبات.
+      groupMinReadSeq: 7,
+      members: <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: base.me.id,
+            role: ChatRole.member,
+            username: 'me',
+            displayName: 'أنا',
+            lastReadSeq: 7),
+        const ChatMemberInfo(
+            userId: 'other',
+            role: ChatRole.member,
+            username: 'other',
+            displayName: 'سارة'),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: FakeRepository(chats: <ChatSummary>[c]),
+        auth: AuthService(),
+        me: base.me,
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final Finder tick = find.byIcon(Icons.done_all_rounded);
+    expect(tick, findsOneWidget, reason: 'كل الأعضاء قرأوا فالمفروض ✓✓');
+    final BuildContext ctx = tester.element(find.byType(ChatListScreen));
+    expect(tester.widget<Icon>(tick).color, AppChatColors.of(ctx).statusRead);
+  });
 }

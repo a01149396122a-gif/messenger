@@ -176,6 +176,7 @@ class ChatSummary {
     this.sendPermission,
     this.addPermission,
     this.isSaved = false,
+    this.groupMinReadSeq,
   });
 
   final String id;
@@ -194,6 +195,18 @@ class ChatSummary {
   final DateTime? lastMessageAt;
   final String? lastSenderId;
 
+  /// أقل `last_read_seq` بين الأعضاء **التانيين** — بيحسبها الـview نفسه.
+  ///
+  /// ليه مش من `members[].last_read_seq`: الـview بيرجّعها `null` في
+  /// الجروبات بالعمد (عشان ما يتسرّبش مين قرأ إيه)، فحسابها في العميل كان
+  /// بيرجّع صفر دايمًا → الجروب ما يقدرش يوصل لـ✓✓ أزرق أبدًا. الحقل ده
+  /// موجود في `chat_list` من patch_003 ومحسوب على السيرفر: `min` لقراءات
+  /// اللي مش أنا، وده بالظبط معنى «كل الأعضاء قرأوا». في الفردية نفس الحقل
+  /// = قراءة الطرف التاني.
+  ///
+  /// `null` = نسخة سيرفر قديمة/صف مبني محليًا، فبنرجع نحسبها من الأعضاء.
+  final int? groupMinReadSeq;
+
   /// آخر رسالة أنا قرأتها في المحادثة دي.
   final int myLastReadSeq;
 
@@ -201,22 +214,35 @@ class ChatSummary {
   ///
   /// البيانات كلها موجودة في `chat_list` من غير أي عمود جديد:
   /// `last_sender_id` (هل آخر رسالة منّي؟)، `seq` (آخر seq في المحادثة)،
-  /// و`members[].last_read_seq` (قراءة الطرف التاني في الفردية). في الجروب
-  /// بناخد **أقل** قراءة بين الأعضاء التانيين: الرسالة بتتقري لما الكل يقراها.
+  /// و`group_min_read_seq` (أقل قراءة عند الأعضاء التانيين). في الجروب
+  /// الرسالة بتتقري لما **الكل** يقراها — وده بالظبط معنى `min`.
   ///
-  /// `last_delivered_seq` مش في الـview، فمفيش حالة «اتوصلت» رمادية — الحالة
-  /// دي محتاجة عمود في الـview (migration) ولسه مش مطلوبة.
-  ChatLastMessageTick lastMessageTickFor(String meId) {
-    final String? sender = lastSenderId;
+  /// [pending]: الرسالة المعروضة لسه في طابور الإرسال (مش وصلت السيرفر)
+  /// → ساعة ⏱ زي واتساب. [previewSenderId]: مرسل الرسالة **المعروضة**؛
+  /// الرسالة المستنية مش في صف السيرفر بعد، فبنجيب مرسلها من الكاش المحلي.
+  ///
+  /// `last_delivered_seq` مش في الـview، فحالة «اتوصلت» الرمادية بتيجي من
+  /// `fillDeliveredSeqs` (قراءة واحدة من `chat_members` بعد أول فريم).
+  ChatLastMessageTick lastMessageTickFor(
+    String meId, {
+    bool pending = false,
+    String? previewSenderId,
+  }) {
+    final String? sender = previewSenderId ?? lastSenderId;
     if (sender == null || sender.isEmpty || sender != meId) {
       return ChatLastMessageTick.none;
     }
+    if (pending) return ChatLastMessageTick.pending;
     if (seq <= 0) return ChatLastMessageTick.none;
-    int? othersMin;
-    for (final ChatMemberInfo member in members) {
-      if (member.userId == meId) continue;
-      final int read = member.lastReadSeq;
-      othersMin = othersMin == null || read < othersMin ? read : othersMin;
+    // أقل قراءة عند اللي مش أنا: من الـview، وبندوّر على الأعضاء كاحتياطي
+    // لو الصف مبني محليًا (أو نسخة سيرفر قديمة من غير العمود).
+    int? othersMin = groupMinReadSeq;
+    if (othersMin == null) {
+      for (final ChatMemberInfo member in members) {
+        if (member.userId == meId) continue;
+        final int read = member.lastReadSeq;
+        othersMin = othersMin == null || read < othersMin ? read : othersMin;
+      }
     }
     if (othersMin != null && othersMin >= seq) {
       return ChatLastMessageTick.read;
@@ -307,6 +333,7 @@ class ChatSummary {
     int? disappearingSeconds,
     String? sendPermission,
     String? addPermission,
+    int? groupMinReadSeq,
   }) => ChatSummary(
         id: id,
         type: type,
@@ -325,7 +352,44 @@ class ChatSummary {
         sendPermission: sendPermission ?? this.sendPermission,
         addPermission: addPermission ?? this.addPermission,
         isSaved: isSaved,
+        groupMinReadSeq: groupMinReadSeq ?? this.groupMinReadSeq,
       );
+
+  /// يدمج تقدّم الإيصالات (قراءة/تسليم) من نسخة أقدم للصف نفسه.
+  ///
+  /// ليه: صف القايمة بيتقرا من السيرفر تاني مع كل إشارة، والـview مش
+  /// بيضمن `last_delivered_seq` (محتاج patch_205). من غير الدمج، ✓✓
+  /// الرمادية اللي `fillDeliveredSeqs` جابها بتتمسح مع أول تحديث للصف،
+  /// والعلامة ترجع ✓ عادية. السقوف دي بتزيد بس، فبناخد الأكبر — إلا لو
+  /// `seq` المحادثة رجع لورا (تنضيف رسايل بيرجّعه، وpatch_210 بيظبط
+  /// السقوف معاه) فساعتها الصف الجديد هو الصح.
+  ChatSummary withReceiptProgressFrom(ChatSummary previous) {
+    if (previous.seq > seq) return this;
+    final Map<String, ChatMemberInfo> before = <String, ChatMemberInfo>{
+      for (final ChatMemberInfo m in previous.members) m.userId: m,
+    };
+    bool changed = false;
+    final List<ChatMemberInfo> merged = <ChatMemberInfo>[];
+    for (final ChatMemberInfo m in members) {
+      final ChatMemberInfo? old = before[m.userId];
+      if (old == null ||
+          (old.lastDeliveredSeq <= m.lastDeliveredSeq &&
+              old.lastReadSeq <= m.lastReadSeq)) {
+        merged.add(m);
+        continue;
+      }
+      changed = true;
+      merged.add(ChatMemberInfo.fromMap(<String, dynamic>{
+        ...m.toMap(),
+        'last_read_seq':
+            m.lastReadSeq > old.lastReadSeq ? m.lastReadSeq : old.lastReadSeq,
+        'last_delivered_seq': m.lastDeliveredSeq > old.lastDeliveredSeq
+            ? m.lastDeliveredSeq
+            : old.lastDeliveredSeq,
+      }));
+    }
+    return changed ? copyWith(members: merged) : this;
+  }
 
   bool get canWrite => myRole != ChatRole.reader;
   bool get isAdmin => myRole == ChatRole.owner || myRole == ChatRole.admin;
@@ -403,6 +467,7 @@ class ChatSummary {
         if (photoUrl != null) 'photo_url': photoUrl,
         if (sendPermission != null) 'send_permission': sendPermission,
         if (addPermission != null) 'add_permission': addPermission,
+        if (groupMinReadSeq != null) 'group_min_read_seq': groupMinReadSeq,
       };
 
   factory ChatSummary.fromMap(Map<String, dynamic> map) {
@@ -434,6 +499,7 @@ class ChatSummary {
       sendPermission: map['send_permission'] as String?,
       addPermission: map['add_permission'] as String?,
       isSaved: map['is_saved'] == true,
+      groupMinReadSeq: (map['group_min_read_seq'] as num?)?.toInt(),
     );
   }
 }
@@ -486,5 +552,7 @@ class ChatFlags {
 ///
 /// [none]: آخر رسالة مش منّي (أو مفيش رسالة) → مفيش علامة خالص.
 /// [sent]: اتبعتت للسيرفر.
+/// [delivered]: وصلت جهاز الطرف التاني (الجروب: الكل) ومحدش قراها.
 /// [read]: الطرف التاني قراها (في الجروب: كل الأعضاء التانيين).
-enum ChatLastMessageTick { none, sent, delivered, read }
+/// [pending]: لسه في طابور الإرسال (ساعة ⏱) — أول حالة في واتساب.
+enum ChatLastMessageTick { none, sent, delivered, read, pending }

@@ -49,6 +49,65 @@ void main() {
     expect(c.lastMessageTickFor('me'), ChatLastMessageTick.read);
   });
 
+
+  test('رسالة لسه في الطابور = ساعة ⏱ (زي واتساب)', () {
+    final c = chat(lastSenderId: 'me', seq: 10, otherRead: 10);
+    expect(
+      c.lastMessageTickFor('me', pending: true),
+      ChatLastMessageTick.pending,
+      reason: 'الرسالة المستنية مش على السيرفر، فالعلامة ساعة مش ✓✓ أزرق',
+    );
+  });
+
+  test('رسالة مستنية من الطرف التاني = مفيش علامة', () {
+    final c = chat(lastSenderId: 'other', seq: 10, otherRead: 10);
+    expect(c.lastMessageTickFor('me', pending: true), ChatLastMessageTick.none);
+  });
+
+  test('مرسل المعاينة المحلية هو اللي بيحدد العلامة', () {
+    // آخر رسالة على السيرفر من الطرف التاني، وفيه رسالة منّي لسه في الطابور:
+    // اللي بيتعرض في الصف رسالتي، فعلامتها ساعة.
+    final c = chat(lastSenderId: 'other', seq: 10, otherRead: 10);
+    expect(
+      c.lastMessageTickFor('me', pending: true, previewSenderId: 'me'),
+      ChatLastMessageTick.pending,
+    );
+  });
+
+  test('الجروب من group_min_read_seq (اللي الـview بيحسبه) مش من الأعضاء', () {
+    // الـview بيرجّع `last_read_seq` فاضي في الجروبات، فالحساب من الأعضاء
+    // كان بيرجّع صفر دايمًا والعلامة ما بتبقاش زرقا أبدًا.
+    ChatSummary group(int? minRead) => ChatSummary(
+          id: 'g1',
+          type: ChatType.group,
+          title: 'فريق',
+          myRole: ChatRole.member,
+          seq: 7,
+          lastSenderId: 'me',
+          groupMinReadSeq: minRead,
+          members: <ChatMemberInfo>[member('me', 7), member('a', 0)],
+        );
+    expect(group(7).lastMessageTickFor('me'), ChatLastMessageTick.read);
+    expect(group(6).lastMessageTickFor('me'), ChatLastMessageTick.sent);
+    expect(group(0).lastMessageTickFor('me'), ChatLastMessageTick.sent);
+  });
+
+  test('الصف المحفوظ في الكاش بيرجّع group_min_read_seq زي ما هو', () {
+    final c = ChatSummary(
+      id: 'g2',
+      type: ChatType.group,
+      title: 'فريق',
+      myRole: ChatRole.member,
+      seq: 5,
+      lastSenderId: 'me',
+      groupMinReadSeq: 5,
+      members: <ChatMemberInfo>[member('me', 5), member('a', 0)],
+    );
+    final restored = ChatSummary.fromMap(c.toMap());
+    expect(restored.groupMinReadSeq, 5);
+    expect(restored.lastMessageTickFor('me'), ChatLastMessageTick.read);
+  });
+
   test('الجروب: العلامة زرقا لما كل الأعضاء التانيين يقرأوا', () {
     final c = ChatSummary(
       id: 'g1',

@@ -63,7 +63,11 @@ const String kChatListColumns = 'id,type,title,'
     'photo_url,members,my_role,seq,last_message_at,'
     'last_message_text,last_message_type,last_sender_id,'
     'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
-    'send_permission,add_permission,disappearing_seconds,is_saved';
+    'send_permission,add_permission,disappearing_seconds,is_saved,'
+    // علامة آخر رسالة في القايمة (✓✓ أزرق): الـview بيحسب أقل قراءة عند
+    // الأعضاء التانيين، وهو الوحيد اللي بيعرّف الجروب إن **الكل** قرأ.
+    // العمود موجود في الـview من patch_003، فطلبه آمن على أي نسخة.
+    'group_min_read_seq';
 
 /// نفس الأعمدة من غير `is_saved` — قبل `patch_188`.
 ///
@@ -74,7 +78,7 @@ const String kChatListColumnsLegacy = 'id,type,title,'
     'photo_url,members,my_role,seq,last_message_at,'
     'last_message_text,last_message_type,last_sender_id,'
     'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
-    'send_permission,add_permission,disappearing_seconds';
+    'send_permission,add_permission,disappearing_seconds,group_min_read_seq';
 
 /// هل الـview على القاعدة فيه `is_saved`؟ بيتحوّل لـfalse أول مرة القراءة
 /// ترفض العمود، وبيفضل كده للجلسة كلها (مفيش 400 مع كل تحميل).

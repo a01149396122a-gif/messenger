@@ -98,6 +98,7 @@ class ChatListScreen extends StatefulWidget {
     this.receiptChanges,
     this.enableRealtimeFallback,
     this.reconnections,
+    this.pendingChatIds,
     this.statusRepository,
     this.onSignOut,
   });
@@ -132,6 +133,12 @@ class ChatListScreen extends StatefulWidget {
   final bool? enableRealtimeFallback;
   final Stream<String>? reconnections;
 
+  /// محادثات فيها رسالة لسه في طابور الإرسال — حقن للتستات.
+  ///
+  /// null (الافتراضي في التطبيق) = الشاشة بتقراها بنفسها من `Outbox`،
+  /// فالساعة ⏱ بتظهر لما ترجع من الشات ورسالتك لسه مابعتتش.
+  final Set<String>? pendingChatIds;
+
   /// مصدر الحالات. الاختبارات بتمرر واحد مزيف؛ التطبيق بيستخدم Supabase.
   final StatusRepository? statusRepository;
 
@@ -149,6 +156,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// مسودات مكتوبة ومش مبعوتة — بتتعرض في مكان آخر رسالة.
   Map<String, String> _drafts = <String, String>{};
   final DraftStore _draftStore = DraftStore();
+
+  /// محادثات آخر رسالة فيها لسه في الطابور (بتتبعت) — علامتها ⏱ زي واتساب.
+  ///
+  /// بتيجي من `Outbox` (مصدر واحد للإرسال)، وبتتحدّث عند فتح القايمة،
+  /// وكل دقيقة مع تفريغ الطابور، وعند الرجوع من شات. الرسالة اللي
+  /// اتقالت للسيرفر بتخرج من الطابور، فالساعة بتتشال و✓ بتحل مكانها.
+  Set<String> _pendingChatIds = <String>{};
 
   /// معاينات مبنية من الكاش المحلي بدل صف السيرفر: «حذف عندي» لآخر
   /// رسالة، أو رسالة في الكاش أحدث من الصف. الصف بيقراها لو موجودة.
@@ -355,6 +369,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_loadBlocked());
     unawaited(_loadManualUnread());
     _startOutboxTimer();
+    unawaited(_refreshPendingChats());
     _startRealtimeFallback();
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
@@ -567,8 +582,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (current == null) return;
       setState(() {
         for (final entry in loaded.entries) {
+          // الصف القديم قبل الشيل: منه بناخد تقدّم الإيصالات اللي عرفناه
+          // (✓✓ رمادية من `fillDeliveredSeqs`) — الـview مش بيضمنها.
+          final int oldIndex =
+              current.indexWhere((chat) => chat.id == entry.key);
+          final ChatSummary? previous =
+              oldIndex >= 0 ? current[oldIndex] : null;
           current.removeWhere((chat) => chat.id == entry.key);
           ChatSummary? updated = entry.value;
+          if (updated != null && previous != null) {
+            updated = updated.withReceiptProgressFrom(previous);
+          }
           if (updated != null) {
             // القراءة أقدم من آخر حدث شفناه؟ مالناش دعوة ننزّل العدّاد:
             // السيرفر لسه مالحقش يحدّث صف المحادثة. بنعيد حساب العدّاد من
@@ -641,6 +665,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _appActive = true;
       unawaited(_load(silent: true));
       _startOutboxTimer();
+      unawaited(_refreshPendingChats());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -658,9 +683,33 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بتضيع خالص.
   Future<void> _flushOutbox() async {
     final pending = await Outbox.instance.all();
+    _setPendingChats(pending);
     if (pending.isEmpty) return;
     await OutboxFlusher.flush(repository: widget.repository, uid: widget.me.id);
     // الرسائل اللي اتبعتت بتحدّث الصف بالقناة، مش بسحب القايمة كلها.
+    // اللي لسه مستني (النت لسه مقفول) بيفضل عليه ⏱.
+    if (mounted) unawaited(_refreshPendingChats());
+  }
+
+  /// ⏱ في القايمة = رسالة لسه في الطابور. العنصر اللي فشل نهائيًا
+  /// (`failed`/`tooLarge`) مالوش ساعة: مستني تدخّل المستخدم مش مستني نت.
+  void _setPendingChats(List<OutboxItem> items) {
+    final Set<String> next = <String>{
+      for (final OutboxItem item in items)
+        if (!item.failed && !item.tooLarge) item.chatId,
+    };
+    if (setEquals(next, _pendingChatIds) || !mounted) return;
+    setState(() => _pendingChatIds = next);
+  }
+
+  /// بيقرا الطابور ويعرض الساعة على صفوفه. أي فشل بيتبلع: الطابور مش
+  /// حالة حرجة زي القايمة، وأسوأ حاجة إن الساعة ما تظهرش.
+  Future<void> _refreshPendingChats() async {
+    try {
+      _setPendingChats(await Outbox.instance.all());
+    } catch (_) {
+      // مفيش طابور متاح (لسه بيتحمّل أو فشل قراءة).
+    }
   }
 
   /// بعد رجوع الشبكة: بنصفّر الباك أوف الأول وبعدين بنفرّغ.
@@ -2344,6 +2393,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         final rows = _chats;
         if (rows != null) unawaited(_syncLocalPreviews(rows));
       }));
+      unawaited(_refreshPendingChats());
       unawaited(_loadDrafts());
       unawaited(_loadBlocked());
       // **الرايات كمان.** الأرشفة/إلغاء الأرشفة من جوه الشات بيغيّر حالة
@@ -2418,7 +2468,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (retry && updated.unreadCount > 0) _retryRowRefresh(chatId);
       return;
     }
-    final next = updated;
+    // نفس سبب الدمج في `_applyChatChanges`: القراءة من الـview ممكن ترجّع
+    // أعضاء من غير `last_delivered_seq`، و✓✓ الرمادية كانت بتتمسح معاها.
+    final ChatSummary next = updated.withReceiptProgressFrom(current[index]);
     setState(() {
       current[index] = next;
       _sortChats(current);
@@ -2478,7 +2530,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return true;
   }
 
+  /// بصمة تقدّم الإيصالات: مجموع سقوف القراءة والتسليم لكل الأعضاء.
+  ///
+  /// السقوف بتزيد بس، فمجموعهم بيتغيّر مع كل إيصال — مقارنة رقم واحد
+  /// أرخص من مقارنة قايمة أعضاء، وكفاية لكشف «الصف اتغيّر».
+  static int _receiptMark(ChatSummary chat) {
+    int sum = 0;
+    for (final ChatMemberInfo member in chat.members) {
+      sum += member.lastReadSeq + member.lastDeliveredSeq;
+    }
+    return sum;
+  }
+
   /// نفس الصف اللي على الشاشة؟ المقارنة على اللي بيتعرض بس.
+  ///
+  /// **الإيصالات جزء من «اللي بيتعرض»:** صف آخر رسالته منّي بيتغيّر شكله
+  /// (✓ → ✓✓ → أزرق) لما الطرف التاني يقرا، من غير أي تغيير في seq أو
+  /// النص. المقارنة القديمة مكانتش بتشوف ده، فالصف كان بيترمي والعلامة
+  /// تفضل زي ما هي — وده اللي خلّى عبدالله يفتح الشات عشان يعرف.
   static bool _sameRow(ChatSummary a, ChatSummary b) =>
       a.seq == b.seq &&
       a.unreadCount == b.unreadCount &&
@@ -2488,7 +2557,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       a.lastSenderId == b.lastSenderId &&
       a.title == b.title &&
       a.photoUrl == b.photoUrl &&
-      a.disappearingSeconds == b.disappearingSeconds;
+      a.disappearingSeconds == b.disappearingSeconds &&
+      a.groupMinReadSeq == b.groupMinReadSeq &&
+      _receiptMark(a) == _receiptMark(b);
 
   Future<void> _loadBlocked() async {
     try {
@@ -3688,7 +3759,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     ChatLastMessageTick tick,
     int unread,
   ) {
-    // زي واتساب: ✓ واحدة = اتبعتت · ✓✓ رمادي = اتوصلت · ✓✓ أزرق = اتقريت.
+    // زي واتساب: ⏱ بتتبعت · ✓ واحدة = اتبعتت · ✓✓ رمادي = اتوصلت ·
+    // ✓✓ أزرق = اتقريت.
+    final bool pending = tick == ChatLastMessageTick.pending;
     final bool doubleTick = tick == ChatLastMessageTick.read ||
         tick == ChatLastMessageTick.delivered;
     final bool read = tick == ChatLastMessageTick.read;
@@ -3703,7 +3776,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       mainAxisSize: MainAxisSize.max,
       children: <Widget>[
         Icon(
-          doubleTick ? Icons.done_all_rounded : Icons.done_rounded,
+          pending
+              ? Icons.schedule_rounded
+              : (doubleTick ? Icons.done_all_rounded : Icons.done_rounded),
           size: Sizes.iconSm,
           color: color,
         ),
@@ -3757,6 +3832,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final title = chat.titleFor(widget.me.id);
     final saved = SavedChat.isSaved(chat, widget.me.id);
     final String draft = (_drafts[chat.id] ?? '').trim();
+    final ChatPreviewOverride? local = _localPreviews[chat.id];
     final subtitle = chatListSubtitle(
       chat: chat,
       meId: widget.me.id,
@@ -3764,12 +3840,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       draft: draft,
       // الكاش المحلي بيعرف حاجات السيرفر ما يعرفهاش (رسالة مخفية
       // «حذف عندي»، أو رسالة لسه ما وصلتش للصف) — لو عنده بديل، هو الصح.
-      local: _localPreviews[chat.id],
+      local: local,
     );
 
-    // علامة آخر رسالة: ✓ اتبعتت · ✓✓ (أزرق) اتقريت. بتظهر بس لو آخر
-    // رسالة منّي — نفس واتساب.
-    final ChatLastMessageTick tick = chat.lastMessageTickFor(widget.me.id);
+    // علامة آخر رسالة: ⏱ لسه بتتبعت · ✓ اتبعتت · ✓✓ رمادي اتوصلت ·
+    // ✓✓ أزرق اتقريت. بتظهر بس لو آخر رسالة منّي — نفس واتساب.
+    //
+    // الرسالة المستنية مش في صف السيرفر بعد، فبنقول للعلامة مرسل
+    // المعاينة المعروضة (الكاش المحلي) مش `last_sender_id` القديم.
+    final Set<String> pendingIds = widget.pendingChatIds ?? _pendingChatIds;
+    final ChatLastMessageTick tick = chat.lastMessageTickFor(
+      widget.me.id,
+      pending: pendingIds.contains(chat.id),
+      previewSenderId: local?.senderId,
+    );
     // تشخيص مؤقت (بيتشال بعد القياس): القيم الخام اللي العلامة بتتحسب منها.
     // مرة واحدة لكل شات في الجلسة عشان اللوج ما يغرقش.
     if (_tickDiag.add(chat.id)) {
