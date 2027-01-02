@@ -191,6 +191,13 @@ class CachedMediaImage extends StatefulWidget {
 
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
+
+  /// مسح اللينك الموقّع المحفوظ لمسار واحد — «حاول تاني» على الويب.
+  ///
+  /// من غير المسح ده الضغط بيرجع نفس اللينك من كاش الرام، فالمستخدم بيدوس
+  /// وما بيحصلش ولا طلب شبكة (الزرار يبان ميّت).
+  static void forgetWebUrl(String path, String? bucket) =>
+      _CachedMediaImageState.forgetWebUrl(path, bucket);
 }
 
 class _CachedMediaImageState extends State<CachedMediaImage> {
