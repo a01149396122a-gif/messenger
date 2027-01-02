@@ -50,6 +50,16 @@ jobs:
       - name: analyze (بوابة)
         run: python3 scripts/analyze_gate.py
 
+      # بوابة ما قبل الدفع (check.sh) مش بتشتغل في أي workflow تاني — بتتنفّذ
+      # يدويًا قبل الدفع، ومحدش بيعرف إنها حمرا غير اللي بيدفع. الخطوة دي
+      # بتطبع حكمها في الـCI عشان يبقى ظاهر، ومش blocking بالطلب: عندنا
+      # chat_screen.dart فوق السقف بـ١٦ سطر، والتقسيم دين متسجل
+      # (todo-01MB5S3W5NHRZM65TDRSMXHAEZ) مش هيتعمل في نص دفعة.
+      # أول ما الملف ينزل تحت السقف: شيل continue-on-error.
+      - name: check.sh (بالطبع بس، مش بوابة)
+        continue-on-error: true
+        run: bash check.sh || true
+
       - name: Build release APK (arm64 only)
         # --target-platform لوحده مش كفاية: build.gradle.kts بيرجع للاتنين لو
         # abiFilter مش متحدد، فالنتيجة بتشيل lib/armeabi-v7a (~4.2MB) وملفات
