@@ -258,7 +258,10 @@ void _badgeRegressionTests() {
     // دلوقتي القراءة وصلت السيرفر (كانت لسه في الطريق وقت الرجوع).
     repo.readLanded = true;
     await tester.pump(const Duration(seconds: 2));
-    expect(repo.loadChatCalls, before + 2,
+    // الرقم مش مثبّت بالظبط: القايمة بقت بتسمع إشارات القراءة/التسليم
+    // (`receipts`)، فكل إشارة بتقرا الصف تاني. اللي بيتحرَس هنا إن فيه
+    // إعادة قراءة **بعد** ما القراءة وصلت السيرفر — من غيرها الشارة بتفضل.
+    expect(repo.loadChatCalls, greaterThanOrEqualTo(before + 2),
         reason: 'الشارة ما كانتش هتختفي من غير إعادة القراءة دي');
     await tester.pump(const Duration(minutes: 2));
   });

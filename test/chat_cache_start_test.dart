@@ -67,8 +67,10 @@ void main() {
     ]);
     await store.saveRevision('chat-1', 42);
 
+    // الرسالة المحفوظة seq = 5، فسقف الشات لازم يبقى 5 كمان: السقف الأقل
+    // بيفلترها كأنها من حالة أحدث، والكاش يطلع فاضي — وده مش اللي بنقيسه.
     final repo = FakeRepository(
-      chats: [directChat()],
+      chats: [directChat(seq: 5)],
       messages: {'chat-1': <ChatMessage>[]},
     );
     await tester.pumpWidget(_chatApp(repo));

@@ -14,6 +14,16 @@ name: DB patch 183 (delivery on push, via trigger)
 on:
   pull_request:
     types: [opened, synchronize]
+  # إضافة مش تغيير: الـPR لسه بيطبّق patch_183 زي ما هو. الـdispatch بيسمح
+  # بتطبيق ملف ترحيل تاني من غير ما نضيف workflow جديد شايل سرّ القاعدة.
+  # المدخل لازم يبقى مسار جوه `supabase/` (التحقق في الخطوة نفسها).
+  workflow_dispatch:
+    inputs:
+      patch_file:
+        description: 'مسار ملف الترحيل جوه supabase/ — فاضي = patch_183'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   apply-and-verify:
@@ -41,13 +51,62 @@ jobs:
           echo "=== triggers on notification_outbox ==="
           psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"
 
-      - name: تطبيق patch_183
+      - name: اختيار ملف الترحيل
         run: |
           set -euo pipefail
-          if [ -f supabase/patch_183_delivery_on_outbox.sql ]; then
-            psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/patch_183_delivery_on_outbox.sql
-            echo "--- triggers بعد الباتش ---"
-            psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"
-          else
-            echo "patch_183 مش موجود لسه — قراءة المخطط بس."
+          PATCH="${{ inputs.patch_file }}"
+          if [ -z "$PATCH" ]; then PATCH="supabase/patch_183_delivery_on_outbox.sql"; fi
+          case "$PATCH" in
+            supabase/*) : ;;
+            *) echo "::error::patch_file لازم يبقى جوه supabase/ — وصل: $PATCH"; exit 1 ;;
+          esac
+          case "$PATCH" in
+            *..*) echo "::error::patch_file فيه .. — مرفوض: $PATCH"; exit 1 ;;
+          esac
+          case "$PATCH" in
+            *.sql) : ;;
+            *) echo "::error::patch_file لازم يكون .sql — وصل: $PATCH"; exit 1 ;;
+          esac
+          if [ ! -f "$PATCH" ]; then
+            echo "::error::الملف مش موجود في الشجرة: $PATCH"
+            exit 1
           fi
+          echo "PATCH=$PATCH" >> "$GITHUB_ENV"
+          echo "الملف: $PATCH"
+
+      # شبكة أمان: تعريف الـview قبل أي تغيير عليه، محفوظ كـartifact.
+      - name: تعريف chat_list قبل التعديل (لو الترحيل بيمسّه)
+        if: contains(env.PATCH, 'chat_list')
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -Atc "select pg_get_viewdef('public.chat_list', true);" > "$RUNNER_TEMP/chat_list_viewdef_before.sql"
+          wc -l "$RUNNER_TEMP/chat_list_viewdef_before.sql"
+          psql "$DB_URL" -Atc "select count(*) from public.chat_list;" | tee "$RUNNER_TEMP/chat_list_count_before.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: contains(env.PATCH, 'chat_list')
+        with:
+          name: chat_list-before
+          path: |
+            ${{ runner.temp }}/chat_list_viewdef_before.sql
+            ${{ runner.temp }}/chat_list_count_before.txt
+          retention-days: 14
+
+      - name: تطبيق الترحيل
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$PATCH"
+          echo "--- اتنفّذ: $PATCH ---"
+
+      - name: تحقق بعد التعديل
+        if: contains(env.PATCH, 'chat_list')
+        run: |
+          set -euo pipefail
+          echo "--- عدد الصفوف بعد ---"
+          psql "$DB_URL" -Atc "select count(*) from public.chat_list;"
+          echo "--- قبل ---"
+          cat "$RUNNER_TEMP/chat_list_count_before.txt"
+          echo "--- last_delivered_seq موجود في json الأعضاء؟ ---"
+          psql "$DB_URL" -Atc "select count(*) from public.chat_list where (members->0)::text like '%last_delivered_seq%';"
+          echo "--- triggers على notification_outbox (زي ما كانت) ---"
+          psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"

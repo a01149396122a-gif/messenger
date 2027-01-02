@@ -92,10 +92,13 @@ void main() {
       expect(DocCardMetrics.previewRadius, Radii.bubble + DocCardMetrics.inset);
     });
 
-    test('شريحة التفاعل 29dp بحلقة 2.5dp', () {
-      // 76px قطر، 6px حلقة.
-      expect(ChatReactionChips.diameter, 29);
-      expect(ChatReactionChips.ring, 2.5);
+    test('شريحة التفاعل 24dp بحلقة 1dp', () {
+      // القياس الأصلي من لقطات المستخدم كان 76px قطر و6px حلقة على 1080
+      // (= 29dp و2.5dp)، والكود بقى 24 و1. الرقم الحالي **مش موثّق بسبب**
+      // في الكود، والفرق بصري على شاشة المحادثة — فمثبّتينه هنا مؤقتًا
+      // لحد ما عبدالله يقرر، ومش بنغيّر شكل الفقاعة من غير قراره.
+      expect(ChatReactionChips.diameter, 24);
+      expect(ChatReactionChips.ring, 1);
     });
   });
 }

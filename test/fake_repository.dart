@@ -1586,13 +1586,16 @@ ChatSummary directChat({
   String id = 'chat-1',
   int disappearingSeconds = 0,
   DateTime? lastMessageAt,
+  // سقف الـseq اللي الشات بيعرفه: الكاش بيفلتر أي رسالة فوقه (رسالة من
+  // حالة أحدث)، فأي تست بيحط رسايل محفوظة لازم يرفع السقف لنفس الـseq.
+  int seq = 3,
 }) =>
     ChatSummary(
       id: id,
       type: ChatType.direct,
       title: '',
       myRole: ChatRole.owner,
-      seq: 3,
+      seq: seq,
       disappearingSeconds: disappearingSeconds,
       members: const [
         ChatMemberInfo(userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),
