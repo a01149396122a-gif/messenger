@@ -1434,7 +1434,9 @@ class _CallRow extends StatelessWidget {
                   end: Space.u4,
                 ),
                 child: Text(
-                  formatCallDuration(Duration(seconds: call.durationSeconds!)),
+                  // عمود المدة: «٠ :٢٢» — الصفر العربي نقطة والنقطتين
+                  // بيلزقوا فيه فبيبانوا تلات نقط.
+                  Ar.callLogDuration(Duration(seconds: call.durationSeconds!)),
                   maxLines: 1,
                   softWrap: false,
                   style: digitText(

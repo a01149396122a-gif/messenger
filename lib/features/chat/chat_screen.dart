@@ -1166,7 +1166,20 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     }
   }
 
+  /// آخر ارتفاع شفناه لمنطقة الرسايل (الـviewport).
+  double _lastViewportExtent = 0;
+
   void _updateScrollState(ScrollMetrics metrics) {
+    final bool wasAtBottom = _atBottom;
+    final bool viewportChanged = _lastViewportExtent > 0 &&
+        (metrics.viewportDimension - _lastViewportExtent).abs() > 0.5;
+    _lastViewportExtent = metrics.viewportDimension;
+    // منطقة الرسايل اتغيّرت (بانر بيظهر/يختفي، كيبورد، شريط): القاع اتحرك
+    // معاها، فآخر رسالة بتتقص. لو المستخدم كان واقف عند آخر الشات نرجّعه
+    // للقاع؛ لو كان بيقرأ فوق ما نتلمسش.
+    if (viewportChanged && wasAtBottom) {
+      _schedulePinToNewest(force: true);
+    }
     final bool atBottom = metrics.extentBefore <= 40;
     final bool far = metrics.extentBefore > _fabHideWithin;
     if (atBottom != _atBottom || far != _farFromBottom.value) {

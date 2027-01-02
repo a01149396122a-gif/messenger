@@ -170,6 +170,22 @@ abstract final class Ar {
     return digits('${local.day}/${local.month}/${local.year}');
   }
 
+  /// مدة لعمود سجل المكالمات: نفس [duration] بس بمسافة رقيقة قبل النقطتين
+  /// لما تكون الدقايق صفر — «٠ :٢٢» بدل «٠٠:٢٢».
+  ///
+  /// السبب: الصفر العربي-الهندي «٠» **نقطة**، فـ«٠٠:» بيبان تلات نقط
+  /// متتالية («···») والمستخدم ما بيفرّقش بينها وبين النقطتين. المسافة
+  /// الرقيقة (U+2009) بتفصلهم من غير ما تغيّر شكل الأرقام ولا الشكل العام
+  /// عن واتساب. المدد فوق دقيقة زي ما هي («١٢:٣٤»، «١:٠٢:٠٣»).
+  static String callLogDuration(Duration value) {
+    final total = value.inSeconds.abs();
+    if (total >= 3600) return duration(value);
+    final minutes = total ~/ 60;
+    final ss = (total % 60).toString().padLeft(2, '0');
+    final sep = minutes == 0 ? '\u2009:' : ':';
+    return digits('$minutes$sep$ss');
+  }
+
   /// مدة زي عدّاد المكالمة أو الفيديو — «٠١:٠٥» أو «١:٠٢:٠٣».
   static String duration(Duration value) {
     final total = value.inSeconds.abs();

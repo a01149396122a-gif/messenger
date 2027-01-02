@@ -211,4 +211,15 @@ void main() {
     expect(_fullyVisible(tester, 'msg 40'), isFalse,
         reason: 'ماينزلش للآخر لما الشات مفتوح على رسالة معيّنة');
   });
+
+  testWidgets('منطقة الرسايل بتضيق (بانر/كيبورد): آخر رسالة تفضل ظاهرة',
+      (WidgetTester tester) async {
+    await _open(tester, _history(20));
+    expect(_fullyVisible(tester, 'msg 20'), isTrue);
+    // بانر بياخد ٧٨px من فوق = القايمة بقت أقصر بنفس المقدار.
+    tester.view.physicalSize = const Size(412, 837);
+    await _settle(tester);
+    expect(_fullyVisible(tester, 'msg 20'), isTrue,
+        reason: 'القايمة ضاقت وآخر رسالة لازم تفضل فوق شريط الكتابة');
+  });
 }
