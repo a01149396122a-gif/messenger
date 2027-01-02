@@ -1,3 +1,5 @@
+// test-quality: منطق بحت — بناء نص العنوان من قيم مدخلة، مفيش فعل واجهة ولا
+// شبكة ولا حالة بيت. التستات بتقيس دالة نصية بس.
 import 'package:messenger/data/notifications/notification_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
