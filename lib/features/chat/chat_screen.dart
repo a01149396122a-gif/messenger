@@ -11252,7 +11252,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       if (!mounted) return;
       _toast(group ? 'اتحذفت المحادثة' : 'اتمسحت المحادثة من عندك');
       Navigator.of(context).maybePop();
-    } catch (e) {
+    } catch (e, st) {
+      // الخطأ الخام في الكونسول: التوست بيقول «حاول تاني» لأي خطأ مش معروف،
+      // فمفيش طريقة نعرف سبب الفشل من الشاشة.
+      debugPrint('[deleteChat] فشل: $e\n$st');
       if (mounted) _toast(AuthService.arabicError(e));
     }
   }
