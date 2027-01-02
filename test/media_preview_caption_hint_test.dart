@@ -7,9 +7,13 @@ import 'package:messenger/theme/app_theme.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('تلميح حقل التعليق بيترسم كامل مش حرف واحد',
+  for (final Size screen in <Size>[
+    const Size(412, 915), // موبايل
+    const Size(1500, 844), // المقاس اللي الفحص بيقيس عليه
+  ]) {
+  testWidgets('تلميح حقل التعليق بيترسم كامل مش حرف واحد — ${screen.width}',
       (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(412, 915);
+    tester.view.physicalSize = screen;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -32,11 +36,13 @@ void main() {
     final Finder hint = find.text('اكتب تعليق…');
     expect(hint, findsOneWidget, reason: 'تلميح الحقل لازم يكون في الشجرة');
     final Size size = tester.getSize(hint);
+    // ignore: avoid_print
+    print('HINT_WIDTH ${screen.width}: ${size.width}');
     expect(
       size.width,
       greaterThan(60),
-      reason: 'عرض التلميح المقيس ${size.width}px — ٨٢.٩px هو عرض النص الطبيعي على ٤١٢، '
-          'وأي قيمة تحت ٦٠ معناها إن الحقل ضاغطه',
+      reason: 'عرض التلميح المقيس ${size.width}px على ${screen.width}',
     );
   });
+  }
 }
