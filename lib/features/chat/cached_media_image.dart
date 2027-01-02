@@ -234,6 +234,15 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// (جهاز مشترك مايفضلش فيه لينكات صور حد تاني).
   static void clearWebUrls() => _webUrls.clear();
 
+  /// مسح اللينك الموقّع المحفوظ لمسار واحد — «حاول تاني» على الويب.
+  ///
+  /// من غير المسح ده الضغط بيرجع نفس اللينك المنتهي من الكاش، فالمستخدم
+  /// بيدوس وما بيحصلش ولا طلب شبكة.
+  static void forgetWebUrl(String path, String? bucket) {
+    _CachedMediaImageState._webUrls
+        .remove(_CachedMediaImageState._webKey(path, bucket));
+  }
+
   /// مسارات اتأكدنا إن نسخة السيرفر منها تالفة.
   ///
   /// من غيرها الحلقة كانت: فك فشل → مسح من الكاش → «جرّب تاني» بينزّل
@@ -256,10 +265,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _webUrls.remove(_webKey(path, bucket));
   }
 
-  /// نفس [_forgetWebUrl] من برّه الودجت («حاول تاني» على الويب).
-  static void forgetWebUrl(String path, String? bucket) {
-    _webUrls.remove(_webKey(path, bucket));
-  }
+
 
   static String _webKey(String path, String? bucket) =>
       bucket == null ? path : '$bucket|$path';
