@@ -329,7 +329,7 @@ const Duration statusDur7s = Duration(seconds: 7);
 String statusViewersLabel(int? count) {
   if (count == null) return 'المشاهدون';
   if (count <= 0) return 'لا مشاهدات بعد';
-  if (count == 1) return 'مشاهد واحد';
+  if (count == 1) return 'مشاهدة واحدة';
   if (count == 2) return 'مشاهدان';
   if (count <= 10) return '${Ar.number(count)} مشاهدين';
   return '${Ar.number(count)} مشاهد';

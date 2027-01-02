@@ -728,6 +728,10 @@ class SettingsRadioTile<T> extends StatelessWidget {
     final selected = value == groupValue;
     return Semantics(
       selected: selected,
+      // `checked` كمان مش `selected` بس: قارئ الشاشة على الويب بيعرض
+      // `aria-checked` للراديو، و`aria-selected` مش معرّفة على عنصر
+      // `role=radio`. من غيرها الخيار المختار مش معلن خالص.
+      checked: selected,
       inMutuallyExclusiveGroup: true,
       child: ListTile(
         onTap: enabled ? () => onSelected(value) : null,
