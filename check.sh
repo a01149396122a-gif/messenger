@@ -9,8 +9,17 @@ cd "$(dirname "$0")"
 
 echo "== flutter analyze =="
 flutter analyze --no-pub 2>&1 | tee /tmp/check-analyze.log
-if grep -qE "^\s*(error|warning) •" /tmp/check-analyze.log; then
-  echo "فيه errors/warnings فوق — شوف /tmp/check-analyze.log"
+errors=$(grep -cE "^\s*error •" /tmp/check-analyze.log || true)
+warns=$(grep -cE "^\s*warning •" /tmp/check-analyze.log || true)
+infos=$(grep -cE "^\s*info •" /tmp/check-analyze.log || true)
+echo "المحلّل: $errors error · $warns warning · $infos info"
+# البوابة بتقيس **errors بس** — نفس اللي بوابة الـCI (`scripts/analyze_gate.py`)
+# بتقيسه بالحرف. قبل كده كانت دي بتفشل على التحذيرات كمان والـCI بيعدّي،
+# فبقى عندنا بوابتين بيقيسوا حاجتين مختلفين: «أحمر» هنا مالوش معنى برّه،
+# والبوابة اللي حمرا دايمًا محدش بيبص عليها — فمش بتمسك اللي بيكسر بجد.
+# التحذيرات بتتطبع كرقم فوق وبتتحسب في بند تنظيم منفصل، مش هنا.
+if [ "$errors" -gt 0 ]; then
+  echo "فيه $errors error — شوف /tmp/check-analyze.log"
   exit 1
 fi
 
