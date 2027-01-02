@@ -21,10 +21,12 @@ import '../settings/settings_widgets.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_header.dart';
 import '../../design/widgets/app_menu.dart';
+import 'share_plan.dart';
 import 'media_io_stub.dart'
     if (dart.library.js_interop) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import 'cached_media_image.dart';
+import 'gallery_thumb.dart';
 import 'media_viewer.dart';
 import 'video_viewer_launch.dart';
 
@@ -233,6 +235,19 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
     return null;
   }
 
+  /// الرسايل المحددة بترتيب الاختيار.
+  List<ChatMessage> get _selectedMessages {
+    final List<ChatMessage> out = <ChatMessage>[];
+    for (final String id in _selected) {
+      for (final entry in _loaded.entries) {
+        for (final ChatMessage message in entry.value) {
+          if (message.id == id) out.add(message);
+        }
+      }
+    }
+    return out;
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -245,10 +260,26 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   /// التلاتة اتبعتوا. دعم أكتر من ملف شغل أكبر (`shareMedia` بتاخد ملف
   /// واحد)، فبنقول للمستخدم بدل ما نسكت.
   Future<void> _shareSelected() async {
-    // العدّاد معروف على طول، فالتنبيه بيطلع قبل أي تجهيز للملف: المستخدم
-    // بيعرف إن المشاركة لعنصر واحد من غير ما يستنى تحميل.
-    if (_selected.length > 1) {
-      _toast('المشاركة لعنصر واحد بس — بشارك الأول');
+    // أكتر من عنصر: بنحاول المسار الجديد (ملفات متعددة). لو المنصة مش
+    // داعماه، بنرجع للمسار القديم **ومعاه رسالة واضحة** — مش بنسكت.
+    final SharePlan? plan = SharePlan.from(_selectedMessages);
+    if (plan != null && plan.isMultiple) {
+      final List<String> urls = <String>[];
+      if (kIsWeb) {
+        for (final String p in plan.paths) {
+          final String? signed = await MediaService.instance.signedUrl(p);
+          if (signed != null && signed.isNotEmpty) urls.add(signed);
+        }
+      }
+      if (!mounted) return;
+      final bool ok = await media_io.shareMediaMultiple(
+        paths: plan.paths,
+        urls: urls,
+        fileNames: plan.names,
+      );
+      if (ok) return;
+      if (!mounted) return;
+      _toast('مشاركة أكتر من عنصر مش متاحة هنا — بشارك الأول');
     }
     final path = _firstSelected?.attachmentPath;
     if (path == null) {
@@ -764,7 +795,7 @@ class _GalleryTabState extends State<_GalleryTab>
     // `_items` مرتبة من الأحدث، فالمجموعات بتطلع بالترتيب من غير فرز تاني.
     final groups = <String, List<int>>{};
     for (var index = 0; index < _items.length; index++) {
-      final label = gallerySectionLabel(_items[index].createdAt);
+      final label = gallerySectionLabel(_items[index].createdAt, now: debugDisplayNow);
       groups.putIfAbsent(label, () => <int>[]).add(index);
     }
     return CustomScrollView(
@@ -837,24 +868,7 @@ class _GalleryTabState extends State<_GalleryTab>
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            if (thumbPath == null)
-              ColoredBox(
-                color: context.colors.card,
-                child: Icon(
-                  Icons.broken_image_outlined,
-                  color: context.colors.textDisabled,
-                ),
-              )
-            else
-              LayoutBuilder(
-                builder: (context, tile) => CachedMediaImage(
-                  path: thumbPath,
-                  width: tile.maxWidth,
-                  height: tile.maxHeight,
-                  fit: BoxFit.cover,
-                  alwaysLoad: realThumb,
-                ),
-              ),
+            GalleryThumb(path: thumbPath, alwaysLoad: realThumb),
             if (message.isVideo) ...<Widget>[
               // زر تشغيل في نص المصغّرة: من غيره الفيديو كان بيتفرّق عن
               // الصورة بالمدة بس، والمستخدم مش عارف إنه بيتشغّل.
@@ -1148,6 +1162,10 @@ class _GalleryTabState extends State<_GalleryTab>
                   message: m,
                 ),
             ],
+            // اللينك الموقّع: على الويب العارض مش بيعرف يجيب الملف من غير
+            // resolver — كان بيفضل سبينر، و«تحميل» بيرجّع «مش قادر أنزّل
+            // الصورة». نفس اللي chat_screen بيعمله بالحرف.
+            resolveUrl: kIsWeb ? MediaService.instance.signedUrl : null,
             // نجمة العارض موصّلة بالريبو من هنا. التحويل والحذف بيتركّبوا
             // لما أزرار الفريم توصل (البند ٥) — نفس التوقيع.
             // الرسالة نفسها مش شايلة علامة «محفوظة» (النجمة حالة في الريبو

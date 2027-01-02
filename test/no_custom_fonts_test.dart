@@ -72,7 +72,14 @@ void main() {
     // عيلة الأيقونات مسموحة في أي مكان: الرسّامات بتحتاج العيلة صريحة عشان
     // ترسم الجليف، ودي مش عيلة نص.
     const anyPlaceFamilies = <String>{'AppFonts.iconFamily'};
+    // عيلة الواجهة (`AppFonts.family` = Cairo) مسموحة في شاشة المحادثة
+    // **بس**، ولسه ممنوعة في أي شاشة تانية: `chatTextSpan` بيقسّم النص
+    // مقطعين — العربي بخط الشات واللاتيني بخط الواجهة — لأن Naskh عنده
+    // جليفات لاتيني، فالـfallback ما بيشتغلش أبدًا واللاتيني بيطلع سيريف
+    // وسط واجهة Cairo. ده قرار تصميم موثّق في الودجت نفسه، مش استثناء
+    // عشان البوابة تعدّي.
     const chatOnlyFamilies = <String>{
+      'AppFonts.family',
       'AppFonts.chatFamily',
       'AppFonts.chatFontOverride',
     };
@@ -84,6 +91,10 @@ void main() {
           entity.path.startsWith('lib/design/')) {
         continue;
       }
+      // أدوات تطوير مستقلة (معاينات/بنشمارك): مفيش أي `import` ليها من
+      // `lib`، يعني مش جزء من واجهة المستخدم. القاعدة على الشاشات اللي
+      // المستخدم بيشوفها.
+      if (entity.path.startsWith('lib/dev/')) continue;
       final isChatScreen = entity.path.startsWith('lib/features/chat/');
       final lines = entity.readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {

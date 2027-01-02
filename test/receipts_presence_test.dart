@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
+import 'package:messenger/domain/models/profile_card.dart';
 import 'package:messenger/data/presence_status.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -54,10 +55,14 @@ void main() {
     });
 
     test('بعد النافذة بيبقى آخر ظهور بالدقايق', () {
-      expect(
-        presenceStatusOf(now.subtract(const Duration(minutes: 2)), now: now).label,
-        'آخر ظهور قبل دقيقتين',
+      // النافذة ٦ دقايق (النبضة كل ٥ + دقيقة سماحية) — شوف التعليق على
+      // `presenceOnlineWindow`. التست كان بيسأل عن دقيقتين، وده جوّه النافذة.
+      final PresenceStatus status = presenceStatusOf(
+        now.subtract(presenceOnlineWindow + const Duration(seconds: 30)),
+        now: now,
       );
+      expect(status.online, isFalse, reason: 'بره نافذة الاتصال');
+      expect(status.label, startsWith('آخر ظهور'));
       expect(
         presenceStatusOf(now.subtract(const Duration(minutes: 7)), now: now).label,
         'آخر ظهور قبل ٧ دقايق',
@@ -147,14 +152,21 @@ void main() {
 
     // جهاز الطرف التاني استلم الرسالة (سقف التسليم بقى ١).
     repo.deliveredCeiling = 1;
-    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
+    // السؤال الدوري محروس بفجوة **ساعة حقيقية** (٥ ثواني): الزمن المزيّف في
+    // التست بيحرّك المؤقت بس مش `DateTime.now()`. فبنعدّي ٦ ثواني حقيقية
+    // الأول، وبعدها بنحرّك المؤقت دورة.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 6)));
+    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
     expect(tick().count, 2);
     expect(tick().color, chatColors().statusDelivered);
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
-    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 6)));
+    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
 
     expect(tick().count, 2);
@@ -180,18 +192,31 @@ void main() {
       chats: [directChat()],
       messages: {'chat-1': <ChatMessage>[]},
     );
-    repo.lastSeen['friend'] = DateTime.now().subtract(const Duration(minutes: 5));
+    // بره نافذة الاتصال (٦ دقايق) — ٥ كان جوّاها فبيطلع «متصل الآن».
+    repo.lastSeen['friend'] =
+        DateTime.now().subtract(const Duration(minutes: 7));
+    // بطاقة البروفايل الحقيقية بتيجي من السيرفر؛ الـfake الافتراضي بيرجّع
+    // 'friend' كيوزرنيم لأي حد مش أنا، وده مش عضو المحادثة ('sara').
+    repo.profileCards['friend'] = ProfileCard(
+      id: 'friend',
+      username: 'sara',
+      displayName: 'سارة',
+      lastSeenAt: DateTime.now().subtract(const Duration(minutes: 7)),
+    );
 
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    expect(find.text('آخر ظهور قبل ٥ دقايق'), findsOneWidget);
+    expect(find.text('آخر ظهور قبل ٧ دقايق'), findsOneWidget);
 
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
 
     expect(find.text('@sara'), findsOneWidget);
-    expect(find.text('آخر ظهور قبل ٥ دقايق'), findsNWidgets(2));
+    // الهيدر بقى offstage بعد ما الصفحة اتعملها push، و`find` بيتخطاه —
+    // فالسطر اللي بنشوفه هو بتاع صفحة المعلومات (نفس النص بعد ما الصفحة
+    // بقت على presenceStatusOf).
+    expect(find.text('آخر ظهور قبل ٧ دقايق'), findsOneWidget);
   });
 
   testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {

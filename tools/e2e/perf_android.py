@@ -344,7 +344,7 @@ def ensure_thread(target=80):
         if E.wait_for("اسم المستخدم", timeout=15):
             E.fill(0, E.PEER_USER)
             E.hide_kb()
-            E.tap("افتح", timeout=10, label="open")
+            E.tap_start_chat(label="open")
             E.wait_for("اكتب رسالة", timeout=25)
     else:
         E.tap_xy(rows[0]["x"], rows[0]["y"], "open-for-seed")
@@ -422,6 +422,25 @@ def measure_send():
     log("PERF send", json.dumps(RESULTS["send_ms"]))
 
 
+def _launch_app(tries=3):
+    """بيفتح التطبيق ويتأكد إن العملية شغالة. False لو ما فتحش خالص."""
+    for i in range(tries):
+        E.shell("monkey -p %s -c android.intent.category.LAUNCHER 1" % PKG)
+        time.sleep(5)
+        pid = (E.shell("pidof %s" % PKG).stdout or "").strip()
+        if pid:
+            log("app pid", pid, "after try", i + 1)
+            return True
+        log("app not running after monkey try", i + 1, "— am start")
+        E.shell("am start -n %s" % ACT)
+        time.sleep(6)
+        pid = (E.shell("pidof %s" % PKG).stdout or "").strip()
+        if pid:
+            log("app pid", pid, "after am start try", i + 1)
+            return True
+    return False
+
+
 def main():
     log("=== PERF start", time.strftime("%F %T"), "label", LABEL)
     E.adb("wait-for-device", timeout=300)
@@ -437,7 +456,16 @@ def main():
     measure_boot()
 
     # الدخول
-    E.shell("monkey -p %s -c android.intent.category.LAUNCHER 1" % PKG)
+    # التطبيق لازم يكون فاتح فعلًا قبل أي قياس. `monkey` بيفشل بصمت ويسيب
+    # اللانشر (شوفناه في رن ٣٠ ديسمبر: الشاشة كانت Gmail/Photos/YouTube
+    # والرن قال success) — فبنتأكد من pid ونعيد المحاولة بـ`am start`، ولو
+    # لسه مقفول بنفشل بدل ما نقيس صفر.
+    launched = _launch_app()
+    RESULTS["launch_ok"] = launched
+    if not launched:
+        log("PERF ERROR: التطبيق ما فتحش — القياس ملوش معنى")
+        save()
+        sys.exit(3)
     time.sleep(6)
     E.dismiss_system_dialogs()
     logged = False
@@ -503,6 +531,18 @@ def main():
     save()
     log("=== PERF end")
     log("PERF SUMMARY " + json.dumps(RESULTS, ensure_ascii=False))
+
+    # بوابة: رن من غير دخول أو من غير أرقام إقلاع = فشل صريح.
+    # الهارنس ده كان بيعلن نجاح وهو راجع {} وlogged_in=false، وده أسوأ من
+    # مفيش هارنس: بيخلّي رقم مش موجود يبان مقيس.
+    missing = []
+    if not RESULTS.get("logged_in"):
+        missing.append("logged_in=false")
+    if not RESULTS.get("cold_start_total_ms"):
+        missing.append("cold_start_total_ms={}")
+    if missing:
+        log("PERF FAIL: " + " · ".join(missing))
+        sys.exit(2)
 
 
 if __name__ == "__main__":

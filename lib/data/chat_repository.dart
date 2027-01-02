@@ -132,6 +132,11 @@ abstract class ChatPresence {
   /// بتفتح القناة وتعلن الحضور. آمنة تتنادى أكتر من مرة.
   Future<void> open();
 
+  /// إعلان حضورنا في المحادثة دي. بيتقفل لما الطرف التاني مايشوفش حضورنا
+  /// (حظر في أي اتجاه) — مش منطقي نبعت وجودنا لحد مايشوفهوش.
+  /// التنفيذ الافتراضي مفيش: بديل الاختبارات ما بيعملش حاجة.
+  void setAnnounce(bool announce) {}
+
   /// بتشيل الحضور وتقفل القناة. لازم تتنادى في dispose.
   Future<void> close();
 }
@@ -225,7 +230,10 @@ abstract class ChatRepository {
 
   // ---------- الخصوصية والإعدادات ----------
   /// إعدادات الخصوصية بتاعتي (صف `privacy_settings`).
-  Future<PrivacySettings> loadPrivacySettings();
+  /// [forceRefresh] بيتخطى لقطة الإقلاع (`boot_extras`) ويقرا من السيرفر.
+  /// زرار «جرّب تاني» بيستخدمه: المحاولة التانية لازم تقرا تاني، مش ترجع
+  /// لنفس اللقطة اللي فشلت.
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false});
 
   /// حفظ إعدادات الخصوصية. الفرض الحقيقي على السيرفر (RLS + can_see)،
   /// فالحفظ هنا مش بيغيّر حاجة في الواجهة بس.
@@ -246,6 +254,15 @@ abstract class ChatRepository {
   /// صفحة من قايمة المحادثات. [offset] بيتقدّم مع التمرير، عشان مفيش
   /// سقف ثابت على عدد المحادثات اللي المستخدم يقدر يشوفها.
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50});
+
+  /// يكمّل حالة «اتوصلت» (`last_delivered_seq`) لصفوف القايمة.
+  ///
+  /// علامة ✓✓ الرمادية (اتوصلت ومحدش قراها) محتاجة القيمة دي، وهي مش في
+  /// `chat_list`. التنفيذ الحقيقي بيقراها من `chat_members` **بعد أول
+  /// فريم** — مش على مسار الإقلاع، عشان ما نضيفش رحلة شبكة قبل الرسم.
+  /// الافتراضي: مفيش تغيير (التستات والـfakes).
+  Future<List<ChatSummary>> fillDeliveredSeqs(List<ChatSummary> chats) async =>
+      chats;
 
   /// محادثة واحدة بالـ id — بغض النظر عن موقعها في القايمة.
   /// بتستخدمها الإشعار: محادثة قديمة أوي مش شرط تكون في أول صفحة.
@@ -273,6 +290,11 @@ abstract class ChatRepository {
   void primeBootSnapshot(String uid) {}
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
+
+  /// محادثة «الرسائل المحفوظة» (مع النفس). صريحة عن قصد: قبل كده كان
+  /// `createGroupChat` بيستنتجها من (عنوان == عنوان المحفوظات + مفيش أعضاء
+  /// تانيين) — استنتاج خفي بيخلّي جروب فاضي يبقى محفوظات من غير ما حد يقصد.
+  Future<String> createSavedChat();
   Future<void> renameChat({required String chatId, required String title});
 
   /// وصف المجموعة (null = مفيش وصف).
@@ -283,6 +305,16 @@ abstract class ChatRepository {
     required String chatId,
     required String description,
   });
+
+  /// هل ميزة الوصف موجودة على السيرفر؟ (`patch_106`)
+  ///
+  /// `true` = العمود والدالة موجودين، `false` = مش موجودين (الباتش ما
+  /// اتطبّقش)، `null` = مش عارفين (شبكة أو رد مش واضح).
+  ///
+  /// الافتراضي `null` مش `false`: أي Fake في التستات بيفضل شغال من غير
+  /// ما يعرّفها، والشاشة بتعرض اللينك لما تكون «مش عارفين» — إخفاء ميزة
+  /// شغالة أسوأ من عرض زرار هيفشل مرة.
+  Future<bool?> chatDescriptionSupported() async => null;
 
 
   // ---------- الرسائل ----------
@@ -435,6 +467,17 @@ abstract class ChatRepository {
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.
   Future<int> markRead({required String chatId, required int seq});
 
+  /// زي [markRead] بس بترجّع كمان سقف المحادثة (`chats.seq`) من نفس النداء.
+  ///
+  /// بيرجّع `null` لما المسار مش مدعوم (الدالة مش على القاعدة، أو تنفيذ
+  /// مش Supabase زي الـfakes في التستات) — وساعتها اللي بينادي بيرجع
+  /// لـ[markRead] + قراءة الصف زي الأول بالحرف.
+  Future<({int applied, int seq})?> markReadWithCeiling({
+    required String chatId,
+    required int seq,
+  }) =>
+      Future<({int applied, int seq})?>.value(null);
+
   /// بيعلّم المحادثة كلها مقروءة من غير ما العميل يبعت رقم (patch_155).
   ///
   /// بيرجّع آخر رقم اتسجل، أو `-1` لو الدالة مش موجودة على القاعدة (نسخة
@@ -487,6 +530,11 @@ abstract class ChatRepository {
   /// حذف المجموعة للجميع (المالك بس). نهائي: المحادثة بتختفي من قوايم كل
   /// الأعضاء والعضوية بتتشال.
   Future<void> deleteChat(String chatId);
+
+  /// حذف المحادثة **عندي أنا بس**: الرسايل تتمسح من عندي والقايمة تخفيها
+  /// (`chat_members.hidden_at`، patch_208). الطرف التاني ما بيتأثرش،
+  /// والمحادثة ترجع لوحدها أول رسالة جديدة منه — بقايمة فاضية.
+  Future<void> deleteChatForMe(String chatId);
 
   /// هل تسليم الملكية متاح على السيرفر؟ (patch_144)
   ///
@@ -767,7 +815,12 @@ class ChatMeta {
 /// بيرجع صفر صفوف (اتقاس: ٥٨٥ مللي في آخر الموجة التانية).
 ///
 /// **لازم يفضل مطابق للـSQL.** لو السقف اتغيّر هناك، اتغيّر هنا معاه.
-const int kBootSnapshotRowCap = 10;
+///
+/// ١٩/… — كان ١٠ والسيرفر ٤٠: أي حساب بين ١٠ و٣٩ محادثة كان بيعتبر اللقطة
+/// «فيها صفحة تانية» فبيطلب `chat_list` كامل ويرجع صفر صفوف (اتقاس:
+/// ٣٤١–٥٨٥ مللي في كل فتحة). الرقم دلوقتي من التعريف الحيّ:
+/// `select * from public.chat_list order by last_message_at desc nulls last, id desc limit 40`.
+const int kBootSnapshotRowCap = 40;
 
 /// رد `boot_snapshot()`: القايمة والرايات (والباقي بيتضاف مع النسخة
 /// الموسّعة: البروفايل وis_allowed).

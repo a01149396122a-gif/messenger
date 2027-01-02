@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:messenger/domain/models/app_user.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
+import 'package:messenger/design/widgets/app_menu.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_repository.dart';
@@ -99,7 +100,7 @@ void main() {
     );
     expect(row, findsOneWidget);
     expect(
-      find.descendant(of: row, matching: find.byType(PopupMenuButton<String>)),
+      find.descendant(of: row, matching: find.byType(AppMenuButton<String>)),
       findsNothing,
     );
 
@@ -111,7 +112,7 @@ void main() {
     expect(
       find.descendant(
         of: memberRow,
-        matching: find.byType(PopupMenuButton<String>),
+        matching: find.byType(AppMenuButton<String>),
       ),
       findsOneWidget,
     );
@@ -141,7 +142,7 @@ void main() {
       matching: find.byType(GroupMemberRow),
     );
     expect(
-      find.descendant(of: row, matching: find.byType(PopupMenuButton<String>)),
+      find.descendant(of: row, matching: find.byType(AppMenuButton<String>)),
       findsOneWidget,
     );
   });
@@ -167,12 +168,12 @@ void main() {
     final repo = FakeRepository(chats: <ChatSummary>[chat]);
     await open(tester, repo, chat);
 
-    // بند «أضف عضو» بيقول إن المجموعة كاملة ومش بيفتح أي حاجة.
+    // بند «ضيف عضو» بيقول إن المجموعة كاملة ومش بيفتح أي حاجة.
     expect(find.textContaining('الحد الأقصى'), findsOneWidget);
-    await tester.tap(find.text('أضف عضو'));
+    await tester.tap(find.text('ضيف عضو'));
     await tester.pumpAndSettle();
 
-    expect(find.text('أضف عضو'), findsOneWidget);
+    expect(find.text('ضيف عضو'), findsOneWidget);
     expect(repo.calls.where((c) => c.startsWith('addMember')), isEmpty);
     expect(repo.calls.where((c) => c.startsWith('findByUsername')), isEmpty);
   });
@@ -194,14 +195,14 @@ void main() {
     // النداء بينجح من غير ما يضيف حد (on conflict do nothing في السيرفر).
     await open(tester, repo, chat);
 
-    await tester.tap(find.text('أضف عضو'));
+    await tester.tap(find.text('ضيف عضو'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'hoda');
     await tester.tap(find.text('ضيف'));
     await tester.pumpAndSettle();
 
     // القايمة بتتقرا من السيرفر: العضو مش متكرر، والعدد زي ما هو.
-    expect(find.text('٢ أعضاء'), findsOneWidget);
+    expect(find.text('عضوان'), findsOneWidget);
     expect(find.textContaining('موجود بالفعل'), findsOneWidget);
   });
 }

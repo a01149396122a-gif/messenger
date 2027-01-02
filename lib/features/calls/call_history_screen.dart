@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/chat_list_cache.dart';
+import '../../data/crash_reporting.dart';
+import '../../domain/models/chat_summary.dart';
+
 import '../../core/errors/app_failure.dart';
 import '../../data/permission_service.dart';
 import '../../core/haptics/app_haptics.dart';
@@ -9,6 +13,7 @@ import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/app_empty_state.dart';
 import '../../design/widgets/app_fab.dart';
+import '../../design/widgets/app_field.dart';
 import '../../design/widgets/app_header.dart';
 import '../settings/settings_widgets.dart';
 import 'call_button.dart';
@@ -52,7 +57,12 @@ class CallHistoryScreen extends StatefulWidget {
     this.enableNotifications,
     this.favouritesStore,
     this.startCall,
+    this.embedded = false,
   });
+
+  /// الشاشة محطوطة جوّه تاب في شاشة المكالمة الجديدة: مفيش هيدر ولا
+  /// زر عائم (التاب هو اللي بيدير الشريط)، والبحث بينزل فوق القايمة.
+  final bool embedded;
 
   /// سهم الرجوع في الهيدر.
   ///
@@ -97,6 +107,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   List<CallSession>? _calls;
   Map<String, String> _names = const <String, String>{};
   String _mine = '';
+  /// كاش القايمة اتقرا مرة واحدة للأسماء الاحتياطية.
+  bool _cacheNamesRead = false;
   /// سبب فشل التحميل — قبل كده كان بوليان ورسالة واحدة («السجل محتاج
   /// نت») مهما كان السبب، فخطأ صلاحيات كان بيقول للمستخدم إن النت هو
   /// المشكلة.
@@ -380,10 +392,77 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                 callBack();
               },
             ),
+            // حذف المدخل **عند صاحبه بس**: القاعدة بتعلّم عمود الإخفاء
+            // بتاع المستخدم الحالي (`hide_call_for_me`)، فالطرف التاني
+            // بيفضل شايف مكالمته. كان البند ناقص في العميل: الدالة
+            // موجودة من غير أي زرار بيوصلها.
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: context.colors.danger),
+              title: Text('حذف من السجل',
+                  style: TextStyle(color: context.colors.danger)),
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(_hideEntry(call));
+              },
+            ),
           ],
         ),
       ),
     );
+  }
+
+  /// ضغط مطوّل على صف المكالمة = حذف المدخل (نفس طريقة واتساب).
+  ///
+  /// التأكيد قبل الحذف: الحذف مالوش رجعة من الواجهة، والضغط المطوّل ممكن
+  /// يحصل بالغلط أثناء السكرول.
+  Future<void> _confirmHideEntry(CallSession call) async {
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تحذف المكالمة من السجل؟'),
+        content: const Text(
+            'بتتشال من سجلك انت بس — الطرف التاني بيفضل شايف مكالمته.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'حذف',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await _hideEntry(call);
+  }
+
+  /// حذف مدخل من السجل عند المستخدم الحالي.
+  ///
+  /// الصف واحد للطرفين، فالحذف المباشر بيمسحه عند الاتنين — الدالة بتخفي
+  /// عندي بس. الشاشة بتشيل الصف بعد نجاح النداء فقط: لو الشبكة وقعت
+  /// الصف بيفضل ظاهر بدل ما يختفي ويظهر تاني مع أول تحديث.
+  Future<void> _hideEntry(CallSession call) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await _repo.hideCallForMe(call.id);
+    } catch (_) {
+      if (!mounted) return;
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('مش قادر أحذف المدخل — جرّب تاني')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      final List<CallSession>? list = _calls;
+      if (list != null) {
+        _calls = list.where((CallSession c) => c.id != call.id).toList();
+      }
+    });
+    messenger?.showSnackBar(const SnackBar(content: Text('اتشال من السجل')));
   }
 
   Future<void> _load() async {
@@ -402,7 +481,10 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     _searchDispatches = 0;
     _searchGeneration++;
     final page = result.value!;
-    final mine = _repo.myUid ?? '';
+    // الجلسة ممكن ما تكونش رجعت لسه: `myUid` بيقرا `auth.currentUser`، ولو
+    // فاضي `peerOf('')` بيرجّع `callerId` — يعني الصف بيعرض **اسم المتصل**
+    // بدل الطرف التاني. فبنستنى الجلسة بدل ما نحسب غلط.
+    final mine = await _resolveMyUid();
     final filtered = _filterChat(page);
     if (!mounted) return;
     setState(() {
@@ -443,11 +525,72 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     }
   }
 
+  /// معرّف المستخدم الحالي، مع استنظار قصير لو الجلسة لسه ما رجعتش.
+  ///
+  /// من غير كده `peerOf('')` بيرجّع `callerId`، فالسجل يعرض اسم المتصل في
+  /// كل صف — عيب حقيقي مش مجرد اسم ناقص.
+  Future<String> _resolveMyUid() async {
+    const int attempts = 6;
+    for (int attempt = 0; attempt < attempts; attempt++) {
+      final String uid = _repo.myUid ?? '';
+      if (uid.isNotEmpty) return uid;
+      if (attempt < attempts - 1) {
+    await Future<void>.delayed(Dwell.afterSheetClose);
+      }
+    }
+    return '';
+  }
+
   Future<void> _loadNames(List<CallSession> calls, String mine) async {
-    if (calls.isEmpty) return;
-    final names = await _repo.namesFor(calls.map((call) => call.peerOf(mine)));
+    // من غير `mine` مفيش طريقة نعرف مين الطرف التاني في المكالمة — أي اسم
+    // هنا هيبقى تخمين، فالأحسن نسيب الاسم العام بدل اسم غلط.
+    if (calls.isEmpty || mine.isEmpty) return;
+    // الاسم من الجهاز الأول (لو موجود) عشان يظهر من غير استنظار الشبكة.
+    await _fillNamesFromCache(mine);
+    final Map<String, String> names;
+    try {
+      names = await _repo.namesFor(calls.map((call) => call.peerOf(mine)));
+    } catch (error) {
+      // فشل الاستعلام (شبكة/صلاحيات) كان بيضيع بهدوء وكل الصفوف تبقى
+      // «مستخدم» من غير أثر نقدر نتتبعه. بنسجّل السبب، والأسماء اللي جت
+      // من الكاش فضلت معروضة بدل ما الشاشة تقع كلها على الاسم العام.
+      CrashReporting.log('calls.history.names: $error');
+      return;
+    }
     if (!mounted) return;
+    // اسم السيرفر بيكسب: الكاش ممكن يكون قديم بعد تغيير الاسم.
     setState(() => _names = <String, String>{..._names, ...names});
+  }
+
+  /// أسماء احتياطية من كاش قايمة المحادثات — نفس الاسم اللي القايمة بتعرضه.
+  ///
+  /// `profiles_public` هو المصدر الأول، بس لما يرجع فاضي (صف ناقص) أو يفشل
+  /// (شبكة/صلاحيات) كان الصف بيسيب الاسم العام «مستخدم» — والاسم موجود
+  /// أصلًا على الجهاز في كاش القايمة، وده اللي واتساب بيعمله: السجل بيوريك
+  /// نفس الاسم اللي في قايمة المحادثات. الكاش مش بيتغير هنا، بيتقرا بس.
+  Future<void> _fillNamesFromCache(String mine) async {
+    if (_cacheNamesRead || mine.isEmpty) return;
+    _cacheNamesRead = true;
+    List<ChatSummary> chats;
+    try {
+      chats = await ChatListCache.instance.load(mine);
+    } catch (error) {
+      CrashReporting.log('calls.history.cache: $error');
+      return;
+    }
+    if (chats.isEmpty) return;
+    final Map<String, String> cached = <String, String>{};
+    for (final ChatSummary chat in chats) {
+      if (chat.isGroup) continue;
+      final String? uid = chat.otherUid(mine);
+      if (uid == null || uid.isEmpty) continue;
+      final String name = chat.nameOf(uid).trim();
+      if (name.isEmpty) continue;
+      cached[uid] = name;
+    }
+    if (cached.isEmpty || !mounted) return;
+    // الموجود (اسم السيرفر) بيكسب لو كان أسبق.
+    setState(() => _names = <String, String>{...cached, ..._names});
   }
 
   /// بانر «الإشعارات متوقفة. تشغيل» فوق القايمة، بشكل واتساب: خلفية خضرا
@@ -796,7 +939,9 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     final searchingText = _query.trim().isNotEmpty;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: SettingsAppBar(
+      appBar: widget.embedded
+          ? null
+          : SettingsAppBar(
         'سجل المكالمات',
         back: widget.showBack,
         // خانة البحث في الهيدر نفسه، زي الإعدادات وقايمة المحادثات.
@@ -847,7 +992,9 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       // نفس الزر العائم بتاع قائمة المحادثات (`AppFab`): قبل كده كان
       // `FloatingActionButton` خام، فكان بياخد لون M3 التلقائي (أخضر
       // باهت) ويطلع بشكل تاني خالص لنفس الدور.
-      floatingActionButton: AppFab(
+      floatingActionButton: widget.embedded
+          ? null
+          : AppFab(
         label: 'لوحة الأرقام',
         icon: Icons.dialpad_rounded,
         onPressed: () => Navigator.of(context).push(
@@ -857,6 +1004,22 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       body: DesktopSettingsBody(
         child: Column(
           children: <Widget>[
+            // جوّه تاب مفيش هيدر، فالبحث اللي كان أيقونة في الهيدر بينزل
+            // هنا بنفس الكنترولر والحالة — مش نسخة تانية من البحث.
+            if (widget.embedded)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16, Space.u8, Space.u16, Space.u8),
+                child: AppField(
+                  key: const Key('embedded-history-search'),
+                  controller: _searchController,
+                  hintText: 'دوّر بالاسم أو المعرّف',
+                  leadingIcon: Icons.search,
+                  semanticLabel: 'بحث في المكالمات',
+                  minHeight: Space.u40,
+                  onChanged: _onQueryChanged,
+                ),
+              ),
             if (_notificationsOff && !_bannerDismissed) _notificationsBanner(),
             // المفضلة فوق القايمة، زي واتساب: ناس بنتصل بيهم كتير.
             //
@@ -917,7 +1080,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       description: _failure!.message,
                       isError: true,
                       actionLabel: AppFailure.retryLabel,
-                      onAction: () {
+                      onAction: () async {
                         setState(() => _failure = null);
                         unawaited(_load());
                       },
@@ -933,9 +1096,12 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                   // الـAPK بيحط إجراء في الحالة الفاضية؛ عندنا أقرب حاجة
                   // إننا نرجّعه للمحادثات اللي منها يبدأ مكالمة.
                   actionLabel: 'مكالمة جديدة',
-                  onAction: () => Navigator.of(context).push(
-                    AppPageRoute<void>(builder: (_) => const CallDialerScreen()),
-                  ),
+                  onAction: () async {
+                    await Navigator.of(context).push(
+                      AppPageRoute<void>(
+                          builder: (_) => const CallDialerScreen()),
+                    );
+                  },
                 )
               : shown.isEmpty && searchingText
                   // بحث من غير نتايج: الرسالة بتقول إن البحث هو اللي مفيش
@@ -946,7 +1112,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       description: 'مفيش مكالمة بالاسم أو المعرّف ده'
                           '${_searchCapped ? ' في اللي اتحمّل من السجل' : ''}.',
                       actionLabel: 'مسح البحث',
-                      onAction: _clearSearch,
+                      onAction: () async => _clearSearch(),
                     )
               : shown.isEmpty
                   // فلتر من غير نتايج ≠ سجل فاضي: الرسالة بتقول إن الفلتر
@@ -1003,6 +1169,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       peerName: peerName,
                       onCallBack: callBack,
                       onTap: () => _showDetails(call, peerName, callBack),
+                      onLongPress: () => _confirmHideEntry(call),
                       isFavourite: _favourites.contains(call.id),
                       onToggleFavourite: () => _toggleFavourite(call),
                       // الصف كله بيتصل تاني، مش أيقونة صغيرة بس: قبل كده
@@ -1118,6 +1285,7 @@ class _CallRow extends StatelessWidget {
     required this.peerName,
     this.onCallBack,
     this.onTap,
+    this.onLongPress,
     this.isFavourite = false,
     this.onToggleFavourite,
   });
@@ -1134,6 +1302,9 @@ class _CallRow extends StatelessWidget {
   /// اللمس على الصف كله (نفس فعل زرار الاتصال التاني).
   final VoidCallback? onTap;
 
+  /// ضغط مطوّل على الصف: حذف المدخل — نفس طريقة واتساب.
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
     final outgoing = call.callerId == mine;
@@ -1146,6 +1317,7 @@ class _CallRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         constraints: const BoxConstraints(
           minHeight: CallTokens.historyRowMinHeight,
@@ -1262,7 +1434,9 @@ class _CallRow extends StatelessWidget {
                   end: Space.u4,
                 ),
                 child: Text(
-                  formatCallDuration(Duration(seconds: call.durationSeconds!)),
+                  // عمود المدة: «٠ :٢٢» — الصفر العربي نقطة والنقطتين
+                  // بيلزقوا فيه فبيبانوا تلات نقط.
+                  Ar.callLogDuration(Duration(seconds: call.durationSeconds!)),
                   maxLines: 1,
                   softWrap: false,
                   style: digitText(

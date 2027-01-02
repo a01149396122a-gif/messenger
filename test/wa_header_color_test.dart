@@ -10,6 +10,7 @@ import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/design/widgets/app_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -173,12 +174,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
   setUp(() {
+    // الباليت الافتراضية بقت luxury (palette_store.dart:19) — والتست ده بيقيس
+    // علاقة واتساب (هيدر = لون ورق الشات) على waDark. بنثبّت الباليتة صراحةً
+    // بدل ما نعتمد على الافتراضي، فالعلاقة تفضل متحققة مهما اتغيّر الافتراضي.
+    PaletteStore.current.value = AppPalette.waDark;
     SharedPreferences.setMockInitialValues(<String, Object>{
       'battery_exemption_prompt_v1': true,
     });
   });
 
-  testWidgets('هيدر الشات بلون ورق الشات مش لون أعلى', (WidgetTester tester) async {
+  tearDown(() {
+    // ما نسرّبش الباليتة لباقي الملفات في نفس الـisolate.
+    PaletteStore.current.value = AppPalette.luxury;
+  });
+
+  testWidgets('هيدر الشات بلون البار المقاس من واتساب (#1F2C34)',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -186,10 +197,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    // الـAPK: خلفية هيدر المحادثة = ?0x7f0409bc = نفس لون ورق الشات.
+    // **الرقم الصح مقاس من جهاز عبدالله، مش مخترع.**
+    //
+    // التست ده كان بيحرس «الهيدر = لون ورق الشات» (#0B141A) — ده كان صح على
+    // لقطة **قديمة**، والباليتة اتغيّرت ٢٧/١٢ لأرقام مقاسة من لقطات واتساب
+    // الحقيقي على جهازه: الهيدر #1F2C34 والورق #0B1014، وهما فعلًا مختلفين
+    // في واتساب ٢٠٢٦. الكود (`chat_screen.dart` → `c.topBarBg`) بيطابق
+    // واتساب؛ التست كان بيحرس رقم إحنا اللي كتبناه، فبقى يحرس الغلط.
     final chat = AppPalette.waDark.toChatColors();
     final AppHeader header =
         tester.widget<AppHeader>(find.byType(AppHeader).first);
-    expect(header.color, chat.chatBackground);
+    expect(header.color, const Color(0xFF1F2C34));
+    expect(header.color, chat.topBarBg);
   });
 }

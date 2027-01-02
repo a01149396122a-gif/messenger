@@ -506,20 +506,20 @@ void main() {
     _verdict('قارئ في مجموعة', 'شغال', 'الكومبوزر مقفول + رسالة واضحة');
   });
 
-  testWidgets('رد خاص: متشال من القايمة لحد ما الفلترة تتعمل', (tester) async {
+  testWidgets('رد خاص: موجود وبيفتح محادثة فردية', (tester) async {
     final repo = await _openChat(tester);
     final Rect r = tester.getRect(find.text('كلام سارة').first);
     await tester.longPressAt(Offset(r.left + 6, r.top + 4));
     await _idle(tester);
     expect(await openMessageOverflow(tester), isTrue,
         reason: 'قايمة «⋮» مافتحتش');
-    // «رد خاص» اتشال عن قصد (message_context_overlay.dart:107): الكود كان
-    // بيكتب private_to في الميتاداتا ومفيش حاجة بتقراه، فالرد كان بيظهر لكل
-    // أعضاء الجروب والمستخدم فاكر إنه خاص. الاختبار بيحرس القرار: البند
-    // ميرجعش قبل ما تتعمل فلترة على مستوى الاستعلام/RLS.
-    expect(find.text('رد خاص'), findsNothing,
-        reason: '«رد خاص» رجع القايمة من غير فلترة — الرد مش خاص فعلاً');
-    expect(repo.sent, isEmpty, reason: 'مفيش رسالة تتبعت من مسار ملغي');
+    // البند رجع بعد ما اتغيّر سلوكه: بقى **بيفتح محادثة فردية** مع صاحب
+    // الرسالة (زي واتساب)، ومابيبعتش `private_to` في الجروب. الشرط اللي
+    // كان بيمنع رجوعه (فلترة على السيرفر) مبقاش لازم لأن مفيش رسالة
+    // بتتبعت في الجروب من المسار ده أصلًا.
+    expect(find.text('رد خاص'), findsOneWidget,
+        reason: 'البند لازم يبقى موجود — بيطلع لمحادثة فردية');
+    expect(repo.sent, isEmpty, reason: 'مفيش رسالة بتتبعت في الجروب');
   });
 
   // ───────────────────────────── الملصقات ─────────────────────────────
@@ -595,9 +595,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // خطوة الأعضاء: العضو الجاي من «مجموعة مشابهة» مختار جاهز.
-    expect(find.text('التالي (1)'), findsOneWidget,
-        reason: 'عضو البداية مش محسوب في شريط «التالي»');
-    await tester.tap(find.text('التالي (1)'));
+    // الزرار بقى دايرة فيها السهم والعدد (`new-group-next`).
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('new-group-next')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+      reason: 'عضو البداية مش محسوب في زرار «التالي»',
+    );
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'الجروب الجديد');
@@ -623,8 +630,14 @@ void main() {
     expect(find.byType(NewGroupScreen), findsOneWidget,
         reason: 'صف «إنشاء مجموعة مشابهة» مافتحش شاشة الإنشاء');
     // الأعضاء الحاليين (من غيري) بيبدأوا مختارين.
-    expect(find.text('التالي (1)'), findsOneWidget,
-        reason: 'أعضاء المجموعة الحالية ماراحوش لشاشة الإنشاء');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('new-group-next')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+      reason: 'أعضاء المجموعة الحالية ماراحوش لشاشة الإنشاء',
+    );
     _verdict('إنشاء مجموعة مشابهة', 'شغال',
         'NewGroupScreen بالأعضاء الحاليين مختارين');
   });

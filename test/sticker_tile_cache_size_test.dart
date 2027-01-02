@@ -1,12 +1,14 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/cached_media_image.dart';
+import 'package:messenger/features/chat/sticker_pack_preview_screen.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
-import 'package:messenger/theme/tokens.dart';
+import 'package:messenger/theme/design_tokens.dart';
 
 /// بلاطة الملصق بتفك الترميز بحجم البلاطة، مش بحجم الملف.
 ///
@@ -70,6 +72,17 @@ int _crc32(List<int> data) {
 }
 
 
+
+/// مقاس بلاطة الملصق اللي الإنتاج بيرسمه فعلًا: نفس `gridCellSide` بنفس
+/// المدخل (عرض الشيت محدود بـ`Layout.maxWidthSheet`).
+double tileSide(WidgetTester tester) {
+  final double viewWidth =
+      tester.view.physicalSize.width / tester.view.devicePixelRatio;
+  return StickerPanelMetrics.gridCellSide(
+    math.min(viewWidth, Layout.maxWidthSheet),
+  );
+}
+
 void main() {
   late Directory tmp;
 
@@ -105,11 +118,20 @@ void main() {
     );
     await pump(tester, pack);
 
-    final int expected = ((Sizes.stickerTileMin - Space.u16) * 3).round();
-    // كل `Image` جاي من ملف أو أصل (مش CachedMediaImage) لازم يكون مغلّف
-    // بـ`ResizeImage` بالمقاس ده. الملف المحلي ١٠٢٤×١٠٢٤ والأصول المدمجة
-    // الاتنين داخلين في الشرط.
-    final Iterable<Image> images = tester.widgetList<Image>(find.byType(Image));
+    // التوقع من مقاس الرسم الفعلي × DPR، مش من ثابت قديم: البلاطة بقت
+    // `StickerPanelMetrics.gridCellSide(width)`، والثابت القديم
+    // (`Sizes.stickerTileMin`) بقاله زمن مش اللي بيترسم — والتست كان بيقيس
+    // رقم قديم ويفشل على كود سليم.
+    // البلاطات بس: أيقونة الحزمة في شريط التابات بقت هي كمان `ResizeImage`
+    // (٢٨dp)، فلفّ كل `Image` في الشجرة كان بيقيسها بمقاس البلاطة ويقع.
+    final Finder tiles = find.byWidgetPredicate((Widget w) =>
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('sticker_tile_'));
+    final Iterable<Image> images = tester.widgetList<Image>(
+      find.descendant(of: tiles, matching: find.byType(Image)),
+    );
+    final Image layoutProbe = images.first;
+    final int expected = (layoutProbe.width! * 3).round();
     var checked = 0;
     for (final Image img in images) {
       final ImageProvider provider = img.image;
@@ -126,7 +148,9 @@ void main() {
     // والشكل ما اتغيّرش.
     final Image first = images.first;
     expect(first.fit, BoxFit.contain);
-    expect(first.width, Sizes.stickerTileMin - Space.u16);
+    // مقاس الرسم = نفس اللي الإنتاج بيحسبه (`gridCellSide`)، مش رقم ثابت
+    // قديم ولا `greaterThan(0)` (بلاطة بعرض ١dp كانت هتعدّي).
+    expect(first.width, tileSide(tester));
   });
 
   testWidgets('المقاس ثابت مهما كانت كثافة الشاشة النسبية', (tester) async {
@@ -141,8 +165,8 @@ void main() {
     await pump(tester, pack, dpr: 1);
     final Image image = tester.widget<Image>(find.byType(Image).first);
     final ResizeImage resized = image.image as ResizeImage;
-    expect(resized.width, (Sizes.stickerTileMin - Space.u16).round());
-    expect(image.width, Sizes.stickerTileMin - Space.u16);
+    expect(resized.width, image.width!.round());
+    expect(image.width, tileSide(tester));
   });
 
   testWidgets('الملصق البعيد لسه على CachedMediaImage', (tester) async {
@@ -201,6 +225,59 @@ void main() {
     }
     // والشكل في الشاشة ما اتغيّرش.
     expect(image.fit, BoxFit.contain);
-    expect(image.width, Sizes.stickerTileMin - Space.u16);
+    expect(image.width, tileSide(tester));
+  });
+
+  test('assetDecoded بيفك بحجم الرسم × كثافة الشاشة', () {
+    final ImageProvider p = assetDecoded(
+      'assets/stickers/fluent/approve_01.webp',
+      logicalWidth: 28,
+      devicePixelRatio: 3,
+    );
+    expect(p, isA<ResizeImage>());
+    final ResizeImage r = p as ResizeImage;
+    expect(r.width, 84);
+    expect(r.height, 84);
+    expect(r.policy, ResizeImagePolicy.fit);
+  });
+
+  testWidgets('شاشة معاينة الحزمة بتفك البلاطات بحجم البلاطة مش بحجم الأصل',
+      (WidgetTester tester) async {
+    // أصل مدمج حقيقي: الشاشة كانت بترسم `Image.asset` مباشرة، فملصق
+    // ٥١٢×٥١٢ كان بيتفك كامل لبلاطة ~٨٥dp.
+    tester.view.physicalSize = const Size(1236, 2745);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final StickerPack pack = StickerPack(
+      id: 'builtin-fluent',
+      name: 'Fluent',
+      stickers: <StickerItem>[
+        const StickerItem(
+          id: 'approve_01',
+          path: 'assets/stickers/fluent/approve_01.webp',
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: StickerPackPreviewScreen(pack: pack),
+      ),
+    ));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final List<ResizeImage> resized = tester
+        .widgetList<Image>(find.byType(Image))
+        .map((Image i) => i.image)
+        .whereType<ResizeImage>()
+        .toList();
+    expect(resized, isNotEmpty,
+        reason: 'بلاطة المعاينة لسه بتفك الأصل بحجمه الكامل');
+    expect(resized.first.width, lessThan(512 * 3),
+        reason: 'الفك لازم يكون بحجم البلاطة × DPR مش بحجم الملف');
+    expect(resized.first.width, inInclusiveRange(200, 300));
   });
 }

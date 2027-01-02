@@ -434,7 +434,7 @@ class SettingsSectionLabel extends StatelessWidget {
         // عنوان القسم في واتساب 14/600 بلون الشرح (.6) — أصغر من عنوان
         // الصف (16) عشان ما ينافسوش. كان 15/700.
         style: context.typography.sectionHeader.copyWith(
-          fontSize: 14,
+              fontSize: FontSizes.s14,
           fontWeight: FontWeight.w600,
           color: context.colors.textSecondary,
         ),
@@ -726,8 +726,14 @@ class SettingsRadioTile<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = value == groupValue;
+    // `container: true` مش تزيين: من غيرها عقدة الوصول بتندمج في الـListTile
+    // وبتطلع `role=button` + `aria-current` (الماسح شافها كده). الحاوية
+    // المستقلة + `checked` + `inMutuallyExclusiveGroup` هي اللي بتطلع
+    // `role=radio` + `aria-checked` — يعني قارئ الشاشة يقول «راديو، محدد».
     return Semantics(
+      container: true,
       selected: selected,
+      checked: selected,
       inMutuallyExclusiveGroup: true,
       child: ListTile(
         onTap: enabled ? () => onSelected(value) : null,
@@ -811,31 +817,25 @@ Future<void> showScopeSheet({
                 ],
               ),
             ),
+            // نفس مكوّن الراديو بتاع باقي الإعدادات (SettingsRadioTile):
+            // العلامة في `leading` جنب الليبل. قبل كده كانت `trailing`، وفي
+            // RTL دي أقصى الشمال — يعني علامة الصح بتطلع بعيدة عن الخيار
+            // المحدد بمئات البكسلات على الشاشات العريضة.
             for (final option in options)
-              Semantics(
-                selected: option == current,
-                inMutuallyExclusiveGroup: true,
-                child: ListTile(
-                  onTap: () async {
-                    // الحفظ الأول وبعدين نقفل الشيت: القفل قبل النداء كان
-                    // بيخلي فشل الحفظ يبان في الشاشة اللي ورا الشيت،
-                    // والمستخدم مش شايف إن اختياره محصلش.
-                    await onPicked(option);
-                    if (sheetContext.mounted) {
-                      Navigator.of(sheetContext).pop();
-                    }
-                  },
-                  title:
-                      Text(labelOf(option), style: sheetContext.texts.bodyLarge),
-                  subtitle: Text(
-                    descriptionOf(option),
-                    style: sheetContext.texts.bodySmall,
-                  ),
-                  trailing: option == current
-                      ? Icon(Icons.check,
-                          size: 20, color: sheetContext.colors.primary)
-                      : null,
-                ),
+              SettingsRadioTile<Object>(
+                value: option,
+                groupValue: current,
+                title: labelOf(option),
+                subtitle: descriptionOf(option),
+                onSelected: (Object picked) async {
+                  // الحفظ الأول وبعدين نقفل الشيت: القفل قبل النداء كان
+                  // بيخلي فشل الحفظ يبان في الشاشة اللي ورا الشيت،
+                  // والمستخدم مش شايف إن اختياره محصلش.
+                  await onPicked(picked);
+                  if (sheetContext.mounted) {
+                    Navigator.of(sheetContext).pop();
+                  }
+                },
               ),
             // «تم» صريح: الشيت كان بيتقفل بالاختيار بس، واللي عايز يخرج من
             // غير ما يغيّر حاجة كان بيدوّر على زرار ومش بيجيبه.

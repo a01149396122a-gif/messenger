@@ -91,3 +91,9 @@ begin
 end; $function$;
 
 commit;
+
+-- ── الصلاحيات: مش للعامة. الدوال دي بتتنادى من pg_cron/service_role بس ──
+revoke all on function public.dispatch_notification_outbox(integer) from public;
+revoke all on function public.check_notification_outbox() from public;
+grant execute on function public.dispatch_notification_outbox(integer) to service_role;
+grant execute on function public.check_notification_outbox() to service_role;

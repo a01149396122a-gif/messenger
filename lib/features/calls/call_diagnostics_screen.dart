@@ -60,7 +60,12 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                 // وأي زيادة في ارتفاع الخط كانت بتتقص من فوق.
                 clipBehavior: Clip.none,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.u12,
+                    Space.u14,
+                    Space.u12,
+                    Space.u12,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
@@ -74,7 +79,7 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                         // ارتفاع سطر صريح: من غيره كانت أرقام التاريخ بتطلع
                         // نصّها بره الحد العلوي للكارت ومتقطّعة.
                         strutStyle: const StrutStyle(
-                          fontSize: 17,
+                        fontSize: FontSizes.s17,
                           height: 1.6,
                           forceStrutHeight: true,
                         ),

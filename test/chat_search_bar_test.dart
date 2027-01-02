@@ -7,6 +7,7 @@ import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/chat_search_bar.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,13 +73,23 @@ Future<FakeRepository> _open(WidgetTester tester) async {
   // البحث بقى في قائمة ⋮ زي واتساب (ماكانش أيقونة في الهيدر).
   await tester.tap(find.byTooltip('خيارات المحادثة'));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث في المحادثة'));
+  // الليبل بقى «بحث»، والمفتاح الثابت (`chat_screen.dart:10372`) هو اللي
+  // بيفضل صح لو الصياغة اتغيّرت تاني.
+  await tester.tap(find.byKey(const ValueKey<String>('chat_menu_search')));
   await tester.pumpAndSettle();
   return repo;
 }
 
+/// حقل البحث بالتحديد — الشات فيه **٢** `TextField`: حقل البحث في الهيدر
+/// (hint «دوّر في الرسايل») والكومبوزر تحت (hint «رسالة»). `TextField.last`
+/// كان بيقع على الكومبوزر، فالنص بيتكتب في الرسالة والبحث مايبدأش خالص.
+Finder get _searchField => find.descendant(
+      of: find.byType(ChatSearchBar),
+      matching: find.byType(TextField),
+    );
+
 Future<void> _type(WidgetTester tester, String q) async {
-  await tester.enterText(find.byType(TextField).last, q);
+  await tester.enterText(_searchField, q);
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();
 }
@@ -121,6 +132,10 @@ void main() {
   testWidgets('السهم بيمشي على النتايج بالترتيب الصح', (tester) async {
     await _open(tester);
     await _type(tester, 'عقد');
+    // الرسايل نفسها معروضة في الشات أصلًا، فظهور نصها مش دليل إن البحث
+    // اشتغل. العدّاد هو الدليل: لازم يقول ١ من ٣.
+    expect(find.text(_counter(1, 3)), findsOneWidget,
+        reason: 'البحث لازم يكون بدأ قبل ما نقيس الترتيب');
     // الأحدث الأول: «عقد الإيجار الجديد» (seq 60).
     expect(find.text('عقد الإيجار الجديد'), findsOneWidget);
 

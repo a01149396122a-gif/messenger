@@ -1,3 +1,7 @@
+// test-quality: widget-level — StatusTray مش مركّب في التطبيق (قرار N4). الاختبار بيغطي المكوّن نفسه، مش مدخل المستخدم.
+@Tags(['golden'])
+library;
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,10 +26,10 @@ import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/search_messages_sheet.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/features/permissions/permissions_screen.dart';
-import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/features/settings/account_settings_screen.dart';
+import 'package:messenger/features/status/status_page.dart';
 import 'package:messenger/features/settings/help_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -57,7 +61,15 @@ String get _sdkFonts {
   return '$root/bin/cache/artifacts/material_fonts';
 }
 
-File get _fallbackArabic => File('/tmp/fonts/NotoSansArabic.ttf');
+// خط عربي بديل للعائلات اللي مش عندنا (Roboto / FlutterTest / Noto Sans
+// Arabic). قبل كده كان `/tmp/fonts/NotoSansArabic.ttf` — مسار على جهاز
+// المطوّر بس، ومش موجود على الـrunner، فـ`_fontsReady` كانت false في الـCI
+// و**١٠٨ لقطة تصميم بتتخطى بصمت** (`skip: !_fontsReady`). السويت كانت
+// بتقول ~159 متخطّي ومحدش واخد باله.
+// دلوقتي من ملف في الريبو نفسه: Noto Naskh Arabic Regular (SIL OFL، ومستخدم
+// أصلًا كخط شاشة المحادثة).
+File get _fallbackArabic =>
+    File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
 
 bool get _fontsReady =>
     File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
@@ -263,13 +275,14 @@ ChatSummary _chatSummary() => ChatSummary(
 FakeRepository _chatRepo() {
   final base = DateTime(2026, 12, 20, 10, 24);
   ChatMessage msg(String id, int seq, String text,
-          {String sender = 'friend', int minutes = 0}) =>
+          {String sender = 'friend', int minutes = 0, String? replyTo}) =>
       ChatMessage(
         id: id,
         chatId: 'chat-1',
         seq: seq,
         senderId: sender,
         content: text,
+        replyTo: replyTo,
         createdAt: base.add(Duration(minutes: minutes)),
       );
   final repo = FakeRepository(
@@ -284,6 +297,13 @@ FakeRepository _chatRepo() {
         msg('m4', 4, 'ربنا يكرمك. هتيجي القعدة بكره؟', sender: 'me', minutes: 6),
         msg('m5', 5, 'أكيد، نتقابل بكره الساعة ٧', minutes: 7),
         msg('m6', 6, 'تمام، نتقابل بكره', sender: 'me', minutes: 8),
+        // رسالتين باقتباس — واحدة واردة وواحدة صادرة. بلوك الاقتباس ليه
+        // خلفية جوه الفقاعة، وكانت في الوارد تقريبًا نفس لون الفقاعة
+        // (تباين 1.05:1) فمكانش بيبان كسطح خالص.
+        msg('m7', 7, 'دي رسالة واردة باقتباس، عشان بلوك الاقتباس يبان',
+            minutes: 9, replyTo: 'm6'),
+        msg('m8', 8, 'وردي أنا كمان باقتباس على نفس الرسالة',
+            sender: 'me', minutes: 10, replyTo: 'm5'),
       ],
     },
   );
@@ -360,19 +380,39 @@ void main() {
           chat: _groupChat(),
           me: _me,
         ),
-    'dp_status_empty': () => StatusTray(
-          repository: FakeStatusRepository(),
+    // بديل لقطات الشريط اللي اتشالت: نفس التلات أوضاع (عادي/فاضي/خطأ)
+    // على المدخل الحقيقي — `StatusPage` في تاب «التحديثات».
+    // **جوه الهيكل الكامل، مش جسم شاشة:** تاب «التحديثات» جزء من شاشة
+    // المحادثات (شريط تنقّل سفلي + التاب المختار)، ولقطة لجسم `StatusPage`
+    // لوحده مش بتمثّل اللي المستخدم بيشوفه ومش هتمسك عيب في الشريط أو في
+    // مكان التاب. فبنبني `ChatListScreen` (نفس هيكل `dp_chats`) وبنضغط
+    // «التحديثات» قبل الالتقاط — من غير أي تغيير في `lib/`.
+    'dp_status_page': () => ChatListScreen(
+          repository: FakeRepository(chats: <ChatSummary>[directChat()], me: _me),
+          auth: AuthService(),
           me: _me,
+          statusRepository: FakeStatusRepository(feed: _feed()),
         ),
-    'dp_status_error': () => StatusTray(
-          repository: FakeStatusRepository()
-            ..loadError = StateError('offline'),
+    'dp_status_page_empty': () => ChatListScreen(
+          repository: FakeRepository(chats: <ChatSummary>[directChat()], me: _me),
+          auth: AuthService(),
           me: _me,
+          statusRepository: FakeStatusRepository(),
         ),
-    'dp_status': () => StatusTray(
-          repository: FakeStatusRepository(feed: _feed()),
+    'dp_status_page_error': () => ChatListScreen(
+          repository: FakeRepository(chats: <ChatSummary>[directChat()], me: _me),
+          auth: AuthService(),
           me: _me,
+          statusRepository: FakeStatusRepository()..loadError = StateError('offline'),
         ),
+    // **متشال بقصد (٢٠٢٦-٠١-٠١):** `dp_status` · `dp_status_empty` ·
+    // `dp_status_error` كانوا بيصوّروا `StatusTray`، والمكوّن ده **مش
+    // مركّب في التطبيق** (قرار `qa_list_nav_test` N4: `trayCount = 0` في
+    // `chat_list_screen.dart`). لقطة بتولّد مكوّن مش موجود في التطبيق
+    // بتحمي تصميم مش شغّال، وبتوهم إن الشاشة دي متغطية.
+    // **فراغ معروف:** المدخل الحقيقي للحالات هو `StatusPage` (تاب
+    // «التحديثات») وهو **مش في خريطة اللقطات** — يعني الحالات مبقاش ليها
+    // تغطية بصرية بعد الشيل. مسجّل، مش مخفي.
     'dp_permissions': () => PermissionsScreen(
           service: PermissionService(gateway: _NoPlatformGateway()),
         ),
@@ -423,9 +463,19 @@ void main() {
 
   const sizes = <String, Size>{
     '320': Size(320, 640),
+    // 360dp: أكتر مقاس شائع على أندرويد، وجهاز عبدالله (Infinix HOT 60
+    // Pro) غالبًا عليه. 320 أصغر منه بكتير فالتخطيط الفعلي مش بيتقاس.
+    '360': Size(360, 800),
     '412': Size(412, 915),
     '820': Size(820, 1180),
   };
+
+  /// بيختار تاب «التحديثات» في شريط التنقّل السفلي قبل الالتقاط — اللقطة
+  /// لازم تكون للشاشة اللي المستخدم بيشوفها، مش لجسم الصفحة لوحده.
+  Future<void> openUpdatesTab(WidgetTester tester) async {
+    await tester.tap(find.text('التحديثات').first);
+    await tester.pumpAndSettle();
+  }
 
   Future<void> shoot(
     WidgetTester tester,
@@ -433,6 +483,7 @@ void main() {
     required bool dark,
     required Size size,
     required Widget Function() build,
+    Future<void> Function(WidgetTester)? after,
     double scale = 1.0,
   }) async {
     tester.view.physicalSize = size;
@@ -444,6 +495,20 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(_app(dark: dark, home: build()));
+    await tester.pumpAndSettle();
+    // خطوة تفاعل اختيارية قبل الالتقاط (زي اختيار تاب في شريط التنقّل).
+    if (after != null) {
+      await after(tester);
+      await tester.pumpAndSettle();
+    }
+    // **الشغل الـasync الحقيقي مش بيخلص جوه `pump`**: الاختبار شغال في
+    // FakeAsync، وقراءة `AssetManifest` (حزمة الملصقات المدمجة
+    // `BuiltinStickers.available()`، سطر 390 في sticker_picker_sheet)
+    // محتاجة زمن حقيقي. من غير السطر ده، `dp_stickers` كانت بتلتقط قبل ما
+    // الحزمة توصل → بانل فاضي (اتشافت في التوليد 53176939824).
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
     await tester.pumpAndSettle();
     // شاشة المساعدة بتعمل مهلة 5 ثواني على قراءة الأذونات، وبتفضل معلّقة
     // في الاختبار (مفيش منصة بترد) — بنستناها تخلص بدل ما الاختبار يقع.
@@ -466,6 +531,9 @@ void main() {
           dark: false,
           size: size.value,
           build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
         );
       });
     }
@@ -476,6 +544,9 @@ void main() {
         dark: true,
         size: const Size(412, 915),
         build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
       );
     });
     testWidgets('${entry.key} 412 scale13', skip: !_fontsReady, (tester) async {
@@ -485,6 +556,9 @@ void main() {
         dark: false,
         size: const Size(412, 915),
         build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
         scale: 1.3,
       );
     });
@@ -495,6 +569,9 @@ void main() {
         dark: false,
         size: const Size(320, 640),
         build: entry.value,
+          after: entry.key.startsWith('dp_status_page')
+              ? openUpdatesTab
+              : null,
         scale: 1.3,
       );
     });

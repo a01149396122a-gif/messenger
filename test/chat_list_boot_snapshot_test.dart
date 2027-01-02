@@ -65,8 +65,12 @@ void main() {
     );
 
     expect(repo.calls, contains('bootSnapshot'));
-    expect(repo.calls.where((c) => c.startsWith('loadChats')), isEmpty,
-        reason: 'القايمة جت من الـsnapshot، مفيش نداء تاني');
+    // مفيش تحميل كامل تاني بعد اللقطة. الطلب الوحيد هو صفحة تكملة من آخر
+    // اللقطة: اللقطة سقفها مش سقف الحساب، فمينفعش نحكم منها إن خلصنا.
+    // (حساب فيه ٣ محادثات: الصفحة بترجع فاضية والترقيم بيقفل.)
+    expect(repo.calls.where((c) => c.startsWith('loadChats')),
+        <String>['loadChats:3'],
+        reason: 'صفحة تكملة واحدة من آخر اللقطة، مش تحميل كامل');
     for (var i = 1; i <= 3; i++) {
       expect(find.text('فريق $i'), findsOneWidget);
     }

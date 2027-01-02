@@ -117,7 +117,20 @@ android {
     packaging {
         jniLibs {
             // armeabi-v7a كمان: البيلد بقى arm64 بس، والـ32-بت كانت بتتثبت وتكرش.
-            excludes += listOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
+            //
+            // `includeX86`: بيتبني من CI للمحاكي. لازم يكون **خاصية Gradle**
+            // مش تعديل نصي على الملف من الـworkflow: الـworkflow كان بيعمل
+            // `str.replace` على نص مش موجود بالحرف (السطر ده بقى فيه
+            // armeabi-v7a)، فالاستبدال كان بيسكت من غير أثر — والـAPK بتاع
+            // المحاكي كان بيطلع **من غير libflutter.so خالص**، والتطبيق
+            // بيكرش قبل ما يفتح. كل فشل e2e كنا بنطارده كان ده.
+            val keepX86 = (project.findProperty("includeX86") as String?)
+                ?.toBoolean() == true
+            excludes += if (keepX86) {
+                listOf("lib/x86/**", "lib/armeabi-v7a/**")
+            } else {
+                listOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
+            }
         }
     }
 

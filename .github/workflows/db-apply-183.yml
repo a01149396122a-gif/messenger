@@ -1,0 +1,114 @@
+name: DB patch 183 (delivery on push, via trigger)
+
+# تطبيق patch_183 وطباعة مخطط الجداول اللي بيعتمد عليها.
+#
+# ليه workflow؟ مفيش اتصال قاعدة بيانات من بيئة الشغل، والسيكرت
+# `SUPABASE_DB_URL` موجود في سيكرتس الريبو بس. نفس طريقة patch_180.
+#
+# الخطوة الأولى **قراءة بس**: بتطبع أعمدة notification_outbox وchat_members
+# وmessages والـtriggers الموجودة، عشان الباتش يتكتب على أسماء حقيقية مش
+# متخمّنة. الخطوة التانية بتطبّق الملف لو موجود.
+#
+# بعد ما البند يتقفل، الملف ده بيتشال.
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+  # إضافة مش تغيير: الـPR لسه بيطبّق patch_183 زي ما هو. الـdispatch بيسمح
+  # بتطبيق ملف ترحيل تاني من غير ما نضيف workflow جديد شايل سرّ القاعدة.
+  # المدخل لازم يبقى مسار جوه `supabase/` (التحقق في الخطوة نفسها).
+  workflow_dispatch:
+    inputs:
+      patch_file:
+        description: 'مسار ملف الترحيل جوه supabase/ — فاضي = patch_183'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  apply-and-verify:
+    # dispatch مفيش فيه head_ref (بيبقى فاضي)، فالشرط القديم كان بيمنع أي
+    # تشغيل يدوي. الـPR لسه محصور على الفرع.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'audit/prod-readiness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SUPABASE_DB_URL مطلوب
+        if: env.DB_URL == ''
+        run: |
+          echo "::error::SUPABASE_DB_URL is not configured — this check did NOT run."
+          exit 1
+
+      - name: مخطط الجداول (قراءة بس)
+        run: |
+          set -euo pipefail
+          for t in notification_outbox chat_members messages; do
+            echo "=== $t ==="
+            psql "$DB_URL" -Atc "select column_name || ' ' || data_type || coalesce(' default '||column_default,'') from information_schema.columns where table_schema='public' and table_name='$t' order by ordinal_position;"
+          done
+          echo "=== triggers on notification_outbox ==="
+          psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"
+
+      - name: اختيار ملف الترحيل
+        run: |
+          set -euo pipefail
+          PATCH="${{ inputs.patch_file }}"
+          if [ -z "$PATCH" ]; then PATCH="supabase/patch_183_delivery_on_outbox.sql"; fi
+          case "$PATCH" in
+            supabase/*) : ;;
+            *) echo "::error::patch_file لازم يبقى جوه supabase/ — وصل: $PATCH"; exit 1 ;;
+          esac
+          case "$PATCH" in
+            *..*) echo "::error::patch_file فيه .. — مرفوض: $PATCH"; exit 1 ;;
+          esac
+          case "$PATCH" in
+            *.sql) : ;;
+            *) echo "::error::patch_file لازم يكون .sql — وصل: $PATCH"; exit 1 ;;
+          esac
+          if [ ! -f "$PATCH" ]; then
+            echo "::error::الملف مش موجود في الشجرة: $PATCH"
+            exit 1
+          fi
+          echo "PATCH=$PATCH" >> "$GITHUB_ENV"
+          echo "الملف: $PATCH"
+
+      # شبكة أمان: تعريف الـview قبل أي تغيير عليه، محفوظ كـartifact.
+      - name: تعريف chat_list قبل التعديل (لو الترحيل بيمسّه)
+        if: contains(env.PATCH, 'chat_list')
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -Atc "select pg_get_viewdef('public.chat_list', true);" > "$RUNNER_TEMP/chat_list_viewdef_before.sql"
+          wc -l "$RUNNER_TEMP/chat_list_viewdef_before.sql"
+          psql "$DB_URL" -Atc "select count(*) from public.chat_list;" | tee "$RUNNER_TEMP/chat_list_count_before.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: contains(env.PATCH, 'chat_list')
+        with:
+          name: chat_list-before
+          path: |
+            ${{ runner.temp }}/chat_list_viewdef_before.sql
+            ${{ runner.temp }}/chat_list_count_before.txt
+          retention-days: 14
+
+      - name: تطبيق الترحيل
+        run: |
+          set -euo pipefail
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$PATCH"
+          echo "--- اتنفّذ: $PATCH ---"
+
+      - name: تحقق بعد التعديل
+        if: contains(env.PATCH, 'chat_list')
+        run: |
+          set -euo pipefail
+          echo "--- عدد الصفوف بعد ---"
+          psql "$DB_URL" -Atc "select count(*) from public.chat_list;"
+          echo "--- قبل ---"
+          cat "$RUNNER_TEMP/chat_list_count_before.txt"
+          echo "--- last_delivered_seq موجود في json الأعضاء؟ ---"
+          psql "$DB_URL" -Atc "select count(*) from public.chat_list where (members->0)::text like '%last_delivered_seq%';"
+          echo "--- triggers على notification_outbox (زي ما كانت) ---"
+          psql "$DB_URL" -Atc "select tgname from pg_trigger where tgrelid='public.notification_outbox'::regclass and not tgisinternal;"

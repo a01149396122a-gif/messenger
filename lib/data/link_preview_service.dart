@@ -192,19 +192,26 @@ class LinkPreviewService {
   }
 
   /// الكاش على السيرفر أولًا — أوفر من نداء الدالة.
+  ///
+  /// القراءة بتمر على RPC `get_link_preview` (صف واحد) مش على الجدول
+  /// مباشرة: بعد patch_189 الجدول مقفول على العميل. وبنبعت **اللينك** مش
+  /// البصمة — التطبيع وحساب الـhash بقوا في القاعدة (patch_191) عشان يبقى
+  /// في نسخة واحدة بس، ومش نسختين لازم يفضلوا متطابقين للأبد.
   Future<LinkPreview?> _fromServerCache(SupabaseClient db, String url) async {
     try {
-      final row = await db
-          .from('link_previews')
-          .select('url, title, description, image, site_name, fetched_at')
-          .eq('url_hash', linkHash(url))
-          .maybeSingle();
-      if (row == null) return null;
+      final result = await db.rpc(
+        'get_link_preview',
+        params: <String, dynamic>{'p_url': url},
+      );
+      final Object? first =
+          (result is List && result.isNotEmpty) ? result.first : null;
+      if (first is! Map) return null;
+      final row = Map<String, dynamic>.from(first);
       final fetchedAt = DateTime.tryParse(row['fetched_at'] as String? ?? '');
       if (fetchedAt == null) return null;
       final age = DateTime.now().toUtc().difference(fetchedAt.toUtc());
       if (age > cacheTtl) return null;
-      return LinkPreview.fromRow(Map<String, dynamic>.from(row));
+      return LinkPreview.fromRow(row);
     } catch (_) {
       return null;
     }

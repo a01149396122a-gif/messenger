@@ -8,7 +8,7 @@ PostgrestException _err(String message) =>
 void main() {
   group('رسايل أخطاء المجموعة بالعربي', () {
     test('admins only', () {
-      expect(groupActionErrorText(_err('admins only')), 'الأدمن بس اللي يقدر يعمل ده.');
+      expect(groupActionErrorText(_err('admins only')), 'المشرفين بس اللي يقدروا يعملوا ده.');
     });
 
     test('groups only', () {
@@ -25,7 +25,7 @@ void main() {
     test('only an owner can remove an admin', () {
       expect(
         groupActionErrorText(_err('only an owner can remove an admin')),
-        'المالك بس اللي يشيل أدمن.',
+        'المالك بس اللي يشيل مشرف.',
       );
     });
 
@@ -50,6 +50,16 @@ void main() {
       final text = groupActionErrorText(_err('some new server error'));
       expect(text, isNot('some new server error'));
       expect(text, contains('جرّب تاني'));
+    });
+
+    // «السيرفر رجّع من غير خطأ بس الحالة ما اتغيّرتش» — العيب اللي كان
+    // بيخلي الشاشة تقول «تم» لعملية السيرفر رفضها.
+    test('عملية ما اتنفّذتش ليها نصها هي، مش النص العام', () {
+      expect(
+        groupActionErrorText(const MemberActionNotApplied()),
+        memberActionNotAppliedMessage,
+      );
+      expect(memberActionNotAppliedMessage, contains('ما نفّذش'));
     });
 
     test('خطأ مش من السيرفر بيرجع نص عربي عام مش فراغ', () {

@@ -95,6 +95,15 @@ class MediaCache {
   /// سبب آخر فشل لمسار، أو null لو آخر محاولة نجحت.
   String? lastFailureFor(String path) => _failures[path];
 
+  /// تسجيل سبب فشل جاي من برّه الكاش (زي فشل اللينك الموقّع على الويب).
+  ///
+  /// من غيرها كل فشل مش من مسار التنزيل كان بيتقرا «مجهول» في الفقاعة،
+  /// وأهم حالة ضايعة: 401 `not_signed_in` = الجلسة خلصت.
+  void recordFailure(String path, String reason) => _recordFailure(path, reason);
+
+  /// مسح السبب المسجّل — «حاول تاني» لازم يمسحه، وإلا الفقاعة تفضل مكسورة.
+  void clearFailure(String path) => _failures.remove(path);
+
   static String _reasonOf(Object error) {
     if (error is MediaReadFailure) return error.reason;
     final text = error.toString();
@@ -308,6 +317,21 @@ class MediaCache {
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
     return _fetch(path, bucketId);
+  }
+
+  /// نفس [get] بس بيرجّع البايتات جاهزة.
+  ///
+  /// الإشعارات بتحتاج bytes مش مسار ملف، و`notification_service` لازم يفضل
+  /// ويب-آمن (مفيش `dart:io` فيه)، فالتعامل مع الملف بيتقفل هنا.
+  Future<Uint8List?> bytesFor(String path, {String? bucketId}) async {
+    final File? file = await get(path, bucketId: bucketId);
+    if (file == null) return null;
+    try {
+      final Uint8List bytes = await file.readAsBytes();
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// التنزيل نفسه (من غير بحث): بحث واحد قبلها كفاية.

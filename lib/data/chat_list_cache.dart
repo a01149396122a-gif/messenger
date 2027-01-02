@@ -55,6 +55,10 @@ class ChatListCache {
         ..write(':')
         ..write(chat.lastMessageType ?? '')
         ..write(':')
+        // آخر مرسل: العلامة ✓/✓✓ بتتحسب منه، فتغيّره لوحده لازم يكتب الكاش
+        // من جديد — وإلا الصف بيفضل بعلامة قديمة لحد ما حقل تاني يتغيّر.
+        ..write(chat.lastSenderId ?? '')
+        ..write(':')
         ..write(chat.photoUrl ?? '')
         ..write(':')
         ..write(chat.sendPermission ?? '')
@@ -78,6 +82,32 @@ class ChatListCache {
       debugSaves++;
     } catch (_) {
       // الكاش رفاهية: فشل الكتابة مش بيمنع القايمة
+    }
+  }
+
+  /// تحديث محادثة واحدة في الكاش بعد تغيير دور أو مالك.
+  ///
+  /// الكاش كان بيفضل بأدوار قديمة بعد أي تغيير: أول فتح لمعلومات المجموعة
+  /// بيعرض النسخة المخزّنة، وبعدها نسخة السيرفر. لو مالك سلّم الملكية،
+  /// النسخة القديمة (هو مالك) والجديدة (التاني مالك) ممكن يتعرضوا مع بعض
+  /// — وده اللي بيتشاف كأن فيه مالكين اتنين.
+  ///
+  /// بيتنادى من كل مكان بيغيّر دور أو مالك أو يشيل عضو — مش من التسليم بس.
+  Future<void> upsert(String uid, ChatSummary chat) async {
+    try {
+      // `load` بيرجّع قايمة ثابتة (const) لما الكاش فاضي، فالتعديل عليها
+      // بيرمي — لازم نسخة قابلة للتعديل.
+      final List<ChatSummary> list = List<ChatSummary>.of(await load(uid));
+      final int index = list.indexWhere((ChatSummary c) => c.id == chat.id);
+      if (index >= 0) {
+        list[index] = chat;
+      } else {
+        list.insert(0, chat);
+      }
+      _lastSignature.remove(uid);
+      await save(uid, list);
+    } catch (_) {
+      // الكاش رفاهية: فشل التحديث مش بيمنع العملية نفسها
     }
   }
 

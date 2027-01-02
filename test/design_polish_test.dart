@@ -93,6 +93,7 @@ void main() {
         for (var i = 0; i < lines.length; i++) {
           final line = lines[i];
           if (line.trimLeft().startsWith('//')) continue;
+          if (_exemptWithReason(line)) continue;
           if (line.contains('BackdropFilter(')) {
             offenders.add('${entity.path}:${i + 1} — BackdropFilter');
           }
@@ -105,4 +106,16 @@ void main() {
           reason: 'ممنوعات الحركة:\n${offenders.join('\n')}');
     });
   });
+}
+
+/// استثناء بسبب مكتوب على نفس السطر: `// design-polish: ok (السبب)`.
+///
+/// السبب لازم يكون مكتوب فعلًا (١٢ حرف على الأقل) — «ok» لوحدها أو سبب
+/// فاضي مش استثناء، والسطر بيفضل مخالف.
+final RegExp _exemptRe = RegExp(r'//\s*design-polish:\s*ok\s*\((.+)\)\s*$');
+
+bool _exemptWithReason(String line) {
+  final Match? m = _exemptRe.firstMatch(line);
+  if (m == null) return false;
+  return m.group(1)!.trim().length >= 12;
 }

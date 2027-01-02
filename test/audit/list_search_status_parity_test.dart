@@ -285,11 +285,12 @@ void main() {
       await tester.tap(hint.first);
       await tester.pumpAndSettle();
     }
-    // البحث بقى في قائمة ⋮ («بحث في المحادثة»)، مش أيقونة في الهيدر:
-    // أيقونة الهيدر اتشالت وأصبح الشريط هو نفس البحث في القائمة.
+    // البحث بقى في قائمة ⋮ ببند اسمه «بحث»، مش أيقونة في الهيدر. التست
+    // كان بيدوّر على «بحث في المحادثة» — اسم قديم مش موجود في الكود،
+    // فكان بيفشل عند الفتح قبل ما يوصل للفلتر أو للأسهم.
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بحث في المحادثة'));
+    await tester.tap(find.byKey(const ValueKey<String>('chat_menu_search')));
     await tester.pumpAndSettle();
     expect(find.byType(ChatSearchBar), findsOneWidget,
         reason: 'وضع البحث مافتحش');

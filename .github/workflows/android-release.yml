@@ -5,11 +5,42 @@ name: Android release APK
 # JDK 17 + SDK، فده المسار المضمون لـAPK.
 on:
   workflow_dispatch:
+    inputs:
+      skip_e2e:
+        description: 'تجاوز سيناريو e2e (لازم معاه سبب مكتوب)'
+        type: boolean
+        default: false
+      skip_reason:
+        description: 'سبب التجاوز — بيتطبع في اللوج'
+        type: string
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
 
 jobs:
+  # ============================================================
+  # سيناريو حقيقي على محاكي قبل أي APK.
+  #
+  # قبل كده كان ممكن ننشر APK من كوميت عمره ما شغّل التطبيق مرة واحدة على
+  # جهاز. البوابة اللي تحت بتسأل «فيه رن test ناجح؟» — ومفيش فيها أي
+  # سؤال عن إن التطبيق بيفتح أصلًا. الوظيفة دي بتقفل الفتحة: نفس الـSHA،
+  # نفس البناء، وسيناريو على محاكي لازم يعدّي.
+  #
+  # السيناريو بيتنادى على الكوميت اللي بيتنشر بالظبط (مش ref من
+  # e2e/run.json) — عشان اللي يتفحص هو اللي ينشر.
+  # ============================================================
+  e2e:
+    # التجاوز مقفول افتراضيًا: بيتطلب صراحة من workflow_dispatch، وبيتفعّل
+    # **بس** لو فيه سبب مكتوب. من غير سبب، الشرط بيرجع true والـe2e بيشتغل
+    # عادي — يعني مفيش تجاوز صامت بأي حال.
+    if: ${{ !(inputs.skip_e2e && inputs.skip_reason != '') }}
+    uses: ./.github/workflows/android-e2e.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.sha }}
+
   # ============================================================
   # البوابة اللي كانت ناقصة: `v*` كان بيبني وينشر APK من أي كوميت، من غير
   # ما حد يتأكد إن الكوميت ده اتفحص أصلًا. الشرط مش فرع معيّن — الشرط إن
@@ -20,6 +51,10 @@ jobs:
   # لحد ما حد يشغّل test.yml عليه بـworkflow_dispatch وينجح.
   # ============================================================
   preflight:
+    needs: e2e
+    # لو الـe2e اتجاوز، الجوب ده بيشتغل برضه — البوابة الحقيقية (test.yml
+    # أخضر على نفس الكوميت) لازم تتفحص مهما حصل.
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -50,12 +85,35 @@ jobs:
             exit 1
           fi
   apk:
-    needs: preflight
+    needs: [e2e, preflight]
+    if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      # رقم النسخة مصدره الوحيد `version:` في pubspec.yaml، والتاج لازم يقول
+      # نفس الرقم. التاج كان بيتعمل بإيد والرقم بيتنسى: التاج وصل v0.3.349
+      # والتطبيق فضل بيقول 0.3.150+346، فكل بناء من ٣٤٧ لـ٣٤٩ بيقول نفس رقم
+      # البناء القديم — والتحديث بيتقارن برقم البناء، يعني التطبيق مش قادر
+      # يفرّق بينهم. الشكل المقبول: v<نسخة>.<بناء>، ومسموح لاحقة بعده
+      # (v0.3.150.344-preview).
+      - name: التاج مطابق لرقم النسخة في pubspec
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          V="$(sed -n 's/^version: *//p' pubspec.yaml | head -1)"
+          VER="${V%%+*}"
+          BUILD="${V##*+}"
+          TAG="${GITHUB_REF_NAME}"
+          echo "pubspec: ${VER}+${BUILD} — التاج: ${TAG}"
+          if [ "$TAG" != "v${VER}.${BUILD}" ] \
+            && [ "${TAG#"v${VER}.${BUILD}-"}" = "$TAG" ]; then
+            echo "::error::التاج ${TAG} مش مطابق لـpubspec (${VER}+${BUILD}). ارفع الرقم في pubspec.yaml الأول، وبعدين اعمل تاج بالشكل v${VER}.${BUILD}."
+            exit 1
+          fi
+          echo "التاج مطابق لـpubspec."
 
       - uses: actions/setup-java@v4
         with:
@@ -64,7 +122,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: stable
 
       # مفاتيح التوقيع مش في الريبو (شوف SECURITY.md): بتتجاب من secrets
@@ -102,6 +160,10 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - run: flutter pub get
+      # نفس بوابة المحلل اللي في test.yml وbuild-apk: بازلاين مسجّل في
+      # scripts/analyze_baseline.json، وأي زيادة أو error = فشل.
+      - name: analyze (بوابة)
+        run: python3 scripts/analyze_gate.py
       - run: flutter build apk --release
 
       - name: Rename APK to app-release-<version>.apk

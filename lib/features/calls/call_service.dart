@@ -1,3 +1,4 @@
+import 'package:audio_session/audio_session.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,8 @@ import 'call_network.dart';
 import 'call_ringer.dart';
 import 'call_repository.dart';
 import '../../data/crash_reporting.dart';
+import '../../data/peer_name_cache.dart';
+import '../../data/session_expiry.dart';
 import '../../data/user_realtime.dart';
 import '../../data/wall_clock.dart';
 import '../../data/page_visibility_io.dart'
@@ -176,6 +179,21 @@ bool ringRowStale(
   Duration limit = staleRingLimit,
 }) =>
     now.difference(startedAt) > limit;
+
+/// لازم إشعار نظام للمكالمة الواردة اللي جت من الريل تايم؟
+///
+/// العيب اللي الدالة دي بتقفله: مسار الريل تايم كان بيعرض الشاشة اللي جوه
+/// التطبيق بس. والتطبيق في الخلفية، الشاشة دي مش حد شايفها — والسؤال على
+/// الجدول موقوف في الخلفية (ده مقصود، توفير بطارية)، فالمكالمة كانت بتضيع
+/// من غير أي إشعار. إشعار النظام (CallKit) كان بيتعرض من مسار البوش وحده.
+///
+/// [alreadyShownFor] بيمنع رنتين لنفس المكالمة لو البوش سبق وعرضها.
+bool shouldShowSystemRing({
+  required bool foreground,
+  required String callId,
+  String? alreadyShownFor,
+}) =>
+    !foreground && callId.isNotEmpty && callId != alreadyShownFor;
 
 /// نافذة القراءة السريعة لجدول المكالمات (بعد إعادة اتصال) لسه شغالة؟
 bool fastPollActive(DateTime? until, DateTime now) =>
@@ -572,6 +590,12 @@ class CallService {
     _states.add(next);
   }
 
+  /// خطّاف اختبار: بيتنادى بعد ما الاتصال والستريمات يتقفلوا في
+  /// [_releasePeer]، عشان التست يثبت إن مسار الإغلاق اتنفّذ من غير بلجن
+  /// WebRTC (اللي مش بيتولد في بيئة تست).
+  @visibleForTesting
+  void Function()? debugOnMediaReleased;
+
   /// مايك المتصل فشل بعد ما الرنين اتبعت (الجلسة لسه قايمة).
   bool get mediaFailed => _mediaFailed;
 
@@ -601,6 +625,9 @@ class CallService {
   Timer? _bootWatchTimer;
   String? _lastRungId;
   bool _foreground = true;
+
+  /// آخر مكالمة عملنا لها إشعار نظام من مسار الريل تايم (منع التكرار).
+  String? _systemRungId;
 
   /// قبول/رفض جاي من شاشة النظام قبل ما الجلسة تكون جاهزة (التطبيق كان
   /// مقفول). بيتنفّذ أول ما الاشتراك يبدأ، وإلا القبول بيضيع والمتصل يفضل
@@ -722,6 +749,9 @@ class CallService {
     // بيبعت الحدث لاشتراك واحد بس: الاشتراك التاني بيفضل من غير أحداث
     // خالص، والمكالمة الواردة مكانتش توصل للمستقبل أبدًا.
     _incomingSub = UserRealtime.instance.calls.listen(_onUserCallEvent);
+    // كاش الأسماء يتقرا قبل أول مكالمة واردة: لو اتقرا بعد كده، أول مكالمة
+    // بتدفع نفس الثمن (~٥٠٠ مللي) اللي الكاش موجود عشان يمنعه.
+    unawaited(PeerNameCache.instance.load());
     _startIncomingWatchAfterBoot();
     // التطبيق كان مقفول ومكالمة رنّت وخلصت: شاشة النظام بتبقى فاضلة معلّقة.
     unawaited(reconcileCallkitScreens());
@@ -801,6 +831,9 @@ class CallService {
     // مكانش بيمنع السؤال والتاب في الخلفية (اتقاس ١٥ طلب على
     // `call_sessions` في ٦٢ ثانية).
     if (!_foreground || pageHidden) return;
+    // جلسة ميتة: مفيش فايدة نسأل `call_sessions` بتوكن مرفوض — كان
+    // بيسأل كل ٤ ثواني وكل مرة 401. الاستئناف بيبقى بعد الدخول من جديد.
+    if (SessionExpiry.isDead) return;
     // القراءة البطيئة (٣٠ ثانية) متقفولة افتراضيًا لحد ما اختبار
     // «المكالمة بترن بعد قطع الشبكة» يعدّي على المحاكي. تفويت مكالمة
     // واردة أسوأ عطل في التطبيق، فالتغيير ده ما ينزلش قبل إثبات.
@@ -940,10 +973,21 @@ class CallService {
   }
 
   Future<void> stopListening() async {
-    _bootWatchTimer?.cancel();
-    _bootWatchTimer = null;
-    _incomingTimer?.cancel();
-    _incomingTimer = null;
+    // مكالمة شغالة وقت الخروج من الحساب: المايك والاتصال لازم يتقفلوا.
+    //
+    // قبل كده الدالة دي كانت بتقفل الاشتراكات بس، والمستخدم اللي بيعمل خروج
+    // وهو في مكالمة كان بيسيب المايك مفتوح والاتصال شغال لحد ما العملية
+    // تتقفل — والشاشة اتشالت من غير ما حد يقفل حاجة.
+    final bool hadCall = _state.phase != CallPhase.idle &&
+        _state.phase != CallPhase.ended;
+    _cancelCallTimers();
+    await _releasePeer();
+    if (hadCall) {
+      _setState(const CallUiState(phase: CallPhase.ended, note: 'انتهت المكالمة'));
+    }
+    _call = null;
+    _reset();
+    _cancelListeningTimers();
     await _incomingSub?.cancel();
     _incomingSub = null;
     await _reconnectSub?.cancel();
@@ -1118,7 +1162,7 @@ class CallService {
       // النص زي ما هو، وبنسيب «جرّب تاني» و«ابعت رسالة صوتية» بره — الاتنين
       // هيترفضوا بنفس السبب.
       final blocked = isBlockedCallError(error);
-      if (blocked) _notify(blockedCallText);
+      if (blocked) _notify(callUnavailableText);
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
@@ -1281,6 +1325,13 @@ class CallService {
   /// نفسها مرفوضة في الاتجاهين.
   static const String blockedCallText = 'مش مسموح تعمل مكالمة مع المستخدم ده';
 
+  /// اللي بيتقال للمستخدم لما السيرفر يرفض المكالمة.
+  ///
+  /// محايد عن قصد: الرفض ممكن يكون لأن *هو* حظر *المتصل*، ومفيش طريقة
+  /// يعرفها العميل — وقول «محظور» كان بيكشف حظر حد. الصمت أسوأ من كلمة
+  /// محايدة، والكذب أسوأ من الاتنين.
+  static const String callUnavailableText = 'المكالمة مش متاحة دلوقتي، جرّب بعدين';
+
   /// رفض السيرفر للمكالمة بسبب الحظر. بنطابق النص العربي نفسه (مش الكود
   /// لوحده): 42501 بيطلع كمان من RLS وملوش نفس المعنى.
   static bool isBlockedCallError(Object error) {
@@ -1298,8 +1349,8 @@ class CallService {
   /// بيبان للمستخدم. الرسالة دي بتقول السبب الحقيقي من غير ما تكشف تفاصيل
   /// تقنية زيادة.
   static String startErrorMessage(Object error) {
-    // الأول: نص السيرفر واضح ومفهوم، وأي تحويل تاني هيبقى أسوأ منه.
-    if (isBlockedCallError(error)) return blockedCallText;
+    // الرفض بسبب الحظر: رسالة محايدة (شوف [callUnavailableText]).
+    if (isBlockedCallError(error)) return callUnavailableText;
     final text = error.toString().toLowerCase();
     if (text.contains('mic_timeout') || text.contains('timeout')) {
       return 'الميكروفون مش بيرد — اسمح له أو اقفل أي برنامج تاني بيستخدمه';
@@ -1389,6 +1440,22 @@ class CallService {
       // مستني أصلًا.
       if (call.isExpired) return;
       if (ringRowStale(call.startedAt, clock.now())) return;
+      // التطبيق في الخلفية: الشاشة اللي جوه التطبيق مش حد شايفها، ومفيش
+      // إشعار نظام من المسار ده — المكالمة كانت بتضيع. إشعار النظام هنا
+      // بنفس المسار اللي البوش بيستخدمه (شاشة القفل وأزرار القبول/الرفض).
+      if (shouldShowSystemRing(
+        foreground: _foreground,
+        callId: call.id,
+        alreadyShownFor: _systemRungId,
+      )) {
+        _systemRungId = call.id;
+        unawaited(CallKitService.instance.showIncoming(
+          callId: call.id,
+          chatId: call.chatId,
+          callerId: call.callerId,
+          callerName: PeerNameCache.instance.nameFor(call.callerId),
+        ));
+      }
       await handleIncoming(call);
     } catch (error) {
       debugPrint('[call] $error');
@@ -1465,12 +1532,18 @@ class CallService {
     _call = call;
     final me = _myUid;
     final peerId = me == null ? call.callerId : call.peerOf(me);
+    // الاسم من الكاش فورًا لو معانا: حدث المكالمة مش بيحمل اسم، والبروفايل
+    // بيرجع بعد رحلة شبكة (١٨٨–٥٨٠ مللي مقاسة). في النافذة دي الشاشة كانت
+    // بتقول «مكالمة صوتية» والإشعار «مكالمة جارية» والمستخدم مش عارف مين
+    // بيتصل. الكاش مش موجود = نفس السلوك القديم بالحرف، مفيش انتظار.
+    final String knownName =
+        peerName.trim().isNotEmpty ? peerName : PeerNameCache.instance.nameFor(peerId);
     _setState(CallUiState(
       phase: CallPhase.incoming,
       callId: call.id,
       chatId: call.chatId,
       peerId: peerId,
-      peerName: peerName,
+      peerName: knownName,
       note: 'مكالمة صوتية واردة',
     ));
     _diag = CallDiagnostics(
@@ -1479,7 +1552,9 @@ class CallService {
     );
     // اسم المتصل: الإشعار والبث مابيبعتوش اسم، فبنجيبه من البروفايل العام
     // (نفس مصدر أسماء الشات). من غيره الشاشة بتقول «مكالمة صوتية» وبس.
-    if (peerName.trim().isEmpty) {
+    // التحديث من البروفايل بيكمل في الحالة الاتنين: الكاش ممكن يكون قديم
+    // (الاسم اتغيّر)، والمكالمة مش مستنية الرد.
+    if (knownName.trim().isEmpty) {
       unawaited(_fillPeerName(peerId));
     }
     // مهلة الرنين قبل أي await: قبل كده كانت بتتسلّح بعد [_listenChat]، ولو
@@ -3243,20 +3318,7 @@ class CallService {
             status == 'missed' ||
             status == 'failed');
 
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    _ringTimer?.cancel();
-    _connectTimer?.cancel();
-    _turnEscalationTimer?.cancel();
-    _turnEscalationTimer = null;
-    _dropTimer?.cancel();
-    _durationTimer?.cancel();
-    _usageTimer?.cancel();
-    _usageTimer = null;
-    _mediaChoiceTimer?.cancel();
-    _mediaChoiceTimer = null;
+    _cancelCallTimers();
 
     // الشاشة الأول، والشبكة بعدها: لو الكتابة علّقت (شبكة واقعة) الشاشة
     // كانت تفضل على «بيرن…» وزرار الإلغاء مايعملش حاجة.
@@ -3453,6 +3515,16 @@ class CallService {
       debugPrint('[call] $error');
     }
     }
+    // جلسة الصوت ترجع لوضعها الطبيعي. من غير كده مسار الصوت بيفضل في وضع
+    // المكالمة (communication) بعد ما الشاشة تقفل، والمايك يبان شغال
+    // والتطبيقات التانية ما تقدرش تسجّل.
+    try {
+      final AudioSession session = await AudioSession.instance;
+      await session.setActive(false);
+    } catch (error) {
+      debugPrint('[call] $error');
+    }
+    debugOnMediaReleased?.call();
   }
 
   /// [taken] القناة اللي الإنهاء خدها معاه؛ من غيره بناخد الحالية.
@@ -3475,25 +3547,47 @@ class CallService {
     _emit(const CallUiState(phase: CallPhase.idle));
   }
 
-  void _reset() {
+  /// كل مؤقتات المكالمة الواحدة في مكان واحد.
+  ///
+  /// ليه؟ `_reset` كانت بتعدّد المؤقتات بإيديها ونسيت `_mediaChoiceTimer`،
+  /// فمؤقت اختيار المايك (٣٠ ثانية) كان بيفضل شغال بعد ما الشاشة تتفك
+  /// وتنادي `continueWithoutMic` على مكالمة خلصت. القايمة هنا هي المصدر
+  /// الوحيد: `test/call_media_release_test.dart` بيفشل لو اتضاف مؤقت
+  /// جديد ومااتحطش في واحدة من الدالتين.
+  void _cancelCallTimers() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _ringTimer?.cancel();
-    _connectTimer?.cancel();
-    _turnEscalationTimer?.cancel();
-    _dropTimer?.cancel();
-    _durationTimer?.cancel();
     _ringTimer = null;
+    _connectTimer?.cancel();
     _connectTimer = null;
+    _turnEscalationTimer?.cancel();
     _turnEscalationTimer = null;
+    _dropTimer?.cancel();
     _dropTimer = null;
+    _durationTimer?.cancel();
     _durationTimer = null;
     _iceFlush?.cancel();
     _iceFlush = null;
     _usageTimer?.cancel();
     _usageTimer = null;
+    _mediaChoiceTimer?.cancel();
+    _mediaChoiceTimer = null;
+  }
+
+  /// مؤقتات الاستماع للمكالمات الجاية: بتتقفل مع `stopListening` بس، مش مع
+  /// نهاية مكالمة (وإلا التطبيق ما بقاش يسمع مكالمات جاية بعد أول مكالمة).
+  void _cancelListeningTimers() {
+    _bootWatchTimer?.cancel();
+    _bootWatchTimer = null;
+    _incomingTimer?.cancel();
+    _incomingTimer = null;
+  }
+
+  void _reset() {
+    _cancelCallTimers();
     _lastRelayBytes = 0;
     _mediaFailed = false;
     _accepting = false;

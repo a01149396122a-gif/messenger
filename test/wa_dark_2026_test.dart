@@ -93,7 +93,7 @@ void main() {
     });
 
     test('شريحة التفاعل 29dp بحلقة 2.5dp', () {
-      // 76px قطر، 6px حلقة.
+      // 76px قطر، 6px حلقة على 1080 (= 29dp و2.5dp على 412dp).
       expect(ChatReactionChips.diameter, 29);
       expect(ChatReactionChips.ring, 2.5);
     });

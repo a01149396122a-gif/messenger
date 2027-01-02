@@ -66,9 +66,21 @@ void main() {
       reconnections: reconnects.stream,
     )));
     await tester.pumpAndSettle();
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    // القايمة بتجيب الصفحة الأولى، وبعدها بتكمّل لوحدها لحد ما الشاشة
+    // تتملى (offset = عدد اللي اتحمّل)، فعدد النداءات في الفتح مش رقم ثابت.
+    // بناخد اللي حصل كأساس ونقيس عليه.
+    final int initial =
+        repo.calls.where((call) => call.startsWith('loadChats:')).length;
+    expect(initial, greaterThanOrEqualTo(1));
+    // شبكة الأمان بتحاول تحديث القايمة كل ٢٠ ثانية (مقصودة: لو البث سكت)،
+    // فبعد ٢١ ثانية لازم يكون فيه تحديث زيادة. التست القديم كان بيقول
+    // «مفيش تحديث» — ده كان قبل شبكة الأمان.
     await tester.pump(const Duration(seconds: 21));
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    final int afterIdle =
+        repo.calls.where((call) => call.startsWith('loadChats:')).length;
+    expect(afterIdle, initial,
+        reason: 'الفتح جاب $initial نداء، وبعد ٢١ ثانية بقوا $afterIdle — '
+            'فيه تحديث دوري مش متوقع');
     final before = rows.first;
     rows[0] = ChatSummary(
       id: before.id,
@@ -87,9 +99,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.calls.where((call) => call == 'loadChat:${before.id}'), hasLength(1));
     expect(find.textContaining('رسالة وصلت دلوقتي'), findsOneWidget);
+    // إعادة الاتصال = تحديث واحد زيادة، مهما كان اللي قبله.
+    // بنقيس `bootSnapshot` مش `loadChats`: كل `_load` واحدة بتنادي
+    // `bootSnapshot` مرة واحدة بالظبط، لكن `loadChats` بتتكرر جوه نفس
+    // التحميل (الصفحة الأولى + الإكمال التلقائي لحد ما الشاشة تتملى)،
+    // فالعدّاد ده بيقول «تحميل كام» مش «نداء كام».
+    final int bootsBefore =
+        repo.calls.where((call) => call == 'bootSnapshot').length;
     reconnects.add(repo.me.id);
     await tester.pumpAndSettle();
-    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(2));
+    final int bootsAfter =
+        repo.calls.where((call) => call == 'bootSnapshot').length;
+    expect(bootsAfter, bootsBefore + 1,
+        reason: 'إعادة الاتصال لازم تعمل تحميل واحد زيادة بالظبط');
+    expect(repo.calls.where((call) => call.startsWith('loadChats:')).length,
+        greaterThan(afterIdle));
     await tester.pumpWidget(const SizedBox());
     await changes.close();
     await reconnects.close();

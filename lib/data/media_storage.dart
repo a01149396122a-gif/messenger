@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_failure.dart';
 import 'media_service.dart';
 import 'media_stalled.dart';
 import 'wall_clock.dart';
@@ -643,7 +644,243 @@ class B2MediaStorage implements MediaStorage {
     ).timeout(functionTimeout);
   }
 
-  Future<MediaUrl?> readUrl(String path) async {
+  // ===== تجميع طلبات اللينك في نداء واحد =====
+  //
+  // كل فقاعة ميديا كانت بتعمل نداء `media-read-url` لوحدها: فتحة محادثة
+  // فيها ٨ صور = ٨ نداءات، كل واحد من ٦٥٧ لـ٢٤٦٨ مللي (اتقاس على 341)،
+  // ~١٤.٨ ثانية شغل مجمّع. الطلبات دي بتوصل في نفس اللحظة (الفقاعات بتبني
+  // مع بعض)، فبنجمعها في نافذة قصيرة وبعدها نداء واحد بـ`paths`.
+  //
+  // **اللي بيتوفّر بالظبط:** المصادقة (`getUser`) وفحص `is_allowed` وفحص
+  // عضوية كل المحادثات — مرة واحدة للمجموعة بدل مرة لكل مسار. اللي لسه
+  // بيتنفّذ لكل مسار: `media_slot_for` (نداء قاعدة، مش شبكة خارجية) والتوقيع
+  // (`aws4fetch`، كريبتو محلي). التوفير الحقيقي هو ما بيتشال من رحلة الشبكة
+  // والـcold start بتاع الدالة، مش إن الشغل كله بقى واحد.
+  //
+  // الفشل معزول: مسار مالوش لينك في الرد (أو النداء المجمّع نفسه مش منشور
+  // على السيرفر) بيرجع للمسار الفردي بالحرف — نفس الأخطاء ونفس الرسائل
+  // اللي العميل متعوّد عليها.
+  static const Duration batchWindow = Duration(milliseconds: 25);
+  static const int batchMaxPaths = 20;
+
+  final Map<String, Completer<MediaUrl?>> _pendingUrls =
+      <String, Completer<MediaUrl?>>{};
+  Timer? _batchTimer;
+
+  /// خطّافات للاختبارات بس: بدل النداء المجمّع الحقيقي وبدل المسار الفردي.
+  /// الإنتاج مبيلمسهمش (بيفضلوا null).
+  @visibleForTesting
+  Future<Map<String, MediaUrl>> Function(List<String> paths)?
+      debugInvokeReadUrls;
+
+  @visibleForTesting
+  Future<MediaUrl?> Function(String path)? debugReadUrlSingle;
+
+  /// خطّاف النداء المجمّع الحقيقي (اللي بيرمي `MediaReadFailure` عند ٤٠١).
+  @visibleForTesting
+  Future<Map<String, MediaUrl>> Function(List<String> paths)?
+      debugInvokeReadUrlChunk;
+
+  /// طلبات اللينك الشغّالة دلوقتي، لكل مسار: من لحظة الطلب لحد ما الرد
+  /// يرجع. الدفعة نفسها بتاخد ٣٠٠–٢٠٠٠ مللي، والدفعة اللي بتتبعت بتفضّي
+  /// `_pendingUrls` فورًا — فأي طلب لنفس المسار في الوقت ده كان بيفتح
+  /// دفعة تانية. دوسة «حاول تاني» واحدة كانت بتطلّع ٤ طلبات لنفس الملف:
+  /// اتنين بشكل `paths` (دفعتين) واتنين بشكل `path` (سقوط للمسار الفردي
+  /// بعد فشل الدفعة).
+  final Map<String, Future<MediaUrl?>> _inFlightUrls =
+      <String, Future<MediaUrl?>>{};
+
+  /// فشل **مجموعة** (جلسة ميتة، أو الدالة ردّت بخطأ عام) لنفس المسار،
+  /// لنافذة قصيرة.
+  ///
+  /// **المشكلة اللي بيقفلها:** دوسة واحدة على «حاول تاني» كانت بتطلّع ٤
+  /// طلبات لنفس الملف: تحميل بيفشل، الفقاعة بتتبني من جديد (زرار التحميل
+  /// جوّها + `retryToken` من برّه) فتحميل تاني بيبدأ بعد ما الأول خلص.
+  /// `_inFlightUrls` بتلم المتزامن بس، فالمتتالي كان بيعدّي — وكل واحد
+  /// بيعمل نداء مجمّع، وبعده نداء فردي لكل مسار.
+  ///
+  /// النافذة على **فشل المجموعة** بس: ده فشل مش خاص بالمسار (جلسة أو
+  /// صلاحية)، فإعادة الطلب في نفس الثانية مش هتنجح، ومفيش داعي نضرب
+  /// السيرفر تاني. فشل مسار واحد أو `null` من غير سبب مالوش علاقة —
+  /// إعادة المحاولة الحقيقية (`_signedUrlWithRetry`) لازم تفضل شغالة.
+  static const Duration duplicateFailureWindow =
+      Duration(seconds: 1); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  final Map<String, ({DateTime at, MediaReadFailure error, StackTrace? stack})>
+      _recentFailures = <
+          String, ({DateTime at, MediaReadFailure error, StackTrace? stack})>{};
+
+  @override
+  Future<MediaUrl?> readUrl(String path) {
+    // المفتاح مقصوص زي ما السيرفر بيقصّ المسار قبل ما يقارن: مسار فيه
+    // مسافة زيادة كان بيبقى نداء تاني لنفس الملف.
+    final key = path.trim();
+    final running = _inFlightUrls[key];
+    if (running != null) return running;
+    final recent = _recentFailures[key];
+    if (recent != null &&
+        clock.now().difference(recent.at) < duplicateFailureWindow) {
+      return Future<MediaUrl?>.error(recent.error, recent.stack);
+    }
+    final future = _queueUrl(key);
+    _inFlightUrls[key] = future;
+    unawaited(future.then((MediaUrl? url) {
+      _recentFailures.remove(key);
+    }, onError: (Object error, StackTrace stack) {
+      if (error is! MediaReadFailure) return;
+      if (_recentFailures.length > 200) {
+        final DateTime cutoff =
+            clock.now().subtract(duplicateFailureWindow);
+        _recentFailures
+            .removeWhere((String _, dynamic value) => value.at.isBefore(cutoff));
+      }
+      _recentFailures[key] = (at: clock.now(), error: error, stack: stack);
+    }));
+    return future.whenComplete(() {
+      if (identical(_inFlightUrls[key], future)) _inFlightUrls.remove(key);
+    });
+  }
+
+  /// الطلب بيدخل نافذة التجميع (٢٥ مللي) وبعدها نداء واحد لكل الدفعة.
+  Future<MediaUrl?> _queueUrl(String key) {
+    final pending = _pendingUrls[key];
+    if (pending != null) return pending.future;
+    final completer = Completer<MediaUrl?>();
+    _pendingUrls[key] = completer;
+    _batchTimer ??= Timer(batchWindow, () {
+      _batchTimer = null;
+      unawaited(_flushUrlBatch());
+    });
+    return completer.future;
+  }
+
+  /// بتقفل **كل** Completer في الدفعة، مهما حصل: أي استثناء برّه مسار
+  /// المسار الفردي (فك رد، ساعة، أي حاجة) كان بيسيب الفقاعات بتلف للأبد
+  /// بدل ما تفشل وتقول حاجة.
+  Future<void> _flushUrlBatch() async {
+    final batch = Map<String, Completer<MediaUrl?>>.from(_pendingUrls);
+    _pendingUrls.clear();
+    if (batch.isEmpty) return;
+    var resolved = const <String, MediaUrl>{};
+    try {
+      resolved = await _invokeReadUrls(batch.keys.toList());
+    } catch (error, stack) {
+      // جلسة ميتة: كل مسار في الدفعة هيرجع نفس الـ401، فالسقوط للمسار
+      // الفردي كان بيضاعف الطلبات الفاشلة بدل ما يقول للمستخدم إن جلسته
+      // خلصت. الفشل بيتوزّع على كل الـCompleters عشان مفيش فقاعة تفضل
+      // معلّقة على «بتحمّل».
+      if (error is MediaReadFailure) {
+        // النداء المجمّع بيرمي `MediaReadFailure` لما الفشل يخص **كل**
+        // المسارات (جلسة ميتة، أو الدالة ردّت بخطأ عام). السقوط للمسار
+        // الفردي ساعتها بيضاعف الطلبات الفاشلة بدل ما يقول السبب.
+        for (final completer in batch.values) {
+          if (!completer.isCompleted) completer.completeError(error, stack);
+        }
+        return;
+      }
+      resolved = const <String, MediaUrl>{};
+    }
+    try {
+      for (final entry in batch.entries) {
+        final done = resolved[entry.key];
+        if (done != null) {
+          if (!entry.value.isCompleted) entry.value.complete(done);
+          continue;
+        }
+        unawaited(_resolveOne(entry.key, entry.value));
+      }
+    } catch (error, stack) {
+      // مستحيل تقريبًا، بس لو حصل: مفيش Completer بيفضل مفتوح.
+      for (final completer in batch.values) {
+        if (!completer.isCompleted) completer.completeError(error, stack);
+      }
+    }
+  }
+
+  Future<void> _resolveOne(String path, Completer<MediaUrl?> completer) async {
+    try {
+      final hook = debugReadUrlSingle;
+      final media = hook != null ? await hook(path) : await _readUrlSingle(path);
+      if (!completer.isCompleted) completer.complete(media);
+    } catch (error, stack) {
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    }
+  }
+
+  /// النداء المجمّع: لينك لكل مسار نجح. أي فشل (نسخة قديمة من الدالة،
+  /// شبكة، ٤٠١) بيرجّع خريطة فاضية وكل مسار يمشي لوحده.
+  Future<Map<String, MediaUrl>> _invokeReadUrls(List<String> paths) async {
+    final hook = debugInvokeReadUrls;
+    if (hook != null) return hook(paths);
+    final out = <String, MediaUrl>{};
+    for (var start = 0; start < paths.length; start += batchMaxPaths) {
+      final int end = start + batchMaxPaths < paths.length
+          ? start + batchMaxPaths
+          : paths.length;
+      out.addAll(await _invokeReadUrlChunk(paths.sublist(start, end)));
+    }
+    return out;
+  }
+
+  Future<Map<String, MediaUrl>> _invokeReadUrlChunk(List<String> chunk) async {
+    final hook = debugInvokeReadUrlChunk;
+    if (hook != null) return hook(chunk);
+    final body = <String, dynamic>{'paths': chunk};
+    FunctionResponse response;
+    try {
+      response = await _client.functions
+          .invoke('media-read-url', body: body)
+          .timeout(functionTimeout);
+      if (response.status == 401) {
+        // تجديد واحد قبل الحكم: توكن منتهي والعميل لسه ما جددّوش مش
+        // «جلسة ميتة».
+        Session? refreshed;
+        try {
+          refreshed = (await _client.auth.refreshSession()).session;
+        } catch (_) {
+          refreshed = null;
+        }
+        if (refreshed != null) {
+          response = await _client.functions
+              .invoke('media-read-url', body: body)
+              .timeout(functionTimeout);
+        }
+        if (response.status == 401) {
+          throw const MediaReadFailure('read_url_401_not_signed_in');
+        }
+      }
+    } on MediaReadFailure {
+      rethrow;
+    } catch (_) {
+      // شبكة أو الدالة مش منشورة: السقوط للمسار الفردي هو الصح هنا.
+      return const <String, MediaUrl>{};
+    }
+    if (response.status != 200) return const <String, MediaUrl>{};
+    final data = response.data;
+    if (data is Map && data['error'] is String) {
+      // رد ٢٠٠ ومعاه `error`: الفشل للمجموعة كلها (جلسة، صلاحية، خطأ
+      // عام). السقوط للمسار الفردي كان بيعمل طلب فاشل زيادة لكل مسار.
+      throw MediaReadFailure('read_url_${response.status}_${data['error']}');
+    }
+    if (data is! Map || data['results'] is! List) {
+      return const <String, MediaUrl>{};
+    }
+    final out = <String, MediaUrl>{};
+    for (final row in data['results'] as List) {
+      if (row is! Map) continue;
+      final path = row['path'];
+      final url = row['url'];
+      if (path is! String || url is! String || url.isEmpty) continue;
+      out[path] = MediaUrl.signed(
+        url: url,
+        provider: 'b2',
+        clock: clock,
+        lifetime: readUrlLifetime,
+      );
+    }
+    return out;
+  }
+
+  Future<MediaUrl?> _readUrlSingle(String path) async {
     FunctionResponse response;
     try {
       response = await _invokeReadUrl(path);
@@ -732,6 +969,10 @@ class FallbackMediaStorage implements MediaStorage {
   final MediaStorage _primary;
   final MediaStorage _legacy;
 
+  /// المسارات اللي جرّبنا عليها الباكت القديم. محاولة واحدة لكل مسار عشان
+  /// مايبقاش فيه لوب بين المصدرين على نفس الملف.
+  final Set<String> _legacyTried = <String>{};
+
   // التطبيق القديم كان بيحفظ <chatId>/<uid>/<name> من غير بادئة.
   // الدالة الجديدة بترفض الشكل ده قبل ما ترجع URL، فاقراه من الباكت القديم.
   bool _isLegacyChatPath(String path) =>
@@ -772,6 +1013,30 @@ class FallbackMediaStorage implements MediaStorage {
     } catch (_) {
       primaryError = const MediaReadFailure('read_url_unknown');
     }
+    // **الاحتياطي بيتجرّب على «مش موجود» بس.**
+    //
+    // قبل كده كان بيتجرّب على أي فشل: 401 (جلسة باطلة)، 403، مهلة، شبكة
+    // قطعت — كلهم كانوا بيضربوا طلب تاني على `storage/v1/object/sign/
+    // chat-media/...` بيرجّع 400 `NoSuchKey` دايمًا بعد التحويل لـB2.
+    // يعني طلبين وخطأين لسبب واحد، والخطأ التاني كان بيغطّي السبب الحقيقي.
+    //
+    // الباكت القديم ماله معنى غير للملفات اللي اترفعت قبل التحويل، ودول
+    // B2 بيرجّع لهم `no_such_key`/404. الحالات التانية ليها مساراتها
+    // (401 → `sessionExpired`، شبكة → إعادة محاولة) — والاحتياطي مش هيساعد
+    // فيها.
+    //
+    // **مؤقت بطبيعته:** الملف القديم بيتحمّل مرة وبيدخل الكاش. لما الملفات
+    // القديمة تتنقل أو تخلص، السطر ده (و`SupabaseMediaStorage`) يتشالوا.
+    if (primaryError != null &&
+        classifyMediaFailure(primaryError.reason) != MediaFailureKind.missing) {
+      throw primaryError;
+    }
+    // محاولة واحدة بس لكل مسار: لو الاحتياطي فشل كمان، خلاص — مفيش لوب.
+    if (!_legacyTried.add(path)) {
+      if (primaryError != null) throw primaryError;
+      return null;
+    }
+    if (_legacyTried.length > 500) _legacyTried.clear();
     // الدالة ممكن ترمي (شبكة، 4xx، CORS) — قبل كده الاستثناء كان بيوقف
     // السطر اللي بعده، فالمسار القديم ماكانش بيتجرّب خالص.
     final legacy = await _safe(() => _legacy.readUrl(path));
@@ -801,8 +1066,24 @@ class FallbackMediaStorage implements MediaStorage {
       // للمستخدم بس لو كل المحاولات فشلت.
       primaryError = error;
     } catch (_) {
-      // أي فشل تاني من المصدر الأساسي: بنكمّل للاحتياطي برضه.
+      // نفس قاعدة `readUrl`: أي خطأ مش معروف بيتسجّل بسبب عام، مش يتبلع.
+      primaryError = const MediaReadFailure('read_url_unknown');
     }
+    // **نفس قاعدة `readUrl`: الاحتياطي على «مش موجود» بس.**
+    //
+    // كان فيه هنا `catch` تاني بيفحص الشرط ده، بس `on MediaReadFailure`
+    // فوق بيمسك الحالة الأول فماكانش بيتنفّذ أبدًا: 401 (جلسة باطلة) كان
+    // بينزل يجرب سوبابيز ويرجّع بايتات لو لقى الملف هناك، بدل ما يطلع
+    // `sessionExpired` للمستخدم. الفحص دلوقتي بعد الـcatchين، فبيشتغل فعلًا.
+    if (primaryError != null &&
+        classifyMediaFailure(primaryError.reason) != MediaFailureKind.missing) {
+      throw primaryError;
+    }
+    if (!_legacyTried.add(path)) {
+      if (primaryError != null) throw primaryError;
+      return null;
+    }
+    if (_legacyTried.length > 500) _legacyTried.clear();
     final legacy = await _safe(() => _legacy.download(path));
     if (legacy != null) return legacy;
     if (primaryError != null) throw primaryError;

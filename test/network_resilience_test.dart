@@ -188,7 +188,12 @@ void main() {
     expect(repo.calls, contains('sendMessage:عادي'));
     final left = await Outbox.instance.all();
     expect(left.map((e) => e.clientMsgId), <String>['c-rejected']);
-    expect(left.first.rejections, 1);
+    // 42501 رفض نهائي: بيتعلّم `permanentError` من أول مرة بسبب مفهوم،
+    // ومابيعدّش محاولات (`outbox_flusher.dart`: markPermanent) — التست
+    // القديم كان بيستنى عدّاد رفض واحد و٣ محاولات قبل التعليم.
+    expect(left.first.permanentError, isNotNull,
+        reason: 'الرفض النهائي بيتعلّم من أول مرة');
+    expect(left.first.rejections, 0);
   });
 
   test('النص بيتبعت قبل الميديا: رفع كبير مش بيحبس رسالة وراه', () {

@@ -140,8 +140,7 @@ void main() {
     // صورة برضه، وكان بيخلّي التست يعدّي والملصق مش معروض.
     final Finder stickerImage = find.byWidgetPredicate((Widget w) =>
         w is Image &&
-        w.image is AssetImage &&
-        (w.image as AssetImage).assetName.contains('approve_01'));
+        (stickerAssetOf(w.image)?.assetName.contains('approve_01') ?? false));
     expect(stickerImage, findsOneWidget,
         reason: 'الملصق مااتعرضش — الصف عدّى على مسار الفقاعة الفاضية');
   });
@@ -168,4 +167,12 @@ void main() {
     expect(find.text('ملصق مش متاح'), findsOneWidget,
         reason: 'الأصل الناقص بيسيب مربع فاضي بدل ما يقول للمستخدم');
   });
+}
+
+/// الأصل جوه مزوّد الصورة: الملصق بيتفك بحجم الرسم، فالمزوّد بقى
+/// `ResizeImage` حوالين `AssetImage` بدل `AssetImage` مباشرة. بنفك الغلاف
+/// عشان التست يفضل بيقيس «الملصق ده معروض» مش شكل الـwidget.
+AssetImage? stickerAssetOf(ImageProvider provider) {
+  if (provider is ResizeImage) return stickerAssetOf(provider.imageProvider);
+  return provider is AssetImage ? provider : null;
 }

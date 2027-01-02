@@ -164,7 +164,7 @@ class _AdminBlockedPhonesScreenState extends State<AdminBlockedPhonesScreen> {
                     description: _error!,
                     isError: true,
                     actionLabel: 'حاول تاني',
-                    onAction: () => unawaited(_load()),
+                    onAction: () => _load(),
                   ))
             : items.isEmpty
                 ? const AppEmptyState(

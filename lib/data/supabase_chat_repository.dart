@@ -24,10 +24,13 @@ import 'wall_clock.dart';
 import '../domain/models/avatar_update.dart';
 import '../domain/models/business_profile.dart';
 import '../domain/models/chat_summary.dart';
+import 'account_state.dart';
+import 'session_expiry.dart';
 import 'contact_match_service.dart';
 import 'message_delivery.dart';
 import 'media_storage.dart' show activeMediaStorage;
 import 'message_sync_state.dart';
+import 'notification_service.dart';
 import 'sync_limits.dart';
 import '../domain/models/message.dart';
 import '../domain/models/poll.dart';
@@ -38,6 +41,7 @@ import 'status_privacy_signal.dart';
 import '../domain/models/profile_card.dart';
 import '../core/settings/app_settings_store.dart';
 import '../core/flags/feature_flags.dart';
+import '../theme/tokens.dart';
 
 /// التنفيذ الحقيقي على Supabase.
 ///
@@ -51,18 +55,46 @@ import '../core/flags/feature_flags.dart';
 /// الـview فيه أعمدة مش مستخدمة في التطبيق (زي `direct_key`)، وكل بايت
 /// زيادة في الرد بيتدفع مع كل صفحة قايمة وكل نداء. أي عمود جديد في
 /// [ChatSummary.fromMap] لازم يتضاف هنا، وإلا القيمة بترجع null.
+/// نافذة تجاهل إعادة المزامنة: إعادة اشتراك جوه الثواني دي بعد مزامنة
+/// ناجحة مش هتلاقي جديد (بتضيف نداء `revision` بيرجع صفر صف).
+const Duration _catchUpSkipWindow = Duration(seconds: 3); // design-lint: ok (نافذة تجاهل إعادة مزامنة، مش حركة)
+
 const String kChatListColumns = 'id,type,title,'
     'photo_url,members,my_role,seq,last_message_at,'
     'last_message_text,last_message_type,last_sender_id,'
     'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
+    'send_permission,add_permission,disappearing_seconds,is_saved';
+
+/// نفس الأعمدة من غير `is_saved` — قبل `patch_188`.
+///
+/// `is_saved` اتضاف للـview مع ترحيل القاعدة. لو نسخة التطبيق وصلت جهاز
+/// قبل الترحيل، أي قراءة بـ`is_saved` بترجع 400 والليست بتفضل فاضية عند
+/// المستخدم. القراءة بترجع للقايمة دي مرة واحدة وتفضل عليها.
+const String kChatListColumnsLegacy = 'id,type,title,'
+    'photo_url,members,my_role,seq,last_message_at,'
+    'last_message_text,last_message_type,last_sender_id,'
+    'my_last_read_seq,unread_count,muted_until,pinned_at,archived_at,'
     'send_permission,add_permission,disappearing_seconds';
+
+/// هل الـview على القاعدة فيه `is_saved`؟ بيتحوّل لـfalse أول مرة القراءة
+/// ترفض العمود، وبيفضل كده للجلسة كلها (مفيش 400 مع كل تحميل).
+bool _chatListHasIsSaved = true;
+
+/// هل الخطأ معناه إن العمود `is_saved` لسه مش موجود على القاعدة؟
+bool isMissingIsSavedColumn(Object error) {
+  if (error is! PostgrestException) return false;
+  final String text = '${error.message} ${error.details ?? ''} '
+      '${error.hint ?? ''}'.toLowerCase();
+  return text.contains('is_saved') &&
+      (text.contains('does not exist') || text.contains('could not find'));
+}
 // **ممنوع ترجع `display_name`/`avatar_url`/`username`/`user_id`/`role` هنا.**
 // دي مش أعمدة في الـview `chat_list` — مكانها جوه `members` JSON (كل عضو
 // ليه كائن) و`role` اسمه في الـview `my_role`. PostgREST بيرفض الاستعلام
 // **كله** (٤٠٠، كود 42703) لو عمود واحد مش موجود، فطلب `display_name` كان
 // بيضرب `loadChats` بالكامل: شيت التحويل ما بيفتحش، وبانر «حصل خطأ غير
 // متوقع» في مسارات تانية، وترقيم القايمة واقف عند اللي جاله من
-// `boot_snapshot` (١٠ صفوف).
+// `boot_snapshot` (٤٠ صفوف).
 
 class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository {
   SupabaseChatRepository({SupabaseClient? client})
@@ -328,12 +360,88 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   // ================= بروفايل =================
 
+  /// قراءات الإقلاع الأربعة في نداء واحد (`boot_extras`، patch_185).
+  ///
+  /// النداء بيتبعت مرة واحدة للجلسة، وأول واحد محتاجه بيبدأه: البروفايل،
+  /// أو المحظورين، أو إعدادات الخصوصية. مفيش نداء زيادة لو الدالة مش
+  /// موجودة على القاعدة — كل مستدعي بيرجع لقراءته القديمة زي ما هي.
+  Future<Map<String, dynamic>?>? _bootExtras;
+  String? _bootExtrasUid;
+  /// البروفايل بيتاخد من اللقطة **مرة واحدة بس**: تحديث البروفايل بعد
+  /// أول إطار لازم يروح للسيرفر، مش يقرا نفس اللقطة القديمة.
+  bool _profileFromExtras = false;
+
+  /// إبطال لقطة `boot_extras` بعد أي كتابة بتغيّر محتواها.
+  ///
+  /// اللقطة كانت بتتصفّر بس لما الـuid يتغير، فحظر حد أو تغيير إعداد
+  /// خصوصية جوه الجلسة كان بيسيب `myBlockedIds()` وقايمة الحجب وقيم
+  /// الخصوصية على حالة بداية الجلسة لحد إعادة التشغيل.
+  void _invalidateBootExtras() {
+    _bootExtras = null;
+    // **`_bootExtrasUid` لازم يتصفّر كمان.** من غيرها `_bootExtrasOnce`
+    // بتشوف الـuid زي ما هو، وتفتكر إن اللقطة موجودة، وترجّع
+    // `_bootExtras!` — واللي بقى null — فترمي «Null check operator used
+    // on a null value».
+    //
+    // ده كان بيكسر حاجتين بعد أي حظر أو تغيير خصوصية:
+    //   * `myBlockedIds()` بيرمي → تحميل قايمة المحادثات يفشل كله → القايمة
+    //     تفضل على حالتها القديمة (الصف المحظور ظاهر ٢٦ ثانية لحد reload).
+    //   * شاشة الخصوصية تفضل «محمّلتش. جرّب تاني» — مسار القراءة من
+    //     اللقطة بيرمي قبل أي طلب شبكة.
+    _bootExtrasUid = null;
+  }
+
+  Future<Map<String, dynamic>?> _bootExtrasOnce() {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return Future<Map<String, dynamic>?>.value(null);
+    // **مفيش `!` هنا.** الشرط القديم كان بيفحص الـuid وبس ويرجّع
+    // `_bootExtras!` — فأي إبطال بيصفّر اللقطة ويسيب الـuid كان بيرمي
+    // «Null check operator used on a null value». الشرط بقى على الاتنين
+    // مع بعض: اللقطة موجودة **و** بتاعة نفس الحساب.
+    final Future<Map<String, dynamic>?>? existing = _bootExtras;
+    if (existing != null && _bootExtrasUid == me) return existing;
+    _bootExtrasUid = me;
+    _profileFromExtras = false;
+    final Future<Map<String, dynamic>?> fresh = _fetchBootExtras();
+    _bootExtras = fresh;
+    return fresh;
+  }
+
+  Future<Map<String, dynamic>?> _fetchBootExtras() async {
+    try {
+      final result = await _db.rpc('boot_extras');
+      final row = (result is List && result.isNotEmpty) ? result.first : result;
+      if (row is! Map) return null;
+      return Map<String, dynamic>.from(row);
+    } catch (e) {
+      // الدالة مش على القاعدة (نسخة أقدم من الترحيل) أو شكل رد غير متوقع:
+      // كل مستدعي بيرجع لقراءته القديمة.
+      if (e is PostgrestException) {
+        if (e.code == 'PGRST202' || e.code == '42883') return null;
+        if (e.message.contains('boot_extras')) return null;
+      }
+      return null;
+    }
+  }
+
   @override
   Future<AppUser?> getProfile(String uid) async {
     // الأعمدة الحساسة (last_seen_at / avatar_url / about) صلاحية قراءتها
     // مسحوبة من `profiles` في patch_060، فبنقراها من `profiles_public`:
     // الـview بتحجب القيمة بـcan_see_profile_field، وصاحب الصورة بيشوفها.
     final own = uid == _db.auth.currentUser?.id;
+
+    // لقطة الإقلاع فيها صفّي أنا كامل (profiles + profiles_public): بتشيل
+    // قراءتين من الإقلاع. مرة واحدة بس — التحديث بعد أول إطار بيروح
+    // للسيرفر.
+    if (own && !_profileFromExtras) {
+      final extras = await _bootExtrasOnce();
+      final mine = extras?['me'];
+      if (mine is Map) {
+        _profileFromExtras = true;
+        return AppUser.fromMap(Map<String, dynamic>.from(mine));
+      }
+    }
 
     final Future<Map<String, dynamic>?> publicRow = _db
         .from('profiles_public')
@@ -360,9 +468,21 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     ]);
     final row = rows[0];
     if (row == null) return null;
+    final avatar = rows[1]?['avatar_url'];
+    // كاش مسار الصورة بيتغذّى من نفس القراءة: بعد الإقلاع بكام مية مللي
+    // الطلب التاني لمسار صورتي كان بيروح لـ`profiles_public` تاني
+    // (قياس ٣١ ديسمبر: قراءتين لنفس الصف في نفس الإقلاع). القيمة دي هي
+    // هي، والقيمة بتتشال بـ`forgetAvatarPath` مع بث تغيير الصورة زي ما
+    // كانت.
+    if (avatar is String) {
+      _avatarPathRecent[uid] = (
+        at: DateTime.now(),
+        path: avatar.isEmpty ? null : avatar,
+      );
+    }
     return AppUser.fromMap(<String, dynamic>{
       ...row,
-      'avatar_url': rows[1]?['avatar_url'],
+      'avatar_url': avatar,
     });
   }
 
@@ -714,8 +834,10 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                     if (!controller.isClosed && controller.hasListener) {
                       controller.add(AvatarUpdate.user(id, path));
                     }
-                  } catch (_) {
-                    // فشل الشبكة مش معناه إن صاحب الصورة مسحها.
+                  } catch (error) {
+                    // فشل الشبكة مش معناه إن صاحب الصورة مسحها. بس السكوت
+                    // التام كان بيخلي العيب مستحيل يتشخص من الجهاز.
+                    debugPrint('avatar realtime: قراءة المسار فشلت لـ$id: $error');
                   }
                 }());
               }
@@ -732,7 +854,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
               handle(row, chat: true);
             },
           )
-          ..subscribe();
+          ..subscribe((status, error) {
+            // الاشتراك نفسه ممكن يفشل (سياسة الموضوع، أو جدول مش في
+            // النشرة). من غير اللوج ده كان العيب بيبان كإن الصور «ما
+            // بتتحدثش» وخلاص، من غير أي أثر في السجل.
+            if (status == RealtimeSubscribeStatus.channelError ||
+                status == RealtimeSubscribeStatus.timedOut) {
+              debugPrint('avatar realtime: الاشتراك فشل ($status): $error');
+            }
+          });
       },
       onCancel: () async {
         final current = channel;
@@ -790,6 +920,61 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     final rows = await _chatRows(offset: offset, limit: limit);
     return rows.map(ChatSummary.fromMap).toList();
+  }
+
+  /// آخر seq **وصل** لجهاز كل عضو — من `chat_members` مباشرة.
+  ///
+  /// ليه: `chat_list` مش بيعرض `last_delivered_seq`، فعلامة ✓✓ الرمادية
+  /// (اتوصلت ومحدش قراها لسه) كانت مستحيلة على صف القايمة. بدل ما نغيّر
+  /// الـview على قاعدة المستخدم الحية، بنقرا الجدول نفسه: سياسة
+  /// `chat_members_select_member` (`000a_schema.sql`) بتسمح للعضو يقرا
+  /// **كل** صفوف شاتاته، مش صفه بس.
+  ///
+  /// النداء بيتبعت للشاتات اللي آخر رسالة فيها منّي بس (غير كده مفيش علامة
+  /// أصلًا)، وأي فشل — شبكة، صلاحية، عمود مش موجود — بيرجّع القايمة زي ما
+  /// هي، فالعلامة تفضل ✓ عادية ومفيش رسالة خطأ للمستخدم.
+  @override
+  Future<List<ChatSummary>> fillDeliveredSeqs(List<ChatSummary> chats) async {
+    final String? me = _db.auth.currentUser?.id;
+    if (me == null || chats.isEmpty) return chats;
+    final List<String> ids = <String>[
+      for (final ChatSummary chat in chats)
+        if (chat.lastSenderId == me) chat.id,
+    ];
+    if (ids.isEmpty) return chats;
+    try {
+      final List<dynamic> rows = await _db
+          .from('chat_members')
+          .select('chat_id,user_id,last_delivered_seq')
+          .inFilter('chat_id', ids);
+      final Map<String, Map<String, int>> delivered = <String, Map<String, int>>{};
+      for (final dynamic row in rows) {
+        if (row is! Map) continue;
+        final Object? chatId = row['chat_id'];
+        final Object? userId = row['user_id'];
+        final Object? seq = row['last_delivered_seq'];
+        if (chatId is! String || userId is! String || seq is! num) continue;
+        (delivered[chatId] ??= <String, int>{})[userId] = seq.toInt();
+      }
+      if (delivered.isEmpty) return chats;
+      return <ChatSummary>[
+        for (final ChatSummary chat in chats)
+          delivered.containsKey(chat.id)
+              ? chat.copyWith(
+                  members: <ChatMemberInfo>[
+                    for (final ChatMemberInfo m in chat.members)
+                      ChatMemberInfo.fromMap(<String, dynamic>{
+                        ...m.toMap(),
+                        'last_delivered_seq': delivered[chat.id]![m.userId] ??
+                            m.lastDeliveredSeq,
+                      }),
+                  ],
+                )
+              : chat,
+      ];
+    } catch (_) {
+      return chats;
+    }
   }
 
   /// بيسجّل آخر صف في صفحة انتهت عند [end] عشان الصفحة اللي بعدها تكمّل
@@ -918,21 +1103,29 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
             ? 'none'
             : (hadMemCursor ? 'mem' : 'seek');
         // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
-        var query = _db.from('chat_list').select(kChatListColumns);
-        if (cursor != null) {
-          // keyset: أصغر من (last_message_at, id) — نفس ترتيب القايمة،
-          // فالصفحة بتكمّل من آخر صف اتشاف مهما اتحركت المحادثات.
-          query = query.or(
-            'last_message_at.lt.${cursor.at},'
-            'and(last_message_at.eq.${cursor.at},id.lt.${cursor.id})',
-          );
+        // الأعمدة بتتبني جوه read عشان لو `is_saved` مش على القاعدة
+        // نعيد بنفس الفلاتر والترتيب بالأعمدة القديمة.
+        Future<List<Map<String, dynamic>>> build(String cols) {
+          var query = _db.from('chat_list').select(cols);
+          if (cursor != null) {
+            // keyset: أصغر من (last_message_at, id) — نفس ترتيب القايمة،
+            // فالصفحة بتكمّل من آخر صف اتشاف مهما اتحركت المحادثات.
+            query = query.or(
+              'last_message_at.lt.${cursor.at},'
+              'and(last_message_at.eq.${cursor.at},id.lt.${cursor.id})',
+            );
+          }
+          final ordered = query
+              .order('last_message_at', ascending: false)
+              // ترتيب كامل: من غير الـid المحادثات اللي ليها نفس
+              // last_message_at (دقيقة واحدة في الداتابيز) بتيجي بترتيب
+              // غير ثابت، فحدود الصفحات بتتحرك من طلب لطلب.
+              .order('id', ascending: false);
+          return (cursor != null
+                  ? ordered.limit(limit)
+                  : ordered.range(offset, offset + limit - 1))
+              .timeout(const Duration(seconds: 15)); // design-lint: ok (مهلة شبكة)
         }
-        final ordered = query
-            .order('last_message_at', ascending: false)
-            // ترتيب كامل: من غير الـid المحادثات اللي ليها نفس
-            // last_message_at (دقيقة واحدة في الداتابيز) بتيجي بترتيب
-            // غير ثابت، فحدود الصفحات بتتحرك من طلب لطلب.
-            .order('id', ascending: false);
         // حد السرعة على القراءة (٥٣٤٠٠/429) مش فشل: بنستنى المدة اللي
         // السيرفر طلبها (بس مش أكتر من ثانيتين في مسار واجهة) وبنحاول
         // مرة واحدة. قبل كده كان بيطلع للمستخدم كبانر خطأ — وده اللي كان
@@ -941,14 +1134,16 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         // بيسيب `_chatsInFlight` ماسك المفتاح للأبد، فكل تحديث بعد كده
         // بيرجع نفس الـfuture المعلّق. المهلة على الـfuture نفسه قبل
         // `await` — لو اتحطت بعد الـawait مابتعملش حاجة.
-        Future<List<Map<String, dynamic>>> read() => (cursor != null
-                ? ordered.limit(limit)
-                : ordered.range(offset, offset + limit - 1))
-            .timeout(const Duration(seconds: 15)); // design-lint: ok (مهلة شبكة)
+        Future<List<Map<String, dynamic>>> read([String? cols]) =>
+            build(cols ?? (_chatListHasIsSaved ? kChatListColumns : kChatListColumnsLegacy));
         List<Map<String, dynamic>> rows;
         try {
           rows = await read();
         } catch (e) {
+          if (_chatListHasIsSaved && isMissingIsSavedColumn(e)) {
+            _chatListHasIsSaved = false;
+            rows = await read(kChatListColumnsLegacy);
+          } else {
           final SendRateLimit? rate = SendRateLimit.from(e);
           if (rate == null) rethrow;
           final Duration wait = rate.retryAfter > const Duration(seconds: 2)
@@ -956,6 +1151,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
               : rate.retryAfter;
           await Future<void>.delayed(wait);
           rows = await read();
+          }
         }
         final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
         _logReadDiagnostic(
@@ -985,11 +1181,24 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<ChatSummary?> loadChat(String chatId) async {
-    final row = await _db
-        .from('chat_list')
-        .select(kChatListColumns)
-        .eq('id', chatId)
-        .maybeSingle();
+    Map<String, dynamic>? row;
+    try {
+      row = await _db
+          .from('chat_list')
+          .select(
+              _chatListHasIsSaved ? kChatListColumns : kChatListColumnsLegacy)
+          .eq('id', chatId)
+          .maybeSingle();
+    } catch (e) {
+      if (!_chatListHasIsSaved || !isMissingIsSavedColumn(e)) rethrow;
+      // نسخة جديدة على قاعدة لسه من غير العمود: نكمّل بالأعمدة القديمة.
+      _chatListHasIsSaved = false;
+      row = await _db
+          .from('chat_list')
+          .select(kChatListColumnsLegacy)
+          .eq('id', chatId)
+          .maybeSingle();
+    }
     if (row == null) return null;
     return ChatSummary.fromMap(Map<String, dynamic>.from(row));
   }
@@ -1027,7 +1236,47 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     return _fetchBootSnapshot();
   }
 
+  /// نداء `boot_snapshot` بمعالجة «التوكن لسه ما اتحمّلش».
+  ///
+  /// الدالة على القاعدة **مش** `security definer` وبتنادي
+  /// `public.my_account_state()` جوّاها، واللي ممنوحة لـ`authenticated` بس.
+  /// فنداء بدور `anon` (أول ما التطبيق يقوم أو وسط تجديد توكن) بيرمي
+  /// `42501 permission denied for function my_account_state` — **والإقلاع
+  /// كله بيضيع**: القايمة والفلاجز والخصوصية، مش الحالة بس.
   Future<BootSnapshot?> _fetchBootSnapshot() async {
+    try {
+      return await _fetchBootSnapshotOnce();
+    } catch (e) {
+      if (!isAuthNotReadyError(e)) {
+        // 401 على `boot_snapshot` وتوكن مخزّن = الجلسة ماتت، مش عطل
+        // شبكة: بنبلّغ عشان التطبيق يمسح التوكن ويودّي المستخدم للدخول،
+        // بدل ما الإقلاع يعيد المحاولة للأبد بتوكن مرفوض.
+        SessionExpiry.reportIfExpired(e);
+        rethrow;
+      }
+      await _waitForSession();
+      return _fetchBootSnapshotOnce();
+    }
+  }
+
+  /// بنستنى الجلسة تبقى جاهزة قبل إعادة المحاولة (بسقف: الشاشة ليها
+  /// مسارها لو التأخير طال).
+  Future<void> _waitForSession() async {
+    if (_db.auth.currentSession != null) return;
+    try {
+      await _db.auth.onAuthStateChange
+          .firstWhere((AuthState s) =>
+              s.event == AuthChangeEvent.signedIn ||
+              s.event == AuthChangeEvent.tokenRefreshed ||
+              s.event == AuthChangeEvent.initialSession)
+          .timeout(const Duration(seconds: 5)); // design-lint: ok (مهلة شبكة)
+    } catch (_) {
+      // مفيش جلسة جاية: إعادة المحاولة تحت هتفشل بنفس الخطأ، والشاشة
+      // بتتعامل مع الغياب.
+    }
+  }
+
+  Future<BootSnapshot?> _fetchBootSnapshotOnce() async {
     // قياس النداء نفسه من جوه الكلاينت: `boot_list` بيقيس من أول `main`
     // لحد ما القايمة تجهز، فمش بيقول النداء خد قد إيه ولا الوقت ده راح
     // فين. الرقمين دول (النداء + الفك) بيحسموا هل الوقت شبكة/توكن ولا
@@ -1186,15 +1435,61 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   // ================= الخصوصية والإعدادات =================
 
+  /// الهوية الحالية، ومحاولة إرجاع الجلسة لو ضاعت من غير خروج.
+  ///
+  /// `currentUser` بيرجّع null لما الجلسة تتلغى أو لما تجديد التوكن يفشل،
+  /// وكل نداء بعد كده كان بيرمي **قبل أي طلب شبكة**. النتيجة اللي شافها
+  /// الفحص في شاشة الخصوصية: زرار «جرّب تاني» بيتداس مرتين ومفيش ولا طلب
+  /// واحد بيطلع، والشاشة واقعة لحد ما المستخدم يعمل reload كامل.
+  ///
+  /// المحاولة هنا مرة واحدة بس: `refreshSession` بيطلب توكن جديد، ولو
+  /// الجلسة ملغية فعلًا هيفشل وبنرمي نفس الخطأ القديم — يعني مفيش لوب
+  /// ومفيش تأخير على المسار السليم.
+  Future<String> _requireUid() async {
+    final String? current = _db.auth.currentUser?.id;
+    if (current != null) return current;
+    try {
+      await _db.auth.refreshSession();
+    } catch (_) {
+      // الجلسة مش قابلة للتجديد: بنكمل ونرمي الخطأ المعتاد.
+    }
+    final String? recovered = _db.auth.currentUser?.id;
+    if (recovered != null) return recovered;
+    throw const AuthException('مفيش جلسة صالحة');
+  }
+
   @override
-  Future<PrivacySettings> loadPrivacySettings() async {
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false}) async {
     // بنخزّن «آخر ظهور» محليًا عشان نطبق التبادل في العرض (شوف
     // PrivacyPresenceCache).
 
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
-    final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
-    final settings = PrivacySettings.fromMap(row);
+    final me = await _requireUid();
+    // **زرار «جرّب تاني» بيتخطى اللقطة.** لقطة الإقلاع بتتحفظ للجلسة
+    // كلها، فلو الشاشة فشلت وهي بتقرا منها، المحاولة التانية كانت بترجع
+    // لنفس اللقطة تاني — من غير أي طلب شبكة، والنتيجة نفس الفشل للأبد
+    // لحد reload كامل. ده اللي الفحص شافه: صفر طلبات والجلسة سليمة.
+    if (forceRefresh) _invalidateBootExtras();
+    // لقطة الإقلاع فيها صف الخصوصية بتاعي: بتشيل قراءة رابعة من الإقلاع.
+    final extras = forceRefresh ? null : await _bootExtrasOnce();
+    final cached = extras?['privacy'];
+    if (cached is Map && cached.isNotEmpty) {
+      final settings = PrivacySettings.fromMap(Map<String, dynamic>.from(cached));
+      PrivacyPresenceCache.instance.updateFrom(settings);
+      unawaited(AutoDownloadSettings.instance
+          .seedFromLegacy(settings.mediaAutoDownload));
+      return settings;
+    }
+    // `maybeSingle` مش `single`: الصف بيتعمل بـtrigger عند إنشاء الحساب
+    // (patch_060)، لكن لو اتمسح (أدمن/ترحيل) `single` بيرمي للأبد والشاشة
+    // تفضل واقعة على «محمّلتش» — والمستخدم مالهوش ذنب. الافتراضيات أصدق.
+    final row = await _db
+        .from('privacy_settings')
+        .select()
+        .eq('user_id', me)
+        .maybeSingle();
+    final settings = row == null
+        ? PrivacySettings.defaults
+        : PrivacySettings.fromMap(row);
     PrivacyPresenceCache.instance.updateFrom(settings);
     // العمود القديم كان بيحفظ شبكات تنزيل صور الشات بس. بنستخدمه مرة
     // واحدة كبذرة لإعداد التنزيل التلقائي المحلي لو المستخدم غيّره بنفسه.
@@ -1206,11 +1501,11 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only}) async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
+    _invalidateBootExtras();
     PrivacyPresenceCache.instance.updateFrom(PrivacySettings.fromMap(row));
     unawaited(AutoDownloadSettings.instance
         .seedFromLegacy(PrivacySettings.fromMap(row).mediaAutoDownload));
@@ -1255,8 +1550,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<void> setMyAbout(String? about) async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     final text = (about ?? '').trim();
     await _db
         .from('profiles')
@@ -1266,11 +1560,45 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         .single();
   }
 
+  /// بطاقة بروفايل شغالة لنفس المستخدم بترجّع نفس الـfuture.
+  ///
+  /// قياس ٣١ ديسمبر (بناء ٣٦٩، إرسال واحد): **نداءين** `readable_profile_card`
+  /// لنفس المستخدم في نفس المللي ثانية (٢٩٥ و٦٦٣ مللي) — واحد من الهيدر
+  /// وواحد من الفقاعة الجديدة. نفس نمط `_reactionsInFlight`.
+  final Map<String, Future<ProfileCard?>> _profileCardInFlight =
+      <String, Future<ProfileCard?>>{};
+
+  /// خطّاف للاختبارات: بدل النداء الحقيقي على `readable_profile_card`.
+  ///
+  /// محاكاة postgrest في تست محتاجة نسخة مطابقة من الـclient الداخلي، وكل
+  /// تحديث بيكسرها. الخطّاف بيسيب الـclient الحقيقي برّه التست، والتست
+  /// بيقيس اللي إحنا عايزينه: النداء اتعمل مرة ولا مرتين. في الإنتاج `null`.
+  @visibleForTesting
+  static Future<Object?> Function(String uid)? debugProfileCardRpc;
+
   @override
-  Future<ProfileCard?> profileCard(String uid) async {
-    if (uid.isEmpty) return null;
+  Future<ProfileCard?> profileCard(String uid) {
+    if (uid.isEmpty) return Future<ProfileCard?>.value(null);
+    final running = _profileCardInFlight[uid];
+    if (running != null) return running;
+    final future = _profileCard(uid);
+    _profileCardInFlight[uid] = future;
+    // `.then(...)` الأول بيمنع خطأ غير متداول من الـfuture المشتق، والتنظيف
+    // بيحصل في الحالتين.
+    future.then<void>((_) {}, onError: (Object _, StackTrace __) {}).whenComplete(() {
+      if (identical(_profileCardInFlight[uid], future)) {
+        _profileCardInFlight.remove(uid);
+      }
+    });
+    return future;
+  }
+
+  Future<ProfileCard?> _profileCard(String uid) async {
     try {
-      final rows = await _db.rpc('readable_profile_card', params: {'p_user': uid});
+      final hook = SupabaseChatRepository.debugProfileCardRpc;
+      final rows = hook != null
+          ? await hook(uid)
+          : await _db.rpc('readable_profile_card', params: {'p_user': uid});
       if (rows is List && rows.isNotEmpty) {
         return ProfileCard.fromMap(Map<String, dynamic>.from(rows.first as Map));
       }
@@ -1299,8 +1627,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<void> removePrivacyContact(String uid) async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final me = await _requireUid();
     await _db.from('privacy_contacts').delete().eq('owner_id', me).eq('contact_id', uid);
   }
 
@@ -1374,6 +1701,39 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     }
   }
 
+  @override
+  Future<({int applied, int seq})?> markReadWithCeiling({
+    required String chatId,
+    required int seq,
+  }) async {
+    try {
+      final result = await _db.rpc('mark_read_with_ceiling', params: {
+        'p_chat': chatId,
+        'p_seq': seq,
+      });
+      final row = (result is List && result.isNotEmpty) ? result.first : result;
+      if (row is! Map) return null;
+      final applied = row['applied'];
+      final chatSeq = row['chat_seq'];
+      if (applied is! num || chatSeq is! num) return null;
+      return (applied: applied.toInt(), seq: chatSeq.toInt());
+    } catch (e) {
+      // الدالة مش على القاعدة (نسخة أقدم من الترحيل): المسار القديم.
+      if (e is PostgrestException) {
+        if (e.code == 'PGRST202' || e.code == '42883') return null;
+        if (e.message.contains('mark_read_with_ceiling')) return null;
+      }
+      rethrow;
+    }
+  }
+
+  /// `chat_ceilings` مش على القاعدة (نسخة أقدم من patch_186).
+  bool _isMissingChatCeilings(Object error) {
+    if (error is! PostgrestException) return false;
+    if (error.code == 'PGRST202' || error.code == '42883') return true;
+    return error.message.contains('chat_ceilings');
+  }
+
   bool _isMissingMarkChatRead(Object error) {
     if (error is! PostgrestException) return false;
     if (error.code == 'PGRST202' || error.code == '42883') return true;
@@ -1385,22 +1745,79 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       (await fetchCeilings(chatId)).read;
 
   @override
-  Future<int> fetchClearedSeq(String chatId) async {
+  /// صف عضويتي في المحادثة — قراءة واحدة تتشارك بين [fetchClearedSeq]
+  /// و[_isMember].
+  ///
+  /// قياس ٢ يناير على الويب: الفتح كان بيطلع **نداءين** على `chat_members`
+  /// لنفس الصف (`cleared_seq` في الإقلاع، و`chat_id` في فحص العضوية).
+  /// القيمة بتتخزّن لثواني معدودة: العضوية ممكن تتغيّر (طرد)، فمش صح
+  /// نعتمد على قراءة قديمة، ومش صح نسأل مرتين في نفس الفتحة.
+  static const Duration _memberRowTtl = Duration(seconds: 20);
+
+  final Map<String, ({bool member, int clearedSeq, DateTime at})>
+      _memberRowCache = <String, ({bool member, int clearedSeq, DateTime at})>{};
+
+  /// قراءة شغالة لنفس الصف: الاتنين بيتنادوا في نفس اللحظة وقت الفتح،
+  /// فالتخزين بعد الرد ما بيمنعش الطلب التاني. بنخزّن الـfuture نفسه.
+  final Map<String, Future<({bool member, int clearedSeq})?>> _memberRowInFlight =
+      <String, Future<({bool member, int clearedSeq})?>>{};
+
+  Future<({bool member, int clearedSeq})?> _memberRow(String chatId) {
     final me = _db.auth.currentUser?.id;
-    if (me == null) return 0;
+    if (me == null) return Future<({bool member, int clearedSeq})?>.value();
+    final cached = _memberRowCache[chatId];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _memberRowTtl) {
+      return Future<({bool member, int clearedSeq})?>.value(
+        (member: cached.member, clearedSeq: cached.clearedSeq),
+      );
+    }
+    final running = _memberRowInFlight[chatId];
+    if (running != null) return running;
+    final future = _fetchMemberRow(chatId, me);
+    _memberRowInFlight[chatId] = future;
+    future.whenComplete(() {
+      if (identical(_memberRowInFlight[chatId], future)) {
+        _memberRowInFlight.remove(chatId);
+      }
+    });
+    return future;
+  }
+
+  Future<({bool member, int clearedSeq})?> _fetchMemberRow(
+    String chatId,
+    String me,
+  ) async {
     try {
       final row = await _db
           .from('chat_members')
-          .select('cleared_seq')
+          .select('chat_id, cleared_seq')
           .eq('chat_id', chatId)
           .eq('user_id', me)
           .maybeSingle();
       final value = row?['cleared_seq'];
-      return value is num ? value.toInt() : 0;
+      final result = (
+        member: row != null,
+        clearedSeq: value is num ? value.toInt() : 0,
+      );
+      _memberRowCache[chatId] = (
+        member: result.member,
+        clearedSeq: result.clearedSeq,
+        at: DateTime.now(),
+      );
+      if (_memberRowCache.length > 200) _memberRowCache.clear();
+      return result;
     } catch (_) {
-      // شبكة أو صلاحيات: صفر = مفيش فلتر محلي، والسيرفر لسه بيفلتر.
-      return 0;
+      // شبكة أو صلاحيات: مش دليل على طرد، ومفيش فلتر محلي نعتمد عليه.
+      return null;
     }
+  }
+
+  @override
+  Future<int> fetchClearedSeq(String chatId) async {
+    final row = await _memberRow(chatId);
+    // null = القراءة فشلت: صفر يعني «مفيش فلتر محلي»، والسيرفر لسه بيفلتر.
+    return row?.clearedSeq ?? 0;
   }
 
   /// `chats.seq` الحقيقي: أعلى رقم رسالة موجود على السيرفر للمحادثة.
@@ -1442,6 +1859,28 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<ReceiptCeilings> fetchCeilings(String chatId) async {
+    // نداء واحد بدل اتنين (`chat_ceilings`، patch_186). القيم متحقَّقة
+    // على القاعدة: ٣ محادثات رجّعت نفس أرقام الدالتين القديمتين بالحرف
+    // (٨/٤ · ١/١ · ٣٨/٣٨). لو الدالة مش موجودة بنرجع للمسار القديم.
+    try {
+      final rows = await _db
+          .rpc('chat_ceilings', params: <String, dynamic>{'p_chat': chatId});
+      if (rows is List) {
+        if (rows.isEmpty || rows.first is! Map) {
+          // مش عضو أو المحادثة مش موجودة: نفس نتيجة المسار القديم.
+          return const ReceiptCeilings(delivered: 0, read: 0);
+        }
+        final row = Map<String, dynamic>.from(rows.first as Map);
+        final delivered = (row['delivered'] as num?)?.toInt() ?? 0;
+        final read = (row['read_seq'] as num?)?.toInt() ?? 0;
+        return ReceiptCeilings(
+          delivered: delivered < 0 ? 0 : delivered,
+          read: read < 0 ? 0 : read,
+        );
+      }
+    } catch (e) {
+      if (!_isMissingChatCeilings(e)) rethrow;
+    }
     try {
       final results = await Future.wait<Object?>(<Future<Object?>>[
         _db.rpc('chat_delivery_ceiling', params: <String, dynamic>{'p_chat': chatId}),
@@ -1507,20 +1946,19 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   }
 
   @override
+  @override
+  Future<String> createSavedChat() async {
+    final result = await _db.rpc('ensure_saved_chat');
+    return result as String;
+  }
+
   Future<String> createGroupChat(String title, List<String> memberUids) async {
     final String trimmed = title.trim();
     final String? me = _db.auth.currentUser?.id;
-    // «الرسائل المحفوظة» محادثة مع النفس: جروب بعضو واحد (أنا).
-    // `create_group_chat` بتشيل المنشئ من القايمة وبتطلب عضو واحد على
-    // الأقل بعده، فبترجع 400 «at least one member» — والمحفوظات ما
-    // بتتعملش خالص. بنروح لـRPC مستقلة (`patch_160`) بدل ما نرخّي شرط
-    // إنشاء المجموعات.
-    final bool selfOnly = me != null &&
-        memberUids.where((String uid) => uid != me).isEmpty &&
-        trimmed == savedChatTitle;
-    if (selfOnly) {
-      final result = await _db.rpc('ensure_saved_chat');
-      return result as String;
+    // محادثة مع النفس مش جروب. بنرفض بوضوح بدل ما نستنتج «محفوظات» —
+    // الاستنتاج الخفي ده كان بيعمل محفوظات لأي حد اختار عنوانها.
+    if (me != null && memberUids.where((String uid) => uid != me).isEmpty) {
+      throw StateError('at least one member');
     }
     final result = await _db.rpc('create_group_chat', params: {
       'p_title': trimmed,
@@ -1560,6 +1998,24 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     });
   }
 
+  /// هل عمود `description` موجود؟ (patch_106)
+  ///
+  /// قراءة صف واحد من العمود نفسه: لو العمود مش موجود PostgREST بيرجّع
+  /// `42703` (column does not exist). أي فشل تاني (شبكة، صلاحيات، رد مش
+  /// متوقع) بيرجع `null` = «مش عارفين» — مش بنخفي الميزة على شك.
+  @override
+  Future<bool?> chatDescriptionSupported() async {
+    try {
+      await _db.from('chats').select('description').limit(1);
+      return true;
+    } on PostgrestException catch (error) {
+      if (error.code == '42703') return false;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
 
   // ================= الرسائل =================
 
@@ -1569,18 +2025,9 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   Future<bool> _isMember(String chatId) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) return false;
-    try {
-      final row = await _db
-          .from('chat_members')
-          .select('chat_id')
-          .eq('chat_id', chatId)
-          .eq('user_id', me)
-          .maybeSingle();
-      return row != null;
-    } catch (_) {
-      // شبكة أو صلاحيات: مش دليل على طرد، فمنقولش للمستخدم إنه اتشال
-      return true;
-    }
+    final row = await _memberRow(chatId);
+    // فشل القراءة مش دليل على طرد، فمنقولش للمستخدم إنه اتشال.
+    return row?.member ?? true;
   }
 
   Stream<List<ChatMessage>> watchMessages(
@@ -1602,7 +2049,17 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
     var catching = false;
     var rerun = false;
+    /// أول مرة نشترك في القناة = فتح الشات (مش إعادة اتصال).
+    var firstSubscribe = true;
+    /// آخر مرة خلص فيها [catchUp] بنجاح.
+    ///
+    /// إعادة الاشتراك بتحصل بعد الفتح بلحظة (القناة بتتصل تاني)، وكل مرة
+    /// كانت بتفتح حلقة `revision` كاملة ترجع **صفر صف** — قياس ٢ يناير على
+    /// الويب: `revision=gt.…&limit=200` في ٤ من ٥ فتحات، صفر صف كل مرة.
+    DateTime? lastCatchUpAt;
     Timer? signalDebounce;
+    /// إشارات `seq` المستنية تتجمّع في نداء واحد.
+    final Set<int> pendingSeqs = <int>{};
     Timer? pushTimer;
     /// شبكة أمان: إشارة الـrealtime ممكن تتوه (قناة ماتت، جهاز صحّى من
     /// النوم، RLS لحظة الإرسال). من غير سحب دوري، الشات المفتوح بيفضل
@@ -1626,10 +2083,56 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       });
     }
 
+    /// مؤقت شبكة الأمان: بيتصفّر مع كل دورة، فمفيش طلبات متكررة.
+    Timer? seqSafetyTimer;
+
+    Future<void> _seqSafetyNet() async {
+      if (controller.isClosed) return;
+      final int floor = state.maxSeq;
+      try {
+        final List<Map<String, dynamic>> rows = await _db
+            .from('messages')
+            .select(kMessageColumns)
+            .eq('chat_id', chatId)
+            .gt('seq', floor)
+            .order('seq', ascending: true)
+            // السؤال «فيه أحدث؟» مش تحميل صفحة: ٥٠ صف كفاية، وأي تراكم
+            // أكبر منه بيوصل بالبث أو بالدورة اللي بعده.
+            .limit(50);
+        if (controller.isClosed || rows.isEmpty) return;
+        state.applyChanges(rows.map(ChatMessage.fromMap).toList());
+        push();
+      } catch (_) {
+        // نت أو صلاحيات — الدورة الجاية (سكرول/رسالة/إعادة اتصال)
+      }
+    }
+
+    /// شبكة أمان `seq`: بعد أول رسم، من غير ما تنافس الفتح.
+    void _scheduleSeqSafetyNet() {
+      seqSafetyTimer?.cancel();
+      seqSafetyTimer = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (تأجيل عمل، مش حركة)
+        seqSafetyTimer = null;
+        unawaited(_seqSafetyNet());
+      });
+    }
+
     /// يجيب اللي فات: أول مرة (آخر [limit] أو اللي بعد [afterSeq])، وبعد كل
     /// إعادة اتصال، وبعد أي فجوة في الـ seq. الحماية من التزاحم: لو اتنادى
     /// وهو شغال، بينفّذ نفسه مرة تانية بعد ما يخلص.
-    Future<void> catchUp() async {
+    /// [seqSafetyNet] بيشغّل شبكة أمان `seq` بعد الرسم.
+    ///
+    /// **مش في الفتح**: قياس ٢ يناير على الويب إن النداء ده (`seq=gt.<آخر
+    /// seq>&limit=200`) وقف **١١٬٣٥٣ مللي** ورجّع صفر صف، وكان من ١٤ طلب
+    /// بيبدأوا في نفس اللحظة — الشبكة بتتشبّع والنداء بيقف في الطابور.
+    /// الفتح مش محتاجه أصلًا: الاستعلام الأساسي بيرجّع آخر الرسايل، فأي
+    /// حاجة أحدث منه هي فيه. اللي محتاجه هو **الدورة الدورية** (٣٠ ثانية)
+    /// بعد ما الشات يبقى مفتوح، عشان تلحق أي إشارة ضاعت.
+    /// [initial] = أول فتح للمحادثة: آخر [limit] رسالة بس، من غير حلقة
+    /// الـrevision. قياس ٢ يناير على الويب: الفتح كان بيطلع **٧ نداءات**
+    /// `messages` — الصفحة الأولى، حلقة revision، شبكة أمان seq، ونداءات
+    /// الشاشة بعدهم. الفتح مش محتاج غير آخر رسايل؛ التعديل/الحذف اللي حصل
+    /// واحنا بره بيلحقه الـresume وإعادة الاتصال.
+    Future<void> catchUp({bool seqSafetyNet = false, bool initial = false}) async {
       if (controller.isClosed) return;
       if (catching) {
         rerun = true;
@@ -1650,6 +2153,18 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // النتيجة، والمخزن ده هيتشال مع الاشتراك.
           if (controller.isClosed) return;
           state.seedInitial(rows.map(ChatMessage.fromMap).toList());
+        } else if (initial) {
+          // أول فتح: آخر صفحة بس. مفيش حلقة revision ولا شبكة أمان.
+          final rows = await _db
+              .from('messages')
+              .select(kMessageColumns)
+              .eq('chat_id', chatId)
+              .order('seq', ascending: false)
+              .limit(limit);
+          if (controller.isClosed) return;
+          if (rows.isNotEmpty) {
+            state.applyChanges(rows.map(ChatMessage.fromMap).toList());
+          }
         } else {
           // كل اللي revision بتاعه أكبر من مؤشرنا: الجديد والمتعدّل
           // والمحذوف في نفس الاستعلام.
@@ -1668,7 +2183,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                 .gt('revision', state.revCursor)
                 .order('revision', ascending: true)
                 .limit(200);
-            if (controller.isClosed) return;
+            if (controller.isClosed) break;
             if (rows.isEmpty) {
               more = false;
               break;
@@ -1678,26 +2193,20 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
             if (!more) break;
           }
           if (more) rerun = true;
-
-          // شبكة أمان ضد الاعتماد الكامل على `revision`: لو ترتيب الـrevision
-          // في الداتابيز مش متزايد مع seq (backfill قديم، أو sequence اتعاد
-          // ضبطه، أو صف اتكتب بـrevision أقل من اللي قبله)، الشرط
-          // `revision > revCursor` بيسيب رسايل جديدة بره للأبد — والمحادثة
-          // تفضل ناقصة حتى بعد ريلود كامل. بنسأل كمان عن اللي seq بتاعه أكبر
-          // من أعلى seq عندنا (مؤشر (chat_id, seq)) وندمجه.
-          final seqRows = await _db
-              .from('messages')
-              .select(kMessageColumns)
-              .eq('chat_id', chatId)
-              .gt('seq', state.maxSeq)
-              .order('seq', ascending: true)
-              .limit(200);
-          if (controller.isClosed) return;
-          if (seqRows.isNotEmpty) {
-            state.applyChanges(seqRows.map(ChatMessage.fromMap).toList());
-          }
         }
         push();
+        // شبكة أمان ضد الاعتماد الكامل على `revision`: لو ترتيب الـrevision
+        // في الداتابيز مش متزايد مع seq (backfill قديم، أو sequence اتعاد
+        // ضبطه، أو صف اتكتب بـrevision أقل من اللي قبله)، الشرط
+        // `revision > revCursor` بيسيب رسايل جديدة بره للأبد — والمحادثة
+        // تفضل ناقصة حتى بعد ريلود كامل. بنسأل عن اللي seq بتاعه أكبر من
+        // أعلى seq عندنا وندمجه.
+        //
+        // **بعد** أول دفعة اترسمت، مش معاها: قياس ٢ يناير على الويب إن
+        // الاستعلام ده (تاريخ المحادثة من أوله، ١٨٩ صف) كان بينافس استعلام
+        // الفتح على الشبكة وبياخد ~٩٣٠ مللي. المستخدم مش محتاجه عشان يشوف
+        // آخر رسايل — فبيتنفّذ بعد الرسم بشوية، والنتيجة بتوصل لوحدها.
+        if (seqSafetyNet) _scheduleSeqSafetyNet();
       } catch (e, st) {
         if (controller.isClosed) return;
         // مفيش استنتاج من كود الخطأ: RLS على SELECT بترجّع قائمة فاضية
@@ -1781,20 +2290,29 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     /// قراءة رسالة واحدة بالـ`seq` بتاعها: بتغطي التحديثات (حذف للجميع،
     /// تعديل) اللي مزامنة `revision` بتفوتها لأن رقم الـrevision بتاع
     /// الرسالة القديمة أقل من أعلى رقم شفناه.
-    Future<void> readSeq(int seq) async {
-      if (controller.isClosed || seq <= 0) return;
+    /// نداء واحد لعدة `seq` — بدل نداء لكل رسالة.
+    ///
+    /// الإشارة اللي فيها `seq` بس كانت بتعمل `readSeq` **لكل رسالة**،
+    /// فوصول ٢ رسايل = ٢ رحلة شبكة متسلسلة، والتأخير بيزيد مع كل رسالة
+    /// (اتقاس: ١ رسالة ≈ ١.٩ث، ٢ ≈ ٤.٠ث). بقت تتجمّع في نافذة ٦٠ مللي
+    /// وتتقرا في استعلام واحد بـ`in`.
+    Future<void> readSeqs(Set<int> seqs) async {
+      final ids = seqs.where((int s) => s > 0).toList(growable: false);
+      if (controller.isClosed || ids.isEmpty) return;
       try {
         final rows = await _db
             .from('messages')
             .select(kMessageColumns)
             .eq('chat_id', chatId)
-            .eq('seq', seq)
-            .limit(1);
+            .inFilter('seq', ids)
+            .limit(ids.length);
         if (controller.isClosed) return;
         if (rows.isEmpty) return;
-        final message = ChatMessage.fromMap(rows.first);
-        if (message.chatId != chatId) return;
-        state.applyBroadcast(message);
+        for (final row in rows) {
+          final message = ChatMessage.fromMap(row);
+          if (message.chatId != chatId) continue;
+          state.applyBroadcast(message);
+        }
         pushSoon();
       } catch (_) {
         // فشل الشبكة: المزامنة الكاملة بتغطي.
@@ -1819,9 +2337,12 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // دي بالظبط بدل ما نستنى catchUp اللي بيمشي على `revision` —
           // وده اللي كان بيخلّي الحذف للجميع والتعديل ما يوصلوش للشات
           // المفتوح (الرسالة القديمة `revision` بتاعها أقل من المؤشر).
-          final int seq = (signal!['seq'] as num).toInt();
-          signalDebounce = Timer(Duration.zero, () {
-            unawaited(readSeq(seq));
+          pendingSeqs.add((signal!['seq'] as num).toInt());
+          signalDebounce?.cancel();
+          signalDebounce = Timer(Dwell.signalBatch, () {
+            final Set<int> batch = Set<int>.of(pendingSeqs);
+            pendingSeqs.clear();
+            unawaited(readSeqs(batch));
           });
         case MessageSignalAction.applyInline:
         case MessageSignalAction.catchUp:
@@ -1948,7 +2469,18 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                 await controller.close();
                 return;
               }
-              await catchUp();
+              // أول اشتراك = الفتح: صفحة واحدة بس. بعد إعادة الاتصال
+              // بيمشي على الـrevision عشان يلحق اللي فات.
+              final bool first = firstSubscribe;
+              firstSubscribe = false;
+              // إعادة اشتراك بعد الفتح بلحظة: مفيش حاجة ممكن تكون فاتت
+              // الاستعلام الأول، فحلقة الـrevision بترجع صفر صف على الفاضي.
+              final DateTime? done = lastCatchUpAt;
+              final bool tooSoon = done != null &&
+                  DateTime.now().difference(done) < _catchUpSkipWindow;
+              if (tooSoon) return;
+              await catchUp(initial: first);
+              lastCatchUpAt = DateTime.now();
             }());
           } else if (status == RealtimeSubscribeStatus.channelError ||
               status == RealtimeSubscribeStatus.timedOut ||
@@ -2008,7 +2540,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         safetyTimer?.cancel();
         safetyTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت مراجعة، مش حركة)
           if (controller.isClosed) return;
-          unawaited(catchUp());
+          unawaited(catchUp(seqSafetyNet: true));
         });
       },
       onCancel: () async {
@@ -2016,6 +2548,8 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         pushTimer?.cancel();
         safetyTimer?.cancel();
         safetyTimer = null;
+        seqSafetyTimer?.cancel();
+        seqSafetyTimer = null;
         final current = channel;
         channel = null;
         // شاشة تانية ممكن تكون فتحت نفس المحادثة واشتركت قبل ما الاشتراك
@@ -2219,12 +2753,23 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       if (replyTo != null) 'reply_to': replyTo,
     };
 
+    // قياس الإدخال لوحده: `bubble` و`send_ack` بيقولوا الرقم الكلي، ومش
+    // بيفرّقوا شبكة عن سيرفر. العلامتين دول حوالين النداء بالظبط، وبـ`at`
+    // بتاع كل صف في PerfLog يبان مكانهم في الخط الزمني.
+    //
+    // التسجيل في `finally` مش بعد الـ`await`: لو النداء رمى، `start` من غير
+    // نهاية بتخلّي أي متوسط محسوب من الصفوف اللي وصلت يكذب — لأنه بيرمي
+    // الفشل من الحساب بدل ما يحسبه. الفشل بيتسجل باسمه (`send_insert_failed`).
+    final Stopwatch insertWatch = Stopwatch()..start();
+    var insertSucceeded = false;
+    unawaited(PerfLog.record('send_insert_start', 0));
     try {
       final row = await _db
           .from('messages')
           .insert(payload)
           .select(kGeneratedMessageColumns)
           .single();
+      insertSucceeded = true;
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
       // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
@@ -2252,10 +2797,18 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           .eq('client_msg_id', clientId)
           .maybeSingle();
       if (existing == null) rethrow;
+      // الإدخال رمى (تكرار) بس الرسالة موجودة: الإرسال نفسه نجح.
+      insertSucceeded = true;
       // الرسالة اتبعتت فعلًا (المحاولة اللي قبلها): القايمة لازم تسيب
       // نسختها القديمة، وإلا الرجوع للقايمة بيوري آخر رسالة قديمة.
       invalidateChatListCache();
       return ChatMessage.fromMap(existing);
+    } finally {
+      insertWatch.stop();
+      unawaited(PerfLog.record(
+        insertSucceeded ? 'send_insert_done' : 'send_insert_failed',
+        insertWatch.elapsedMilliseconds,
+      ));
     }
   }
 
@@ -2358,11 +2911,32 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'p_chat': chatId,
       'p_until': until?.toUtc().toIso8601String(),
     });
+    // الكتم لازم يوصل لخدمة الإشعارات فورًا: هي اللي بتقرر تعرض أو تسكت،
+    // وقايمتها كانت بتتبني من رايات القايمة بس — فالكتم من جوه المحادثة أو
+    // من «معلومات المحادثة» مكانش بيسكت أي إشعار، والتطبيق مفتوح أو مقفول.
+    unawaited(NotificationService.instance.setChatMuted(
+      chatId,
+      until != null && until.isAfter(DateTime.now()),
+    ));
+    invalidateChatListCache();
   }
 
+  // الأرشفة والتثبيت والكتم كلهم بيغيّروا القايمة (ترتيبها أو فلترها أو
+  // راياتها). من غير إلغاء الكاش القصير، اللي بيغيّرهم من **جوه الشات**
+  // يرجع للقايمة في نفس التانية فيشوف نسخة قديمة → «الزرار مبيعملش حاجة».
   @override
   Future<void> setChatPin(String chatId, bool pinned) async {
     await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
+    invalidateChatListCache();
+  }
+
+  @override
+  Future<void> deleteChatForMe(String chatId) async {
+    // دالة واحدة على السيرفر: `cleared_seq = seq` + `hidden_at = now()`.
+    // قبل patch_208 كان `clear_chat` + أرشفة، والأرشفة مش حذف: المحادثة
+    // كانت بتظهر في «المؤرشفة» والمستخدم يسأل «فين اللي مسحته؟».
+    await _db.rpc('delete_chat_for_me', params: {'p_chat': chatId});
+    invalidateChatListCache();
   }
 
   @override
@@ -2371,6 +2945,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'p_chat': chatId,
       'p_archived': archived,
     });
+    invalidateChatListCache();
   }
 
   @override
@@ -2517,7 +3092,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
-    final rows = await _db.rpc('my_chat_flags');
+    final dynamic rows;
+    try {
+      rows = await _db.rpc('my_chat_flags');
+    } catch (e) {
+      // نفس حكاية `boot_snapshot`: 401 هنا معناه جلسة ميتة، والشاشة
+      // كانت بتعيد النداء كل دورة من غير أي فايدة.
+      SessionExpiry.reportIfExpired(e);
+      rethrow;
+    }
     final out = <String, ChatFlags>{};
     if (rows is List) {
       for (final row in rows) {
@@ -2915,12 +3498,46 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   /// كيلوبايت، وهو نص السقف اللي matchContacts بيسيبه هامش تحته.
   static const int _reactionBatch = 100;
 
+  /// نداء ردود فعل شغال بنفس (المحادثة + نفس الرسايل) بيرجّع نفس الـfuture.
+  ///
+  /// قياس ٣١ ديسمبر: إرسال رسالة واحدة كان بيطلع **نفس** طلب
+  /// `message_reactions` مرتين بنفس الـids بالحرف — واحد من
+  /// `_loadReactionsSoon` لما الرسالة ترجع من البث، وواحد من شغل ما بعد
+  /// الإرسال. الاتنين بيبدأوا قبل ما الأول يخلص، فالتاني طلب شبكة كامل
+  /// على الفاضي (والرد واحد). نفس نمط `publicAvatarPath`.
+  final Map<String, Future<Map<String, ReactionSummary>>> _reactionsInFlight =
+      <String, Future<Map<String, ReactionSummary>>>{};
+
   @override
   Future<Map<String, ReactionSummary>> loadReactions({
     required String chatId,
     required List<String> messageIds,
+  }) {
+    if (messageIds.isEmpty) {
+      return Future<Map<String, ReactionSummary>>.value(
+        <String, ReactionSummary>{},
+      );
+    }
+    final key = '$chatId|${(List<String>.from(messageIds)..sort()).join(",")}';
+    final running = _reactionsInFlight[key];
+    if (running != null) return running;
+    final future = _loadReactionsUncached(
+      chatId: chatId,
+      messageIds: messageIds,
+    );
+    _reactionsInFlight[key] = future;
+    future.whenComplete(() {
+      if (identical(_reactionsInFlight[key], future)) {
+        _reactionsInFlight.remove(key);
+      }
+    });
+    return future;
+  }
+
+  Future<Map<String, ReactionSummary>> _loadReactionsUncached({
+    required String chatId,
+    required List<String> messageIds,
   }) async {
-    if (messageIds.isEmpty) return <String, ReactionSummary>{};
     final me = _db.auth.currentUser?.id;
     // `in.(...)` بيتبني في الـURL: الشاشة بتبعت لحد kMaxHeldMessages (٢٠٠)
     // رسالة، يعني ~٧.٤ كيلوبايت + الترميز — قريب من سقف طول الـURL عند
@@ -3197,6 +3814,11 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       'blocker_id': me,
       'blocked_id': uid,
     });
+    _invalidateBootExtras();
+    // المحادثة بتختفي من القايمة أول ما الحظر يتفعّل، وترجع أول ما يتفك.
+    // الكاش القصير كان بيرجّع الصف القديم لحد reload يدوي — نفس عيلة
+    // الأرشفة.
+    invalidateChatListCache();
   }
 
   @override
@@ -3208,13 +3830,20 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         .delete()
         .eq('blocker_id', me)
         .eq('blocked_id', uid);
+    _invalidateBootExtras();
+    invalidateChatListCache();
   }
 
   @override
   Future<int> myBlockedCount() async {
-    final me = _db.auth.currentUser?.id;
-    if (me == null) throw const AuthException('مفيش جلسة صالحة');
-    return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
+    // **من نفس مصدر القايمة** (`list_blocked_users`)، مش `count()` على
+    // الجدول. السبب: مصدرين = إجابتين. `count()` على الجدول بيمر على RLS
+    // (`blocked_users` بتسمح للمستخدم يقرا صفوفه — محاكاة دور
+    // `authenticated` رجّعت صفوفه صح)، بس أي فرق مستقبلي في السياسة أو
+    // الفلترة هيخلّي العداد والقايمة يتناقضوا من غير ما حد ياخد باله.
+    // الـRPC `security definer` وبيقرا منه الشاشة، فالعداد بياخد منه كمان.
+    final rows = await blockedUsers();
+    return rows.length;
   }
 
   @override
@@ -3233,12 +3862,23 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<List<String>> myBlockedIds() async {
+    final extras = await _bootExtrasOnce();
+    final blocked = extras?['blocked'];
+    if (blocked is List) {
+      return <String>[
+        for (final id in blocked)
+          if (id is String) id,
+      ];
+    }
+    // **نفس مصدر القايمة والعدّاد:** `list_blocked_users` (security definer).
+    // القراءة المباشرة من `blocked_users` كانت بترجع فاضي لأن RLS مش
+    // بتسمح للمستخدم يقرا صفوفه — فالبانر والقايمة والعدّاد كانوا بيدّوا
+    // تلات إجابات مختلفة في نفس اللحظة.
     try {
-      final rows = await _db.from('blocked_users').select('blocked_id');
+      final rows = await _db.rpc('list_blocked_users');
       return <String>[
         for (final row in rows as List)
-          if ((row as Map)['blocked_id'] is String)
-            row['blocked_id'] as String,
+          if ((row as Map)['user_id'] is String) (row as Map)['user_id'] as String,
       ];
     } catch (_) {
       return <String>[];

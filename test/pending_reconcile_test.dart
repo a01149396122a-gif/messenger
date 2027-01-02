@@ -96,9 +96,15 @@ void main() {
     // العنصر اختفى من الطابور (قرص فشل، محتوى بايظ اتنقل جانبًا، أو مسار
     // تاني شاله) والسيرفر ما عندوش صف: مفيش حاجة هتبعتها تاني.
     await Outbox.instance.remove('c-lost');
-    await tester.pump(const Duration(seconds: 16));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
+    // تلات مراجعات مش واحدة (OUTBOX-003): الرد «مفيش صف» بيتطلب ٣ مرات قبل
+    // الحكم بالفشل، لأن النداء ممكن يكون في السكة والسيرفر لسه ما حفظش
+    // الصف — الحكم من أول مرة كان بيعمل علامة فشل على رسالة بتوصل بعد
+    // لحظة، والمستخدم يبعتها تاني فتتكرر. خطأ الشبكة مش بيتحسب خالص.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     // الساعة الكدّابة اختفت وبقت علامة فشل بزر «حاول تاني».
     expect(find.byIcon(Icons.schedule_rounded), findsNothing);

@@ -80,6 +80,21 @@ class _CallScreenState extends State<CallScreen> {
   void dispose() {
     _sub?.cancel();
     _closeTimer?.cancel();
+    // الشاشة بتتفك ومفيش واجهة تاني: لو المكالمة لسه شغالة لازم تتقفل.
+    //
+    // من غير كده أي خروج من الشاشة من غير دوسة «إنهاء» (زر الرجوع، تنقّل،
+    // استبدال الـroute) بيسيب المكالمة شغالة والمايك مفتوح من غير أي طريقة
+    // للمستخدم يقفله. `hangUp` آمنة تتكرر (`_endGuard`)، فلو الزرار كان
+    // اتداس قبلها مش بيحصل حاجة.
+    const Set<CallPhase> live = <CallPhase>{
+      CallPhase.incoming,
+      CallPhase.outgoing,
+      CallPhase.connecting,
+      CallPhase.active,
+    };
+    if (live.contains(_state.phase)) {
+      unawaited(CallService.instance.hangUp());
+    }
     super.dispose();
   }
 
@@ -419,14 +434,14 @@ class CallView extends StatelessWidget {
                         ),
                       ),
                       if (!ended && state.micError.isNotEmpty)
-                        _WarningBar(
+                        CallWarningBar(
                           message: state.micError,
                           actionLabel:
                               onOpenSettings != null ? 'افتح الإعدادات' : null,
                           onAction: onOpenSettings,
                         ),
                       if (!ended && state.turnUnavailable)
-                        _WarningBar(
+                        CallWarningBar(
                           message: 'المكالمة ممكن تفشل على شبكات مقفولة',
                         ),
                       // الخيارين مش مربوطين بنجاح الاتصال: بيظهروا في أي مرحلة
@@ -493,7 +508,7 @@ class CallView extends StatelessWidget {
                         ),
                       const SizedBox(height: CallTokens.callFooterGap),
                       Text(
-                        'المكالمة مشفرة ومؤمنة بالكامل • Kokly',
+                        'المكالمة متشفّرة أثناء النقل • Kokly',
                         textAlign: TextAlign.center,
                         style: typo.caption
                             .copyWith(color: CallTokens.callTextDisabled),
@@ -725,8 +740,17 @@ class _Ring extends StatelessWidget {
 }
 
 /// شريط تنبيه (إذن المايك / شبكة مقفولة) فوق أزرار المكالمة.
-class _WarningBar extends StatelessWidget {
-  const _WarningBar({
+/// شريط تحذير في شاشة المكالمة: أيقونة + نص + إجراء اختياري.
+///
+/// كان `Row` واحد: النص `Expanded` والإجراء `TextButton` بعرضه الطبيعي.
+/// على ٣٦٠dp في RTL النص بيلفّ سطرين والإجراء أوسع من الباقي، فالزرار
+/// بيتقصّ عند حرف الشاشة («افتح الإعدادات» ظهر «افتح الإعدادا») والشريط
+/// بيرتفع لآخر الشاشة فبيبان بره الكارت اللي فوقه.
+///
+/// فالإجراء بقى على سطر لوحده محاذي للبداية، والنص بيلفّ في سطره.
+class CallWarningBar extends StatelessWidget {
+  const CallWarningBar({
+    super.key,
     required this.message,
     this.actionLabel,
     this.onAction,
@@ -741,22 +765,32 @@ class _WarningBar extends StatelessWidget {
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.u4),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Icon(Icons.mic_none_rounded, size: Sizes.iconMd, color: c.warning),
-          const SizedBox(width: Space.u8),
-          Expanded(
-            child: Text(
-              message,
-              style: context.typography.meta.copyWith(color: c.warning),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(Icons.mic_none_rounded, size: Sizes.iconMd, color: c.warning),
+              const SizedBox(width: Space.u8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: context.typography.meta.copyWith(color: c.warning),
+                ),
+              ),
+            ],
           ),
           if (actionLabel != null && onAction != null)
-            TextButton(
-              onPressed: onAction,
-              child: Text(
-                actionLabel!,
-                style: context.typography.button.copyWith(color: c.warning),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: onAction,
+                child: Text(
+                  actionLabel!,
+                  style: context.typography.button.copyWith(color: c.warning),
+                ),
               ),
             ),
         ],
@@ -1039,9 +1073,10 @@ class _CircleButton extends StatelessWidget {
     final Color fillOut = enabled ? fill : fill.withValues(alpha: CallTokens.disabledButtonAlpha);
     final Color fgOut = enabled ? fg : fg.withValues(alpha: CallTokens.disabledButtonAlpha);
 
-    // الاسم تحت الدايرة جزء من الزرار: قبل كده كان للنظر بس، والدوس عليه
-    // مكانش بيعمل حاجة — مساحة ميتة تحت كل زرار مكالمة. الدايرة جواها
-    // InkWell بيعمل الـripple، والـGestureDetector ده بيمسك الاسم.
+    // أيقونة بس، من غير نص تحت الدايرة — زي الـAPK (0x7f0701d3 وما حواليه)
+    // وزي المرجع. النص اللي كان هنا رجع في `9ad62295` وكسر
+    // `wa_call_screen_numbers_test`؛ اتشال تاني في `رجوع عن الريجريشن`.
+    // الاسم لسه بيتقرا لقارئ الشاشة من الـ`Semantics` فوق.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
@@ -1086,24 +1121,6 @@ class _CircleButton extends StatelessWidget {
             ),
           ),
         ),
-        ),
-        // الاسم تحت الدايرة زي واتساب: الدايرة لوحدها مش بتقول الزرار
-        // بيعمل إيه (سهم مقطوع = رفض؟ إلغاء؟). النص مخفي عن قارئ الشاشة
-        // لأن الاسم متحطوط في Semantics فوق أصلًا.
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(top: Space.u8),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: context.texts.bodySmall?.copyWith(
-                color: CallTokens.callStatusText,
-                height: 1.2,
-              ),
-            ),
-          ),
         ),
       ],
       ),

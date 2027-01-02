@@ -270,7 +270,12 @@ void main() {
       );
       expect(text.startsWith('اتضاف ١٢ ملصق، واترفض ٣'), isTrue);
       expect(
-          text.contains('حجم الملصق لازم يكون أقل من ١٠٠ كيلوبايت: ٢'), isTrue);
+        text.contains(
+          'حجم الملصق أكبر من المسموح (١٠٠ كيلوبايت للثابت، '
+          '٥٠٠ كيلوبايت للمتحرك): ٢',
+        ),
+        isTrue,
+      );
       expect(text.contains('مش WebP'), isTrue);
     });
 

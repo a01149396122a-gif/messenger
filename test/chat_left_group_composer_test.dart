@@ -11,7 +11,7 @@ import 'fake_repository.dart';
 /// الخروج من مجموعة **من شاشة المعلومات**: الكومبوزر لازم يتقفل.
 ///
 /// العيب اللي التست ده بيحرسه (اتشاف على ١٩٩): الجروب اختفى من القايمة، بس
-/// الكومبوزر فضل شغال (مايك/كاميرا/مرفقات/حقل «مراسلة»)، والإرسال بيرجّع خطأ
+/// الكومبوزر فضل شغال (مايك/كاميرا/مرفقات/حقل «رسالة»)، والإرسال بيرجّع خطأ
 /// سيرفر. السبب إن القفل كان معلّق على نتيجة `pop(true)` من شاشة المعلومات
 /// بس، وأي مسار تاني (شاشة معلومات متداخلة، خروج من جهاز تاني) كان بيعدّي.
 ///
@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // الكومبوزر شغال قبل الخروج.
-    expect(find.text('مراسلة'), findsOneWidget);
+    expect(find.text('رسالة'), findsOneWidget);
 
     // هيدر المحادثة → معلومات المجموعة.
     await tester.tap(find.text('شلة الشغل').first);
@@ -90,7 +90,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // رجعنا للشات: الكومبوزر مقفول وبيقول السبب.
-    expect(find.text('مراسلة'), findsNothing,
+    expect(find.text('رسالة'), findsNothing,
         reason: 'حقل الكتابة لازم يختفي بعد الخروج');
     expect(find.textContaining('انت مش عضو في المجموعة دي'), findsWidgets,
         reason: 'سطر «انت مش عضو» بدل الكومبوزر');
@@ -125,7 +125,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('مراسلة'), findsNothing);
+    expect(find.text('رسالة'), findsNothing);
     expect(find.textContaining('انت مش عضو في المجموعة دي'), findsWidgets);
   });
 }

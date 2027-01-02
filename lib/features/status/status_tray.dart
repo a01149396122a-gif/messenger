@@ -16,6 +16,7 @@ import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../common/user_avatar.dart';
 import '../../theme/tokens.dart';
+import '../../core/timeouts.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -32,7 +33,7 @@ class StatusTray extends StatefulWidget {
     this.avatarImages,
     this.header,
     this.showTitle = false,
-    this.loadTimeout = const Duration(seconds: 15),
+    this.loadTimeout = Timeouts.statusLoad,
     this.title = 'شريط الحالات',
     this.maxHeight,
   });
@@ -280,9 +281,16 @@ class StatusTrayState extends State<StatusTray> {
   /// (صفحة التحديثات، جهاز تاني، أو نشر قبل شوية) العارض كان بيفتح على
   /// النسخة القديمة — حالتين بس بدل كل الحالات، ومفيش تنقّل لآخرها.
   Future<void> _openMine() async {
+    // الخانة اللي المستخدم داس عليها كانت عارضة «حالتي»، يعني هي شايفة حالة
+    // فعلًا. القراءة الجديدة ممكن ترجع قايمة مفيهاش حالتي (تأخير لحظة،
+    // RLS، أو فشل صامت)، ووقتها كان بيفتح **شاشة نشر فاضية** بدل حالة
+    // المستخدم — دوسة على «حالتي» بتنتهي بـ«حالة جديدة ٠/٧٠٠».
+    // القرار بيتاخد من اللي الخانة كانت بتقوله، مش من قراءة تانية ممكن
+    // تكون أقدم.
+    final StatusGroup? shown = _arranged().mine;
     await _load(silent: true);
     if (!mounted) return;
-    final group = _arranged().mine;
+    final group = _arranged().mine ?? shown;
     if (group == null) {
       await _openComposer();
       return;

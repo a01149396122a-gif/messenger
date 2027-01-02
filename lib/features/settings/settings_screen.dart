@@ -12,6 +12,7 @@ import '../../data/auth_service.dart';
 import '../../data/avatar_store.dart';
 import '../../data/chat_repository.dart';
 import '../../data/push_service.dart';
+import '../../data/remote_config_service.dart';
 import '../../data/ar_text.dart';
 import 'cache_diagnostics_tile.dart';
 import '../../domain/models/app_user.dart';
@@ -78,12 +79,17 @@ class SettingsScreen extends StatefulWidget {
     required this.auth,
     required this.me,
     this.onSignOut,
+    this.signOutAsksConfirmation = true,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
   final Future<void> Function()? onSignOut;
+
+  /// الردّاد (`onSignOut`) بيسأل بنفسه قبل الخروج؟ البروفايل بيسأل في ديالوج
+  /// فيه خيار مسح الكاش، فبنمرر `false` من هناك عشان المستخدم مايتسألش مرتين.
+  final bool signOutAsksConfirmation;
 
   /// نص «كام جهاز» بالعربي: 0 = مفيش غيره، 1 = واحد، 2 = اتنين، وأكتر.
   static String otherDevicesLabel(int others) {
@@ -99,12 +105,22 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  /// رقم الدعم مش مكتوب جوه الويدجت: بيتحدد وقت البناء
-  /// بـ`--dart-define=SUPPORT_PHONE`، فالبايلد اللي مش عايز الرقم فيه
-  /// بيتبني من غير أي تعديل كود. الافتراضي هو الرقم الحالي عشان الكارت
-  /// مايفضاش في البايلدات اللي بتتبني دلوقتي.
-  static const String _supportPhone =
+  /// رقم الدعم الافتراضي بيتحدد وقت البناء بـ`--dart-define=SUPPORT_PHONE`،
+  /// فاللي عايز بايلد من غير رقم بيبني بـ`--dart-define=SUPPORT_PHONE=`
+  /// من غير أي تعديل كود.
+  ///
+  /// **الافتراضي هو الرقم الأصلي:** اتشال في `6b893b70` من غير موافقة
+  /// عبدالله، واترجّع بأمره (`التراجع الفوري`). الرقم ده رقمه الشخصي
+  /// وبيظهر في سطر «حقوق التطوير والدعم» لكل مستخدم — القرار إنه يفضل
+  /// أو يتشال قراره هو، مش قرار وكيل. لو الكارت فاضي، الرقم كان فاضي
+  /// وقت البناء والسطرة بتختفي.
+  static const String _defaultSupportPhone =
       String.fromEnvironment('SUPPORT_PHONE', defaultValue: '+201120269070');
+
+  /// الرقم اللي بيتعرض فعلًا: بيبدأ بالافتراضي فوق، وبيتحدّث من
+  /// `branding.support_whatsapp` في صف `app_remote_config` لما القراءة
+  /// تنجح. لو النت واقف أو القيمة فاضية بيفضل على الافتراضي.
+  String _supportPhone = _defaultSupportPhone;
 
   late String _displayName = widget.me.displayName;
   late String _username = widget.me.username;
@@ -136,6 +152,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(_load());
     unawaited(_loadAvatar());
     unawaited(_loadVersion());
+    unawaited(_loadSupportPhone());
+  }
+
+  /// رقم الدعم من السيرفر (صف `app_remote_config`). فشل القراءة مش عطل:
+  /// الرقم اللي في الكود بيفضل معروض زي الأول.
+  Future<void> _loadSupportPhone() async {
+    final RemoteConfig? config = await RemoteConfigService.instance.load();
+    if (!mounted || config == null) return;
+    final String phone = config.supportWhatsapp.trim();
+    if (phone.isEmpty || phone == _supportPhone) return;
+    setState(() => _supportPhone = phone);
   }
 
   @override
@@ -263,7 +290,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // تأكيد قبل الخروج: نفس سؤال مسار البروفايل. قبل كده الضغطة كانت
     // بتطلع المستخدم على طول — وفي المسار الأساسي الصف كان مقفول أصلًا
     // لأن `onSignOut` مكان بيتمرر من `chat_list_screen`.
-    final bool? sure = await showAppDialog<bool>(
+    if (widget.signOutAsksConfirmation) {
+      final bool? sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تسجيل خروج'),
@@ -283,13 +311,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    if (sure != true || !mounted) return;
+      if (sure != true || !mounted) return;
+    }
     setState(() => _signingOut = true);
     try {
       // قبل الخروج: التوكن بيتشال من السيرفر وهو لسه شغال. بعده النداء
       // بيرجع «مش داخل» والخطأ بيتاكل، فالصف يفضل في device_tokens
       // والجهاز يستقبل نص رسايل حساب خرج منه في الإشعار.
-      await _unregisterPush();
+      //
+      // **وفشل إلغاء التسجيل مايمنعش الخروج.** قبل كده كان `await` عريان
+      // جوه نفس الـtry، فأي فشل فيه (بلجن مش جاهز، شبكة قطعت) بيروح للـcatch
+      // و`signOut()` عمره ما بيتنفذ — المستخدم يدوس «تسجيل الخروج» ويطلع
+      // على رسالة «الخروج مكملش» وهو لسه داخل.
+      try {
+        await _unregisterPush();
+      } catch (_) {
+        // التوكن هيتشال مع أول تسجيل للحساب الجديد على نفس الجهاز.
+      }
       await signOut();
     } catch (_) {
       _toast('الخروج مكملش. جرّب تاني.');
@@ -539,15 +577,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                           // شارة الكاميرا: بتقول إن الصورة قابلة للتغيير
-                          // من غير ما تحتاج تجرب. ٣٢dp مش ٤٨ — الأفاتار
-                          // هنا ٨٤dp، والشارة ٤٨ كانت هتبقى أكتر من نصه.
+                          // من غير ما تحتاج تجرب. ٢٤dp (افتراضي المكوّن)
+                          // وفي ركن الصندوق — برّه الدايرة، مش فوق الصورة.
                           PositionedDirectional(
                             bottom: 0,
                             end: 0,
                             child: AvatarEditBadge(
                               onTap: _openProfile,
                               ringColor: context.colors.surface,
-                              size: Space.u32,
                               tooltip: 'تغيير الصورة',
                             ),
                           ),
@@ -690,10 +727,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                       ),
                     ),
-                    SizedBox(height: context.spacing.xs),
                     // الرقم بقى عنصر بيتلمس: ضغطة بتنسخه، وقارئ الشاشة
                     // بيعلن إنه زرار. قبل كده كان Text ميت من غير أي فعل.
-                    if (_supportPhone.isNotEmpty)
+                    // المسافة فوقه بتترسم معاه بس: من غير رقم مايفضلش فراغ.
+                    if (_supportPhone.isNotEmpty) ...<Widget>[
+                      SizedBox(height: context.spacing.xs),
                       Semantics(
                         button: true,
                         label: 'رقم الدعم — اضغط تنسخه',
@@ -722,6 +760,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -803,8 +842,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsTile(
               icon: Icons.data_usage_rounded,
               title: 'البيانات والتخزين',
-              subtitle:
-                  'التحميل التلقائي واستهلاك الشبكة والكاش',
+              subtitle: 'استهلاك الشبكة وحجم الكاش',
               onTap: () => _open(DataStorageScreen(
                   repository: widget.repository))),
         ]),

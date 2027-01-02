@@ -396,7 +396,10 @@ class AppTheme {
       // النص/الأيقونة فوق اللون الأساسي: بنختار الأغمق اللي يعدّي 4.5:1.
       // الأبيض على #00A884 كان ٣.٠٣:١.
       onPrimary: _onColor(p.accent, dark: p.bg),
-      accentGold: p.accent,
+      // الذهبي كان مربوط بـ`p.accent` — يعني الزرار العايم كان بيطلع
+      // بلون الأكسنت (أخضر) مش ذهبي، وده عكس قرار صاحب المشروع
+      // (٢٧ ديسمبر: «الزرار العايم ذهبي مش أخضر واتساب»).
+      accentGold: p.gold,
       onAccentGold: _onColor(p.accent, dark: p.bg),
       accentGoldBorder: p.divider,
       accentGoldSubtle: p.accentSoft,
@@ -510,6 +513,12 @@ class AppTheme {
       fontFamily: appFont,
       fontFamilyFallback: fallbackFamilies,
       colorScheme: colorScheme,
+      // كبسولة التبويب المختار كانت بتطلع بالأخضر الواتسابي القديم لأن
+      // M3 بيشتقها من `secondaryContainer` اللي مش متحدد. نربطها
+      // بالأكسنت مباشرة عشان تبقى زمردية زي باقي التطبيق.
+      navigationBarTheme: NavigationBarThemeData(
+        indicatorColor: colors.primary,
+      ),
       scaffoldBackgroundColor: colors.surface,
       textTheme: textTheme,
       primaryTextTheme: textTheme,

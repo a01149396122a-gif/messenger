@@ -40,7 +40,7 @@ void main() {
   test('بنود الأدوار في منيو العضو بالمصطلح الموحّد', () {
     final visible = _visibleSource('lib/features/chat/group_info_screen.dart');
     expect(visible.contains("Text('خليه مشرف')"), isTrue);
-    expect(visible.contains('انت المشرف الوحيد — عيّن مشرف تاني الأول'), isTrue);
+    expect(visible.contains('انت المشرف الوحيد. عيّن مشرف تاني الأول.'), isTrue);
     expect(visible.contains('وانت تبقى مشرف.'), isTrue);
   });
 

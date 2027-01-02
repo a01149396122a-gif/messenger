@@ -69,7 +69,10 @@ void main() {
     await tester.tap(viewer);
     await tester.pump(const Duration(milliseconds: 10)); // design-lint: ok
     await tester.tap(viewer);
-    await tester.pumpAndSettle();
+    // مش `pumpAndSettle`: العارض فيه حركة مستمرة (ما بيسكنش)، فبنقدّم
+    // زمن كفاية لحركة التكبير وبنقيس بعدها.
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
 
     var scale = tester
         .widget<InteractiveViewer>(viewer)
@@ -81,7 +84,8 @@ void main() {
     await tester.tap(viewer);
     await tester.pump(const Duration(milliseconds: 10)); // design-lint: ok
     await tester.tap(viewer);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
 
     scale = tester
         .widget<InteractiveViewer>(viewer)
@@ -140,7 +144,10 @@ void main() {
     await tester.tap(target);
     await tester.pump(const Duration(milliseconds: 10)); // design-lint: ok
     await tester.tap(target);
-    await tester.pumpAndSettle();
+    // العارض فيه حركة مستمرة (ما بيسكنش) فـ`pumpAndSettle` بيـtimeout؛
+    // بنقدّم زمن حركة التكبير وبنقيس بعدها.
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
+    await tester.pump(const Duration(milliseconds: 400)); // design-lint: ok
 
     expect(viewer().panEnabled, isTrue,
         reason: 'بعد التكبير السحب لازم يتحكم في الصورة');

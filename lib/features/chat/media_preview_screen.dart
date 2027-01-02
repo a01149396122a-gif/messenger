@@ -215,7 +215,21 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       constraints: const BoxConstraints(
                         minHeight: Sizes.touchTargetMin,
                       ),
-                      child: TextField(
+                      // التلميح **مش** `hintText`: على الويب الحقل متعدد
+                      // الأسطر بيرسم تلميح الـdecorator في صندوق ضيّق
+                      // فبيطلع حرف واحد («أ») — اتأكد بالفحص على الباندل
+                      // المنشور، وكل التلميحات اللي شغالة سطر واحد.
+                      // بنرسمه إحنا فوق الحقل: نفس الشكل على الموبايل
+                      // والويب، ومش معتمد على تخطيط الـdecorator.
+                      // الـStack لازم ياخد عرض الحقل كامل: التلميح بيتحط
+                      // `Positioned.fill` فبياخد نفس مقاس الـStack. بالوضع
+                      // الافتراضي الـStack بياخد مقاس أكبر ولد (الـTextField
+                      // الجوهري) فالتلميح بيتحصر في صندوق ضيّق ويطلع حرف
+                      // واحد على الويب.
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: <Widget>[
+                          TextField(
                         controller: _caption,
                         minLines: 1,
                         maxLines: 4,
@@ -225,10 +239,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           color: c.onMedia,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'اكتب تعليق…',
-                          hintStyle: context.typography.body.copyWith(
-                            color: c.onMediaDim,
-                          ),
                           filled: true,
                           fillColor: c.mediaScrim,
                           contentPadding: const EdgeInsets.symmetric(
@@ -251,6 +261,40 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                             ),
                           ),
                         ),
+                          ),
+                          Positioned.fill(
+                            child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _caption,
+                            builder: (BuildContext context,
+                                TextEditingValue value, Widget? _) {
+                              if (value.text.isNotEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return IgnorePointer(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: Space.u16,
+                                    vertical: Space.u12,
+                                  ),
+                                  child: Align(
+                                    alignment:
+                                        AlignmentDirectional.centerStart,
+                                    child: Text(
+                                      'اكتب تعليق…',
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.typography.body.copyWith(
+                                        color: c.onMediaDim,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

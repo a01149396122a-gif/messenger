@@ -1,3 +1,4 @@
+import 'package:messenger/features/status/status_reaction_bar.dart';
 // عارض الحالة: العناصر اللي مش متغطية في تستات الحالة الموجودة —
 // الضغط المطول (إيقاف مؤقت وإخفاء الشريط)، السحب لتحت (قفل)، السحب لفوق
 // (المشاهدون/الرد)، زرار الحذف لصالحي، زرار القفل، وقايمة «المزيد».
@@ -191,5 +192,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.mutedAuthors, contains('a'),
         reason: 'الكتم لازم يوصل للريبو');
+  });
+
+  testWidgets('إيموجي الحالة تفاعل واحد — مش صفّين ومش رسالة', (tester) async {
+    // العيب: صف الإيموجي اللي كان بيظهر فوق الكيبورد كان بيبعت **رسالة
+    // شات** (`replyToStatus`) بدل ما يسجّل تفاعل، وفوقه صف التفاعل —
+    // فالإيموجي نفسه كان بيعمل حاجتين حسب هو في أنهي صف.
+    final repo = FakeStatusRepository()..myId = 'me';
+    await open(tester, repo, <StatusGroup>[
+      StatusGroup(
+        author: fakeAuthor('a', 'أحمد'),
+        items: <StatusItem>[live('s1', 'a')],
+        seenIds: <String>{},
+      ),
+    ]);
+
+    // كل إيموجي في الشاشة مرة واحدة بس (صف التفاعل).
+    for (final emoji in statusReactionEmojis) {
+      expect(find.text(emoji), findsOneWidget,
+          reason: 'إيموجي «$emoji» لازم يظهر مرة واحدة');
+    }
+
+    // حتى بعد ما حقل الرد يتفوّس — ده اللي كان بيطلّع الصف التاني.
+    await tester.tap(find.byType(TextField).last, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 200));
+    for (final emoji in statusReactionEmojis) {
+      expect(find.text(emoji), findsOneWidget,
+          reason: 'صف تاني ظهر بعد التركيز على الرد');
+    }
+
+    await tester.tap(find.text('❤️'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(repo.toggleCalls, 1, reason: 'الدوسة لازم تسجّل تفاعل');
+    expect(repo.replyCalls, 0, reason: 'ومش تبعت رسالة');
   });
 }

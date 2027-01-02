@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
+import '../../data/local_sticker_favorites.dart';
 import '../../data/media_service.dart';
 import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
@@ -25,6 +27,7 @@ import 'cached_media_image.dart';
 import 'gif_panel.dart';
 import 'sticker_editor_screen.dart';
 import 'sticker_import_sheet.dart';
+import 'sticker_folder_import_screen.dart';
 import 'emoji_panel.dart';
 import 'sticker_keywords.dart';
 import 'sticker_long_press_sheet.dart';
@@ -91,11 +94,11 @@ abstract final class StickerPanelMetrics {
   static const double packTouchHeight = 48;
   static const double packAddBadgeSize = 16;
   static const double railActionSlot = 32;
-  static const Color panelBackground = Color(0xFF13181C);
-  static const Color selectedModeBackground = Color(0xFF1F2C34);
-  static const Color headerMuted = Color(0xFF8E9C9B);
-  static const Color modeMuted = Color(0xFF8696A0);
-  static const Color modeSelected = Color(0xFFFFFFFF);
+  static const Color panelBackground = StickerTokens.panelBackground;
+  static const Color selectedModeBackground = StickerTokens.selectedModeBackground;
+  static const Color headerMuted = StickerTokens.headerMuted;
+  static const Color modeMuted = StickerTokens.modeMuted;
+  static const Color modeSelected = StickerTokens.modeSelected;
 
   static double gridCellSide(double width) {
     final double usable =
@@ -270,7 +273,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     try {
       caps = await widget.store.stickerCapabilities();
     } catch (_) {
-      caps = StickerCapabilities.none;
+      // «مش قادر أتحقق» ≠ «مفيش الميزة». `none` كانت بتخفي «ضيف لحزمة» و«عدّل»
+      // لما التحقق يفشل، فالمستخدم يفتكر الميزة اتشالت من التطبيق.
+      caps = StickerCapabilities.unknown;
     }
     if (!mounted) return;
     setState(() => _caps = caps);
@@ -351,12 +356,32 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       // مفيش حاجة نعملها: تاب الأخيرة بيفضل فاضي وده مش خطأ بيمنع الاختيار.
     }
 
+    // المفضلة المحلية (المدمجة/المحلية) **الأول وفي try لوحده**: مش محتاجة
+    // شبكة ولا تسجيل دخول. لما كانت جوه نفس try بتاع السيرفر، أي فشل من
+    // السيرفر (مش مسجّل/أوفلاين) كان بياخد معاه المفضلة المحلية كمان —
+    // يعني نفس العيب اللي الإصلاح ده بيمنعه كان بيفضل موجود في أوفلاين.
+    List<String> local = const <String>[];
+    try {
+      local = await LocalStickerFavorites.instance.load();
+      if (!mounted) return;
+      setState(() => _favoriteIds = <String>[...local]);
+    } catch (_) {
+      // مفيش تخزين متاح: بنكمّل باللى جاي من السيرفر.
+    }
+
     try {
       final favorites = await widget.store.favoriteStickerIds();
       if (!mounted) return;
-      setState(() => _favoriteIds = favorites);
+      setState(() {
+        _favoriteIds = <String>[
+          ...local,
+          for (final id in favorites)
+            if (!local.contains(id)) id,
+        ];
+      });
     } catch (_) {
-      // المستخدم مش مسجّل دخول أو النت قطع: النجمة مش هتشتغل، بس الشيت شغال.
+      // المستخدم مش مسجّل دخول أو النت قطع: مفضلة السيرفر مش هتظهر،
+      // والمحلية فوق اتحمّلت خلاص فالشيت شغال.
     }
   }
 
@@ -380,6 +405,26 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       );
       if (!mounted) return;
       if (added) await _load();
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// استيراد حزم من مجلد واتساب (SAF).
+  ///
+  /// مسار مختلف عن [StickerFileAccess]: مفيش إذن تخزين وقت تشغيل هنا —
+  /// المستخدم بيختار المجلد بنفسه مرة واحدة، والصلاحية بتفضل محفوظة.
+  Future<void> _importFolder() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final added = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => const StickerFolderImportScreen(),
+        ),
+      );
+      if (!mounted) return;
+      if (added == true) await _load();
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -424,7 +469,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       }
       if (!mounted || picked == null) return;
       final File? file = picked.localFile;
-      if (file == null) {
+      // على الويب مفيش ملف على الجهاز: الصورة بتوصل بايتات بس، والمحرّر
+      // بياخد البايتات بدل الملف.
+      final Uint8List? bytes = picked.bytes;
+      if (file == null && bytes == null) {
         if (mounted) setState(() => _error = 'مش قادر أجهّز الصورة');
         return;
       }
@@ -432,6 +480,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           .push<CreatedSticker>(AppPageRoute<CreatedSticker>(
         builder: (_) => StickerEditorScreen(
           image: file,
+          bytes: bytes,
           sink: widget.sink,
           ownerId: widget.ownerId,
           store: widget.store,
@@ -542,8 +591,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   /// نجمة المفضلة: تحديث فوري في الواجهة، ولو النداء فشل بنرجّع الحالة.
+  ///
+  /// الملصق المدمج/المحلي مالوش صف في `stickers`، فالسيرفر مايقدرش يحفظه؛
+  /// دول بيتحفظوا على الجهاز ([LocalStickerFavorites])، والباقي زي ما هو.
   Future<void> _toggleFavorite(StickerItem sticker) async {
     final wasFavorite = _favoriteIds.contains(sticker.id);
+    final bool localOnly =
+        BuiltinStickers.isBuiltinPath(sticker.path) || sticker.isLocalFile;
     final previous = List<String>.from(_favoriteIds);
     setState(() {
       if (wasFavorite) {
@@ -557,7 +611,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
 
     try {
-      await widget.store.toggleFavorite(sticker.id, isFavorite: wasFavorite);
+      if (localOnly) {
+        await LocalStickerFavorites.instance
+            .set(sticker.id, favorite: !wasFavorite);
+      } else {
+        await widget.store.toggleFavorite(sticker.id, isFavorite: wasFavorite);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -692,7 +751,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       return const AppEmptyState(
         icon: Icons.star_border,
         title: 'مفيش ملصقات في المفضلة',
-        description: 'دوس على النجمة اللي فوق أي ملصق عشان تلاقيه هنا بسرعة.',
+        // النص القديم كان بيدل على «النجمة اللي فوق أي ملصق» — والنجمة
+        // مش موجودة على الملصقات المدمجة، فمستخدم جديد كان بيدور على حاجة
+        // مش موجودة. الإضافة بقت من شيت الضغط المطوّل لكل الملصقات.
+        description: 'اضغط مطوّل على أي ملصق واختار «المفضلة» عشان تلاقيه '
+            'هنا بسرعة.',
       );
     }
     return const AppEmptyState(
@@ -768,7 +831,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           visualDensity: VisualDensity.compact,
           onPressed: () => setState(() => _searchOpen = true),
           icon: const Icon(Icons.search,
-              size: 24, color: StickerPanelMetrics.modeSelected),
+              size: Sizes.iconLg, color: StickerPanelMetrics.modeSelected),
         ),
         Expanded(child: Center(child: _modePill())),
         TextButton(
@@ -963,7 +1026,16 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         ? Icon(Icons.emoji_emotions_outlined,
             size: Sizes.iconMd, color: context.colors.textSecondary)
         : imagePath.startsWith('assets/')
-            ? Image.asset(imagePath, fit: BoxFit.cover)
+            ? Image(
+                // أيقونة الحزمة ٢٨dp: بلا فك بالمقاس كانت بتفك صورة
+                // الحزمة كاملة لكل تاب ظاهر.
+                image: assetDecoded(
+                  imagePath,
+                  logicalWidth: StickerPanelMetrics.packIconSize,
+                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                ),
+                fit: BoxFit.cover,
+              )
             : CachedMediaImage(
                 path: imagePath,
                 bucket: StickerImportService.bucket,
@@ -1040,7 +1112,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                             Border.all(color: context.colors.border, width: 1),
                       ),
                       child: Icon(Icons.add,
-                          size: 12, color: context.colors.textPrimary),
+                          size: Sizes.iconMicro, color: context.colors.textPrimary),
                     ),
                   ),
                 ],
@@ -1078,13 +1150,22 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u16, Space.u16, Space.u16, Space.u8),
+              // **العنوان مرن مش ثابت.** الهيدر ده فيه ٥ أزرار (الأخيرة،
+              // إنشاء، استيراد، حزمة واتساب، مجلد واتساب) والعنوان. على
+              // تليفون ٣٩٠ العرض المتاح ٣٨٠، والصف كان بيطفح ٢٢ بكسل
+              // (RenderFlex overflowed by 22 pixels) — يعني آخر زرار
+              // مقصوص ومش بيتدوس. العنوان بياخد اللي فاضل وبيتقصّ بنقاط.
               child: Row(
                 children: <Widget>[
-                  Text(
-                    'إدارة الملصقات',
-                    style: sheetContext.typography.listTitle.copyWith(
-                      fontSize: TypeSizes.s16,
-                      color: sheetContext.colors.textPrimary,
+                  Flexible(
+                    child: Text(
+                      'إدارة الملصقات',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sheetContext.typography.listTitle.copyWith(
+                        fontSize: TypeSizes.s16,
+                        color: sheetContext.colors.textPrimary,
+                      ),
                     ),
                   ),
                   const Spacer(),
@@ -1124,6 +1205,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       unawaited(_importWastickers());
                     },
                     icon: const Icon(Icons.folder_zip_outlined,
+                        size: Sizes.iconSm),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  IconButton(
+                    key: const ValueKey<String>('sticker_folder_import_button'),
+                    tooltip: 'استيراد من مجلد واتساب',
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_importFolder());
+                    },
+                    icon: const Icon(Icons.folder_special_outlined,
                         size: Sizes.iconSm),
                     visualDensity: VisualDensity.compact,
                   ),
@@ -1216,7 +1308,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       pack: pack,
       sticker: sticker,
       isFavorite: _favoriteIds.contains(sticker.id),
-      canFavorite: onServer,
+      // المدمجة والمحلية بتتقضل على الجهاز ([LocalStickerFavorites])، والباقي
+      // على السيرفر — فكل ملصق يقدر يتقضل، مش السيرفر بس.
+      canFavorite: onServer ||
+          BuiltinStickers.isBuiltinPath(sticker.path) ||
+          sticker.isLocalFile,
       canReorder: onServer && index > first,
       canDelete: onServer,
       canOpenPack: knownPack != null,
@@ -1226,7 +1322,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
         if (knownPack == null || !mounted) return;
-        Navigator.of(context).push(StickerPackPreviewScreen.route(pack));
+        unawaited(_openPackAndSend(pack));
       },
       onMoveToTop: () =>
           knownPack == null ? Future<void>.value() : _movePackToTop(pack),
@@ -1239,6 +1335,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           ? Future<void>.value()
           : _editSticker(pack, sticker),
     );
+  }
+
+  /// فتح «عرض حزمة الملصقات» واختيار ملصق منها.
+  ///
+  /// الشاشة بترجّع الملصق اللي اتضغط، وهنا بنقفل الشيت بنفس مسار
+  /// [_pick] — فالإرسال واختيار الملصق من الشبكة بيمشوا في طريق واحد.
+  Future<void> _openPackAndSend(StickerPack pack) async {
+    final picked = await Navigator.of(context).push<StickerItem>(
+      StickerPackPreviewScreen.route(pack),
+    );
+    if (!mounted || picked == null) return;
+    _pick(picked);
   }
 
   bool _sharedAcrossPacks(StickerPack pack, StickerItem sticker) {
@@ -1361,6 +1469,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             ),
       ];
     });
+    // تأكيد: الإضافة كانت بتنجح في صمت — الحزمة الهدف بتتغير في مكان
+    // تاني في الشيت، فالمستخدم مش شايف إن حاجة حصلت أصلًا.
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('اتضاف لحزمة «${target.name}»')),
+    );
   }
 
   Future<void> _editSticker(StickerPack pack, StickerItem sticker) async {
@@ -1506,6 +1619,10 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Widget _stickerTile(StickerItem sticker, {int? index, int? total}) {
+    // النجمة فوق البلاطة للسيرفرية بس (اللى ليها صف في `stickers`).
+    // المدمجة والمحلية بتتقضل من شيت الضغط المطوّل وبتتحفظ على الجهاز،
+    // فما ينفعش نحط نجمة على كل بلاطة مدمجة ونزوّد عنصر فوق كل واحدة من
+    // ١٦٠ ملصق وياخد ضغطة الزاوية من الإرسال.
     final showStar =
         !BuiltinStickers.isBuiltinPath(sticker.path) && !sticker.isLocalFile;
     // فك الترميز بحجم البلاطة الفعلي مش بحجم الملف: ملصق ١٠٢٤×١٠٢٤ كان
@@ -1519,19 +1636,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final double imageSide = StickerPanelMetrics.gridCellSide(
       math.min(MediaQuery.sizeOf(context).width, Layout.maxWidthSheet),
     );
-    final int cacheSide = math.max(
-      1,
-      (imageSide * MediaQuery.devicePixelRatioOf(context)).round(),
-    );
-    // على الويب المتصفح هو اللي بيتحكم في الفك، و`ResizeImage` ممنوع هناك.
-    ImageProvider tileImage(ImageProvider raw) => kIsWeb
-        ? raw
-        : ResizeImage(
-            raw,
-            width: cacheSide,
-            height: cacheSide,
-            policy: ResizeImagePolicy.fit,
-          );
+    // حساب واحد لكل صور العرض المحلي في الريبو (`decodedProvider`):
+    // كان الحساب ده مكرّر هنا وفي الفقاعة وأيقونة التاب، وكل واحد بيحسبه
+    // بطريقته. `CachedMediaImage` بيفك بنفسه (وعلى الويب ممنوع تمريره).
+    ImageProvider tileImage(ImageProvider raw) => decodedProvider(
+          raw,
+          logicalWidth: imageSide,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        );
     final String label = index != null && total != null
         ? 'ملصق ${Ar.number(index + 1)} من ${Ar.number(total)}'
         : 'ملصق';
@@ -1698,20 +1810,24 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Container(
-                width: 20,
-                height: 20,
+                width: Sizes.iconMd,
+                height: Sizes.iconMd,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFF25D366),
+                  color: StickerTokens.addGreen,
                 ),
-                child: const Icon(Icons.add, size: 17, color: Colors.white),
+                child: const Icon(
+                    Icons.add,
+                    size: Sizes.iconCompact,
+                    color: IconInk.onColor,
+                  ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: Space.u2),
               Text(
                 'إنشاء\nملصق',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: FontSizes.s10,
                   height: 1.0,
                   fontWeight: FontWeight.w600,
                   color: context.colors.textPrimary,

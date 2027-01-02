@@ -38,7 +38,7 @@ jobs:
         with:
           # نفس نسخة بوابة الاختبارات (test.yml): نسخة تانية بتطلع صور
           # مختلفة والبوابة بتفشل على أي جهاز.
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: 'stable'
           cache: true
 
@@ -134,7 +134,10 @@ jobs:
           if [ -f .goldens-trigger ]; then
             git rm -f -- .goldens-trigger
           fi
-          git add -- test/shots/
+          # **كل مجلدات اللقطات، مش `test/shots/` بس.** فيه لقطات في
+          # `test/audit/` كمان (audit_shots_test بيكتب فيها)، وكانت بتتولّد
+          # وترجع للـrunner بدل ما تتكوميت — فالملفات تفضل قديمة والبوابة حمرا.
+          git add -- 'test/**/*.png'
           if git diff --cached --quiet; then
             echo "::error::مفيش تغييرات goldens جاهزة للكوميت"
             exit 1

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
@@ -208,7 +209,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                 title: 'مش قادر أجيب الأجهزة',
                 description: _error!.arabicReason,
                 actionLabel: 'حاول تاني',
-                onAction: () => unawaited(_load()),
+                onAction: () => _load(),
               )
             : devices == null
             ? const Center(child: CircularProgressIndicator())
@@ -232,8 +233,13 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                         ? const AppEmptyState(
                             icon: Icons.devices_other_rounded,
                             title: 'مفيش أجهزة مسجّلة',
-                            description: 'الجهاز ده هيتسجل أول ما الإشعارات '
-                                'تشتغل. لو لسه فاضي، اسحب لتحديث.',
+                            description: kIsWeb
+                                // الويب مش بيسجّل جهاز (مفيش FCM للويب) —
+                                // السطر بيقول كده بدل ما يخلّي المستخدم
+                                // يستنى تسجيل عمره ما هيجي.
+                                ? 'الأجهزة المرتبطة بيسجّل الموبايل بس.'
+                                : 'الجهاز ده هيتسجل أول ما الإشعارات '
+                                    'تشتغل. لو لسه فاضي، اسحب لتحديث.',
                           )
                         : ListView.separated(
                             itemCount: devices.length,

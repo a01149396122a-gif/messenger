@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/chat/emoji_panel.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/design_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// لوحة الإيموجي: أقسام، بحث، شريط أقسام، و«الأخيرة» اللي بتتحفظ.
@@ -79,14 +80,17 @@ void main() {
         .color!;
 
     // الافتراضي: «الوجوه» هي المعروضة، فهي الملوّنة.
-    expect(iconColor('emoji_cat_الوجوه'), const Color(0xFFE9EDEF));
-    expect(iconColor('emoji_cat_القلوب'), isNot(const Color(0xFFE9EDEF)));
+    // اللون المتوقع من توكنز الشجرة نفسها (textPrimary)، مش لون مثبت:
+    // التست بيقيس العلاقة (المعروض بس هو الملوّن)، مش قيمة باليتة معيّنة.
+    final AppColors tokens = tester.element(find.byType(EmojiPanel)).colors;
+    expect(iconColor('emoji_cat_الوجوه'), tokens.textPrimary);
+    expect(iconColor('emoji_cat_القلوب'), isNot(tokens.textPrimary));
 
     // وبعد اختيار «القلوب» التلوين بيتنقل معاها.
     await tester.tap(find.byKey(const ValueKey<String>('emoji_cat_القلوب')));
     await tester.pumpAndSettle();
-    expect(iconColor('emoji_cat_القلوب'), const Color(0xFFE9EDEF));
-    expect(iconColor('emoji_cat_الوجوه'), isNot(const Color(0xFFE9EDEF)));
+    expect(iconColor('emoji_cat_القلوب'), tokens.textPrimary);
+    expect(iconColor('emoji_cat_الوجوه'), isNot(tokens.textPrimary));
   });
 
   testWidgets('ترتيب الشريط: الوجوه أول والأخيرة آخر واحدة', (WidgetTester tester) async {

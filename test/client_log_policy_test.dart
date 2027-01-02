@@ -15,8 +15,12 @@ void main() {
         isTrue);
   });
 
-  test('في release مفيش أي كتابة', () {
+  test('في release الأخطاء بتطلع كمان', () {
+    // كان `false` وده اللي خلّى الجدول ميّت: آخر صف ٢٧ ديسمبر من بيلد ٢٧٦.
     expect(ClientLogPolicy.shouldUpload(isError: true, releaseMode: true),
+        isTrue,
+        reason: 'النسخة اللي الناس بتستخدمها هي اللي محتاجين أخطاءها');
+    expect(ClientLogPolicy.shouldUpload(isError: false, releaseMode: true),
         isFalse);
   });
 

@@ -39,13 +39,16 @@ void main() {
       );
     });
 
-    test('المستخدم بيشوف نص السيرفر مش رسالة عامة', () {
+    // قرار ٣١ ديسمبر: النص اللي بيشوفه المستخدم محايد («المكالمة مش متاحة
+    // دلوقتي»)، لأن الرفض ممكن يكون من حظر الطرف التاني — والعميل ما يعرفوش.
+    // نص السيرفر فضل مطابق للخطأ (`blockedCallText`)، بس مش بيتعرض.
+    test('المستخدم بيشوف رسالة محايدة، مش نص السيرفر', () {
       final message = CallService.startErrorMessage(
         serverRaised(CallService.blockedCallText),
       );
-      expect(message, CallService.blockedCallText);
-      expect(message, isNot(contains('جرّب تاني')));
-      expect(message.toLowerCase(), isNot(contains('اتصال')));
+      expect(message, CallService.callUnavailableText);
+      expect(message, isNot(contains('محظور')));
+      expect(message, isNot(CallService.blockedCallText));
     });
 
     test('فشل الشبكة لسه بيقول «جرّب تاني»', () {

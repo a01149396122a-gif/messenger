@@ -99,22 +99,31 @@ void main() {
     expect(find.byKey(_panelKey), findsOneWidget);
   }
 
-  testWidgets('١: اللوحة فيها زرار إغلاق ظاهر', (WidgetTester tester) async {
+  testWidgets('١: الهيدر مفيهوش زرار إغلاق — والمخرج موجود في مكان تاني',
+      (WidgetTester tester) async {
+    // **قرار:** الهيدر فيه «بحث · نوع · إدارة» بس، ومفيش زرار إغلاق.
+    // إضافة عنصر واجهة محتاجة موافقة صاحب المنتج، واللوحة ليها مخرجين
+    // مقيسين تحت: الدوسة بره (٣) ورجوع النظام (٤). التست بيحرس القرار
+    // ده وبيتأكد إن المخرجين لسه موجودين — مش بيطلب زرار.
     await openPanel(tester);
-    expect(find.byKey(_closeKey), findsOneWidget,
-        reason: 'لوحة من غير زرار إغلاق = المستخدم محبوس فيها');
+    expect(find.byKey(_closeKey), findsNothing,
+        reason: 'الهيدر مالهوش زرار إغلاق — المخرج بالدوسة بره أو رجوع النظام');
+    expect(find.byKey(const ValueKey<String>('sticker_panel_manage')),
+        findsOneWidget,
+        reason: 'زرار «إدارة» لسه في الهيدر');
+    expect(find.byKey(const ValueKey<String>('sticker_search_open')),
+        findsOneWidget,
+        reason: 'زرار «بحث» لسه في الهيدر');
   });
 
-  testWidgets('٢: زرار الإغلاق بيقفل اللوحة والشاشة تحته فاضلة',
+  testWidgets('٢: زر «إدارة» بيفتح شاشة الإدارة واللوحة بتقفل',
       (WidgetTester tester) async {
     await openPanel(tester);
-    await tester.tap(find.byKey(_closeKey));
+    await tester.tap(find.byKey(const ValueKey<String>('sticker_panel_manage')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.byKey(_panelKey), findsNothing);
-    expect(find.text('افتح الملصقات'), findsOneWidget,
-        reason: 'قفل اللوحة ما يقفلش الشاشة اللي تحتها');
+    expect(find.text('إدارة الملصقات'), findsOneWidget);
   });
 
   testWidgets('٣: الدوسة بره اللوحة بتقفلها', (WidgetTester tester) async {

@@ -41,7 +41,12 @@ class NewCallScreen extends StatefulWidget {
     this.contacts,
     this.resolve,
     this.launchCall,
+    this.embedded = false,
   });
+
+  /// الشاشة محطوطة جوّه تاب في شاشة المكالمة الجديدة: مفيش هيدر ولا
+  /// زر عائم — التاب هو اللي بيدير الشريط.
+  final bool embedded;
 
   /// دفتر جهات التطبيق — بيتحقن في التست بدل `SharedPreferences`.
   final ContactsStore? contacts;
@@ -315,7 +320,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
                 child: Icon(
                   icon,
                   size: CallTokens.newCallIcon,
-                  color: Colors.white,
+                  color: IconInk.onColor,
                 ),
               ),
             ],
@@ -339,8 +344,9 @@ class _NewCallScreenState extends State<NewCallScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       // شريط زي واتساب: رجوع + عنوان، مفيش أيقونات في أي حالة.
-      appBar: SettingsAppBar('مكالمة جديدة'),
-      floatingActionButton: _callButton(context.p),
+      appBar: widget.embedded ? null : SettingsAppBar('مكالمة جديدة'),
+      floatingActionButton:
+          widget.embedded ? null : _callButton(context.p),
       // الفريم: الزرار تحت الشمال، وده آخر السطر في RTL.
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: DesktopSettingsBody(

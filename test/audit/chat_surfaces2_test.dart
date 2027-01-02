@@ -252,11 +252,17 @@ void main() {
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await _settle(tester);
     await tester.pumpAndSettle();
-    final items = <String>[];
-    for (final e in find.byType(PopupMenuItem<String>).evaluate()) {
-      final child = (e.widget as PopupMenuItem<String>).child;
-      if (child is Text && (child.data ?? '').isNotEmpty) items.add(child.data!);
-    }
+    // البند بقى `Row` جواه `Text` (مش `Text` مباشرة) بعد ما اتضاف سهم
+    // القائمة الفرعية، فبناخد النصوص من جوه كل بند.
+    final items = find
+        .descendant(
+          of: find.byType(PopupMenuItem<String>),
+          matching: find.byType(Text),
+        )
+        .evaluate()
+        .map((e) => ((e.widget as Text).data ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
     _line('chat-menu', '(البنود)', 'LIST', items.join(' / '));
     expect(items, isNotEmpty, reason: 'قايمة «خيارات المحادثة» فتحت فاضية');
     for (final label in items) {
@@ -284,7 +290,8 @@ void main() {
     // الشيت القديم («إرفاق» + صفوفه الستة) مش موجود في الواجهة خلاص.
     expect(find.text('إرفاق'), findsNothing,
         reason: 'في شيت مرفقات قديم لسه بيرسم');
-    for (final label in <String>['المعرض', 'ملفات وصوت', 'كاميرا']) {
+    // الليبلات الحالية من `attach_sheet.dart:_spec`.
+    for (final label in <String>['الصور ومقاطع الفيديو', 'مستند', 'الكاميرا']) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       final r2 = await _openChat(tester, obs: obs);

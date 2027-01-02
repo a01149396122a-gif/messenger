@@ -101,7 +101,9 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                   // الشاشة بتتفتح من الخصوصية كمان مش من البروفايل بس،
                   // فالنص بقى «رجوع» بدل ما يسمّي شاشة غلط.
                   actionLabel: 'رجوع',
-                  onAction: () => Navigator.of(context).maybePop(),
+                  onAction: () async {
+                    Navigator.of(context).maybePop();
+                  },
                 )
               : ListView.separated(
                   itemCount: users.length,

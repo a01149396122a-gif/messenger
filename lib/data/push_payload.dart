@@ -10,6 +10,7 @@ class PushPayload {
     this.senderId,
     this.seq,
     this.type,
+    this.clientMsgId,
   });
 
   final String? conversationId;
@@ -17,6 +18,10 @@ class PushPayload {
   final String? senderId;
   final int? seq;
   final String? type;
+
+  /// مفتاح الرسالة اللي العميل ولّده وقت الإرسال. بيربط الإشعار بالرسالة
+  /// اللي لسه في طابور الإرسال بتاعي (رسالتي أنا = مفيش إشعار).
+  final String? clientMsgId;
 
   /// نوع تاني (تعديل/حذف/إشارة حضور) مش رسالة جديدة — ميعملش إشعار.
   bool get isNewMessage => type == null || type == 'new_message';
@@ -44,6 +49,7 @@ class PushPayload {
       senderId: _text(data['sender_id']),
       seq: _int(data['seq']),
       type: _text(data['type']),
+      clientMsgId: _text(data['client_msg_id']),
     );
   }
 

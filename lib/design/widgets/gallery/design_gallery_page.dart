@@ -224,7 +224,7 @@ class DesignGalleryBody extends StatelessWidget {
             title: 'مفيش محادثات لسه',
             description: 'ابدأ محادثة جديدة وهتلاقي كل رسايلك هنا.',
             actionLabel: 'محادثة جديدة',
-            onAction: () {},
+            onAction: () async {},
           ),
         ),
       ),
@@ -233,7 +233,7 @@ class DesignGalleryBody extends StatelessWidget {
         child: ListSection(
           title: 'الإعدادات',
           actionLabel: 'عرض الكل',
-          onAction: () {},
+          onAction: () async {},
           children: <Widget>[
             ListTile(
               leading: const Icon(Icons.person_outline),

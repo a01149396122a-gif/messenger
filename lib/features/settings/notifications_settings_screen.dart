@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -62,8 +62,10 @@ class _NotificationsSettingsScreenState
 
   /// آخر سبب فشل في تسجيل توكن الإشعارات على الجهاز (null = مفيش فشل).
   ///
-  /// في release مفيش لوج بيطلع للسيرفر، فالسطر ده هو الدليل الوحيد اللي
-  /// المستخدم يقدر يبعته في صورة لما الإشعارات متشتغلش.
+  /// السبب الخام بيتحفظ على الجهاز ([PushService.lastRegistrationError])،
+  /// والشاشة بتعرضه زي ما هو في نسخ التطوير بس. في نسخة المستخدم بتتعرض
+  /// صياغة عربية ([PushService.registrationErrorText]) — الاستثناء الإنجليزي
+  /// الخام مش نص يقراه مستخدم في تطبيق عربي.
   String? _regError;
 
   /// حالة زر «إرسال»: بيتقفل وهو بيبعت عشان الدوسة المتكررة ما تبعتش
@@ -99,6 +101,10 @@ class _NotificationsSettingsScreenState
   }
 
   Future<void> _loadPermission() async {
+    // الإذن كان بيتقرا ومش بيتطلب خالص؛ على أندرويد ١٣+ معنى ده إن كل
+    // الإشعارات مرفوضة من غير ما المستخدم يشوف حوار ولا يعرف السبب.
+    // الشاشة دي أول مكان بيسأل عن الإشعارات، فبنطلب الإذن هنا.
+    await NotificationService.instance.ensurePermission();
     final state =
         await PermissionService.instance.status(AppPermission.notifications);
     // Channel state only affects the row when the app-level permission is
@@ -235,11 +241,19 @@ class _NotificationsSettingsScreenState
                     subtitle: channelMuted
                         ? 'قناة «الرسايل» مكتومة من إعدادات أندرويد — افتحها عشان الإشعارات تظهر'
                         : _systemSettingsHint(context),
+                    // `channelMuted == null` معناه «مش عارفين». قبل كده
+                    // الحالة دي كانت بتتقال «مفعّل»، وده كذب: إذن التطبيق
+                    // ممكن يكون سليم والقناة مكتومة، فمفيش إشعار بيوصل
+                    // والشاشة بتقول مفعّل. «مش معروف» أصدق من «مفعّل».
                     value: permission == null
                         ? null
-                        : (channelMuted
+                        : (channelMuted == true
                             ? 'القناة مقفولة'
-                            : (granted ? 'مفعّل' : 'مقفول')),
+                            : (!granted
+                                ? 'مقفول'
+                                : (channelMuted == false
+                                    ? 'مفعّل'
+                                    : 'مش معروف'))),
                     titleColor: alertsOff ? c.warning : null,
                     iconColor: alertsOff ? c.warning : c.success,
                     onTap: _openSystemSettings,
@@ -282,7 +296,9 @@ class _NotificationsSettingsScreenState
                     SettingsKitTile(
                       icon: Icons.error_outline,
                       title: 'آخر محاولة تسجيل فشلت',
-                      subtitle: _regError!,
+                      subtitle: kDebugMode
+                          ? _regError!
+                          : PushService.registrationErrorText(_regError!),
                       value: 'فشل',
                       titleColor: c.warning,
                       iconColor: c.warning,
@@ -330,7 +346,7 @@ class _NotificationsSettingsScreenState
       // بتتداخل مع نص الشيت. باقي شيتات التطبيق بتعدي على `showAppSheet`
       // اللي بيحط سطح صريح، وده الوحيد اللي بينادي `showModalBottomSheet`
       // على طول.
-      backgroundColor: context.colors.card.withValues(alpha: 1),
+      backgroundColor: context.colors.card,
       // وضوح الخلفية مش مضمون من الثيم لوحده: الثيم بيحط
       // `modalBackgroundColor`، ولو أي طبقة تلوين/شفافية عدّت من الثيم
       // الشيت بيبان شفاف. سطح صريح هنا بيقفل الباب ده.
@@ -355,7 +371,7 @@ class _NotificationsSettingsScreenState
         // ظاهر أصلًا حتى وهو معتم ١٠٠٪. الكروت في التطبيق بترسم بـ`card`
         // (31,39,42)، والشيت المفروض يبان كسطح فوق الصفحة.
         // و`alpha: 1` صريحة عشان أي شفافية جاية من الباليت ما ترجعش.
-        color: context.colors.card.withValues(alpha: 1),
+        color: context.colors.card,
         child: SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

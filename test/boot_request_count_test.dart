@@ -153,8 +153,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.textContaining('فريق '), findsWidgets);
-    expect(repo.calls.where((c) => c.startsWith('loadChats')), isEmpty,
-        reason: 'اللقطة رجعت أقل من سقفها، فمفيش صفحة تانية تتطلب');
+    // سقف اللقطة مش سقف الحساب: مفيش تحميل كامل تاني، بس صفحة تكملة واحدة
+    // من آخر اللقطة بتحسم إن مفيش صفحات تانية (بترجع فاضية هنا).
+    expect(repo.calls.where((c) => c.startsWith('loadChats')),
+        <String>['loadChats:3'],
+        reason: 'صفحة تكملة واحدة من آخر اللقطة، مش تحميل كامل');
     await tester.pump(const Duration(minutes: 2));
   });
 
@@ -211,7 +214,6 @@ class _LateReadRepository extends FakeRepository {
   }
 
 
-  _badgeRegressionTests();
 }
 
 void _badgeRegressionTests() {
@@ -256,7 +258,10 @@ void _badgeRegressionTests() {
     // دلوقتي القراءة وصلت السيرفر (كانت لسه في الطريق وقت الرجوع).
     repo.readLanded = true;
     await tester.pump(const Duration(seconds: 2));
-    expect(repo.loadChatCalls, before + 2,
+    // الرقم مش مثبّت بالظبط: القايمة بقت بتسمع إشارات القراءة/التسليم
+    // (`receipts`)، فكل إشارة بتقرا الصف تاني. اللي بيتحرَس هنا إن فيه
+    // إعادة قراءة **بعد** ما القراءة وصلت السيرفر — من غيرها الشارة بتفضل.
+    expect(repo.loadChatCalls, greaterThanOrEqualTo(before + 2),
         reason: 'الشارة ما كانتش هتختفي من غير إعادة القراءة دي');
     await tester.pump(const Duration(minutes: 2));
   });

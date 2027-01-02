@@ -64,7 +64,9 @@ Future<void> _swipe(WidgetTester tester, double dx) async {
   await tester.pumpAndSettle();
 }
 
-Finder get _banner => find.textContaining('رد على');
+// كارت الرد في الكومبوزر بقى يعرض اسم صاحب الرسالة لوحده (مفيش «رد على»
+// مكتوبة)، فالعلامة الموثوقة هي زرار إلغاء الرد اللي جواه.
+Finder get _banner => find.byTooltip('إلغاء الرد');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -88,17 +90,21 @@ void main() {
     await _open(tester);
     await _swipe(tester, -(trigger + 1));
     expect(_banner, findsOneWidget);
-    expect(find.text('رد على سارة'), findsOneWidget);
+    expect(find.text('سارة'), findsWidgets,
+        reason: 'كارت الرد بيقول اسم صاحب الرسالة');
     expect(find.text('أهلاً بيك'), findsWidgets);
   });
 
-  testWidgets('RTL: السحب ناحية اليمين مالهوش رد', (tester) async {
+  // واتساب بيسلّح الرد في **الاتجاهين** (`swipe_to_reply.dart`)، والاتجاه
+  // بيحدد ناحية حركة الفقاعة وأيقونة الرد بس — مش تنفيذ الرد. التست القديم
+  // كان بيقيس قاعدة اتجاه واحدة.
+  testWidgets('RTL: السحب ناحية اليمين بيسلّح الرد كمان', (tester) async {
     await _open(tester);
     await _swipe(tester, t + slop + 20);
-    expect(_banner, findsNothing);
+    expect(_banner, findsOneWidget);
   });
 
-  testWidgets('LTR: الاتجاه معكوس — اليمين بيرد والشمال لأ', (tester) async {
+  testWidgets('LTR: الرد بيتسلّح في الاتجاهين', (tester) async {
     await _open(tester, rtl: false);
     await _swipe(tester, trigger + 1);
     expect(_banner, findsOneWidget);
@@ -106,8 +112,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await _open(tester, rtl: false);
-    await _swipe(tester, -(t + slop + 20));
-    expect(_banner, findsNothing);
+    await _swipe(tester, -(trigger + 1));
+    expect(_banner, findsOneWidget);
   });
 
   testWidgets('وقت التحديد المتعدد مفيش سحب', (tester) async {

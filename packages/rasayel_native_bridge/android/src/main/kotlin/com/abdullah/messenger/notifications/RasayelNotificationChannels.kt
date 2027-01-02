@@ -40,7 +40,40 @@ class RasayelNotificationChannels(
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
+        // قناة إشعارات FCM: النظام (Google Play Services) هو اللي بيرسم
+        // إشعار الرسالة لما التطبيق مقفول، على القناة اللي في
+        // `AndroidManifest`/`default_notification_channel_id` و
+        // `channel_id` في حمولة FCM — وهي `messages_channel_v2`.
+        //
+        // قبل كده القناة دي كانت بتتعمل من Flutter بس (في init بتاع
+        // flutter_local_notifications)، يعني على تنصيب جديد أو بعد مسح
+        // بيانات التطبيق وقبل أول فتح للواجهة، إشعار البوش كان بيقع على
+        // قناة النظام الاحتياطية — وهي **صامتة** على أندرويد ٨+، وممكن
+        // تترمي خالص. هنا بتتعمل بأعلى أهمية وبصوت الإشعار الافتراضي من
+        // غير ما نلمس قناة موجودة (اختيار المستخدم بيتحفظ في النظام ومش
+        // بنغيّره).
+        val fcmChannel = NotificationChannel(
+            LEGACY_CHANNEL_V2,
+            "الرسايل (إشعارات النظام)",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "إشعارات الرسايل اللي بيوصلها النظام والتطبيق مقفول"
+            group = GROUP_MESSAGES
+            setSound(
+                Settings.System.DEFAULT_NOTIFICATION_URI,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
+            enableLights(true)
+            setShowBadge(true)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
+
         val wanted = listOf(
+            fcmChannel,
             NotificationChannel(
                 RasayelNotificationBridge.CHANNEL_CALLS,
                 "المكالمات الواردة",

@@ -105,9 +105,9 @@ void main() {
   testWidgets('اختيار عضوين بيملّي الشرائح ويفتح الاسم', (tester) async {
     await open(tester);
 
-    // مفيش اختيار: «التالي» مقفول.
+    // مفيش اختيار: «التالي» مقفول (بقى دايرة Material + InkWell).
     expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      tester.widget<InkWell>(find.byKey(const Key('new-group-next'))).onTap,
       isNull,
     );
 
@@ -116,13 +116,19 @@ void main() {
     await tester.tap(find.text('عمر'));
     await tester.pumpAndSettle();
 
-    expect(find.text('التالي (2)'), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      find.descendant(
+        of: find.byKey(const Key('new-group-next')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<InkWell>(find.byKey(const Key('new-group-next'))).onTap,
       isNotNull,
     );
 
-    await tester.tap(find.text('التالي (2)'));
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
     // خطوة الاسم: حقل الاسم + قايمة الأعضاء المختارين (أنا + ٢).
     expect(find.text('الأعضاء (3)'), findsOneWidget);
@@ -135,7 +141,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('هالة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي (2)'));
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'شلة الشغل');
@@ -151,7 +157,7 @@ void main() {
     final repo = await open(tester);
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي (1)'));
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('إنشاء المجموعة'));
@@ -173,7 +179,7 @@ void main() {
 
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي (1)'));
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
 
     // الكاميرا على دايرة الصورة.
@@ -199,7 +205,13 @@ void main() {
 
     expect(repo.calls, contains('findByUsername:mona'));
     // المستخدم اللي رجع من السيرفر بقى مختار.
-    expect(find.text('التالي (1)'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('new-group-next')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('يوزرنيم مش موجود: رسالة عربية ومفيش اختيار', (tester) async {
@@ -219,7 +231,7 @@ void main() {
     expect(find.text('مفيش حد بالاسم ده'), findsOneWidget);
     // مفيش عضو اتضاف: زرار «التالي» لسه مقفول.
     expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      tester.widget<InkWell>(find.byKey(const Key('new-group-next'))).onTap,
       isNull,
     );
   });

@@ -53,8 +53,11 @@ ChatSummary _direct({
         ),
       ],
       lastMessageText: preview,
+      // تاريخ نسبي مش ثابت: `SmartDateAr` بيعرض وقت للساعة للنهارده،
+      // وتاريخ مختصر لليوم اللي فات. التاريخ الثابت (٢٠٢٦-١٢-٢٤) بقى بعد
+      // ٦ أيام فالصف بيعرض «٢٤/١٢» مش «٢:٠٠» — والتست كان بيدوّر على «:».
       lastMessageAt:
-          DateTime(2026, 12, 24, 2, 0).subtract(Duration(minutes: minutes)),
+          DateTime.now().subtract(Duration(minutes: minutes)),
       lastSenderId: uid,
       unreadCount: unread,
     );
@@ -177,9 +180,10 @@ void main() {
     // «ساره» بالهاء لازم تلاقي «سارة» بالتاء المربوطة.
     await t.enterText(find.byType(TextField), 'ساره');
     await t.pumpAndSettle();
-    expect(find.text('سارة'), findsOneWidget,
+    // اسم المحادثة بيتظلّل (ArText.matchesIn) فبقى RichText مش Text عادي.
+    expect(find.text('سارة', findRichText: true), findsOneWidget,
         reason: 'التطبيع العربي لازم يطابق ساره/سارة');
-    expect(find.text('خالد'), findsNothing);
+    expect(find.text('خالد', findRichText: true), findsNothing);
   });
 
   testWidgets('الحالة الفاضية بتظهر بس لما مفيش نتايج', (t) async {
@@ -188,6 +192,8 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
+    // الاسم ممكن يظهر أكتر من مرة (العنوان + الأفاتار)، المهم إنه ظاهر.
+    expect(find.text('سارة', findRichText: true), findsWidgets);
     expect(find.text('لم يتم العثور على أي دردشات أو جهات اتصال أو رسائل'), findsNothing);
     await t.enterText(find.byType(TextField), 'زززز');
     await t.pumpAndSettle();

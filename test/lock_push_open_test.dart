@@ -12,6 +12,19 @@ import 'fake_repository.dart';
 
 /// الإشعارات والقفل مع بعض: الدوس على إشعار والتطبيق مقفول لازم **ما**
 /// يفتحش المحادثة (وبالتالي ما يبعتش علامة قراءة) قبل ما المستخدم يفتح القفل.
+
+/// بديل `pumpAndSettle` في الملف ده.
+///
+/// **السبب مقيس:** شاشة القفل بترسم مؤشر تحميل مستمر، فـ`pumpAndSettle`
+/// بيفضل يلف لحد مهلته (١٠ دقايق) وبعدين يرمي Timeout — وده اللي كان
+/// مخلي `fast` ياخد ٢٧ دقيقة. البمبات محدودة بعدد، فبتقيس نفس السلوك
+/// (الشاشة اللي ظهرت بعد كام فريم) من غير ما تستنى استقرار مش هيحصل.
+Future<void> pumpFrames(WidgetTester tester, [int frames = 10]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -32,7 +45,7 @@ void main() {
         me: repo.me,
       ),
     ));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
   }
 
   testWidgets('إشعار والتطبيق مقفول: المحادثة بتستنى لحد الفتح',
@@ -46,13 +59,13 @@ void main() {
     await pumpList(tester, repo);
 
     PushService.instance.openChat(chat.id);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(find.byType(ChatScreen), findsNothing,
         reason: 'مينفعش تفتح محادثة ورا شاشة القفل');
 
     await lock.unlockWithPin('4821');
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(find.byType(ChatScreen), findsOneWidget,
         reason: 'بعد فتح القفل المحادثة اللي جت من الإشعار تفتح');
@@ -64,7 +77,7 @@ void main() {
     await pumpList(tester, repo);
 
     PushService.instance.openChat(chat.id);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(find.byType(ChatScreen), findsOneWidget);
   });

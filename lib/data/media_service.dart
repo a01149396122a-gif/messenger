@@ -4,7 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kIsWeb, visibleForTesting;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -1237,6 +1238,34 @@ class MediaService {
   );
 
   /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.
+  /// آخر سبب فشل من [signedUrl] — `null` = آخر نداء نجح.
+  ///
+  /// `signedUrl` بترجّع `String?`، والـ`null` لوحده بيمسح المعلومة اللي
+  /// التصنيف كله متبني عليها: 401 `not_signed_in` لازم يتعرف «الجلسة
+  /// خلصت»، مش «ملف بايخ». السبب بيتسجل هنا عشان اللي فوق يقراه.
+  String? lastSignedUrlFailure;
+
+  /// خطّاف واحد لكل الشاشات: السيرفر قال إن الجلسة مش موجودة.
+  ///
+  /// بدل ما كل شاشة (الميديا، الفيديو، العارض، الأفاتار) تعالج
+  /// `not_signed_in` لوحدها — ومعظمها ما كانش بيعالجها — التسجيل هنا
+  /// بيغطيهم كلهم من نقطة واحدة.
+  static void Function()? onSessionExpired;
+
+  void _noteSessionExpired(Object error) {
+    final String text = '$error'.toLowerCase();
+    if (!text.contains('not_signed_in') && !text.contains('session_expired')) {
+      return;
+    }
+    final void Function()? hook = onSessionExpired;
+    if (hook == null) return;
+    try {
+      hook();
+    } catch (_) {
+      // الخطّاف نفسه مايفشلش العملية اللي جواه
+    }
+  }
+
   Future<String?> signedUrl(String path, {String? bucketId}) async {
     try {
       if (bucketId != null && bucketId != bucket) {
@@ -1245,8 +1274,20 @@ class MediaService {
             .createSignedUrl(path, 900);
       }
       final media = await activeMediaStorage.readUrl(path);
+      lastSignedUrlFailure = media == null ? 'signed_url_unavailable' : null;
+      if (media == null) {
+        // null من غير سبب = مش قادرين نعرف هو سباق جلسة ولا فشل RPC ولا
+        // مسار مش موجود. السطر ده هو اللي بيخلي السبب يتقال في اللوج.
+        debugPrint('[media] signedUrl null (no reason) for $path');
+      }
       return media?.url;
-    } catch (_) {
+    } catch (error) {
+      // الـnull الصامت كان بيخلّي «صورة مكسورة» تظهر من غير أي أثر يقول
+      // ليه. السبب بيتطبع هنا (المسار + نوع الخطأ) وبيرجع null زي الأول
+      // عشان المسارات اللي فوق تفضل شغالة.
+      lastSignedUrlFailure = 'read_url_failed: $error';
+      _noteSessionExpired(error);
+      debugPrint('[media] signedUrl failed for $path → $error');
       return null;
     }
   }

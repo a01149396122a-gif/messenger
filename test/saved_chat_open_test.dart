@@ -35,11 +35,16 @@ ChatSummary _saved() => ChatSummary(
       lastSenderId: 'me',
     );
 
+/// فشل إنشاء المحفوظات: الشاشة كانت بتسكت خالص والزرار يبان ميّت.
+/// السلوك الحالي: الفشل بيتسجّل، القايمة بتفضل شغالة، والمحاولة بتتكرر في
+/// الفتحة الجاية (`_ensureSavedChat` بيرجّع `_savedChatEnsured = false`).
 class _FailingCreate extends FakeRepository {
   _FailingCreate({required super.me, required super.chats});
+  int attempts = 0;
   @override
-  Future<String> createGroupChat(String title, List<String> memberUids) async {
-    throw Exception('P0001 at least one member');
+  Future<String> createSavedChat() async {
+    attempts++;
+    throw Exception('network down');
   }
 }
 
@@ -65,10 +70,10 @@ Future<void> _pump(WidgetTester tester, FakeRepository repo) async {
   await tester.pumpAndSettle();
 }
 
+/// المحفوظات بقت **صف في القايمة** مش بند في قائمة «خيارات»
+/// (`chat_list_screen.dart:2714-2716`)، فالمدخل هو الدوس على الصف نفسه.
 Future<void> _openSaved(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('خيارات').first);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('المحفوظات'));
+  await tester.tap(find.text('الرسائل المحفوظة').first);
   await tester.pumpAndSettle();
 }
 
@@ -83,13 +88,18 @@ void main() {
     await tester.pump(const Duration(seconds: 91));
   });
 
-  testWidgets('فشل الإنشاء ⟹ رسالة واضحة بدل السكوت',
+  testWidgets('فشل الإنشاء ⟹ القايمة بتفضل شغالة والمحاولة بتتكرر',
       (WidgetTester tester) async {
-    await _pump(tester,
-        _FailingCreate(me: _me, chats: <ChatSummary>[_directForList()]));
-    await _openSaved(tester);
-    expect(find.textContaining('مش قادر أفتح المحفوظات'), findsOneWidget,
-        reason: 'الدوسة مكانتش بتقول حاجة خالص');
+    final repo = _FailingCreate(me: _me, chats: <ChatSummary>[_directForList()]);
+    await _pump(tester, repo);
+    // الإنشاء بيحصل في الإقلاع مش بدوسة: الفشل مابيكسرش الشاشة.
+    expect(repo.attempts, greaterThanOrEqualTo(1),
+        reason: 'المحاولة ماحصلتش أصلًا');
+    expect(tester.takeException(), isNull,
+        reason: 'فشل الإنشاء رمى استثناء بدل ما يتسجّل');
+    expect(find.byType(ChatListScreen), findsOneWidget);
+    expect(find.text('سارة'), findsOneWidget,
+        reason: 'القايمة اتأثرت بفشل المحفوظات');
     await tester.pump(const Duration(seconds: 91));
   });
 }

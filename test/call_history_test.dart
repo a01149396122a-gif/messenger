@@ -95,14 +95,11 @@ double _contrast(Color a, Color b) {
 Future<void> _loadFonts() async {
   // التطبيق مبقاش بيفرض خط خاص (بياخد خط النظام)، وملفات الخط اتشالت من
   // الريبو، فمفيش حاجة نحمّلها هنا — سايبين خط الاختبار الافتراضي.
-  final root = Platform.environment['FLUTTER_ROOT'];
-  if (root == null || root.isEmpty) return;
-  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-  if (!icons.existsSync()) return;
-  final bytes = icons.readAsBytesSync();
-  final iconLoader = FontLoader('MaterialIcons')
-    ..addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
-  await iconLoader.load();
+  // مفيش تحميل هنا. تحميل MaterialIcons بيرمي رسالة نظام بتعمل
+  // `_SystemFontsNotifier` وينتج relayout callback مجدول بيفضل معلّق بعد ما
+  // الشجرة تتقفل، فالتست بيفشل بـ«An animation is still running even after
+  // the widget tree was disposed» — والملف نفسه بيقول إن التطبيق مبقاش
+  // بيفرض خط. `find.byIcon` مش محتاج الجليف.
 }
 
 Future<void> _shoot(WidgetTester tester, GlobalKey key, String name) async {
@@ -156,6 +153,11 @@ void main() {
   // لما نلاقي السبب الحقيقي.
   testWidgets('السجل بيعرض الفائتة والصادرة والمدة', (tester) async {
     await _loadFonts();
+    // تحميل الفونت بيبلّغ `_SystemFontsNotifier` اللي بيجدول relayout
+    // callback؛ من غير pump هنا بيفضل معلّق ويشتغل بعد ما الشجرة تتقفل
+    // («An animation is still running even after the widget tree was
+    // disposed»).
+    await tester.pump();
     final key = GlobalKey();
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
@@ -184,6 +186,11 @@ void main() {
     );
     expect(find.byIcon(Icons.call_received), findsOneWidget);
     expect(find.byIcon(Icons.call_made), findsNWidgets(2));
+    // الفونت بيسيب relayout callback مجدول. بنفصل الشجرة **جوه** التست
+    // وبنسيب الفريمات تتنفّذ، وإلا الـcallback بيشتغل بعد ما الـbinding
+    // بيقفل الشجرة والتست بيفشل بـ«animation is still running».
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('سجل فاضي: رسالة واضحة', (tester) async {

@@ -106,6 +106,7 @@ jobs:
           python3 test/agent_conflict_check_test.py
           python3 test/prepare_goldens_test.py
           python3 scripts/fast_tests_golden_selector_test.py
+          python3 test/verify_sql_patches_test.py
 
       - name: فحص باتشات SQL
         run: |

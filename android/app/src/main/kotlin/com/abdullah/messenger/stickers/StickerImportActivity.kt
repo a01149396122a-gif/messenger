@@ -29,7 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
 
-/// نافذة إضافة حزمة ملصقات لرسايل.
+/// نافذة إضافة حزمة ملصقات لـKokly.
 ///
 /// ليه Activity منفصلة ومش MainActivity: تطبيقات الملصقات بتفتحنا بـ
 /// startActivityForResult، وأندرويد بيبعت للمرسل RESULT_CANCELED فورًا لو
@@ -242,7 +242,65 @@ class StickerImportActivity : Activity() {
                         currentPreview = res.value
                         guardUi { showPreview(res.value) }
                     }
-                    is FetchResult.Err -> guardUi { showErrorAndFinishOption(res.error) }
+                    is FetchResult.Err -> {
+                        val fallback = payloadUri(i)
+                        if (fallback != null && res.error is StickerImportError.SecurityBlocked) {
+                            // المصدر رفض القراءة، بس مع الـIntent نفسه فيه ملف
+                            // مقروء: نستورده بدل ما نرفض حزمة المستخدم بعتها بنفسه.
+                            importPayloadFallback(fallback, res.error)
+                        } else {
+                            guardUi { showErrorAndFinishOption(res.error) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// ملف جاي مع نفس الـIntent.
+    ///
+    /// بعض التطبيقات بتبعت الحزمة كملف مع grant قراءة بدل ما تسيبنا نقرا
+    /// من الـprovider بتاعها. قبل كده كنا بنتجاهل الملف ونروح للـprovider
+    /// على طول، فلما الـprovider يرفض كنا نقول للمستخدم «صدّرها
+    /// `.wastickers` وابعتها» — وهو أصلاً بعتها.
+    private fun payloadUri(i: Intent): Uri? {
+        val stream = i.compatParcelableUri(Intent.EXTRA_STREAM)
+        if (stream != null) return stream
+        val declared = stringExtra(i, "sticker_pack_uri")?.trim().orEmpty()
+        if (declared.isNotEmpty()) {
+            val parsed = runCatching { Uri.parse(declared) }.getOrNull()
+            if (parsed != null && (parsed.scheme == "content" || parsed.scheme == "file")) return parsed
+        }
+        // الـclipData قناة تالتة للـgrant: التطبيقات اللي بتحط الملف في
+        // clip بدل EXTRA_STREAM بتدي grant على الـURI اللي جواه، وده كان
+        // الضايع علينا — كنا بنقرا data وEXTRA_STREAM وبس.
+        val clip = i.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                val itemUri = clip.getItemAt(index).uri ?: continue
+                if (itemUri.scheme == "content" || itemUri.scheme == "file") return itemUri
+            }
+        }
+        val data = i.data ?: return null
+        return if (data.scheme == "content" || data.scheme == "file") data else null
+    }
+
+    /// يحاول يستورد الملف اللي جاي مع العرض. لو فشل، بيرجّع خطأ المصدر
+    /// الأصلي — مش خطأ الملف — عشان الرسالة تفضل عن السبب الحقيقي.
+    private fun importPayloadFallback(uri: Uri, original: StickerImportError) {
+        showLoading("بستورد ملف الحزمة…")
+        ioExecutor.execute {
+            val res = try {
+                importer.importFromWastickersZip(uri, uri.lastPathSegment)
+            } catch (error: Throwable) {
+                Log.e(TAG, "sticker payload fallback failed", error)
+                FetchResult.Err(StickerImportError.IoFailure(describe(error)))
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                when (res) {
+                    is FetchResult.Ok -> handleCommitResult(res)
+                    is FetchResult.Err -> guardUi { showErrorAndFinishOption(original) }
                 }
             }
         }
@@ -271,7 +329,7 @@ class StickerImportActivity : Activity() {
             showErrorAndFinishOption(StickerImportError.InvalidIntent("Missing stream URI"))
             return
         }
-        showLoading("بضيف الملصق لرسايل…")
+        showLoading("بضيف الملصق لـKokly…")
         ioExecutor.execute {
             val res = try {
                 val mime = contentResolver.getType(uri).orEmpty()
@@ -294,7 +352,7 @@ class StickerImportActivity : Activity() {
             showErrorAndFinishOption(StickerImportError.InvalidIntent("No URIs shared"))
             return
         }
-        showLoading("بضيف ${uris.size} ملصق لرسايل…")
+        showLoading("بضيف ${uris.size} ملصق لـKokly…")
         ioExecutor.execute {
             val res = try {
                 importer.importFromWebpUris(uris)
@@ -410,9 +468,9 @@ class StickerImportActivity : Activity() {
             setPadding(0, dp(20), 0, 0)
         }
         val primaryLabel = when {
-            p.isUpdate -> "تحديث في رسايل"
+            p.isUpdate -> "تحديث في Kokly"
             p.isSameVersion -> "إعادة الإضافة"
-            else -> "ضيفها لرسايل"
+            else -> "ضيفها لـKokly"
         }
         val addBtn = buildButton(primaryLabel, COLOR_ACCENT_SOLID, COLOR_ON_ACCENT, null) {
             onConfirmAdd()
@@ -429,7 +487,7 @@ class StickerImportActivity : Activity() {
     private fun showSuccess(pack: StoredStickerPack) {
         card.removeAllViews()
         card.addView(TextView(this).apply {
-            text = "اتضافت «${pack.name}» في رسايل"
+            text = "اتضافت «${pack.name}» في Kokly"
             setTextColor(COLOR_MINT_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTypeface(typeface, Typeface.BOLD)
@@ -485,6 +543,30 @@ class StickerImportActivity : Activity() {
                 setPadding(0, 0, 0, dp(14))
                 setTextIsSelectable(true)
             })
+        }
+        // المستخدم بيعيد المحاولة بنفس الحزمة وهو مش عارف إن المتحرك مش مدعوم.
+        // سطر واحد يوقفه قبل ما يضيّع وقته تاني.
+        if (err is StickerImportError.SecurityBlocked) {
+            card.addView(TextView(this).apply {
+                text = "الملصقات المتحركة مش مدعومة بعد."
+                setTextColor(COLOR_TEXT_SECONDARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        // رفض الصلاحية مش بنعرض تفاصيله على الشاشة (فيها مسارات provider
+        // تابع لتطبيق تاني)، بس لازم نقدر نوصلها للتشخيص. زرار نسخ صريح
+        // بدل ما التفاصيل تفضل حبيسة اللوج — من غيرها أي رفض بيتحوّل لتخمين.
+        if (!err.showTechnicalDetailsToUser && err.techMessage.isNotBlank()) {
+            card.addView(
+                buildButton("انسخ تفاصيل الرفض", COLOR_TRACK_BG, COLOR_TEXT_SECONDARY, COLOR_BORDER) {
+                    copyErrorToClipboard("${err.code}: ${err.techMessage}")
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(8)
+                },
+            )
         }
         val closeBtn = buildButton("إغلاق", COLOR_TRACK_BG, COLOR_TEXT_PRIMARY, COLOR_BORDER) {
             cancelAndFinish(err.validationErrorForSender)

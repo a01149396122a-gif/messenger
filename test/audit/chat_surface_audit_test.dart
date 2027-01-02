@@ -370,7 +370,8 @@ void main() {
         content: ' ',
         deletedAt: DateTime.now().subtract(const Duration(minutes: 1)),
       ),
-      anchor: find.textContaining('رسالة محذوفة'),
+      // نص الفقاعة المحذوفة `kDeletedMessageText` = «تم حذف هذه الرسالة».
+      anchor: find.textContaining('تم حذف هذه الرسالة'),
       expect: items,
     );
   });

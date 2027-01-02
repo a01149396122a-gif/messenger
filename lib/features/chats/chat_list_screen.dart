@@ -19,6 +19,7 @@ import 'chat_favourites_store.dart';
 import '../../data/batch_receipts.dart';
 import '../../data/bulk_mark_read.dart';
 import '../../data/chat_repository.dart';
+import '../../data/session_expiry.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../design/widgets/design.dart';
 import '../../domain/models/app_user.dart';
@@ -27,6 +28,7 @@ import '../../domain/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/user_realtime.dart';
 import '../../data/permission_service.dart';
+import '../../data/push_health_ledger.dart';
 import '../../data/push_service.dart';
 import '../../data/status_repository.dart';
 import '../../data/supabase_status_repository.dart';
@@ -36,6 +38,7 @@ import '../chat/sticker_import_sheet.dart';
 import '../chat/new_group_screen.dart';
 import '../settings/settings_screen.dart';
 import '../../theme/app_palette.dart';
+import '../../theme/chat_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
@@ -92,6 +95,7 @@ class ChatListScreen extends StatefulWidget {
     required this.me,
     this.messageChanges,
     this.chatListChanges,
+    this.receiptChanges,
     this.enableRealtimeFallback,
     this.reconnections,
     this.statusRepository,
@@ -111,6 +115,14 @@ class ChatListScreen extends StatefulWidget {
   /// إشارات «المحادثة دي بقت موجودة عندي» (جروب جديد أو ضافة). منفصلة عن
   /// [messageChanges] لأن وراها مفيش رسالة.
   final Stream<Map<String, dynamic>>? chatListChanges;
+
+  /// إشارات التسليم/القراءة (`delivery_receipt` / `read_receipt`).
+  ///
+  /// **ده اللي كان ناقص:** العلامات (✓ / ✓✓ / الأزرق) كانت بتتحرك جوه
+  /// المحادثة بس، لأن `chat_boot` هو اللي بيسمع على
+  /// `UserRealtime.instance.receipts`. القايمة مكانتش بتسمع خالص، فالمستخدم
+  /// بره الشات لازم يفتح المحادثة عشان يعرف رسالته وصلت ولا اتقرت.
+  final Stream<Map<String, dynamic>>? receiptChanges;
 
   /// شبكة أمان التحديث الدوري (شوف [_startRealtimeFallback]).
   ///
@@ -181,6 +193,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   List<MessageSearchHit> _hits = <MessageSearchHit>[];
   bool _hitsLoading = false;
   bool _hitsUnavailable = false;
+
+  /// سقف نتايج الرسايل اللي السيرفر بيرجّعه في النداء الواحد (الدالة
+  /// `search_messages` بتقصّ على ٥٠). النداء والواجهة بيقروا الرقم من
+  /// هنا عشان مايفترقوش.
+  static const int _hitsCap = 30;
   Timer? _searchDebounce;
   String _hitsQuery = '';
 
@@ -224,12 +241,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Timer? _changesDebounce;
   StreamSubscription<Map<String, dynamic>>? _messageChanges;
   StreamSubscription<Map<String, dynamic>>? _chatListChanges;
+  StreamSubscription<Map<String, dynamic>>? _receiptChanges;
   StreamSubscription<String>? _reconnections;
   final Set<String> _changedChatIds = <String>{};
   bool _appActive = true;
   bool _applyingChanges = false;
   int _fullLoadGeneration = 0;
   bool _fullLoadInFlight = false;
+
+  /// طلب تحديث صامت وصل وإحنا بنحمّل: بيتنفّذ بعد ما الشغال يخلص بدل ما
+  /// يتبلع. قبل كده إعادة الاتصال وسط تحميل كانت بتضيع خالص والقايمة
+  /// تفضل على حالها القديم لحد التحديث اللي بعده.
+  bool _fullLoadQueued = false;
 
   /// اتسجل قياس «القايمة وصلت» مرة واحدة في التشغيل ده.
   bool _bootMarked = false;
@@ -293,6 +316,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _changedChatIds.add(chatId);
       _scheduleChatChanges();
     });
+    // علامات التسليم والقراءة: الصف بيتقرا تاني لما توصل إشارة لمحادثة
+    // مش مفتوحة. من غير السطر ده العلامة كانت بتتحرك جوه الشات بس.
+    _receiptChanges =
+        (widget.receiptChanges ?? UserRealtime.instance.receipts)
+            .listen((signal) {
+      final chatId = signal['chat_id'];
+      if (chatId is! String || chatId.isEmpty || !_appActive) return;
+      // قراءتي أنا بتتحسب في المسار اللي بيكتب `my_last_read_seq`، والإشارة
+      // دي جاية من الطرف التاني — اللي بتهمنا علاماته.
+      final uid = signal['user_id'];
+      if (uid is String && uid == widget.me.id) return;
+      _changedChatIds.add(chatId);
+      _scheduleChatChanges();
+    });
     _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected).listen((uid) {
       if (uid != widget.me.id || !_appActive) return;
       unawaited(_load(silent: true));
@@ -344,9 +381,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
     unawaited(IncomingIntentService.instance.bind());
     // روابط المحادثة على الويب: /#/chat/<id> بيفتح المحادثة زي الإشعار.
-    _webLinksSub = web_links.WebLinks.instance.opens.listen(
-      (String chatId) => unawaited(_openFromPush(chatId)),
-    );
+    _webLinksSub = web_links.WebLinks.instance.opens.listen((String chatId) {
+      unawaited(_openFromPush(chatId, fromNotification: false));
+      // الرابط بيتنضف بعد الفتح: الـid اللي بيفضل في العنوان بيفتح المحادثة
+      // تاني مع كل ريفريش (نفس عيب كود الدعوة).
+      web_links.WebLinks.instance.consumeChat();
+    });
     // دعوة مجموعة على الويب: /#/join/<code> — نفس مسار اللينك الجاي
     // من أندرويد.
     _webInvitesSub = web_links.WebLinks.instance.inviteOpens.listen(
@@ -423,6 +463,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _changesDebounce?.cancel();
     unawaited(_messageChanges?.cancel());
     unawaited(_chatListChanges?.cancel());
+    unawaited(_receiptChanges?.cancel());
     unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
     unawaited(_incomingSub?.cancel());
@@ -510,6 +551,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           }
           loaded[id] = updated;
         } catch (e, st) {
+          // جلسة ميتة: بنوقف الدفعة كلها بدل ما كل محادثة تطلع 401 لوحدها.
+          if (SessionExpiry.reportIfExpired(e)) {
+            _changedChatIds.clear();
+            return;
+          }
           // لو النت وقع، المزامنة عند رجوع الاتصال بتجيب الحالة الحالية.
           // أي حاجة تانية — وأهمها خطأ في ChatSummary.fromMap لمحادثة
           // جديدة — كانت بتتبلع هنا فيختفي الصف من غير أثر.
@@ -676,6 +722,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     try {
       final hits = await widget.repository.searchAllMessages(
         query,
+        limit: _hitsCap,
         type: _hitsType,
         from: _hitsDays == 0
             ? null
@@ -786,14 +833,45 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return applied;
   }
 
+  /// بيكمّل صفحات القايمة (٥٠ في الصفحة) عشان «قراءة الكل» تشمل المحادثات
+  /// اللي لسه ما اتحمّلتش. فشل تحميل صفحة ما يمنعش تعليم اللي معانا.
+  Future<List<ChatSummary>> _withRemainingPages(List<ChatSummary> loaded) async {
+    if (!_hasMoreChats) return loaded;
+    final List<ChatSummary> out = List<ChatSummary>.of(loaded);
+    final Set<String> seen = out.map((ChatSummary c) => c.id).toSet();
+    for (var page = 0; page < 40; page++) {
+      List<ChatSummary> next;
+      try {
+        next = await widget.repository
+            .loadChats(offset: out.length, limit: _pageSize);
+      } catch (_) {
+        break;
+      }
+      var added = 0;
+      for (final ChatSummary c in next) {
+        if (seen.add(c.id)) {
+          out.add(c);
+          added++;
+        }
+      }
+      if (added == 0 || next.length < _pageSize) break;
+    }
+    return out;
+  }
+
   /// «قراءة الكل»: بيمشي على المحادثات اللي فيها غير مقروء ويعلّمها مقروءة.
   Future<void> _markAllRead() async {
     final list = _chats;
     if (list == null) return;
     // نداء دفعة واحد بدل رحلة لكل محادثة (٣٠ محادثة = ٣٠ رحلة بالتسلسل).
     // لو الدالة مش منشورة أو رمت، `bulkMarkRead` بيكمّل واحد واحد زي الأول.
+    // القايمة بتيجي صفحة صفحة (٥٠). «قراءة الكل» كانت بتعلّم المحمّل بس،
+    // فمحادثة عليها شارة في صفحة لسه ما اتحمّلتش كانت تفضل غير مقروءة،
+    // والتوست يقول «مش قادر أعلّم كل حاجة» — وإعادة المحاولة ما بتنفعش،
+    // لأن الصفحة دي مش بتتحمّل غير لما المستخدم يسكرول لها.
+    final List<ChatSummary> all = await _withRemainingPages(list);
     final List<ChatSummary> unread =
-        list.where((ChatSummary c) => _unreadOf(c) > 0).toList();
+        all.where((ChatSummary c) => _unreadOf(c) > 0).toList();
     final int attempted = unread.length;
     final ChatRepository repo = widget.repository;
     final BatchReceiptsRepository? bulk =
@@ -831,10 +909,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         .where((c) => _unreadOf(c) > 0)
         .length;
     _diag('[mark_read] markAll done=$done stillUnread=$stillUnread');
-    if (done > 0 && stillUnread == 0) {
+    // النجاح لازم يعني إن كل اللي كان غير مقروء اتعلّم — مش اللي في
+    // الصفحة الأولى بس (اللي فشل في صفحة تانية مايتقالش عليه «اتعلّمت»).
+    // اللي فاضل = اللي فشل في الدفعة، أو اللي لسه عليه شارة بعد التحديث
+    // (أكبر الاتنين). «done >= attempted» معناه الدفعة نجحت كلها.
+    final int left = done >= attempted ? stillUnread : attempted - done;
+    if (done > 0 && left == 0) {
       _toast('اتعلّمت مقروءة');
+    } else if (done > 0) {
+      // جزء نجح وجزء لأ: بنقول الأرقام. «مش قادر جرّب تاني» بعد ما علّم
+      // نصهم مش معلومة مفيدة.
+      _toast('اتعلّم ${Ar.number(done)} من ${Ar.number(attempted)} محادثة — '
+          'الباقي جرّب تاني');
     } else if (attempted > 0) {
-      // حاولنا وفيه لسه غير مقروء (أو مفيش ولا واحدة اتسجلت): ما نكدبش.
+      // حاولنا ومفيش ولا واحدة اتسجلت: ما نكدبش.
       _toast('مش قادر أعلّم كل حاجة مقروءة — جرّب تاني');
     } else if (_listFilter == ChatListFilter.unread) {
       _toast('مفيش حاجة غير مقروءة');
@@ -1304,9 +1392,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         };
       });
       await widget.repository.setChatMute(chat.id, until);
-      NotificationService.instance.setMutedChats(
-        _flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
-      );
+      // خدمة الإشعارات بتتحدّث جوه `setChatMute` نفسها (كل مسارات الكتم)،
+      // فمش بنستبدل القايمة هنا برايات القايمة: الرايات دي ممكن تكون قديمة
+      // لمحادثة اتكتمت من جوه الشات، والاستبدال كان بيفكّ كتمها محليًا.
       if (!mounted || quiet) return;
       _toast(until == null
           ? 'اتشال الكتم'
@@ -1515,11 +1603,37 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final bool archived = _flags[c.id]?.archived ?? false;
     if (archived != _showArchived) return false;
     if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
-    if (c.isGroup || _blocked.isEmpty) return true;
-    for (final id in c.memberIds) {
-      if (id != widget.me.id && _blocked.contains(id)) return false;
-    }
+    // **المحادثة المحظورة بتفضل في القايمة** زي واتساب: البانر والكتابة
+    // المقفولة فوقها بيقولوا إنها محظورة، والقايمة ما بتنطّش. الفلترة كانت
+    // بتخفي الصف بعد الحظر وتعيده بعد فك الحظر — وده كان بيخلي المستخدم
+    // يشوف القايمة بتتغيّر لوحدها.
     return true;
+  }
+
+  /// تجميعة البحث العام: البحث بيدوّر في **كل** المحادثات، مش في القايمة
+  /// المفلترة. كان بيستخدم `_filtered`، فالبحث وأنت على شريحة «غير مقروءة»
+  /// بيرجّع ٢ من ٩، والمحادثة المؤرشفة مكانتش بتتلاقى بالاسم خالص.
+  ///
+  /// المقفولة والمحظورة لسه مستبعدة: دي حجب، مش فلتر عرض.
+  /// المحادثات اللي داخلة في نتايج البحث.
+  ///
+  /// **الفلترة بالنص كانت ناقصة:** الدالة كانت بتشيل المحادثات المقفولة
+  /// والمحظوظة وبس، ومابتلمسش كلمة البحث خالص — فكتابة أي حاجة كانت
+  /// بترجّع **كل** المحادثات، والحالة الفاضية («مفيش نتايج») عمرها ما كانت
+  /// بتظهر.
+  ///
+  /// المطابقة بنفس دالة القايمة العادية: `ArText.matches` على
+  /// `titleFor(me)` وآخر رسالة. **مش `c.title` الخام** — في المحادثة
+  /// الفردية العنوان فاضي والاسم بييجي من الطرف التاني، فالفلترة على
+  /// `title` كانت بترجّع صفر لكل بحث.
+  List<ChatSummary> _searchPool(List<ChatSummary> chats, String query) {
+    final String q = query.trim();
+    return chats.where((ChatSummary c) {
+      if (!_showLocked && ChatLockStore.instance.contains(c.id)) return false;
+      if (q.isEmpty) return true;
+      return ArText.matches(c.titleFor(widget.me.id), q) ||
+          ArText.matches(c.lastMessageText, q);
+    }).toList();
   }
 
   List<ChatSummary> _filtered(List<ChatSummary> chats) {
@@ -1580,12 +1694,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// في [joinGroupByInvite]، وهنا بس بنحدّث القايمة بعد ما ينضم.
   Future<void> _joinFromInvite(String code) async {
     if (!mounted) return;
-    final bool joined = await joinGroupByInvite(
-      context,
-      repository: widget.repository,
-      me: widget.me,
-      code: code,
-    );
+    final bool joined;
+    try {
+      joined = await joinGroupByInvite(
+        context,
+        repository: widget.repository,
+        me: widget.me,
+        code: code,
+      );
+    } finally {
+      // الرابط بيتنضف بعد الحوار (انضم أو لأ): الكود اللي بيفضل في العنوان
+      // بيسأل تاني مع كل فتح للتطبيق — واتساب بيسأل مرة واحدة.
+      web_links.WebLinks.instance.consumeInvite();
+    }
     if (joined && mounted) await _load(silent: true);
   }
 
@@ -1718,21 +1839,36 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
-  Future<void> _openFromPush(String chatId) async {
+  ///
+  /// [fromNotification] بيفرّق بين دوسة على إشعار ولينك محادثة على الويب:
+  /// الطبقة الرابعة في شاشة التشخيص بتحكي عن الدوسة على الإشعار بس، فلينك
+  /// مايسجّلش فيها دليل نجاح ولا فشل.
+  Future<void> _openFromPush(
+    String chatId, {
+    bool fromNotification = true,
+  }) async {
+    final bool? reached = await _openChatFromPush(chatId);
+    // null = الفتح اتأجّل (التطبيق مقفول) — مش فشل ومش نجاح.
+    if (reached == null || !fromNotification) return;
+    await PushHealthLedger.instance.recordOpen(reached: reached);
+  }
+
+  /// نفس الفتح، بس بيرجّع وصلت ولا لأ. `null` = اتأجّل لحد ما القفل يتفتح.
+  Future<bool?> _openChatFromPush(String chatId) async {
     // والتطبيق مقفول: بنأجّل الفتح لحد ما المستخدم يفتح القفل. الفتح
     // هنا معناه تعليم الرسايل مقروءة، وده مش صح قبل ما يشوفها.
     if (AppLockService.instance.isLocked) {
       _lockedPendingChat = chatId;
-      return;
+      return null;
     }
     final chats = _chats;
     // المحادثة غالبًا موجودة في اللي معانا — بنفتحها على طول.
     if (chats != null) {
       for (final chat in chats) {
         if (chat.id == chatId) {
-          if (!mounted) return;
+          if (!mounted) return false;
           await _open(chat);
-          return;
+          return true;
         }
       }
     }
@@ -1743,11 +1879,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     try {
       chat = await widget.repository.loadChat(chatId);
     } catch (_) {
-      return;
+      return false;
     }
-    if (chat == null) return; // اتشالت أو مش عضو فيها
-    if (!mounted) return;
+    if (chat == null) return false; // اتشالت أو مش عضو فيها
+    if (!mounted) return false;
     await _open(chat);
+    return true;
   }
 
   /// تفعيل كود دعوة من القايمة الفاضية (التطبيق invite-only).
@@ -1773,6 +1910,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// اللي فاتح التطبيق مستني محادثاته مش مستني حركة.
   bool _primedFromCacheOnce = false;
 
+  /// تشخيص مؤقت: الصفوف الحالية جاية من الكاش ولا من الشبكة؟
+  bool _rowsFromCache = false;
+
   Future<void> _primeFromCache() async {
     try {
       final cached = await ChatListCache.instance.load(widget.me.id);
@@ -1780,6 +1920,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _primedFromCacheOnce = true;
       setState(() {
         _chats = cached;
+        _rowsFromCache = true;
         _sortChats(cached);
         _loading = false;
       });
@@ -1790,11 +1931,37 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// بيجيب حالة «اتوصلت» لصفوف القايمة بعد أول رسم ويدمجها.
+  ///
+  /// أي فشل أو تحميل جديد في النص → بنسيب القايمة اللي على الشاشة زي ما
+  /// هي. العلامة تفضل ✓ عادية، مفيش رسالة خطأ.
+  Future<void> _applyDeliveredSeqs(int generation) async {
+    final List<ChatSummary>? current = _chats;
+    if (current == null || current.isEmpty) return;
+    final List<ChatSummary> filled =
+        await widget.repository.fillDeliveredSeqs(current);
+    if (!mounted || generation != _fullLoadGeneration) return;
+    if (identical(filled, current)) return;
+    setState(() {
+      _chats = filled;
+      _sortChats(filled);
+    });
+  }
+
   Future<void> _load({bool silent = false}) async {
     // نداء صامت والتحميل لسه شغال = نفس الاستعلام مرتين على السيرفر.
-    if (silent && _fullLoadInFlight) return;
+    // بنستنى الشغال بدل ما نبلع الطلب: إعادة الاتصال بتوصل في نص تحميل
+    // كتير، وكانت بتضيع.
+    if (silent && _fullLoadInFlight) {
+      _fullLoadQueued = true;
+      return;
+    }
     final generation = ++_fullLoadGeneration;
     _fullLoadInFlight = true;
+    // النداء اللي بدأ ده بيلبّي أي طلب مستني: لو سيبنا العلم شغال،
+    // finally بتاع النداء ده هيعمل نداء تاني بعد ما الطلب اتنفّذ خلاص
+    // — نداءين على السيرفر لإعادة اتصال واحدة.
+    _fullLoadQueued = false;
     if (!silent && mounted) setState(() => _loading = true);
     try {
       // عند إعادة المزامنة نحافظ على عدد الصفحات المفتوحة.
@@ -1841,6 +2008,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             <String, ChatFlags>{};
       }
       if (!mounted || generation != _fullLoadGeneration) return;
+      // CHAT-024: التحديث بيجيب لقطة الإقلاع (سقفها `kBootSnapshotRowCap`)
+      // أو صفحة واحدة، مش كل اللي المستخدم حمّله. الاستبدال المباشر كان
+      // بيخفّض القايمة من ١٠٠ صف لـ١٠ عند أول تحديث صامت، والباقي يرجع
+      // بس لما يمرّر تاني. بنضم اللي كان محمّل وما رجعش بدل ما نرميه —
+      // نفس اللي `_loadMoreChats` بيعمله مع الصفحات الجديدة.
+      final List<ChatSummary> alreadyLoaded = _chats ?? const <ChatSummary>[];
+      if (alreadyLoaded.length > chats.length) {
+        final Set<String> fresh = <String>{
+          for (final ChatSummary row in chats) row.id,
+        };
+        chats = <ChatSummary>[
+          ...chats,
+          for (final ChatSummary row in alreadyLoaded)
+            if (!fresh.contains(row.id)) row,
+        ];
+      }
       NotificationService.instance.setMutedChats(
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
@@ -1863,28 +2046,49 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _dropStaleManualUnread(chats);
       setState(() {
         _chats = chats;
+        _rowsFromCache = false;
         _flags = flags;
         // `boot_snapshot` بيرجّع عدد محدود من المحادثات (مش كل الحساب)،
         // فالحكم إن «مفيش صفحات تانية» مايتاخدش منه: كان بيقفل الترقيم
         // عند ١٠ محادثات وحساب فيه ٢٠٥. النداء الجاي هو اللي بيحسم.
         //
-        // لكن لما اللقطة ترجع **أقل من سقفها** يبقى دي القايمة كلها،
-        // فتشغيل الترقيم ساعتها معناه طلب `chat_list` زيادة بيرجع صفر
-        // صفوف — وده اللي كان بياخد الموجة التانية كلها في القياس.
-        _hasMoreChats = snapshot == null
-            ? chats.length >= want
-            : snapshot.chats.length >= kBootSnapshotRowCap;
+        // وسقف اللقطة مش سقف الحساب: لقطة بـ١٠ صفوف معناها إن السيرفر
+        // بعت ١٠، مش إن الحساب خلص. كان الحكم `length >= 40` بيقفل
+        // الترقيم عند ١٠ محادثات وحساب فيه ١٢٠، والمستخدم مايلاقيش طريق
+        // للباقي. النداء الجاي هو اللي بيحسم: `_loadMoreChats` بتقفل
+        // الترقيم أول ما صفحة ترجع أقل من `_pageSize`.
+        _hasMoreChats = true;
         _error = null;
         _loading = false;
       });
       // بعد ما القايمة ترسم: سؤال «الرسائل المحفوظة» مش داخل في أول رسم.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_ensureSavedChat(chats));
+        if (!mounted) return;
+        unawaited(_ensureSavedChat(chats));
+        // علامة ✓✓ الرمادية بعد أول فريم: القيمة مش في اللقطة، والنداء
+        // قبل الرسم كان بيضيف رحلة شبكة على مسار الإقلاع.
+        unawaited(_applyDeliveredSeqs(generation));
       });
       unawaited(_loadDrafts());
       unawaited(_syncLocalPreviews(chats));
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;
+      // جلسة ميتة: بانر «حصل خطأ غير متوقع» وإعادة محاولة كل ٢٠ ثانية
+      // بتوكن مرفوض مش حل — التطبيق بيخرج ويودّي المستخدم للدخول،
+      // والمؤقتات بتقف عشان مايفضلش يضرب السيرفر على باقة المستخدم.
+      if (SessionExpiry.reportIfExpired(e)) {
+        _realtimeFallback?.cancel();
+        _realtimeFallback = null;
+        _outboxTimer?.cancel();
+        _outboxTimer = null;
+        _fullLoadQueued = false;
+        _changedChatIds.clear();
+        setState(() {
+          _loading = false;
+          _error = null;
+        });
+        return;
+      }
       // مفيش نت: بنعرض آخر قايمة محفوظة بدل شاشة خطأ فاضية، ومعاها
       // سطر واضح إن اللي معروض قديم.
       final cached = await ChatListCache.instance.load(widget.me.id);
@@ -1907,6 +2111,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (generation == _fullLoadGeneration) {
         _fullLoadInFlight = false;
         if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
+        if (_fullLoadQueued && mounted) {
+          _fullLoadQueued = false;
+          unawaited(_load(silent: true));
+        }
       }
     }
   }
@@ -1956,10 +2164,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     _savedChatEnsured = true;
     try {
-      final chatId = await widget.repository.createGroupChat(
-        SavedChat.title,
-        <String>[widget.me.id],
-      );
+      final chatId = await widget.repository.createSavedChat();
       await SavedChat.remember(widget.me.id, chatId);
       if (!mounted) return;
       // كنا بنعمل `_load(silent: true)` هنا: تحميل كامل للقايمة تاني، وده
@@ -1984,6 +2189,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         list.add(created);
         _sortChats(list);
         _chats = list;
+        _rowsFromCache = false;
       });
       unawaited(ChatListCache.instance.save(widget.me.id, list));
     } catch (_) {
@@ -2012,6 +2218,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           byId[row.id] = row;
         }
         _chats = byId.values.toList();
+        _rowsFromCache = false;
         // صفحة فاضية أو أقل من صفحة = خلصنا. وصفحة كلها صفوف معروفة
         // (الـoffset زحزح) = مفيش جديد، وبنقفل الترقيم بدل ما نلف على نفس
         // الصفحة للأبد.
@@ -2020,7 +2227,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _sortChats(_chats!);
       });
     } catch (_) {
-      // نت أو صلاحيات: الفوتر هيفضل موجود ويحاول تاني مع التمرير
+      // نت أو صلاحيات: نقفل الترقيم بدل ما الفوتر يفضل معلّق. السحب من
+      // فوق (pull to refresh) بيعيد التحميل ويفتحه تاني.
+      if (mounted) setState(() => _hasMoreChats = false);
     } finally {
       _loadingMore = false;
     }
@@ -2137,6 +2346,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       }));
       unawaited(_loadDrafts());
       unawaited(_loadBlocked());
+      // **الرايات كمان.** الأرشفة/إلغاء الأرشفة من جوه الشات بيغيّر حالة
+      // الأرشفة، ومن غير إعادة القراءة دي القايمة كانت تفضل شايفة المحادثة
+      // في «المؤرشفة» بعد ما السيرفر رجّع 200 — والفلتر بيمشي على `_flags`.
+      // `loadChatFlags` هي نفس اللي `_load` بيستخدمها، من غير تحميل القايمة.
+      unawaited(_reloadFlagsOnly());
     });
   }
 
@@ -2148,6 +2362,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// ولو الصف ما اتغيّرش خالص، مفيش setState أصلًا: صفر إعادة بناء.
   /// مؤقّت إعادة قراءة صف واحد بعد الرجوع من شات.
   Timer? _rowRefreshRetry;
+
+  /// بيعيد قراءة رايات المحادثات بس (كتم/تثبيت/أرشفة) — من غير تحميل
+  /// القايمة كلها. بتتنادى بعد الرجوع من شات لأن الأرشفة بتتغيّر من جواه.
+  Future<void> _reloadFlagsOnly() async {
+    try {
+      final Map<String, ChatFlags> flags =
+          await widget.repository.loadChatFlags();
+      if (!mounted) return;
+      setState(() => _flags = flags);
+      NotificationService.instance.setMutedChats(
+        flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
+      );
+    } catch (_) {
+      // فشل قراءة الرايات مش سبب لتعطيل القايمة — القايمة معروضة بالفعل.
+    }
+  }
 
   Future<void> _refreshChatAfterOpen(String chatId, {bool retry = true}) async {
     final current = _chats;
@@ -2439,7 +2669,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         context,
         'محتاج إذن التليفونات عشان نلاقي أصحابك',
         actionLabel: 'الإعدادات',
-        onAction: () => PermissionService.instance.openSettings(),
+        onAction: () async {
+          await PermissionService.instance.openSettings();
+        },
       );
       return;
     }
@@ -2674,7 +2906,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
     );
     if (sure != true || !mounted) return;
-    await signOut();
+    // نفس مسار الإعدادات (settings_screen:305-307): الخروج ممكن يفشل
+    // والشبكة مقطوعة، ومن غير catch الشاشة بتفضل على المحادثات من غير أي
+    // إشارة — المستخدم بيفتكر إنه خرج وهو لسه داخل.
+    try {
+      await signOut();
+    } catch (_) {
+      if (mounted) _toast('الخروج مكملش. جرّب تاني.');
+    }
   }
 
   /// الإعدادات من أيقونة الهيدر (كانت بند في قائمة ⋮).
@@ -3042,6 +3281,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ));
       return items;
     }
+    if (_hits.length >= _hitsCap) {
+      items.add(Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          context.spacing.lg, context.spacing.xs, context.spacing.lg, 0,
+        ),
+        child: Text(
+          'بيبان أول ${Ar.number(_hitsCap)} نتيجة — ضيّق البحث بكلمة أو فلتر '
+          'عشان توصل للأقدم.',
+          style: texts.bodySmall,
+        ),
+      ));
+    }
     for (final hit in _hits) {
       // اسم المحادثة اللي في النتيجة: السيرفر بيرجّع chat_title، ولو جه
       // فاضي بنجيب الاسم من القايمة المحلية بنفس chatId، وبعدها بس
@@ -3162,12 +3413,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         height: WaChip.height,
         child: ChoiceChip(
           showCheckmark: false,
-          side: BorderSide(
-            color: selected ? accent : context.colors.border,
-            width: Sizes.borderWidth,
-          ),
+          // المختار: تعبئة زمردية واضحة، مش إطار رفيع. الإطار الرفيع
+          // كان بيبان باهت على خلفية غامقة (ملاحظة المراجعة).
+          side: selected
+              ? BorderSide.none
+              : BorderSide(
+                  color: context.colors.border,
+                  width: Sizes.borderWidth,
+                ),
           backgroundColor: accent.withValues(alpha: 0),
-          selectedColor: accent.withValues(alpha: Opacities.a16),
+          selectedColor: accent.withValues(alpha: Opacities.a25),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
           ),
@@ -3183,7 +3438,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               fontWeight: FontWeight.w400,
             ),
           ),
-          labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+          // حشو مضبوط عشان الأربع شرائح يدخلوا **سطر واحد** على ٣٦٠dp:
+          // بالحشو القديم (`spacing.sm` + حشو الـChoiceChip الافتراضي) كانوا
+          // بيعدّوا العرض فيلفّوا سطرين، والسهم يفضل معلّق لوحده (شوف
+          // test/chat_list_chip_width_test.dart). واتساب بيفضّل سطر واحد.
+          padding: const EdgeInsets.symmetric(horizontal: Space.u4),
+          labelPadding: const EdgeInsets.symmetric(horizontal: Space.u2),
           selected: selected,
       // التبديل بين الفلاتر: نقرة خفيفة (selectionClick)، مش نبضة.
           onSelected: (_) {
@@ -3400,8 +3660,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
       confirmDismiss: (DismissDirection direction) async {
         if (direction == DismissDirection.endToStart) {
-          // سحب لليمين = أرشفة.
-          await _setArchived(chat, true);
+          // سحب لليمين = أرشفة في القايمة الرئيسية، ورجوع للقايمة في الأرشيف.
+          // كان `true` ثابتة، فالسحب في شاشة الأرشيف كان بيعيد الأرشفة
+          // والتوست يقول «اتأرشفت» والمحادثة تفضل مكانها.
+          await _setArchived(chat, !_showArchived);
         } else {
           // سحب للشمال = كتم ٨ ساعات.
           await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم)
@@ -3414,6 +3676,54 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// سطر المعاينة لما فيه مسودة: كلمة «مسودة» بلون العلامة، ونص المسودة
   /// بلون السطر العادي — عشان يبان إن ده مش آخر رسالة.
+  /// سطر المعاينة مع علامة آخر رسالة قبله (زي واتساب).
+  ///
+  /// العلامة بتتقص مع النص: `Expanded` على النص و`Flexible` على العلامة،
+  /// فالصف مايفيضش على الشاشات الضيقة.
+  /// شاتات اتطبع لها سطر التشخيص مرة واحدة (تشخيص مؤقت).
+  final Set<String> _tickDiag = <String>{};
+
+  Widget _tickedSubtitle(
+    String subtitle,
+    ChatLastMessageTick tick,
+    int unread,
+  ) {
+    // زي واتساب: ✓ واحدة = اتبعتت · ✓✓ رمادي = اتوصلت · ✓✓ أزرق = اتقريت.
+    final bool doubleTick = tick == ChatLastMessageTick.read ||
+        tick == ChatLastMessageTick.delivered;
+    final bool read = tick == ChatLastMessageTick.read;
+    // **نفس لون الفقاعة بالحرف.** كان `colors.primary` — والـprimary في
+    // التطبيق **أخضر** (#21C063)، فالقايمة كانت بتقول «اتقريت» بالأخضر
+    // والفقاعة تقولها بالأزرق (#53BDEB): شاشتين بلونين لحالة واحدة.
+    // `statusRead` هو نفس الثابت اللي الفقاعة بتقرا منه
+    // (`chat_screen.dart` و`chat_bubble_core.dart`)، فمفيش رقم جديد هنا.
+    final Color color =
+        read ? AppChatColors.of(context).statusRead : context.colors.textSecondary;
+    return Row(
+      mainAxisSize: MainAxisSize.max,
+      children: <Widget>[
+        Icon(
+          doubleTick ? Icons.done_all_rounded : Icons.done_rounded,
+          size: Sizes.iconSm,
+          color: color,
+        ),
+        const SizedBox(width: Space.u4),
+        Expanded(
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: WaListRowText.subtitle.copyWith(
+              color: unread > 0
+                  ? context.colors.textPrimary
+                  : context.colors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _draftSubtitle(String draft, int unread) {
     final TextStyle style = WaListRowText.subtitle.copyWith(
       color: unread > 0
@@ -3457,6 +3767,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       local: _localPreviews[chat.id],
     );
 
+    // علامة آخر رسالة: ✓ اتبعتت · ✓✓ (أزرق) اتقريت. بتظهر بس لو آخر
+    // رسالة منّي — نفس واتساب.
+    final ChatLastMessageTick tick = chat.lastMessageTickFor(widget.me.id);
+    // تشخيص مؤقت (بيتشال بعد القياس): القيم الخام اللي العلامة بتتحسب منها.
+    // مرة واحدة لكل شات في الجلسة عشان اللوج ما يغرقش.
+    if (_tickDiag.add(chat.id)) {
+      ChatMemberInfo? other;
+      for (final ChatMemberInfo m in chat.members) {
+        if (m.userId != widget.me.id) {
+          other = m;
+          break;
+        }
+      }
+      debugPrint('[tick] id=${chat.id} lastSender=${chat.lastSenderId} '
+          'me=${widget.me.id} seq=${chat.seq} '
+          'read=${other?.lastReadSeq} delivered=${other?.lastDeliveredSeq} '
+          'members=${chat.members.length} fromCache=$_rowsFromCache tick=$tick');
+    }
     final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
     final isPinned = _flags[chat.id]?.pinned ?? false;
@@ -3547,8 +3875,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           : null,
       // المسودة: «مسودة:» بلون العلامة ووزن أعلى (زي واتساب) بدل ما تكون
       // نص عادي ملزوق في آخر الرسالة.
-      subtitle: draft.isEmpty ? subtitle : null,
-      subtitleWidget: draft.isEmpty ? null : _draftSubtitle(draft, unread),
+      subtitle: draft.isEmpty && tick == ChatLastMessageTick.none
+          ? subtitle
+          : null,
+      subtitleWidget: draft.isNotEmpty
+          ? _draftSubtitle(draft, unread)
+          : (tick == ChatLastMessageTick.none
+              ? null
+              : _tickedSubtitle(subtitle, tick, unread)),
       subtitleStyle: WaListRowText.subtitle,
       subtitleColor: unread > 0
           ? context.colors.textPrimary
@@ -3669,7 +4003,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // كبسولة عن قصد (قاعدة الاستدارة): 12 للأزرار اللي بتحمل نص،
           // وكبسولة للأيقونة والشيبس والحبوب. شريط البحث حبّة مش زرار نص
           // — وواتساب بيسيبه كبسولة كمان.
-          borderRadius: BorderRadius.circular(Radii.pill),
+          // حد شعرة واحد: هو اللي بيدي إحساس «سطح» بدل «بقعة لون».
+          // اللون من الباليت (#14FFFFFF) مش قيمة مكتوبة هنا.
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            side: BorderSide(
+              color: context.colors.border,
+              width: Sizes.borderWidth,
+            ),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: const Key('chat_search_bar'),
@@ -3757,7 +4099,28 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        // الرجوع النظامي بيقفل الوضع المفتوح (تحديد متعدد / بحث / أرشيف)
+        // قبل ما يخرج من الشاشة. الشاشة دي هي جذر التطبيق ومفيش فوقها
+        // route تاني: قبل كده كان زر الرجوع بيخرج من التطبيق والمستخدم
+        // لسه في نص وضع — نفس العطل في كل الأوضاع التلاتة، مش في البحث بس.
+        canPop: !_searching && !_selecting && !_showArchived,
+        onPopInvokedWithResult: (bool didPop, Object? result) {
+          if (didPop) return;
+          if (_selecting) {
+            _clearSelection();
+            return;
+          }
+          if (_searching) {
+            _toggleSearch();
+            return;
+          }
+          if (_showArchived) setState(() => _showArchived = false);
+        },
+        child: _buildScreen(context),
+      );
+
+  Widget _buildScreen(BuildContext context) {
     final chats = _chats;
     // خلفية القائمة = خلفية الثيم (#0B141A) زي home في واتساب
     // (`root_view` في `0x7f0e0ba0` بياخد `?0x7f0409d8`).
@@ -3800,12 +4163,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
           if (_tab == 0 && (_showArchived || _archivedCount > 0))
             AppHeaderAction(
-              icon: _showArchived
-                  ? Icons.unarchive_outlined
-                  : Icons.archive_outlined,
-              // نفس صياغة بند القائمة («رجّعها للقايمة») عشان الواجهة ما
-              // تقولش نفس الفعل بصيغتين مختلفتين.
-              tooltip: _showArchived ? 'رجّعها للقايمة' : 'المؤرشفة',
+              // **أيقونة رجوع، مش إلغاء أرشفة.** الزرار ده بيقلب العرض بين
+              // القايمة والأرشيف — مش بيرجّع محادثة. أيقونة `unarchive`
+              // ونص «رجّعها للقايمة» كانوا بيوعدوا بفعل تاني خالص.
+              icon: _showArchived ? Icons.arrow_forward : Icons.archive_outlined,
+              tooltip: _showArchived ? 'رجوع' : 'المؤرشفة',
               onPressed: () => setState(() => _showArchived = !_showArchived),
             ),
           // بديل الزر العائم في الأفقي: نفس الفعل، في الهيدر، من غير ما
@@ -3975,7 +4337,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                             _showArchived = false;
                           })),
                       for (final ChatListChip chip in visibleChips) ...<Widget>[
-                        const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: _chipLabel(chip),
                             selected: !_showArchived &&
@@ -3989,7 +4350,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       // القوائم المخصصة: كل قائمة شريحة، ومحتواها الفلتر.
                       for (final ChatCustomList list
                           in ChatCustomListsStore.instance.lists.value) ...<Widget>[
-                        const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: list.name,
                             selected: !_showArchived && _customListId == list.id,
@@ -4005,7 +4365,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       // يرجّعها. الشريحة بتظهر لما يبقى فيه مؤرشفة أو لما
                       // تكون في وضع الأرشيف نفسه.
                       if (_showArchived || _archivedCount > 0) ...<Widget>[
-                        const SizedBox(width: Space.u8),
                         _hitChip(context,
                             label: 'الأرشيف',
                             selected: _showArchived,
@@ -4018,26 +4377,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   return Row(
                     children: <Widget>[
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (BuildContext context, BoxConstraints c) {
-                            // على عرض ضيّق (٣٢٠) الشرائح الأربعة مش بتدخل
-                            // سطر واحد، وكانت بتتقصّ عند الحرف فيبان نص حرف
-                            // من شريحة. هنا بتلفّ لسطر تاني — بياكل ٤٠px
-                            // زيادة، ومقابلها مفيش شريحة مقطوعة.
-                            if (c.maxWidth < 280) {
-                              return Wrap(
-                                spacing: Space.u8,
-                                runSpacing: Space.u8,
-                                children: chips,
-                              );
-                            }
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsetsDirectional.only(
-                                  end: Space.u4),
-                              child: Row(children: chips),
-                            );
-                          },
+                        // الشرائح بتلفّ بدل ما تتقصّ.
+                        //
+                        // قبل كده كان صف أفقي بيتسحب: آخر شريحة بتتقصّ عند
+                        // حرف الشاشة. على ٣٦٠dp «المجموعات» كانت بتظهر
+                        // ٢٣px بس من أصل عرضها — النص مقروء في شجرة الـa11y
+                        // ومقطوع للعين، والسحب مكانش بيبان كإن فيه حاجة
+                        // مستخبية. `Wrap` بيسيب كل شريحة بعرض نصها كامل،
+                        // ولو الأربعة مش داخلين سطر بينزلوا سطر تاني.
+                        // التست: test/chat_list_chip_width_test.dart.
+                        child: Wrap(
+                          // ٦ مش ٨: الفرق ٦px على ٣٦٠dp هو اللي بينزل
+                          // «المجموعات» سطر تاني (القياس: ٢٨٣ مقابل ٢٨٤
+                          // متاح).
+                          spacing: Space.u6,
+                          runSpacing: Space.u8,
+                          children: chips,
                         ),
                       ),
                       const SizedBox(width: Space.u8),
@@ -4290,7 +4645,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// شاشة نتايج البحث (ك-٣): أقسام بعناوين صغيرة رمادية — «الدردشات»
   /// الأول، وبعدها «المجموعات المشتركة»، وبعدهم الرسايل اللي فيها الكلمة.
   Widget _buildSearchResults(List<ChatSummary> chats, String query) {
-    final List<ChatSummary> matches = _filtered(chats);
+    final List<ChatSummary> matches = _searchPool(chats, query);
     final List<ChatSummary> direct = <ChatSummary>[
       for (final ChatSummary c in matches)
         if (!c.isGroup) c,
@@ -4321,11 +4676,29 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         );
       }
-      return ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+      // الحالة الفاضية لازم تبان على أي شاشة.
+      //
+      // قبل كده كانت `ListView` فيها الفلاتر + مسافة = ١٦٪ من الشاشة قبل
+      // نص «مفيش نتايج». على شاشة قصيرة (أو في تست بـ٨٠٠px) النص كان
+      // بيتزحلق تحت الحد فالـListView ما بيبنيهوش أصلًا — المستخدم يشوف
+      // شاشة فاضية من غير أي رسالة ولا طريق خروج. `Column` + `Expanded`
+      // بيخلّي النص في النص بالظبط مهما كان الارتفاع.
+      return Column(
         children: <Widget>[
-          SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
-          ChatSearchEmpty(onClear: _clearSearchText),
+          // الفلاتر ظاهرة هنا كمان: مفيش نتايج خالص هو بالظبط الوقت اللي
+          // المستخدم محتاج يغيّر الفلتر فيه.
+          ..._buildHitSection(),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                  top: MediaQuery.sizeOf(context).height * 0.08,
+                ),
+                child: ChatSearchEmpty(onClear: _clearSearchText),
+              ),
+            ),
+          ),
         ],
       );
     }
@@ -4338,8 +4711,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         for (final ChatSummary c in direct) _buildTile(c),
         if (groups.isNotEmpty) _searchSectionHeader('المجموعات المشتركة'),
         for (final ChatSummary c in groups) _buildTile(c),
-        // الرسايل بس لما يبقى فيه نتايج فعلًا.
-        if (_hits.isNotEmpty) ..._buildHitSection(),
+        // قسم الرسايل بيظهر كمان وانت لسه بتدوّر أو لما البحث يفشل:
+        // قبل كده كان بيظهر بس لما فيه نتايج، ففشل `search_messages` ورا
+        // نتيجة دردشة واحدة كان بيسكت خالص والمستخدم يستنتج إن مفيش رسايل.
+        // الشيبس وفشل البحث لازم يفضلوا ظاهرين حتى لو مفيش نتايج رسايل:
+        // كانوا جوه قسم بيظهر بس لما فيه نتايج، فاختيار «صور» بنتايج صفر
+        // كان بيخفيهم ومفيش طريقة ترجع لـ«الكل» غير مسح البحث كله.
+        ..._buildHitSection(),
       ],
     );
   }
@@ -4878,7 +5256,7 @@ class _UnreadPill extends StatelessWidget {
         textAlign: TextAlign.center,
         style: texts.labelSmall?.copyWith(
           // (ي): نص الشارة 12 جوه دايرة 20، بلون غامق على الأخضر.
-          fontSize: 12,
+                  fontSize: FontSizes.s12,
           color: muted
               ? context.colors.unreadBadgeMutedText
               : context.colors.unreadBadgeText,

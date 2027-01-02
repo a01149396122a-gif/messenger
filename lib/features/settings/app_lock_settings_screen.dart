@@ -29,6 +29,14 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     unawaited(_service.refreshBiometricAvailability());
   }
 
+  @override
+  void dispose() {
+    // مهلة فحص البصمة بتتقفل مع الشاشة: البلجن اللي ما بيردش كان بيسيب
+    // مؤقت حيّ بعد ما الشاشة تتقفل («A Timer is still pending» في التستات).
+    _service.cancelPendingProbe();
+    super.dispose();
+  }
+
   Future<void> _toggleLock(bool next) async {
     if (next) {
       final pin = await _askNewPin(context);

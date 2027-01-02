@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_kit.dart';
 import '../settings/settings_widgets.dart';
+import '../../core/timeouts.dart';
 
 /// شاشة «إنشاء استطلاع رأي» — شاشة كاملة زي واتساب أندرويد.
 ///
@@ -159,9 +160,9 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
             SettingsKitCard(
               children: <Widget>[
                 for (final (String label, Duration after) in <(String, Duration)>[
-                  ('بعد ساعة', const Duration(hours: 1)),
-                  ('بعد ٣ ساعات', const Duration(hours: 3)),
-                  ('بعد ٢٤ ساعة', const Duration(hours: 24)),
+      ('بعد ساعة', Timeouts.poll1h),
+      ('بعد ٣ ساعات', Timeouts.poll3h),
+      ('بعد ٢٤ ساعة', Timeouts.poll24h),
                   ('بعد ٧ أيام', const Duration(days: 7)),
                 ])
                   SettingsKitTile(

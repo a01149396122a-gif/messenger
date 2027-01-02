@@ -53,8 +53,16 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     VideoPlayback.instance.stopAll();
+    ChatScreen.debugAutoplaySweeps = 0;
+    ChatScreen.debugAutoplayTrace = <String>[];
   });
-  tearDown(VideoPlayback.instance.stopAll);
+  tearDown(() {
+    VideoPlayback.instance.stopAll();
+    ChatScreen.debugAutoplayTrace = null;
+  });
+
+  /// آخر لفة مسح، مكتوبة — عشان الفشل يقول «ليه» مش بس «مش شغال».
+  String trace() => (ChatScreen.debugAutoplayTrace ?? <String>[]).join(' | ');
 
   testWidgets('الفيديو الباين بيتشغل تلقائيًا وصامت', (tester) async {
     final FakeRepository repo = FakeRepository(
@@ -77,7 +85,7 @@ void main() {
     await _settle(tester);
 
     expect(VideoPlayback.instance.active.value, 'v1',
-        reason: 'الفيديو اللي في الشاشة بيبدأ لوحده');
+        reason: 'الفيديو اللي في الشاشة بيبدأ لوحده — ${trace()}');
     expect(VideoPlayback.instance.muted.value, isTrue,
         reason: 'التشغيل التلقائي صامت');
   });
@@ -87,11 +95,24 @@ void main() {
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[_video('v1', 1)]},
     );
+    // نفس مقاس الشاشة الحقيقي زي تست التشغيل: `_refreshAutoplay` بيحسب
+    // «الفيديو الباين» جوه حزام ١٨٪–٨٢٪ من ارتفاع الشاشة، وعلى مقاس
+    // الاختبار الافتراضي (٦٠٠) الفيديو بيقع تحت الحزام فمش بيتحسب باين.
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       _app(ChatScreen(repository: repo, me: repo.me, chat: directChat())),
     );
     await _settle(tester);
-    expect(VideoPlayback.instance.active.value, 'v1');
+    await tester.pump(const Duration(seconds: 6));
+    await _settle(tester);
+    // المسح لازم يكون اشتغل أصلًا؛ من غيره الفشل بيرجع لسبب تاني خالص
+    // (مقاس/تمرير) مش لقرار التشغيل.
+    expect(ChatScreen.debugAutoplaySweeps, greaterThan(0),
+        reason: 'مسح التشغيل التلقائي ماشتغلش خالص');
+    expect(VideoPlayback.instance.active.value, 'v1',
+        reason: 'فيديو لوحده في الشات — ${trace()}');
     await tester.pumpWidget(_app(const SizedBox.shrink()));
     await _settle(tester);
     expect(VideoPlayback.instance.active.value, isNull);
@@ -107,9 +128,14 @@ void main() {
         ],
       },
     );
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       _app(ChatScreen(repository: repo, me: repo.me, chat: directChat())),
     );
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 6));
     await _settle(tester);
     expect(VideoPlayback.instance.active.value, 'v1');
 
@@ -119,7 +145,7 @@ void main() {
     );
     await _settle(tester);
     expect(VideoPlayback.instance.active.value, 'v1',
-        reason: 'نفس الفيديو، مش تشغيل من الأول');
+        reason: 'نفس الفيديو، مش تشغيل من الأول — ${trace()}');
   });
 
   test('الكتم حالة مشتركة: التشغيل التلقائي بيكتم، والزرار بيفتح الصوت', () {

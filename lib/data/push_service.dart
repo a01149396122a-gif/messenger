@@ -5,7 +5,7 @@ import 'dart:math';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -14,8 +14,11 @@ import '../features/calls/call_kit_service.dart';
 import '../features/calls/call_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
+import 'notifications/notification_identity.dart';
 import 'notified_log.dart';
+import 'peer_name_cache.dart';
 import 'push_diagnostics.dart';
+import 'push_health_ledger.dart';
 import 'push_payload.dart';
 
 /// تسجيل توكن الإشعارات.
@@ -30,6 +33,10 @@ class PushService {
   static final PushService instance = PushService._();
 
   bool _started = false;
+
+  /// اتجرّب تسجيل توكن من الأساس؟ (`false` = التطبيق لسه ما وصلش لشاشة
+  /// المحادثات، فمفيش حاجة نقيسها — مش «مفيش توكن»).
+  bool _attempted = false;
 
   /// مستمعات لازم تتلغي مع unregister، وإلا كل دخول بيضيف مستمع جديد.
   final List<StreamSubscription<dynamic>> _subs = <StreamSubscription<dynamic>>[];
@@ -137,11 +144,24 @@ class PushService {
       silent: '${message.data['silent'] ?? ''}' == '1',
       // اسم الجروب في الحمولة: من غيره إشعار الجروب بيبقى اسم المرسل بس.
       chatTitle: '${message.data['chat_title'] ?? ''}',
-      isGroup: '${message.data['is_group'] ?? ''}' == '1',
+      isGroup: flagIsTrue(message.data['is_group']),
+      // مين بعت: رسالة المستخدم نفسه مالهاش إشعار، ولا رسالة لسه في
+      // طابور الإرسال بتاعه.
+      senderId: payload.senderId,
+      clientMsgId: payload.clientMsgId,
     ));
   }
 
+  /// آخر توكن اتعامل معاه التطبيق. `null` مع [attempted] = التطبيق حاول
+  /// ومفيش توكن — عيب، مش «مش مقاس».
+  String? get currentToken => _token;
+
+  /// هل جرّبنا نسجّل توكن؟ شاشة التشخيص بتفرّق بيه بين «لسه ما اتحاولناش»
+  /// و«حاولنا وفشلنا».
+  bool get attempted => _attempted;
+
   Future<void> start(String userId, ChatRepository repository) async {
+    _attempted = true;
     // **مش `if (_started) return;`** — ده كان بيخلّي أول حساب بس في العملية
     // هو اللي بيسجّل توكن. لو المستخدم بدّل الحساب من غير ما العملية تتقفل
     // (والخروج مش دايمًا بينادي `unregister`)، الحساب التاني كان يرجع من
@@ -398,6 +418,9 @@ class PushService {
   static const String _errorKey = 'push_reg_error_v1';
 
   Future<void> _noteError(String reason) async {
+    // النص التقني بيتسجل في اللوج عشان التشخيص، والشاشة بتعرض صياغة عربية
+    // ([registrationErrorText]) — مستخدم عربي مش المفروض يشوف استثناء خام.
+    debugPrint('push_registration_error: $reason');
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_errorKey, reason);
@@ -425,6 +448,35 @@ class PushService {
       return null;
     }
   }
+
+  /// صياغة عربية للعرض بدل سبب الفشل الخام.
+  ///
+  /// [lastRegistrationError] بيرجّع الاستثناء زي ما جه (`start:
+  /// [firebase_messaging/permission-blocked] Messaging: ...`). ده مفيد في
+  /// اللوج وفي نسخ التطوير، ومش حاجة تتقال لمستخدم عربي في الإعدادات.
+  /// الشاشة بتعرض الناتج ده في نسخة المستخدم، والسبب الخام بيفضل في اللوج.
+  static String registrationErrorText(String reason) {
+    final String lower = reason.toLowerCase();
+    // حفظ التوكن فشل في السيرفر — رسالة مختلفة عن «الإذن مقفول»، عشان
+    // المستخدم ميتعاملش مع إعدادات الجهاز وهو مش المشكلة.
+    if (lower.contains('register_device_token') ||
+        reason.contains('حفظ التوكن')) {
+      return 'مش قادر أحفظ تسجيل الإشعارات — جرّب تاني.';
+    }
+    if (lower.contains('permission') || lower.contains('denied')) {
+      // **الويب مالوش «إعدادات جهاز».** المتصفح مالوش FCM (مشروع Firebase
+      // فيه تطبيق أندرويد بس، ومفيش VAPID) — فالتسجيل بيفشل دايمًا هناك،
+      // والنص القديم كان بيودّي المستخدم يدوّر على إعداد مش موجود. النص
+      // الجديد بيقول الحقيقة: المتصفح بيوصل والتطبيق مفتوح، والموبايل
+      // بيوصل والتطبيق مقفول.
+      if (kIsWeb) {
+        return 'الإشعارات في المتصفح بتوصل والتطبيق مفتوح. '
+            'على الموبايل بتوصلك حتى لو مقفول.';
+      }
+      return 'الإشعارات مش مفعّلة على الجهاز ده — فعّلها من إعدادات الجهاز.';
+    }
+    return 'مش قادر أسجّل الإشعارات — جرّب تاني.';
+  }
 }
 
 
@@ -432,14 +484,27 @@ class PushService {
 /// الأعلى ومتسجل في main قبل runApp، وإلا أندرويد مش هيقدر ينادي عليه.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
+  // أول سطر عن قصد: ده الدليل الوحيد إن المعالج اشتغل والتطبيق مقفول.
+  // شاشة التشخيص بتقرا الوقت ده، ولو مفيش صف بتقول «مفيش تنفيذ مسجل»
+  // بدل ما تدّي «تمام» من غير دليل.
+  await PushHealthLedger.instance.recordBackgroundRun();
   // مكالمة واردة والتطبيق مقفول أو في الخلفية: النظام مش بيعرض حاجة لوحده،
   // فبنعرضها إحنا من خلال واجهة المكالمة (شاشة القفل).
   if (message.data['type'] == 'incoming_call') {
+    // الاسم: الحمولة الأول (أحدث وأدق)، وبعدها كاش الأسماء على الجهاز.
+    // الـisolate الخلفي مالوش جلسة، فمش قادر يقرا `profiles_public` بنفسه
+    // لما الحمولة تيجي من غير `caller_name`؛ من غير الكاش كان الاسم
+    // بيقع على «مستخدم» في شاشة القفل.
+    await PeerNameCache.instance.load();
+    final String callerId = '${message.data['caller_id'] ?? ''}';
     await CallKitService.instance.showIncoming(
       callId: '${message.data['call_id'] ?? ''}',
       chatId: '${message.data['chat_id'] ?? ''}',
-      callerId: '${message.data['caller_id'] ?? ''}',
-      callerName: '${message.data['caller_name'] ?? ''}',
+      callerId: callerId,
+      callerName: PeerNameCache.resolveCallerName(
+        fromPayload: '${message.data['caller_name'] ?? ''}',
+        callerId: callerId,
+      ),
     );
     return;
   }

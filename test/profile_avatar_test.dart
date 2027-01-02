@@ -37,7 +37,9 @@ void main() {
 
     // من غير صورة الأفاتار نفسه مش قابل للدوس؛ اللي بيفتح القايمة هو شارة
     // الكاميرا (نفس الإجراء، وده السلوك المقصود).
-    await tester.tap(find.byIcon(Icons.camera_alt_outlined).first);
+    // الأيقونة بقت `photo_camera_rounded` في `AvatarEditBadge` (تعديل
+    // ١:٣٢م) — التست كان لسه بيدوس الأيقونة القديمة فكان مكسور.
+    await tester.tap(find.byIcon(Icons.photo_camera_rounded).first);
     await tester.pumpAndSettle();
 
     expect(find.text('من المعرض'), findsOneWidget);

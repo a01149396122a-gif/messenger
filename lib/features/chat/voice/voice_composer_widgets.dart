@@ -66,7 +66,18 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
         builder: (BuildContext context, Widget? child) {
           final bool recording =
               widget.controller.state != VoiceRecordState.idle;
-          return Listener(
+          return GestureDetector(
+            // ماسك السحب الرأسي **دايم موجود**، مش بيظهر وقت التسجيل بس:
+            // الإيماءة بتبدأ على المايك قبل ما الحالة تبقى holding، وأي ماسك
+            // بيتضاف بعد النزول ما بيلحقش الـgesture arena، فيبقى الـListView
+            // بيسكرول مع نفس الحركة (VOICE-002: ٩٨px). وجوده بره الـListener
+            // بيخليه أعمق من ماسك الـScrollable فيكسب الـarena لإيماءة تبدأ
+            // من المايك، والـListener جواه بيفضل مسؤول عن التنفيذ.
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: (_) {},
+            onVerticalDragUpdate: (_) {},
+            onVerticalDragEnd: (_) {},
+            child: Listener(
             // الشفافية: بنشوف النزول اللي بيحصل على المايك (واللي بيحصل
             // في الشريط وقت التسجيل)، من غير ما ناكل أي حدث.
             behavior: HitTestBehavior.translucent,
@@ -97,18 +108,8 @@ class _VoiceRecordHostState extends State<VoiceRecordHost> {
               _armed = false;
               widget.controller.onPointerCancel();
             },
-            // ماسك السحب الرأسي (سحب لفوق للقفل) وقت التسجيل بس: في وضع
-            // الكتابة مالوش لازمة، ووجوده كان بينافس سحب الحقل نفسه
-            // (تحديد النص والسكرول جوه حقل متعدد السطور).
-            child: recording
-                ? GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onVerticalDragStart: (_) {},
-                    onVerticalDragUpdate: (_) {},
-                    onVerticalDragEnd: (_) {},
-                    child: child,
-                  )
-                : child,
+            child: child,
+            ),
           );
         },
         child: widget.child,

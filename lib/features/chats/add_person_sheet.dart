@@ -8,6 +8,7 @@ import '../../design/app_motion.dart';
 import '../../theme/tokens.dart';
 import '../../design/widgets/design.dart';
 import '../common/user_avatar.dart';
+import '../../core/timeouts.dart';
 
 /// نتيجة البحث عن شخص باسم المستخدم.
 ///
@@ -90,7 +91,7 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
 
   /// وقفة الكتابة اللي بعدها بنبحث. ٤٠٠ms طويلة كفاية إن الحرف الواحد
   /// ما يعملش طلب، وقصيرة كفاية إن النتيجة تبان وإنت لسه بتكتب.
-  static const Duration _debounceDelay = Duration(milliseconds: 400);
+  static const Duration _debounceDelay = Timeouts.searchDebounce;
 
   @override
   void dispose() {

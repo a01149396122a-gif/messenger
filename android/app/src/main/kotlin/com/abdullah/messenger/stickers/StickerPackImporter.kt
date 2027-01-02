@@ -1,8 +1,11 @@
 package com.abdullah.messenger.stickers
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -30,7 +33,7 @@ sealed class StickerImportError(val code: String, val userMessageAr: String, val
     )
     class SecurityBlocked(detail: String) : StickerImportError(
         "SECURITY_BLOCKED_BY_SOURCE",
-        "المصدر مانع قراءة الحزمة من تطبيق تاني. جرّب مشاركة الملصقات من التطبيق نفسه، أو تصديرها كملف .wastickers ثم ابعته لرسايل.",
+        "المصدر مانع قراءة الحزمة من تطبيق تاني. جرّب مشاركة الملصقات من التطبيق نفسه، أو تصديرها كملف .wastickers ثم ابعته لـKokly.",
         detail,
     ) {
         override val showTechnicalDetailsToUser: Boolean get() = false
@@ -127,7 +130,11 @@ class StickerPackImporter(private val appContext: Context) {
         val metaRow = try {
             queryMetadataRow(cleanAuthority, cleanId)
         } catch (e: SecurityException) {
-            return FetchResult.Err(StickerImportError.SecurityBlocked(e.message ?: "SecurityException"))
+            return FetchResult.Err(
+                StickerImportError.SecurityBlocked(
+                    "metadata blocked: ${describeRefusal(cleanAuthority, "metadata", e)}",
+                ),
+            )
         } catch (e: IllegalArgumentException) {
             return FetchResult.Err(StickerImportError.ProviderNotFound(cleanAuthority))
         } catch (e: Throwable) {
@@ -137,7 +144,11 @@ class StickerPackImporter(private val appContext: Context) {
         val stickerEntries = try {
             queryStickerEntries(cleanAuthority, cleanId)
         } catch (e: SecurityException) {
-            return FetchResult.Err(StickerImportError.SecurityBlocked(e.message ?: "SecurityException"))
+            return FetchResult.Err(
+                StickerImportError.SecurityBlocked(
+                    "stickers blocked: ${describeRefusal(cleanAuthority, "stickers", e)}",
+                ),
+            )
         } catch (e: Throwable) {
             return FetchResult.Err(StickerImportError.IoFailure(e.message ?: e::class.java.simpleName))
         }
@@ -148,12 +159,40 @@ class StickerPackImporter(private val appContext: Context) {
 
         val limitedEntries = stickerEntries.take(MAX_STICKERS_PER_PACK)
 
-        val trayBytes = runCatching {
+        val trayBytes = if (metaRow.trayIconFile.isBlank()) null else runCatching {
             readBytesCapped(
                 buildAssetUri(cleanAuthority, cleanId, metaRow.trayIconFile),
                 MAX_TRAY_BYTES,
             )
         }.getOrNull()
+
+        // تحقّق مبكر من قراءة **ملف ملصق حقيقي**، مش الميتاداتا بس.
+        //
+        // بعض المصادر (تليجرام) بتسمح بقراءة جدول الحزمة وترفض `openAssetFile`
+        // على ملفات الملصقات نفسها. قبل كده كنا بنكمّل، نعرض الحزمة للمستخدم،
+        // وبعدين نرمي «المصدر مانع قراءة الحزمة» وقت الحفظ — رسالة بتكذّب اللي
+        // المستخدم شافه للتو، وبتوجّهه لحل (.wastickers) وهو أصلاً شاف الحزمة.
+        // بنفشل هنا بدري، قبل أي عرض، فالرسالة تطابق اللي حصل فعلًا.
+        val probeEntry = stickerEntries.firstOrNull()?.first
+        if (probeEntry != null) {
+            try {
+                readBytesCapped(
+                    buildAssetUri(cleanAuthority, cleanId, probeEntry),
+                    if (metaRow.isAnimated) MAX_ANIM_STICKER_BYTES else MAX_STATIC_STICKER_BYTES,
+                )
+            } catch (e: SecurityException) {
+                return FetchResult.Err(
+                    StickerImportError.SecurityBlocked(
+                        "asset probe blocked: " +
+                            "${buildAssetUri(cleanAuthority, cleanId, probeEntry)} :: " +
+                            describeRefusal(cleanAuthority, "stickers_asset", e),
+                    ),
+                )
+            } catch (_: Throwable) {
+                // فشل قراءة مش صلاحيات (ملف تالف/شبكة): نسيبه للحفظ، اللي
+                // بيتخطى الملصق التالف بدل ما يرمي الحزمة.
+            }
+        }
 
         return FetchResult.Ok(
             PackMetadataPreview(
@@ -180,28 +219,40 @@ class StickerPackImporter(private val appContext: Context) {
         try {
             val safeTrayName = uniqueName(
                 usedNames,
-                sanitizeFileName(preview.trayIconFileName, fallback = "tray.png"),
+                sanitizeFileName(preview.trayIconFileName.ifBlank { "tray.png" }, fallback = "tray.png"),
             )
-            val trayBytes = readBytesCapped(
-                buildAssetUri(preview.sourceAuthority, preview.externalPackId, preview.trayIconFileName),
-                MAX_TRAY_BYTES,
-            ) ?: return FetchResult.Err(StickerImportError.IoFailure("Missing tray icon"))
-
-            if (!isPngOrWebp(trayBytes)) {
-                return FetchResult.Err(StickerImportError.InvalidFormat("Tray icon is not PNG/WebP"))
+            // أيقونة الحزمة مش شرط لنجاح الاستيراد.
+            //
+            // قبل كده فشل قراءتها كان بيوقف الحزمة كلها برسالة «المصدر مانع
+            // قراءة الحزمة» — والملصقات نفسها كانت مقروءة، فالرسالة كانت
+            // بتكذّب الواقع وتوجّه المستخدم لحل مش محتاجه. بقى فشلها مسموح،
+            // وأول ملصق بيبقى الأيقونة.
+            val trayBytes: ByteArray? = if (preview.trayIconFileName.isBlank()) {
+                null
+            } else {
+                runCatching {
+                    readBytesCapped(
+                        buildAssetUri(preview.sourceAuthority, preview.externalPackId, preview.trayIconFileName),
+                        MAX_TRAY_BYTES,
+                    )
+                }.getOrNull()?.takeIf { isPngOrWebp(it) }
             }
-            resolveSafeChild(tempDir, safeTrayName).writeBytes(trayBytes)
+            if (trayBytes != null) resolveSafeChild(tempDir, safeTrayName).writeBytes(trayBytes)
 
             val storedStickers = mutableListOf<StoredSticker>()
             var packHasAnimated = preview.isAnimated
-            var totalBytes = trayBytes.size.toLong()
+            var totalBytes = (trayBytes?.size ?: 0).toLong()
 
             preview.stickerEntries.forEachIndexed { idx, (rawName, emojis) ->
                 val maxBytes = if (preview.isAnimated) MAX_ANIM_STICKER_BYTES else MAX_STATIC_STICKER_BYTES
-                val bytes = readBytesCapped(
-                    buildAssetUri(preview.sourceAuthority, preview.externalPackId, rawName),
-                    maxBytes,
-                ) ?: throw IllegalStateException("Failed to read sticker $rawName")
+                val assetUri = buildAssetUri(preview.sourceAuthority, preview.externalPackId, rawName)
+                // المسار كامل جوّه الخطأ: بدون كده أي رفض بيتحوّل لرسالة عامة
+                // ومفيش طريقة نعرف أنهي خطوة ولا أنهي ملف اللي فشل.
+                val bytes = (try {
+                    readBytesCapped(assetUri, maxBytes)
+                } catch (e: SecurityException) {
+                    throw SecurityException("sticker asset blocked: $assetUri :: ${e.message}", e)
+                }) ?: throw IllegalStateException("Failed to read sticker $rawName")
 
                 if (!isWebp(bytes)) {
                     // ملف تالف في حزمة فيها غيره: بنتخطاه بدل ما نرمي الحزمة كلها.
@@ -237,6 +288,16 @@ class StickerPackImporter(private val appContext: Context) {
                 return FetchResult.Err(StickerImportError.EmptyPack("No valid WebP stickers found"))
             }
 
+            // مفيش أيقونة من المصدر: أول ملصق بيبقى أيقونة الحزمة.
+            val finalTrayName: String = if (trayBytes != null) {
+                safeTrayName
+            } else {
+                val fallbackTray = uniqueName(usedNames, "tray.webp")
+                resolveSafeChild(tempDir, storedStickers.first().fileName)
+                    .copyTo(resolveSafeChild(tempDir, fallbackTray), overwrite = true)
+                fallbackTray
+            }
+
             val pack = swapTempDirAndSave(
                 tempDir = tempDir,
                 finalDir = finalDir,
@@ -245,7 +306,7 @@ class StickerPackImporter(private val appContext: Context) {
                 externalPackId = preview.externalPackId,
                 name = preview.name,
                 publisher = preview.publisher,
-                trayIconName = safeTrayName,
+                trayIconName = finalTrayName,
                 imageDataVersion = preview.imageDataVersion,
                 isAnimated = packHasAnimated,
                 stickers = storedStickers,
@@ -253,7 +314,12 @@ class StickerPackImporter(private val appContext: Context) {
             return FetchResult.Ok(pack)
         } catch (e: SecurityException) {
             tempDir.deleteRecursively()
-            return FetchResult.Err(StickerImportError.SecurityBlocked(e.message ?: "SecurityException"))
+            return FetchResult.Err(
+                StickerImportError.SecurityBlocked(
+                    "asset read blocked during save: " +
+                        describeRefusal(preview.sourceAuthority, "stickers_asset", e),
+                ),
+            )
         } catch (e: SizeExceededException) {
             tempDir.deleteRecursively()
             return FetchResult.Err(StickerImportError.TooLarge(e.message ?: "Size limit exceeded"))
@@ -282,7 +348,7 @@ class StickerPackImporter(private val appContext: Context) {
             val usedNames = mutableSetOf<String>()
             val webpFiles = mutableListOf<Pair<String, Boolean>>()
 
-            resolver.openInputStream(uri)?.use { raw ->
+            openStream(uri)?.use { raw ->
                 ZipInputStream(raw.buffered()).use { zis ->
                     var count = 0
                     while (true) {
@@ -497,6 +563,70 @@ class StickerPackImporter(private val appContext: Context) {
         Uri.Builder().scheme("content").authority(authority)
             .appendPath("stickers_asset").appendPath(packId).appendPath(fileName).build()
 
+    /// تصنيف رفض المصدر — بـ`PackageManager`، **مش** بالـstack trace.
+    ///
+    /// أندرويد بيعيد بناء `SecurityException(message)` محليًا عند المستدعي
+    /// (`Parcel.createExceptionOrNull`)، فالـstack **عمره** ما هيبان فيه كلاس
+    /// التطبيق التاني. أي تشخيص مبني على الـstack بيطلع غلط دايمًا.
+    ///
+    /// الأنواع:
+    ///  - `PROVIDER_NOT_VISIBLE`: الـauthority مش موجود/مش مرئي ليّا.
+    ///  - `PROVIDER_NOT_EXPORTED`: التطبيق مانع أي حد يقرب — مفيش أي صلاحية
+    ///    تفتحه، المسار الوحيد مشاركة الملف.
+    ///  - `MANIFEST_READ_OR_PATH_PERMISSION`: `readPermission` أو
+    ///    `<path-permission>` مش ممنوحة ليّا.
+    ///  - `PROVIDER_CODE_WHITELIST`: البروفايدر مسموح ومفيش صلاحية ناقصة،
+    ///    والفشل لسه بيحصل ⟹ الفلترة جوه كود التطبيق التاني (واتساب بس).
+    private fun describeRefusal(authority: String, firstSegment: String, error: SecurityException): String {
+        val message = error.message.orEmpty()
+        val info = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.resolveContentProvider(
+                    authority,
+                    PackageManager.ComponentInfoFlags.of(0),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.resolveContentProvider(authority, 0)
+            }
+        } catch (_: Throwable) {
+            null
+        } ?: return "PROVIDER_NOT_VISIBLE: $authority :: $message"
+
+        if (!info.exported) {
+            return "PROVIDER_NOT_EXPORTED: ${info.packageName}/$authority :: $message"
+        }
+
+        val wanted = "/$firstSegment"
+        var required: String? = null
+        val pathPermissions = info.pathPermissions
+        if (pathPermissions != null) {
+            for (permission in pathPermissions) {
+                // `PathPermission` مفيهاش ثابت READ/WRITE: نوعها هو نوع مطابقة
+                // النمط، والقراءة والكتابة بيتحددوا من الحقلين نفسهم. فبناخد
+                // `readPermission` لو مش null.
+                val prefix = permission.path.orEmpty().trimEnd('*')
+                if (wanted.startsWith(prefix) || prefix.startsWith(wanted)) {
+                    val read = permission.readPermission
+                    if (read != null) required = read
+                }
+            }
+        }
+        if (required == null) required = info.readPermission
+
+        val granted = required == null ||
+            appContext.checkCallingOrSelfPermission(required) == PackageManager.PERMISSION_GRANTED
+        return when {
+            !granted ->
+                "MANIFEST_READ_OR_PATH_PERMISSION(required=$required, granted=false): $message"
+            message.contains("Permission Denial") && message.contains("requires") ->
+                "MANIFEST_PERMISSION: $message"
+            else ->
+                "PROVIDER_CODE_WHITELIST(package=${info.packageName}, exported=true, " +
+                    "required=$required): $message"
+        }
+    }
+
     // --- حفظ ذري ---
 
     private fun swapTempDirAndSave(
@@ -549,9 +679,73 @@ class StickerPackImporter(private val appContext: Context) {
     // --- فحص البايتات والمسارات ---
 
     private fun readBytesCapped(uri: Uri, maxBytes: Int): ByteArray? {
-        return resolver.openInputStream(uri)?.use { stream ->
+        return openStream(uri)?.use { stream ->
             readStreamCapped(stream, maxBytes)
         }
+    }
+
+    // --- فتح ستريم من provider تابع لتطبيق تاني ---
+
+    /// المسار اللي نجح فعلاً مع كل authority.
+    ///
+    /// `openInputStream` بيمرّ على `openAssetFile` بس. فيه providers بتنفّذ
+    /// `openFile` وترفض `openAssetFile` (أو العكس)، وساعتها القراءة بتفشل
+    /// بـ`SecurityException` وكأن المصدر رافض — وهو أصلاً بيسمح. بنجرّب
+    /// المسارات الأربعة بالترتيب وبنفتكر الناجح، فما بنعيدش المحاولات
+    /// الفاشلة مع كل ملصق في نفس الحزمة.
+    private val openModeByAuthority = mutableMapOf<String, OpenMode>()
+
+    private enum class OpenMode { ASSET, TYPED_ASSET, PROVIDER_FILE, STREAM }
+
+    private fun openStream(uri: Uri): InputStream? {
+        val authority = uri.authority.orEmpty()
+        val preferred = openModeByAuthority[authority]
+        val order = if (preferred == null) {
+            OpenMode.values().toList()
+        } else {
+            listOf(preferred) + OpenMode.values().filter { it != preferred }
+        }
+        var firstError: Throwable? = null
+        for (mode in order) {
+            val stream = try {
+                when (mode) {
+                    OpenMode.ASSET -> resolver.openAssetFileDescriptor(uri, "r")?.createInputStream()
+                    OpenMode.TYPED_ASSET ->
+                        resolver.openTypedAssetFileDescriptor(uri, "*/*", null)?.createInputStream()
+                    // `openFileDescriptor` مش مسار مختلف فعليًا: ContentResolver
+                    // بيوصّل لـ`openAssetFile` زي الأول. المسار الوحيد اللي بينادي
+                    // `ContentProvider.openFile` على طول هو الـclient المباشر —
+                    // وده اللي بيفرق مع provider بيفشّل `openAssetFile` وبيسيب
+                    // `openFile` شغال.
+                    OpenMode.PROVIDER_FILE -> {
+                        val client = resolver.acquireUnstableContentProviderClient(uri)
+                        try {
+                            // `ParcelFileDescriptor` معندهاش `createInputStream`؛
+                            // الـAutoClose هي اللي بتقفل الـfd مع الستريم.
+                            client?.openFile(uri, "r")?.let { pfd ->
+                                ParcelFileDescriptor.AutoCloseInputStream(pfd)
+                            }
+                        } finally {
+                            client?.release()
+                        }
+                    }
+                    OpenMode.STREAM -> resolver.openInputStream(uri)
+                }
+            } catch (e: Throwable) {
+                // SecurityException هي الإشارة المهمة (رفض صلاحية حقيقي)؛
+                // بنحتفظ بيها لو مفيش غيرها.
+                if (firstError == null || (firstError !is SecurityException && e is SecurityException)) {
+                    firstError = e
+                }
+                null
+            }
+            if (stream != null) {
+                openModeByAuthority[authority] = mode
+                return stream
+            }
+        }
+        val error = firstError ?: return null
+        throw error
     }
 
     private fun readStreamCapped(stream: InputStream, maxBytes: Int): ByteArray {

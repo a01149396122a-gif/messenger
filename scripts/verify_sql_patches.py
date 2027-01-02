@@ -3,7 +3,8 @@
 
 1) ممنوع تكرار رقم patch_NNN في الـPR (التكرار القديم في التاريخ بيتحذّر بس).
 2) أي patch_NNN_*.sql جديد لازم له _ROLLBACK.sql.
-3) أي SECURITY DEFINER لازم معاه set search_path = ''.
+3) أي SECURITY DEFINER لازم معاه set search_path (فشل لو مفيش خالص،
+   أو لو فيه مرجع جدول غير مؤهّل؛ تحذير لو المسار مش فاضي — الشرح تحت).
 4) أي create function في public لازم revoke من public و anon.
 5) تحذير لو دالة واحدة اتكتبت في أكتر من باتش (تغطية/انحراف زي 154 و161).
 6) منع grant update/insert/delete مباشرة على public.messages.
@@ -35,7 +36,43 @@ FUNC_DEF_RE = re.compile(
     re.IGNORECASE,
 )
 SECURITY_DEFINER_RE = re.compile(r"\bsecurity\s+definer\b", re.IGNORECASE)
-SEARCH_PATH_RE = re.compile(r"\bset\s+search_path\s*=\s*(?:''|public\s*,\s*pg_temp)", re.IGNORECASE)
+# `pg_get_functiondef` بيطلع `SET search_path TO ...` (بـTO مش =)، والدوال
+# الحيّة بتستخدم `TO 'public', 'pg_temp'` — الصيغة القديمة كانت بتقبل `=`
+# و`public, pg_temp` من غير quotes، فكانت بتفشل دوالًا سليمة تمامًا.
+SEARCH_PATH_RE = re.compile(r"\bset\s+search_path\s*(?:=|\bto\b)\s*\S", re.IGNORECASE)
+EMPTY_SEARCH_PATH_RE = re.compile(r"\bset\s+search_path\s*(?:=|\bto\b)\s*''", re.IGNORECASE)
+
+# مرجع جدول من غير schema. المقارنة بتحصل على **أسماء الجداول الحقيقية**
+# المستخرجة من ملفات supabase/ نفسها — مش على أي كلمة بعد from/join، عشان
+# ما نطاردش متغيرات PL/pgSQL وأسماء CTE وكلمات DCL زي `from public, anon`.
+UNQUALIFIED_REF_RE = re.compile(
+    r"\b(?:from|join|update|into)\s+(?!public\.)([a-z_][a-z0-9_]*)",
+    re.IGNORECASE,
+)
+COMMENT_RE = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
+TABLE_DEF_RE = re.compile(
+    r"\b(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table(?:\s+if\s+exists)?)\s+public\.([a-z_][a-z0-9_]*)",
+    re.IGNORECASE,
+)
+
+
+def public_tables(files) -> set[str]:
+    """أسماء جداول public الحقيقية زي ما هي متعرّفة في ملفات الباتشات."""
+    names: set[str] = set()
+    for f in files:
+        names |= {m.group(1).lower() for m in TABLE_DEF_RE.finditer(f.read_text(encoding="utf-8", errors="replace"))}
+    return names
+
+
+def unqualified_refs(text: str, tables: set[str]) -> set[str]:
+    """جداول حقيقية بتستخدم من غير `public.` جوّه جسم دالة.
+
+    التعليقات بتتشال الأول: نصوص عربية وشرح مش SQL.
+    """
+    body = COMMENT_RE.sub(" ", text)
+    return {m.group(1).lower() for m in UNQUALIFIED_REF_RE.finditer(body) if m.group(1).lower() in tables}
+
+
 REVOKE_PUBLIC_RE = re.compile(r"\brevoke\s+(?:all|execute)\s+on\s+function\b.*\bfrom\s+public\b", re.IGNORECASE)
 BAD_GRANT_MESSAGES_RE = re.compile(
     r"\bgrant\s+(?:all|insert|update|delete)\b[^;]*\bon\s+(?:table\s+)?public\.messages\b[^;]*\bto\s+(?:anon|authenticated|public)\b",
@@ -112,6 +149,7 @@ def main() -> int:
     all_files = sorted(p for p in supa.glob("patch_*.sql") if p.is_file())
     new_or_edited = changed_sql(args.base)
     reservations = load_reservations()
+    tables = public_tables(all_files)
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -143,8 +181,35 @@ def main() -> int:
         if not (supa / rollback_name).exists():
             errors.append(f"MISSING ROLLBACK: {name} requires {rollback_name}")
 
-        if SECURITY_DEFINER_RE.search(text) and not SEARCH_PATH_RE.search(text):
-            errors.append(f"SECURITY DEFINER without set search_path = '' in {name}")
+        # ── search_path على SECURITY DEFINER ─────────────────────────────
+        # القاعدة القديمة كانت بتفشل أي SECURITY DEFINER مش مكتوب فيه
+        # `set search_path = ''` بالصيغة دي بالظبط. النتيجة: كانت بتفشل
+        # دوالًا سليمة (‏`SET search_path TO ''` بتاعة 202، و`TO 'public',
+        # 'pg_temp'` بتاعة أغلب الدوال الحيّة) — والاتنين مش أخطر من الفاضي
+        # هنا: كل المراجع جوّه الدوال دي مؤهّلة `public.*`، مفيش SQL
+        # ديناميكي، مفيش `create temp` (فحص 2027-01-01 على 193..203)،
+        # و`pg_temp` مش بيوصلها حد من بره.
+        # بقى: **فشل** لو مفيش search_path خالص أو فيه مرجع جدول غير مؤهّل
+        # (ده اللي بيخلي search_path خطر فعلًا)، و**تحذير** لو المسار مش
+        # فاضي. السبب مكتوب هنا عشان اللي بعده يعرف ليه، مش في رسالة كوميت.
+        # التعليقات بتتشال قبل الفحص: كلمة «SECURITY DEFINER» مكتوبة في
+        # تعليق (زي patch_204 اللي بيشرح إن الدوال مش SECURITY DEFINER)
+        # كانت بتفشّل الفحص على ملف مفيهوش ولا دالة.
+        code = COMMENT_RE.sub(" ", text)
+        if SECURITY_DEFINER_RE.search(code):
+            if not SEARCH_PATH_RE.search(code):
+                errors.append(f"SECURITY DEFINER without any SET search_path in {name}")
+            elif not EMPTY_SEARCH_PATH_RE.search(code):
+                warnings.append(
+                    f"search_path not empty in {name} (SET search_path TO 'public'...) "
+                    "— مقبول: كل المراجع مؤهّلة؛ يتثبّت على '' أول مرة نلمس القاعدة"
+                )
+            unq = unqualified_refs(code, tables)
+            if unq:
+                errors.append(
+                    f"SECURITY DEFINER with unqualified table reference(s) {sorted(unq)} in {name}"
+                    " — لازم public.<table>"
+                )
 
         if FUNC_DEF_RE.search(text) and not REVOKE_PUBLIC_RE.search(text):
             errors.append(f"FUNCTION missing 'revoke ... from public' in {name}")
@@ -152,8 +217,7 @@ def main() -> int:
         if BAD_GRANT_MESSAGES_RE.search(text):
             errors.append(f"FORBIDDEN direct write GRANT on public.messages in {name} (use RPC)")
 
-        if "set search_path = ''" not in text.lower() and SECURITY_DEFINER_RE.search(text):
-            warnings.append(f"Prefer empty search_path (set search_path = '') in {name} (AI_RULES §2)")
+
 
         # رقم محجوز باسم تاني = وكيلين خدوا نفس الرقم.
         slug = m.group(2)

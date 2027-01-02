@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 
 import '../../data/local_message_store.dart';
+import '../../theme/tokens.dart';
 import 'settings_widgets.dart';
 
 /// صف تشخيصي في الإعدادات: عدّاد الحفظ وأسباب فشله وحجم مفاتيح الكاش.
@@ -35,7 +36,7 @@ class CacheDiagnosticsTile extends StatelessWidget {
         content: SingleChildScrollView(
           child: SelectableText(
             report,
-            style: const TextStyle(fontSize: 13, height: 1.5),
+              style: const TextStyle(fontSize: FontSizes.s13, height: 1.5),
           ),
         ),
         actions: <Widget>[

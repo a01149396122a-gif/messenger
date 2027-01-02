@@ -6,6 +6,7 @@ import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/palette_store.dart';
 import 'package:messenger/design/widgets/rs_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,6 +97,10 @@ FakeRepository _repo() => FakeRepository(
 const double _w = 412;
 
 Future<void> _pump(WidgetTester tester) async {
+  // التست ده بيقيس ألوان **بريست واتساب الداكن** بالأرقام، فلازم يثبّته.
+  // الافتراضي بقى `luxury`، ومن غير التثبيت التست بيقيس باليت تانية
+  // ويقول إن الألوان غلط وهي صح.
+  PaletteStore.current.value = AppPalette.waDark;
   SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(_w, 915);
   tester.view.devicePixelRatio = 1.0;
@@ -123,8 +128,12 @@ Future<void> _pump(WidgetTester tester) async {
 /// وقت الصف: أول نص شكله وقت (ساعة أو «أمس» أو تاريخ) في الشجرة.
 TextStyle? _timeStyle(WidgetTester tester) {
   // الوقت بقى بيجي مع علامة ص/م زي واتساب («٧:١٦ ص»)، فالنمط بيقبلها.
+  // و`dd/mm` بياخد السنة كمان لما التاريخ في سنة تانية («٢٤/١٢/٢٠٢٦») —
+  // التست ده اتكتب في ٢٠٢٦ وكان بيمشي بالصدفة؛ من أول ٢٠٢٧ التاريخ بقى
+  // بسنة، فالنمط لازم يقبلها.
   final re = RegExp(
-    r'^([٠-٩0-9]{1,2}:[٠-٩0-9]{2}(\s*[صم])?|أمس|[٠-٩0-9]{1,2}/[٠-٩0-9]{1,2})$',
+    r'^([٠-٩0-9]{1,2}:[٠-٩0-9]{2}(\s*[صم])?|أمس|'
+    r'[٠-٩0-9]{1,2}/[٠-٩0-9]{1,2}(/[٠-٩0-9]{2,4})?)$',
   );
   for (final e in find.byType(Text).evaluate()) {
     final t = e.widget as Text;

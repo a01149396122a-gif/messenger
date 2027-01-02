@@ -47,6 +47,22 @@ class AndroidMediaIo {
     });
   }
 
+  /// مشاركة أكتر من ملف. القناة نفسها لازم تكون عندها `shareMediaMultiple`
+  /// (Kotlin). لو مش موجودة، `_call` بترجّع false واللي بينادي بيرجع للمسار
+  /// القديم ومعاه رسالة.
+  Future<bool> shareMultiple({
+    required List<String> paths,
+    required List<String> names,
+    String? text,
+  }) async {
+    if (!_supported || paths.length < 2) return false;
+    return _call('shareMediaMultiple', <String, Object?>{
+      'paths': paths,
+      'names': names,
+      'text': text,
+    });
+  }
+
   Future<bool> shareText(String text) async {
     final body = text.trim();
     if (!_supported || body.isEmpty) return false;
@@ -121,6 +137,30 @@ Future<bool> shareMedia({
   String? text,
 }) =>
     _android.share(path: filePath, fileName: fileName, text: text);
+
+
+/// مشاركة أكتر من ملف. لو القناة ما عندهاش `shareMediaMultiple` (نسخة
+/// APK قديمة أو Kotlin مش متصرّف) بترجّع `false` — واللي بينادي بيرجع
+/// للمسار القديم (ملف واحد) ومعاه رسالة واضحة، مش بيسيب المستخدم في نص
+/// الطريق.
+Future<bool> shareMediaMultiple({
+  required List<String> paths,
+  required List<String> urls,
+  required List<String> fileNames,
+  String? text,
+}) async {
+  if (paths.isEmpty) return false;
+  if (paths.length < 2) {
+    // عنصر واحد: نفس المسار القديم بالحرف.
+    return shareMedia(
+      url: null,
+      filePath: paths.first,
+      fileName: fileNames.first,
+      text: text,
+    );
+  }
+  return _android.shareMultiple(paths: paths, names: fileNames, text: text);
+}
 
 Future<bool> shareText(String text) => _android.shareText(text);
 

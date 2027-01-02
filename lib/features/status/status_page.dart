@@ -13,6 +13,7 @@ import '../common/user_avatar.dart';
 import 'status_composer_screen.dart';
 import '../../domain/models/status.dart';
 import 'status_viewer_screen.dart';
+import '../../core/timeouts.dart';
 
 /// تبويب «التحديثات»: صفحة كاملة للحالات — حالتي، الحالات الجديدة،
 /// والشوهدت مؤخرًا. بدل الشريط الأفقي اللي كان فوق قائمة المحادثات.
@@ -23,7 +24,9 @@ class StatusPage extends StatefulWidget {
     required this.me,
     this.refreshTick = 0,
     this.now,
-    this.loadTimeout = const Duration(seconds: 15),
+    this.loadTimeout = Timeouts.statusLoad,
+    this.pollInterval = Timeouts.statusPoll,
+    this.idleTimeout = Timeouts.statusIdle,
   });
 
   final StatusRepository repository;
@@ -35,14 +38,42 @@ class StatusPage extends StatefulWidget {
   /// سبينر للأبد — المستخدم بيشوف شاشة «فاضية» ومفيش خطأ ولا زرار إعادة.
   final Duration loadTimeout;
 
+  /// الفاصل بين قراءات الفيد التلقائية.
+  ///
+  /// مفيش اشتراك realtime على جدول الحالات، فمن غير ده الصف الجديد كان
+  /// بيظهر بس بعد سحب للأسفل أو تغيير تبويب — المستخدم يفتح «التحديثات»
+  /// ويفضل شايف قايمة قديمة وهي واقفة قدامه. القراءة ساكتة (مفيش سبينر).
+  ///
+  /// **٦٠ ثانية، مش أقل:** عبدالله بيشتكي من استهلاك النت. في أسوأ حالة
+  /// (التاب مفتوح والمستخدم بيتفاعل) = **٦٠ طلب في الساعة**، وبعد
+  /// [idleTimeout] من غير لمس بيقف خالص (صفر). وانت في تاب تاني الشاشة
+  /// بتتشال أصلًا (chat_list_screen بيعمل StatusPage بس لما _tab == 1)،
+  /// وبره التطبيق المؤقّت بيقف — فالحساب ده سقف مش متوسط.
+  final Duration pollInterval;
+
+  /// بعد قد إيه من غير لمس بنوقف القراءة الدورية. الشاشة اللي قدام المستخدم
+  /// من غير أي تفاعل مفيش داعي تسأل السيرفر كل دقيقة.
+  final Duration idleTimeout;
+
   @override
   State<StatusPage> createState() => _StatusPageState();
 }
 
-class _StatusPageState extends State<StatusPage> {
+class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
   StatusFeed _feed = const StatusFeed.empty();
   bool _loading = true;
   String? _error;
+
+  /// مؤقّت التحديث التلقائي، وحراسة ضد قراءتين في نفس الوقت (المؤقّت
+  /// والسحب مع بعض).
+  Timer? _poll;
+  bool _fetching = false;
+  bool _paused = false;
+
+  /// عدد القراءات المتتالية من غير أي لمس. لما يوصل لسقف
+  /// [StatusPage.idleTimeout] بنقفل المؤقّت — شاشة سايبة مفتوحة من غير
+  /// تفاعل مفيش داعي تسأل السيرفر كل دقيقة.
+  int _pollsSinceTouch = 0;
 
   /// آخر حالة اتنشرت من الشاشة دي.
   ///
@@ -58,7 +89,62 @@ class _StatusPageState extends State<StatusPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
+    _startPolling();
+  }
+
+  /// عدد القراءات المسموح بيها من غير لمس = idleTimeout / pollInterval.
+  int get _maxIdlePolls {
+    final int n = widget.idleTimeout.inMilliseconds ~/
+        widget.pollInterval.inMilliseconds;
+    return n < 1 ? 1 : n;
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    _pollsSinceTouch = 0;
+    _poll = Timer.periodic(widget.pollInterval, (_) {
+      if (_paused) return;
+      if (_pollsSinceTouch >= _maxIdlePolls) {
+        _poll?.cancel();
+        _poll = null;
+        return;
+      }
+      _pollsSinceTouch++;
+      unawaited(_load(silent: true));
+    });
+  }
+
+  /// أي لمس/سحب جوه الصفحة بيرجّع المؤقّت لو كان واقف بالخمول.
+  void _touch() {
+    _pollsSinceTouch = 0;
+    if (_poll == null && !_paused) _startPolling();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // بره التطبيق مفيش داعي لقراءات: بتاكل نت وبطارية، والنتيجة مش
+    // باينة لحد ما المستخدم يرجع. عند الرجوع بنقرا مرة على طول.
+    // `hidden` كمان «مش قدام المستخدم»: من غيرها كان الرجوع من hidden
+    // بيعتبر «رجع للتطبيق» فيقرا الفيد ويشغّل المؤقّت من جديد — طلب زيادة
+    // في كل مرة الشاشة تختفي فيها (اتكشف في تست 98ec3d1e).
+    final bool paused = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden;
+    if (paused == _paused) return;
+    _paused = paused;
+    if (!paused) {
+      _startPolling();
+      unawaited(_load(silent: true));
+    }
   }
 
   @override
@@ -68,6 +154,8 @@ class _StatusPageState extends State<StatusPage> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (_fetching) return;
+    _fetching = true;
     if (!silent) setState(() => _loading = true);
     try {
       final feed =
@@ -104,6 +192,8 @@ class _StatusPageState extends State<StatusPage> {
           SnackBar(content: Text(failure.message)),
         );
       }
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -128,7 +218,21 @@ class _StatusPageState extends State<StatusPage> {
         seen.add(group);
       }
     }
-    return (mine: _mineWithJustPublished(built.mine), unread: unread, seen: seen);
+    return (
+      mine: _mineWithJustPublished(built.mine),
+      unread: unread,
+      seen: seen
+    );
+  }
+
+  /// فتح عارض «حالتي» — أو null لو مفيش حالة منشورة.
+  VoidCallback? _mineViewerAction(StatusGroup? mine) {
+    if (mine == null) return null;
+    return () => _openViewer(
+          <StatusGroup>[mine],
+          0,
+          itemIndex: mine.items.length - 1,
+        );
   }
 
   /// «حالتي» من القايمة، ومعاها الحالة اللي لسه نشرناها لو القايمة ماشافتهاش.
@@ -202,6 +306,15 @@ class _StatusPageState extends State<StatusPage> {
 
   @override
   Widget build(BuildContext context) {
+    // أي لمس أو سحب جوه الصفحة بيرجّع القراءة الدورية لو كانت وقفت بالخمول.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _touch(),
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     if (_loading && _feed.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -215,9 +328,9 @@ class _StatusPageState extends State<StatusPage> {
           description: _error!,
           isError: true,
           actionLabel: AppFailure.retryLabel,
-          onAction: () {
+          onAction: () async {
             setState(() => _error = null);
-            unawaited(_load());
+            await _load();
           },
         ),
       );
@@ -231,15 +344,13 @@ class _StatusPageState extends State<StatusPage> {
         children: <Widget>[
           _MyStatusRow(
             me: widget.me,
-            onTap: _openComposer,
+            // فيه حالة: الصف **وزرار +** يفتحوا العارض. الصف مكتوب عليه
+            // «اضغط عشان تشوف حالتك»، فدوسة تنشر تناقض. النشر لسه متاح
+            // من جوه العارض نفسه (onNewStatus).
+            // مفيش حالة: مفيش حاجة تتعرض، فالدوسة تنشر — زي واتساب.
+            onTap: _mineViewerAction(arranged.mine) ?? _openComposer,
             hasStatus: arranged.mine != null,
-            onView: arranged.mine == null
-                ? null
-                : () => _openViewer(
-                      <StatusGroup>[arranged.mine!],
-                      0,
-                      itemIndex: arranged.mine!.items.length - 1,
-                    ),
+            onView: _mineViewerAction(arranged.mine),
           ),
           const Divider(height: 1),
           if (arranged.unread.isNotEmpty) ...<Widget>[
@@ -255,8 +366,7 @@ class _StatusPageState extends State<StatusPage> {
             for (int i = 0; i < arranged.seen.length; i++)
               _StatusRow(
                 group: arranged.seen[i],
-                onTap: () =>
-                    _openViewer(all, arranged.unread.length + i),
+                onTap: () => _openViewer(all, arranged.unread.length + i),
                 dimmed: true,
               ),
           ],
@@ -359,9 +469,8 @@ class _StatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = group.author.displayName.isEmpty
-        ? 'مستخدم'
-        : group.author.displayName;
+    final name =
+        group.author.displayName.isEmpty ? 'مستخدم' : group.author.displayName;
     return ListTile(
       onTap: onTap,
       leading: UserAvatar(name: name, uid: group.author.id, radius: 24),

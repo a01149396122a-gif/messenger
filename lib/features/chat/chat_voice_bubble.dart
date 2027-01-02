@@ -159,16 +159,17 @@ class ChatVoiceBubble extends StatelessWidget {
     // `identical` في التنضيف كان بيقارن بحاجة تانية — فالمدخل ما كانش
     // بيتشال أبدًا، والرسالة اللي فشل تنزيلها أول مرة تفضل من غير موجة
     // ومن غير تشغيل لطول الجلسة.
-    final Future<File?> future = _fileFor(path);
+    // `lookup` مش `_fileFor`: فحص الكاش من غير تنزيل. قبل كده بناء الفقاعة
+    // نفسه (FutureBuilder) كان بينزّل ملف الصوت لمجرد إنها ظهرت على الشاشة.
+    // التنزيل بقى عند أول تشغيل بس (`_toggleVoice`).
+    final Future<File?> future = MediaCache.instance.lookup(path);
     _files[path] = future;
     if (_files.length > maxCachedFiles) _files.remove(_files.keys.first);
     future.then<void>((File? file) {
       if (file == null) {
+        // مش في الكاش = لسه ما اتنزّلش، مش فشل: من غير `_failedAt` عشان
+        // ما نمنعش المحاولة الأولى لما المستخدم يدوس.
         if (identical(_files[path], future)) _files.remove(path);
-        _failedAt[path] = DateTime.now();
-        if (_failedAt.length > maxCachedFiles) {
-          _failedAt.remove(_failedAt.keys.first);
-        }
       } else {
         _failedAt.remove(path);
       }
@@ -531,8 +532,16 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
     final String path = widget.path;
     bool failed;
     try {
-      final File? file = await ChatVoiceBubble._fileFor(path);
-      failed = file == null;
+      // فحص من الكاش **من غير تنزيل**. قبل كده كان بينادي `_fileFor` اللي
+      // بينزّل ملف الصوت لمجرد إن الفقاعة اترسمت — يعني فتح شات فيه عشر
+      // رسايل صوتية كان ينزّل عشر ملفات على بيانات المستخدم من غير ما
+      // يسمع ولا واحد فيهم. التنزيل بقى عند أول تشغيل (`_toggleVoice`
+      // بيحمّل وبيوري حالة تحميل، وبيقول للمستخدم لو فشل).
+      //
+      // ملف مش موجود في الكاش = لسه ما اتنزّلش، مش «فشل»: مفيش داعي
+      // لحالة إعادة المحاولة على الزر.
+      await MediaCache.instance.lookup(path);
+      failed = false;
     } catch (_) {
       // نفس معنى null: الملف مش موجود دلوقتي، والزر يبقى إعادة محاولة.
       failed = true;

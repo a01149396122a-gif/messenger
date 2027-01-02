@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 /// لقطات شيت «قبل الإرسال» في الوضعين على مقاس تليفون ٣٩٠×٨٤٤.
 ///
 /// بيتشغل بـ: flutter test test/media_send_shots_test.dart --update-goldens

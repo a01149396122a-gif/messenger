@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -182,8 +182,19 @@ class PermissionService {
   })  : _gateway = gateway ?? const PlatformPermissionGateway(),
         _preferences = preferences ?? SharedPreferences.getInstance;
 
+  static final PermissionService _real = PermissionService();
+
+  /// استبدال للاختبارات بس — عشان تتغطى مسارات الواجهة اللي بتتكلم مع
+  /// الأذونات (رسالة الرفض وزر «الإعدادات» مثلًا) من غير ما تلمس المنصة.
+  ///
+  /// مقفول في نسخة الإصدار: `kReleaseMode` ثابت وقت الترجمة، فالفرع ده
+  /// بيتشال بالكامل من الـrelease. مفيش طريقة تستبدل الخدمة في نسخة بتتوزّع.
+  @visibleForTesting
+  static PermissionService? debugInstance;
+
   /// النسخة اللي التطبيق بيستخدمها. الاختبارات بتعمل نسخة لوحدها.
-  static final PermissionService instance = PermissionService();
+  static PermissionService get instance =>
+      (!kReleaseMode && debugInstance != null) ? debugInstance! : _real;
 
   final PermissionGateway _gateway;
   final Future<SharedPreferences> Function() _preferences;

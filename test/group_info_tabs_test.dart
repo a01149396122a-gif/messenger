@@ -253,6 +253,10 @@ void main() {
     final repo = await open(tester);
     await openTab(tester, 'الإعدادات');
 
+    // الصف في آخر تاب الإعدادات — لازم يتظبط في الشاشة قبل اللمس،
+    // وإلا اللمس بيقع على برّه ومفيش حوار بيتفتح.
+    await tester.ensureVisible(find.text('مسح محتوى الدردشة'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('مسح محتوى الدردشة'));
     await tester.pumpAndSettle();
     expect(find.text('تمسح المحادثة؟'), findsOneWidget);
@@ -266,6 +270,8 @@ void main() {
     final repo = await open(tester);
     await openTab(tester, 'الإعدادات');
 
+    await tester.ensureVisible(find.text('الرسائل ذاتية الاختفاء'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('الرسائل ذاتية الاختفاء'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('٢٤ ساعة'));

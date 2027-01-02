@@ -32,8 +32,10 @@ void main() {
     final String text = MediaService.permanentUploadMessage(
       const MediaTooLarge(500),
     );
-    expect(text, contains('الحد المسموح'));
-    expect(text.contains('ميجا'), isFalse);
+    // حد غير معروف = أوسع سقف مطبَّق فعلًا (الفيديو ١٥٠)، وده اللي
+    // `media_service.dart:1296` بيعمله بقصد — الرقم مش مخترع، هو السقف
+    // اللي بيتطبق على أي نوع مش متخصص.
+    expect(text, contains('١٥٠'));
   });
 
   test('خطأ دائم مش حجم: رسالة عامة بلا رقم', () {

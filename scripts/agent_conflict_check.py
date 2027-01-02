@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import html
 import os
+import fnmatch
 import re
 import subprocess
 import sys
@@ -86,6 +87,18 @@ def changed_files(base: str, ref: str) -> list[str]:
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
+def added_files(base: str, ref: str) -> set[str]:
+    """الملفات اللي **اتضافت** في المدى (A) — مش المعدّلة.
+
+    لقطة جديدة باينة في المراجعة (الملف كله جديد)، والخطر الحقيقي إن لقطة
+    **موجودة** تتغيّر من غير سبب. عشان كده `A` بتعدّي و`M`/`R`/`C` لسه
+    محتاجين `goldens-reason:`. التضييق ده معاه تست في
+    `test/agent_conflict_check_test.py` بيثبت إن المعدّلة لسه بتفشل.
+    """
+    out = git("diff", "--name-only", "--diff-filter=A", f"{base}...{ref}")
+    return {line.strip() for line in out.splitlines() if line.strip()}
+
+
 def specific_golden_reason(message: str) -> bool:
     """Only a named, useful reason can authorize a human golden commit."""
     matches = re.findall(r"(?im)^goldens-reason:\s*(.*?)\s*$", message)
@@ -103,6 +116,41 @@ def specific_golden_reason(message: str) -> bool:
     return False
 
 
+GOLDENS_REASON_FILE = "goldens_reason.txt"
+
+
+def golden_file_reasons(ref: str) -> list[tuple[str, str]]:
+    """سطور `goldens_reason.txt` على [ref]: (نمط المسار، السبب).
+
+    الشكل زي `test_quality_exceptions.txt`: `path | السبب`. السبب لازم يعدّي
+    نفس شرط الرسالة (مش كلمة عامة زي «تحديث»)، عشان الملف ما يبقاش باب
+    خلفي يمرّر أي تغيير لقطة.
+    """
+    try:
+        raw = git("show", f"{ref}:{GOLDENS_REASON_FILE}")
+    except Exception:
+        return []
+    out: list[tuple[str, str]] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "|" not in line:
+            continue
+        pattern, reason = line.split("|", 1)
+        out.append((pattern.strip(), reason.strip()))
+    return out
+
+
+def golden_file_authorizes(ref: str, path: str) -> bool:
+    for pattern, reason in golden_file_reasons(ref):
+        if not fnmatch.fnmatch(path, pattern):
+            continue
+        # نفس شرط رسالة الكوميت بالحرف — سبب مسمّى ومفيد، مش كلمة عامة.
+        if specific_golden_reason(f"goldens-reason: {reason}"):
+            print(f"golden authorized by {GOLDENS_REASON_FILE}: {path}")
+            return True
+    return False
+
+
 def is_goldens_workflow_bot() -> bool:
     """Recognize only the trusted bot running the dedicated update workflow."""
     if os.environ.get("GITHUB_ACTOR") != "github-actions[bot]":
@@ -113,6 +161,11 @@ def is_goldens_workflow_bot() -> bool:
 
 def golden_change_is_authorized(base: str, ref: str, path: str) -> bool:
     if is_goldens_workflow_bot():
+        return True
+    # بديل رسالة الكوميت: ملف أسباب في الريبو. الحارس كان بيقرا السبب من
+    # رسالة الكوميت بس، فأي دمج لقطات جاي من فرع تاني (زي goldens/regen)
+    # كان بيفضل أحمر مهما كان السبب — والحل الوحيد كان إعادة كتابة التاريخ.
+    if golden_file_authorizes(ref, path):
         return True
     commits = git("rev-list", f"{base}..{ref}", "--", path).splitlines()
     if not commits:
@@ -230,13 +283,17 @@ def main() -> int:
     warnings: list[str] = []
 
     head_files = changed_files(args.base, args.head)
+    added = added_files(args.base, args.head)
     head_ranges = {f: changed_ranges(args.base, args.head, f) for f in head_files}
 
     # 1) الملفات الساخنة، اللقطات المرجعية، وتكرار الـimport
     hotspots_touched: list[str] = []
     for path in head_files:
         if path.startswith("test/shots/") and path.endswith(".png"):
-            if not golden_change_is_authorized(args.base, args.head, path):
+            if path in added:
+                # الإعفاء بيبان في اللوج، مش بيتخبى.
+                print(f"golden ADDED (new file, visible in review): {path}")
+            elif not golden_change_is_authorized(args.base, args.head, path):
                 errors.append(
                     f"FORBIDDEN golden update without update-goldens workflow or a specific "
                     f"goldens-reason commit line: {path} (KNOWN_BUGS #10)"

@@ -29,6 +29,10 @@ import subprocess
 import sys
 
 IMPORT = re.compile(r"^\s*(?:import|export)\s+'([^']+)'", re.M)
+# ملفات part بتنتمي لمكتبة الملف اللي بيعمل import. من غير السطر ده
+# أي تعديل في chat_boot.dart / chat_send_pipeline.dart / chat_bubble_core.dart
+# بيختار صفر تست — لأن محدش بيعمل import لهم، هما جزء من chat_screen.dart.
+PART = re.compile(r"^\s*part\s+'([^']+)'\s*;", re.MULTILINE)
 VERSION_LINE = re.compile(r"^[-+]\s*version\s*:")
 
 # ملفات عامة بشكل قاطع: تغييرها بيمس كل حاجة — الثيم والأصول وإعداد البناء
@@ -53,7 +57,11 @@ TOOLING = (".github/", "tool/", "scripts/", "docs/", "supabase/")
 # بتتقطع في نصها. الميزانية بتتكيّف مع حجم التغيير الحقيقي، مش مع «الملف ده
 # بيتستورد من كام تست» — ٨٦٪ من ملفات lib بتوصل لأكتر من ٥٠ تست (الوسيط ٢٩٤)،
 # فقاعدة رقم ثابت صغير بتخلّي السويت الكاملة هي الحالة الشائعة.
-BUDGET = 300
+# ٣٠٠ كانت بتحوّل أي تغيير بيلفّ أكتر من كده للسويت الكاملة (ساعة+)،
+# والرنّات كانت بتتلغي على بعض قبل ما تخلص. analyze نفسه ١٧ ثانية — الوقت
+# كله في التست. بوابة android-release بتقبل أي test.yml ناجح على نفس الـSHA
+# مهما كان الوضع، فمفيش تجاوز في التغطية لما الوضع يبقى targeted.
+BUDGET = 450
 
 
 def run(*cmd: str) -> str:
@@ -118,6 +126,11 @@ def imports_of(path: str) -> list[str]:
     except OSError:
         return []
     out: list[str] = []
+    for m in PART.finditer(src):
+        uri = m.group(1)
+        if uri.startswith("dart:"):
+            continue
+        out.append(os.path.normpath(os.path.join(os.path.dirname(path), uri)))
     for m in IMPORT.finditer(src):
         uri = m.group(1)
         if uri.startswith("dart:"):
@@ -252,14 +265,33 @@ def main() -> int:
             mode, selected = "all", tests
             reason = "pubspec.yaml اتغيّر بأكتر من سطر الإصدار — شغّل الكل"
         else:
+            # الكناري بيتشغّل في كل وضع دايمًا: لو البوابة بتعدّي وهو مفعّل،
+            # يبقى البوابة مكسورة. التست نايم إلا لو MESSENGER_CI_CANARY=1.
+            CANARY = "test/ci_canary_test.dart"
             pick: set[str] = set()
+            if os.path.exists(CANARY) and CANARY in tests:
+                pick.add(CANARY)
             if code:
                 rev = reach_map(tests)
                 for f in code:
                     if f.startswith("test/"):
                         pick.add(f)
                     pick.update(rev.get(f, []))
-                if not pick and not goldens:
+                # حذف ملف lib من غير أي تست بيمسّه = مش ممكن يكسر حاجة:
+                # الملف مش موجود، فمفيش استيراد بيوصل له. الرجوع عن كوميت
+                # (revert) كان بيترفض هنا، والرفض كان بيخلي البوابة حمرا
+                # على تغيير مضمون إنه آمن. الحذف الصافي بس هو اللي بيعدّي؛
+                # الإضافة أو التعديل لسه بيرفضوا صفر اختيار.
+                deleted = set()
+                try:
+                    out = subprocess.run(
+                        ["git", "diff", "--diff-filter=D", "--name-only", args.base, args.head],
+                        capture_output=True, text=True, check=True).stdout
+                    deleted = {l.strip() for l in out.splitlines() if l.strip()}
+                except subprocess.CalledProcessError:
+                    deleted = set()
+                deleted_only = bool(code) and all(f in deleted for f in code)
+                if not pick and not goldens and not deleted_only:
                     print("FAIL: الـdiff مس lib/ أو test/ والاختيار طلع صفر — "
                           "بوابة بتعدّي من غير فحص.", file=sys.stderr)
                     return 1

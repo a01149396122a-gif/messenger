@@ -36,10 +36,14 @@
     <!-- قفل التطبيق: بصمة الإصبع -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- إذن مخصص في بروتوكول مزوّدي ملصقات واتساب. طلبه لا يضمن إن
-         مزوّد الحزمة هيسمح لرسايل بالقراءة؛ أندرويد بيفرض صلاحية المصدر،
+         مزوّد الحزمة هيسمح لـKokly بالقراءة؛ أندرويد بيفرض صلاحية المصدر،
          وفشلها له رسالة عربية ومسار بديل في شاشة الاستيراد. -->
     <uses-permission android:name="com.whatsapp.sticker.READ" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- `QUERY_ALL_PACKAGES` اتشالت: كانت اتضافت مع رؤية مزوّدات الملصقات،
+         وبعد ما اتأكد إن المزوّدين محجوبين بصلاحية signature بتاعة واتساب
+         (القراءة مستحيلة أصلًا)، الصلاحية بقت رؤية كل التطبيقات المثبتة
+         مقابل صفر فايدة. اللي محتاجينه فعلاً موجود في <queries> تحت:
+         مزوّدين الملصقات + SEND + ENABLE_STICKER_PACK + VIEW http/https. -->
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <!-- تحديث التطبيق من جوه نفسه: التطبيق مش على متجر، فلازم إذن
          التثبيت من بره المتجر عشان يقدر يسلّم الـAPK للمثبّت. -->
@@ -268,6 +272,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- أندرويد ١١+: من غير السطرين دول `getPackageInfo("com.whatsapp")`
+             بيرمي، ومنعرفش نبدأ منتقي مجلد الملصقات على مجلد واتساب الصح.
+             الإعلان هنا للرؤية بس — مفيش أي وصول لبياناتهم. -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <!-- Provider visibility for the source authorities observed in sticker
              share/import flows. Visibility does not grant access when a source
              provider protects its data with com.whatsapp.sticker.READ. -->

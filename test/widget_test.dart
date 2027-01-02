@@ -26,7 +26,10 @@ void main() {
     expect(dark.surface, const Color(0xFF0A1715));
     expect(dark.card, const Color(0xFF10201D));
     expect(dark.textPrimary, const Color(0xFFEDF3F1));
-    expect(dark.bubbleOutgoingBg, const Color.fromRGBO(0x14, 0x4D, 0x37, 0.85));
+    // أخضر فقاعة الصادر في واتساب الداكن `#005C4B` صريح. القيمة القديمة
+    // (`#144D37` بشفافية ٠.٨٥) كانت تقريب قبل مطابقة الباليتة، والتوكن
+    // اتحدّث بعدها — التست هو اللي كان قاعد.
+    expect(dark.bubbleOutgoingBg, const Color(0xFF005C4B));
 
     // النهاري
     expect(light.surface, const Color(0xFFF4F7F6));

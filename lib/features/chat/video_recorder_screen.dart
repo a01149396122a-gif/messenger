@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../data/crash_reporting.dart';
 import '../../theme/tokens.dart';
 import 'camera_controls.dart';
+import '../../core/timeouts.dart';
 
 /// نتيجة التسجيل: الملف ومدة التسجيل.
 class RecordedVideo {
@@ -18,7 +19,7 @@ class RecordedVideo {
 }
 
 /// حد التسجيل — ٦٠ ثانية زي واتساب (و-٣).
-const Duration kMaxVideoRecording = Duration(seconds: 60);
+const Duration kMaxVideoRecording = Timeouts.maxVideoRecording;
 
 /// كاميرا داخل التطبيق بتسجّل فيديو: معاينة حية، ضغط مطوّل يسجّل، سحب
 /// لأعلى يقفل التسجيل، مؤقت، وحد أقصى ٦٠ ثانية.
@@ -200,11 +201,31 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen> {
     });
   }
 
+  /// تبديل العدسة: خلفية ↔ أمامية.
+  ///
+  /// لو العدسة التانية مش راضية تفتح (مشغولة من تطبيق تاني، أو الجهاز
+  /// بيسيب الأولى بعد لحظة)، بنرجع العدسة اللي كانت والمعاينة ترجع حية.
+  /// قبل كده كان `_index` بيفضل على العدسة اللي فشلت، فالمعاينة تروح
+  /// لشاشة خطأ والزرار يبان كأنه «باظ» — وده اللي عبدالله بلّغ عنه:
+  /// «الزرار مش شغال». شاشة الخطأ فضلت احتياط أخير لو حتى القديمة مش
+  /// راضية تفتح. والزرار نفسه مبيختفيش في أي حالة.
   Future<void> _switchCamera() async {
     if (_busy || _recording || _cameras.length < 2) return;
+    final int previous = _index;
     setState(() => _busy = true);
     _index = (_index + 1) % _cameras.length;
     await _openCurrent();
+    if (!mounted) return;
+    if (_controller == null) {
+      _index = previous;
+      await _openCurrent();
+      if (!mounted) return;
+      if (_controller != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('مش قادر أبدّل الكاميرا')),
+        );
+      }
+    }
     if (!mounted) return;
     setState(() => _busy = false);
   }
@@ -231,7 +252,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen> {
     _startedAt = DateTime.now();
     _seconds = 0;
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+    _timer = Timer.periodic(Timeouts.recordingTick, (Timer timer) {
       if (!mounted) return;
       setState(() => _seconds++);
       if (_seconds >= kMaxVideoRecording.inSeconds) {

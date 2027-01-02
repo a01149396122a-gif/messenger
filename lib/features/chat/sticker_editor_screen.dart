@@ -31,16 +31,25 @@ class CreatedSticker {
 class StickerEditorScreen extends StatefulWidget {
   const StickerEditorScreen({
     super.key,
-    required this.image,
+    this.image,
+    this.bytes,
     this.sink,
     this.ownerId,
     this.store,
     this.imageConverter,
     this.packName = myStickersPackName,
-  });
+  }) : assert(image != null || bytes != null,
+            'محرّر الملصق محتاج ملف أو بايتات الصورة');
 
-  /// ملف الصورة الأصلية اللي العارض بيقدر يوصله.
-  final File image;
+  /// ملف الصورة الأصلية اللي العارض بيقدر يوصله (موبايل/ديسكتوب).
+  final File? image;
+
+  /// بايتات الصورة بدل الملف.
+  ///
+  /// على الويب مفيش `File`: المتصفح بيرجّع بايتات بس (`PickedMedia.bytes`،
+  /// و`localFile` بيبقى null). قبل كده «إنشاء ملصق من صورة» على الويب كان
+  /// بيقف على «مش قادر أجهّز الصورة» من غير ما يحاول.
+  final Uint8List? bytes;
 
   /// خطّافات للاختبارات: من غيرها الشاشة بتستخدم Supabase الحقيقي.
   final StickerPackSink? sink;
@@ -157,7 +166,8 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
     try {
-      final Uint8List bytes = await widget.image.readAsBytes();
+      final Uint8List bytes =
+          widget.bytes ?? await widget.image!.readAsBytes();
       buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       descriptor = await ui.ImageDescriptor.encoded(buffer);
       final int w = descriptor.width;

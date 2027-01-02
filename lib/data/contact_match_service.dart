@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -40,6 +41,19 @@ class ContactMatchService {
   ContactMatchService._();
 
   static final ContactMatchService instance = ContactMatchService._();
+
+  /// بصمة → الرقم زي ما هو في دفتر الجهاز. **الذاكرة بس**: مش بيتحفظ على
+  /// القرص، مش بيتخزن في أي قاعدة، ومش بيتبعت للسيرفر (البصمات بس هي اللي
+  /// بتطلع). الغرض الوحيد: نعرض الرقم لصاحبه في صفحة جهة الاتصال بدل ما
+  /// نرميه بعد المطابقة.
+  static final Map<String, String> _sessionPhones = <String, String>{};
+
+  /// الرقم اللي في دفتر الجهاز للبصمة دي، لو اتقرا في الجلسة الحالية.
+  static String? phoneForHash(String? hash) =>
+      hash == null ? null : _sessionPhones[hash];
+
+  /// فيه أرقام مقروءة في الجلسة دي؟
+  static bool get hasSessionPhones => _sessionPhones.isNotEmpty;
 
   /// بيحوّل رقم مكتوب بأي شكل لصيغة E.164.
   ///
@@ -224,7 +238,26 @@ class ContactMatchService {
 
   /// بيقرا دفتر الجهاز بأرقامه (مش بالبصمات) عشان دفتر جهات التطبيق
   /// يستوردها. الأرقام بتتحوّل E.164 هنا، واللي مش بيتحوّل بيتخطّى.
+  /// سقف قراءة دفتر الجهاز.
+  ///
+  /// نفس سبب المهلة في `permission_service`: قناة المنصة لو ما ردّتش خالص،
+  /// القراءة بتفضل معلّقة للأبد والشيت بيفضل على سبينر — والمستخدم يقول
+  /// «الزرار بيعلق». بعد السقف بنرجع `failed` اللي ليه رسالته.
+  static const Duration contactsReadTimeout = Duration(seconds: 10);
+
   Future<DeviceContactsResult> readDeviceContacts() async {
+    try {
+      return await _readDeviceContacts().timeout(contactsReadTimeout);
+    } on TimeoutException {
+      return const DeviceContactsResult(
+        contacts: <DeviceContact>[],
+        denied: false,
+        failed: true,
+      );
+    }
+  }
+
+  Future<DeviceContactsResult> _readDeviceContacts() async {
     final granted = await FlutterContacts.requestPermission(readonly: true);
     if (!granted) {
       return const DeviceContactsResult(contacts: <DeviceContact>[], denied: true);
@@ -303,16 +336,19 @@ class ContactMatchService {
     if (pairs.isEmpty) {
       return const ContactsReadResult(names: <String, String>{}, denied: false);
     }
-    return ContactsReadResult(
-      names: await compute(hashContactPairs, pairs),
-      denied: false,
-    );
+    final ({Map<String, String> names, Map<String, String> phones}) hashed =
+        await compute(hashContactPairs, pairs);
+    // الرقم بيفضل في الذاكرة للجلسة بس — عشان صفحة جهة الاتصال تعرضه.
+    _sessionPhones.addAll(hashed.phones);
+    return ContactsReadResult(names: hashed.names, denied: false);
   }
 }
 
 /// الجزء اللي بيشتغل على isolate تاني. لازم يكون دالة عامة (top-level).
-Map<String, String> hashContactPairs(List<List<String>> pairs) {
+({Map<String, String> names, Map<String, String> phones}) hashContactPairs(
+    List<List<String>> pairs) {
   final out = <String, String>{};
+  final phones = <String, String>{};
   for (final pair in pairs) {
     if (pair.length < 2) continue;
     final name = pair[0];
@@ -323,9 +359,10 @@ Map<String, String> hashContactPairs(List<List<String>> pairs) {
         in ContactMatchService.candidateE164(pair[1], defaultCountry: country)) {
       final hash = sha256.convert(utf8.encode(e164)).toString();
       out.putIfAbsent(hash, () => name);
+      phones.putIfAbsent(hash, () => pair[1]);
     }
   }
-  return out;
+  return (names: out, phones: phones);
 }
 
 /// جهة اتصال من دفتر الجهاز بعد التحويل لـE.164.
@@ -338,8 +375,18 @@ class DeviceContact {
 
 /// نتيجة قراءة دفتر الجهاز: القايمة أو إن الإذن مرفوض.
 class DeviceContactsResult {
-  const DeviceContactsResult({required this.contacts, required this.denied});
+  const DeviceContactsResult({
+    required this.contacts,
+    required this.denied,
+    this.failed = false,
+  });
 
   final List<DeviceContact> contacts;
   final bool denied;
+
+  /// القراءة نفسها فشلت (مش رفض إذن، ومش دفتر فاضي).
+  ///
+  /// الفرق مهم للمستخدم: «مفيش جهات اتصال على الجهاز» لما تكون موجودة
+  /// بتخلّيه يفتكر إن دفتر تليفونه ضاع. الفشل ليه رسالته.
+  final bool failed;
 }

@@ -7,6 +7,16 @@ import 'package:messenger/theme/app_theme.dart';
 
 /// صف ٣١: السحب الرأسي بيقفل عارض الميديا.
 /// العتبة Space.u120 = 120، والسحب البسيط بيرجع الصورة مكانها.
+
+/// العارض بيعرض سبينر متحرك لحد ٢٠ ثانية زمن حقيقي (`_waiting` في
+/// `media_viewer.dart`)، فـ`pumpAndSettle` مابيسكنش أبدًا. بنقدّم الزمن
+/// بخطوة محدودة بدل ما نستنى سكون مش هيحصل.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,14 +53,14 @@ void main() {
       ),
     ));
     await tester.tap(find.text('افتح'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.byType(MediaViewer), findsOneWidget);
   }
 
   testWidgets('سحب لتحت أكتر من العتبة بيقفل العارض', (tester) async {
     await pumpHost(tester);
     await tester.drag(find.byType(MediaViewer), const Offset(0, 300));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.byType(MediaViewer), findsNothing);
     expect(find.text('افتح'), findsOneWidget);
   });
@@ -58,14 +68,14 @@ void main() {
   testWidgets('سحب لفوق أكتر من العتبة بيقفل كمان', (tester) async {
     await pumpHost(tester);
     await tester.drag(find.byType(MediaViewer), const Offset(0, -300));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.byType(MediaViewer), findsNothing);
   });
 
   testWidgets('سحب صغير بيرجع الصورة مكانها والعارض بيفضل', (tester) async {
     await pumpHost(tester);
     await tester.drag(find.byType(MediaViewer), const Offset(0, 40));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.byType(MediaViewer), findsOneWidget);
     // رجع لمكانه: مفيش إزاحة متبقية على الترانسفورم.
     final moved = tester
@@ -78,7 +88,7 @@ void main() {
     await pumpHost(tester);
     expect(find.text('١ من ٣'), findsOneWidget);
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.byType(MediaViewer), findsOneWidget);
     expect(find.text('٢ من ٣'), findsOneWidget);
   });

@@ -20,6 +20,11 @@ on:
     branches:
       - integration/next
       - 'ui/**'
+      - 'audit/**'
+      # فرع المسودة: عشان الكود يتأكد إنه بيترجم **قبل** ما يوصل فرع النشر.
+      # كان الدفع على فرع النشر هو أول اختبار للترجمة، وبناء مكسور بيوقف
+      # البريفيو وكلاء بيقيسوا عليه.
+      - 'ci/**'
       - fix/voice-recorder-release
     paths:
       - 'lib/**'
@@ -38,6 +43,10 @@ on:
   pull_request:
     branches:
       - main
+      # فروع الشحن: نفس قاعدة الـpush. قبل كده الـPR على `ui/**` مكانش
+      # بيشغّل السويت الكاملة، فالمراجعة كانت بتتبني على `fast` بس.
+      - 'ui/**'
+      - 'audit/**'
     paths:
       - 'lib/**'
       - 'test/**'
@@ -54,6 +63,15 @@ on:
     inputs:
       test_base:
         description: 'Optional base commit for a targeted rerun. Omit to run the full suite.'
+        required: false
+        type: string
+      canary:
+        description: 'Arm the CI canary test (it must turn the run red).'
+        required: false
+        type: boolean
+        default: false
+      test_files:
+        description: 'تشغيل يدوي لملفات تست بالاسم (مسافة بين كل ملف). فاضي = السلوك القديم بالحرف.'
         required: false
         type: string
 
@@ -98,14 +116,64 @@ jobs:
   # البوابة السريعة: تستات اللي استيرادتها بتوصل لملف متغيّر بس.
   # سقف ١٥ دقيقة، والـpush الجديد بيلغي القديم.
   # ============================================================
+  # بوابة ترجمة إلزامية: `flutter analyze` بيفحص **أنواع**، مش بيربط.
+  # كوميت `43ced1c1` عدّى analyze (App lock check = success) وكسر
+  # `:app:compileFlutterBuildDebug` بأخطاء زي `Undefined name '_supported'`
+  # و`String?` مش `String` — والبناء هو اللي مسكهم. البوابة اللي بتقول
+  # «أخضر» وبناء أندرويد مكسور أسوأ من بوابة حمرا.
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: android-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: assembleDebug (ترجمة أندرويد)
+        run: |
+          set -o pipefail
+          # السقف بيطبع آخر ٥٠ سطر قبل ما يقتل: سقف من غير لوج = عمى.
+          timeout 1200 flutter build apk --debug 2>&1 | tee /tmp/build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            echo "::group::آخر ٥٠ سطر من لوج البناء"
+            tail -50 /tmp/build.log
+            echo "::endgroup::"
+          fi
+          exit "$rc"
+
   fast:
     needs: select
-    if: needs.select.result == 'success' && needs.select.outputs.mode == 'targeted' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # مسار ثالث للتشغيل اليدوي: `test_files` بيشتغل حتى لو المنتقي طلع all
+    # (ملف مشترك زي design_tokens بيحوّل الوضع لـall، وده اللي كان بيخلّي
+    # التحقق من ملف واحد يستنى السويت الكاملة ٣٧ دقيقة). لو الـinput فاضي،
+    # الشرط زي ما كان بالحرف.
+    # `mode == 'all'` على push بيشغّل نفس الوظيفة بقايمة التستات الكاملة
+    # (fast_tests.py بيكتب القايمة الكاملة في /tmp/fast_tests.txt وقت ما
+    # يطلع all). قبل كده كان الـjob بيتخطى، و`full` مش على push، فالنتيجة:
+    # كوميت واسع على push مستحيل يبقى أخضر — الـgate كان بيفشل مقفول على
+    # «مفيش وظيفة اشتغلت» كل مرة الـdiff يعدّي الميزانية. الـfull لسه مش على
+    # push (بيتلغى في نصه مع الـpush الجديد)، والـgate لسه بيفشل مقفول.
+    if: needs.select.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.select.outputs.mode == 'targeted' || needs.select.outputs.mode == 'all' || inputs.test_files != '')
     runs-on: ubuntu-latest
     # ٣٠ مش ١٥: الرن اللي شغّل تستات فعلية خد ١٤ دقيقة. البوابة اللي بتتقتل
     # بتعدّي بصفر فحص، وده أسوأ من بوابة بطيئة. لو رن عدّى ٣٠، نعيد النظر في
     # الميزانية (٣٠٠) مش في السقف.
-    timeout-minutes: 30
+    # ٣٠ دقيقة مكانت كفاية لحد ما الـdiff يلمس شاشة (chat/group_info): وقتها
+    # المنتقي بيسحب معاها كل لقطات الشاشات دي، والسويتة بتعدّي ٢٦ دقيقة
+    # والسقف الداخلي بيقطعها في النص. الرن كان بيطلع «مقطوع» مش «فاشل»
+    # (رن 53159801779: آخر سطر 25:56 + مفيش ملخّص نهائي).
+    timeout-minutes: 60
     # مجموعة مستقلة مع fast: تحديثات fast تلغي الرن الأقدم، والـfull يكمل
     # للمقارنة الكاملة ولا يلغيه push لاحق.
     concurrency:
@@ -117,20 +185,27 @@ jobs:
           fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: stable
           cache: true
       - run: flutter pub get
       - name: failure gate diagnostics self-test
         run: python3 tool/test_failures_gate_selftest.py
       - name: analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: python3 scripts/analyze_gate.py
 
       - name: اختيار التستات من الـdiff
         id: pick
+        # نفس منطق وظيفة select بالحرف: TEST_BASE الأول، وبعده before.
+        # قبل كده كانت بتتجاهل TEST_BASE وتستخدم before — وbefore في الـ
+        # workflow_dispatch فاضي، فبترجع لـHEAD~1. النتيجة: select بيختار
+        # ٣٠٩ تست، وfast بيعيد الاختيار بـbase تاني فيطلع صفر ويكتب
+        # «مفيش كود متغيّر — مفيش تست» ويعتبر نفسه ناجح.
+        env:
+          TEST_BASE: ${{ inputs.test_base }}
         run: |
           set -euo pipefail
-          BASE="${{ github.event.before }}"
+          BASE="${TEST_BASE:-${{ github.event.before }}}"
           if [ -z "$BASE" ] \
             || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
             || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
@@ -145,21 +220,42 @@ jobs:
       # ورسائلها في GITHUB_STEP_SUMMARY.
       - name: التستات المختارة
         id: run
-        if: steps.pick.outputs.n != '0'
+        if: steps.pick.outputs.n != '0' && inputs.test_files == ''
+        env:
+          MESSENGER_CI_CANARY: ${{ inputs.canary && '1' || '0' }}
         run: |
           set +e
           mapfile -t FILES < /tmp/fast_tests.txt
           # السقف الداخلي أقل من سقف الـjob عشان بوابة الفشل تلحق تقول «اللوج
           # مقطوع» بدل ما الـjob يموت من غير رسالة.
           # --timeout 60s: تست معلّق لازم يفشل باسمه بدل ما ياكل السقف كله.
-          timeout 1560 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/fast.log
+          timeout 3300 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/fast.log
           test_status=${PIPESTATUS[0]}
           python3 tool/test_failures_gate.py --report-only /tmp/fast.log
           report_status=$?
           if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
           exit "$report_status"
+      # تشغيل يدوي لملفات محددة بالاسم: نفس بوابة الفشل، بس على الملفات
+      # اللي اتطلبت. الفايدة دورة تحقق بالدقايق بدل ٣٧ دقيقة.
+      - name: التستات المطلوبة بالاسم
+        id: run_files
+        if: inputs.test_files != ''
+        env:
+          MESSENGER_CI_CANARY: ${{ inputs.canary && '1' || '0' }}
+        run: |
+          set +e
+          read -r -a FILES <<< "${{ inputs.test_files }}"
+          timeout 1500 flutter test --reporter compact --timeout 60s "${FILES[@]}" 2>&1 | tee /tmp/files.log
+          test_status=${PIPESTATUS[0]}
+          python3 tool/test_failures_gate.py --report-only /tmp/files.log
+          report_status=$?
+          if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
+          exit "$report_status"
+      - name: بوابة الفشل (ملفات مطلوبة بالاسم)
+        if: always() && inputs.test_files != ''
+        run: python3 tool/test_failures_gate.py /tmp/files.log
       - name: بوابة الفشل (مفيش فشل جديد)
-        if: always() && steps.pick.outputs.n != '0'
+        if: always() && steps.pick.outputs.n != '0' && inputs.test_files == ''
         run: python3 tool/test_failures_gate.py /tmp/fast.log
       - name: مفيش كود متغيّر — مفيش تست
         if: steps.pick.outputs.n == '0'
@@ -171,22 +267,40 @@ jobs:
   # ============================================================
   full:
     needs: select
-    if: needs.select.result == 'success' && ((github.event_name == 'push' && needs.select.outputs.mode == 'all') || (github.event_name != 'push' && inputs.test_base == ''))
+    # الثقب اللي كان هنا: dispatch بـtest_base، والمنتقي يطلع mode=all (لأن
+    # الـdiff بيلفّ أكتر من ٣٠٠ تست، أو لأن الـdiff فاضي). الشرط القديم كان
+    # بيسأل عن `mode == 'all'` في الـpush بس، وعن `test_base == ''` في
+    # غير الـpush — فالحالتين مع بعض كانوا بيسقطوا الوظيفة. الرن كان بيخلص
+    # **success من غير ما يشغّل ولا تست**، وأنا شفت ده بعيني في 52708301876.
+    # دلوقتي: mode=all بيشغّل السويت الكاملة مهما كان الحدث.
+    # **مش على push.** القياس: run 53034733106 — `full` اتعمل له schedule
+    # الساعة ٢٠:٣٨:٤١ واتلغى ٢٠:٣٩:٣٣ (٥٢ ثانية، صفر خطوات) في نفس لحظة
+    # الـpush. مجموعة الـjob نفسها `cancel-in-progress: false` فمش هي
+    # اللي لغته — الـrun نفسه بيتلغى لما يجي push جديد.
+    # السويت الكاملة بتشتغل بالـschedule الليلي وبالـdispatch وبالـPR،
+    # والـpush بيمشي بـfast (اللي هو أسرع وأرخص). كده مفيش نتيجة كاملة
+    # بتضيع في نصها.
+    if: needs.select.result == 'success' && github.event_name != 'push' && inputs.test_files == '' && (needs.select.outputs.mode == 'all' || inputs.test_base == '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
       group: test-full-${{ github.ref }}
       cancel-in-progress: false
     steps:
+      # fetch-depth: 0 مقصود: بوابة الفشل بتقارن سقف العدد باللي على
+      # origin/main. من غير التاريخ الكامل المقارنة مش بتتم، وهي بتطبع
+      # تنبيه بس — يعني «السقف بينزل بس» تبقى اتفاق مش فحص.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           channel: stable
           cache: true
       - run: flutter pub get
       - name: analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: python3 scripts/analyze_gate.py
 
       # continue-on-error: نفس السبب — البيسلاين بيحمل الفشل القديم، والبوابة
       # اللي بعده هي الحكم. بتتشال لما البيسلاين يفضل فاضي.
@@ -216,3 +330,25 @@ jobs:
           path: ${{ runner.temp }}/allowlist-pruned.txt
           if-no-files-found: ignore
           retention-days: 7
+
+  # ============================================================
+  # حارس «أخضر من غير فحص».
+  # لو المنتقي طلّع وضع مالوش وظيفة مقابلة، الرن كان بيخلص success وفيه
+  # صفر تست. الوظيفة دي بتفشّل الرن في الحالة دي، فمستحيل البوابة تبان
+  # خضرا وهي مش فحصت حاجة.
+  gate:
+    needs: [select, fast, full]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: مفيش وظيفة اشتغلت
+        if: needs.fast.result == 'skipped' && needs.full.result == 'skipped'
+        run: |
+          echo "::error::المنتقي اختار mode=${{ needs.select.outputs.mode }} ومفيش وظيفة اشتغلت — البوابة مش فحصت حاجة."
+          exit 1
+      - name: مفيش وظيفة نجحت
+        if: needs.fast.result != 'success' && needs.full.result != 'success'
+        run: |
+          echo "::error::مفيش وظيفة نجحت (fast=${{ needs.fast.result }}, full=${{ needs.full.result }})."
+          exit 1

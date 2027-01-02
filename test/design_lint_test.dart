@@ -40,6 +40,21 @@ void main() {
     );
   });
 
+  test('عدد ماركرات الاستثناء ما بيزيدش (سقف مرئي)', () {
+    var total = 0;
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      total += _reason.allMatches(entity.readAsStringSync()).length;
+    }
+    expect(
+      total,
+      lessThanOrEqualTo(_markerBudget),
+      reason: 'ماركرات الاستثناء زادت عن السقف ($_markerBudget). كل ماركر '
+          'جديد لازم يتحل بتوكن الأول؛ ولو مفيش توكن، السبب يتكتب في '
+          '`_markerBudget` هنا عشان العدد يفضل مرئي.',
+    );
+  });
+
   test('مفيش أرقام مقاسات جديدة في الشاشات (ratchet)', () {
     final grew = <String>[];
 
@@ -166,6 +181,10 @@ const List<String> _allowedDirs = <String>[
   'lib/design/', // الإعداد نفسه
   'lib/theme/', // تعريفات التوكنز والثيم (بما فيها status_tokens)
   'lib/core/', // توكنز الميزات (voice_tokens, feature flags, haptics)
+  // أدوات قياس مطوّرين، مش واجهة مستخدم: `media_bench` بيتشغّل من
+  // `main.dart` ورا `--dart-define=MEDIA_BENCH=1`، و`voice_preview` نقطة
+  // دخول لوحدها (`flutter build web -t lib/dev/voice_preview.dart`).
+  'lib/dev/',
 ];
 
 // رقم غير صفري مكتوب حرفيًا. الصفر مش قيمة تصميم (صفر فراغ أو صفر شفافية
@@ -175,7 +194,8 @@ const String _num = r'(?:0*[1-9]\d*(?:\.\d+)?|0?\.\d*[1-9]\d*)';
 final Map<String, List<RegExp>> _rules = <String, List<RegExp>>{
   'لون مثبت': <RegExp>[RegExp(r'Color\(0x'), RegExp(r'Color\.fromARGB')],
   'لون من Material': <RegExp>[RegExp(r'(?<![A-Za-z])Colors\.')],
-  'اسم خط مثبت': <RegExp>[RegExp(r'fontFamily\s*:')],
+  // اسم عيلة خط مكتوب حرفيًا. `AppFonts.x` توكن مش اسم حرفي، فمسموح.
+  'اسم خط مثبت': <RegExp>[RegExp(r'fontFamily\s*:(?!\s*AppFonts\.)')],
   'حجم خط مثبت': <RegExp>[RegExp(r'fontSize:\s*(?:\d|\?)')],
   'منحنى حركة مثبت': <RegExp>[RegExp(r'(?<![A-Za-z])Curves\.')],
   'شفافية خام': <RegExp>[
@@ -258,11 +278,28 @@ const Map<String, String> _ratchetKeys = <String, String>{
   'إزاحة بصفر مثبتة': 'offset',
 };
 
+/// سقف ماركرات الاستثناء (`design-lint: ok` + `design-polish: ok`) في `lib`.
+///
+/// الرقم مقصود إنه يفضل ثابت: الماركر مش طريقة لتمرير قيمة ليها توكن.
+/// النقص مسموح (بيتحدّث لما حد ينضّف)، والزيادة لازم تتحل هنا الأول.
+// ٣٨٧: +١ في ٢ يناير — `supabase_chat_repository.dart` (شبكة أمان seq بعد
+// أول رسم): `Timer(Duration(milliseconds: 300))` لتأجيل عمل، مش حركة ولا
+// قيمة تصميم، فمالهاش توكن.
+// ٣٩٠: +٢ في ٢ يناير — إصلاحات الإشعارات (قناة الصوت + تأخير البث)،
+// و+١ قبلهما لنافذة تجاهل إعادة المزامنة في `supabase_chat_repository.dart`.
+const int _markerBudget = 390;
+
 const List<String> _exemptions = <String>[
   'Colors.transparent', // مش لون، ده «من غير خلفية»
 ];
 
-final RegExp _reason = RegExp(r'//\s*design-lint:\s*ok\s+\S');
+///
+/// الماركر التاني `design-polish: ok (سبب)` هو ماركر
+/// `test/design_polish_test.dart`، وبيطلب سبب مكتوب على نفس السطر زي
+/// الأول بالظبط. قبلناه هنا عشان ملفات `lib/fx` ما تحتاجش ماركرين على
+/// سطر واحد — الشرط واحد: سبب حقيقي مكتوب، مش كلمة «مقصود».
+final RegExp _reason =
+    RegExp(r'//\s*design-(?:lint|polish):\s*ok\s+\S');
 
 /// الاستثناء بيتقبل على أي سطر من السطر اللي المطابقة بتبدأ فيه لحد السطر
 /// اللي بتخلص فيه — لأن الودجت المتعدد الأسطر تعليقه بيتكتب على أي سطر منه.

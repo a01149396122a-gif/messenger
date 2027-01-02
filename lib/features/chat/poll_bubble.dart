@@ -285,7 +285,7 @@ class _PollOptionRow extends StatelessWidget {
                   child: Stack(
                     children: <Widget>[
                       Positioned.fill(
-                        child: ColoredBox(color: muted.withValues(alpha: 0.25)),
+                        child: ColoredBox(color: muted.withValues(alpha: Opacities.a25)),
                       ),
                       Positioned.fill(
                         child: FractionallySizedBox(

@@ -287,6 +287,26 @@ void main() {
     expect(store.edits, <String>['pack-a-0:😀 🔥']);
   });
 
+  // الإضافة كانت بتنجح في صمت: الحزمة الهدف بتتغير في تاب تاني، فالمستخدم
+  // مش شايف إن حاجة حصلت. المطلوب تأكيد واضح بعد النجاح.
+  testWidgets('إضافة ملصق لحزمة: تأكيد بيظهر بعد النجاح', (tester) async {
+    final store = _Store(<StickerPack>[
+      _pack('pack-a', 'حزمة أ', count: 2),
+      _pack('pack-b', 'حزمة ب', count: 2),
+    ]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+    await tester.tap(find.text('إضافة إلى حزمة الملصقات'));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('sticker-target-pack-b')));
+    await _settle(tester);
+
+    expect(store.added, isNotEmpty, reason: 'الملصق ما اتضافش للحزمة');
+    expect(find.text('اتضاف لحزمة «حزمة ب»'), findsOneWidget,
+        reason: 'الإضافة نجحت من غير أي تأكيد للمستخدم');
+  });
+
   testWidgets('ترتيب الملصقات: سحب الصفوف بيحفظ position على السيرفر',
       (tester) async {
     final store = _Store(

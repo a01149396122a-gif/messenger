@@ -42,16 +42,16 @@ class ChatThemeSlots {
   final Color extra;
 
   Map<String, Color> get asMap => <String, Color>{
-    'accent': accent,
-    'badge': badge,
-    'link': link,
-    'bubbleIn': bubbleIn,
-    'bubbleOut': bubbleOut,
-    'wallpaper': wallpaper,
-    'doodleTint': doodleTint,
-    'surface': surface,
-    'extra': extra,
-  };
+        'accent': accent,
+        'badge': badge,
+        'link': link,
+        'bubbleIn': bubbleIn,
+        'bubbleOut': bubbleOut,
+        'wallpaper': wallpaper,
+        'doodleTint': doodleTint,
+        'surface': surface,
+        'extra': extra,
+      };
 
   @override
   bool operator ==(Object other) =>
@@ -94,6 +94,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.tickSent,
     required this.scrim,
     this.doodle = false,
+    this.doodleAlpha,
     this.metaOut,
     this.metaIn,
     this.dateChip,
@@ -186,12 +187,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color? extra;
 
   /// صندوق الاقتباس: أسود ٢٠٪ فوق الفقاعة نفسها، مش لون مصمت — عشان
-  /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
-  /// خلفية صندوق الاقتباس: أسود بشفافية ١٣٪ فوق الفقاعة.
-  /// مقاس من لقطة المستخدم: الفقاعة #134D37 والاقتباس جواها #134333 —
-  /// نسبة القناة الخضرا 67/77 = 0.87، يعني شفافية ~0.13. كان 0x33 (٢٠٪).
-  static const Color _quoteOverlay = Color(0x22000000);
-
+  /// خلفية صندوق الاقتباس فوق الفقاعة.
+  ///
+  /// كان أسود ١٣٪ (0x22000000) — مقاس من لقطة المستخدم على الفقاعة
+  /// الصادرة. المشكلة إنه فوق **الفقاعة الواردة** (#202C33، وهي أغمق من
+  /// فقاعة واتساب بكتير) التغميق مش بيطلّع فرق: أقصى حاجة توصله 1.26:1
+  /// حتى بشفافية ٤٧٪، لأن الفقاعة أصلاً عند حد الأسود. المقاس كان
+  /// **1.08:1** — بلوك الاقتباس مكانش بيبان كسطح خالص.
+  ///
+  /// الحل: نفتّح بدل ما نغمّق. أبيض ١٨٪ بيدّي 1.79:1 على الوارد و1.55:1
+  /// على الصادر — الاتنين فوق 1.5، والاتنين لسه خفيفين ومش بيزاحموا النص.
+  ///
+  /// **ده اختيارنا مش مطابقة:** واتساب بيغمّق (مقيس: #134D37 → #134333)،
+  /// وده شغال عنده لأن فقاعته أفتح. مفيش قيمة موثّقة لبلوك الاقتباس في
+  /// الداكن (design-tokens.md §9).
+  static const Color _quoteOverlay = Color(0x2EFFFFFF);
 
   /// نقش رموز باهت على خلفية الشات.
   ///
@@ -200,6 +210,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// عشان الأسود الخالص ما يتنقّطش.
   final bool doodle;
 
+  /// شفافية النقش. `null` = القيمة الافتراضية ([Sizes.doodleAlphaDark]).
+  ///
+  /// الباليتات الأغمق من واتساب محتاجة نقش أخف: نفس نسبة الأبيض على
+  /// خلفية أغمق بتبان أقوى، فالنقش بيطغى على المحتوى.
+  final double? doodleAlpha;
 
   /// واتساب داكن كلاسيكي — طبق الأصل.
   static const AppPalette waDark = AppPalette(
@@ -386,8 +401,57 @@ class AppPalette extends ThemeExtension<AppPalette> {
     extra: Color(0xFF1A1710),
   );
 
+  /// لوحة الفخامة — مواصفة صاحب المشروع (بروتوكول الليل، UI-01).
+  ///
+  /// القيم الخمسة اللي في المواصفة **بالظبط**:
+  /// خلفية #070A0D · أسطح #11181D · حد 1px #14FFFFFF ·
+  /// فقاعة مرسلة #0E2E28 · زمردي #00B58E.
+  ///
+  /// الباقي مشتق منها مش مخترع: كل درجة سطح أعلى بـ~٧ في السطوع،
+  /// والنصوص اتظبطت على أقل سطح بيظهر عليه النص مش على الخلفية.
+  /// الزمردي **لمسة** مش خلفية — المواصفة بتقول مايغطّيش أكتر من ١٥٪
+  /// من الشاشة، فهو للتيك والبادج والزرار الأساسي بس.
+  static const AppPalette luxury = AppPalette(
+    name: 'luxury',
+    brightness: Brightness.dark,
+    bg: Color(0xFF070A0D),
+    surface: Color(0xFF11181D),
+    elevated: Color(0xFF182229),
+    bubbleOut: Color(0xFF0E2E28),
+    bubbleIn: Color(0xFF11181D),
+    accent: Color(0xFF00B58E),
+    accentSoft: Color(0x2800B58E),
+    gold: Color(0xFFD4AF37),
+    danger: Color(0xFFFF5C6B),
+    // حد الـ1px اللي في المواصفة — نفس القيمة، بيستخدم فاصل وحدود.
+    divider: Color(0x14FFFFFF),
+    textPrimary: Color(0xFFF1F5F6),
+    textSecondary: Color(0xFF94A3AA),
+    // ٤.٩:١ على الفقاعة المرسلة #0E2E28 (كانت ٤.٠٣ قبل التفتيح).
+    metaOut: Color(0xFF7E9A95),
+    metaIn: Color(0xFF94A3AA),
+    // ٣.٧٠:١ على الخلفية كانت أقل من ٤.٥ — والباليت القديم كان ٤.٠٠:١
+    // يعني الجديد نزّلها. #7A8A93 بيعدّي على التلات خلفيات:
+    // ٥.٥٦ على #070A0D · ٥.٠٢ على #11181D · ٤.٥٣ على #182229.
+    // (الاقتراح #6B7B84 كان بيعدّي على الخلفية بس — ٤.٠٩ على السطح.)
+    textMuted: Color(0xFF7A8A93),
+    reactionBg: Color(0xFF162027),
+    tickRead: Color(0xFF00B58E),
+    tickSent: Color(0xFF94A3AA),
+    scrim: Color(0xB8000000),
+    doodle: true,
+    doodleAlpha: 0.04,
+    dateChip: Color(0xFF11181D),
+    badge: Color(0xFF00B58E),
+    link: Color(0xFF35D6B2),
+    wallpaper: Color(0xFF070A0D),
+    doodleTint: Color(0x0AFFFFFF),
+    extra: Color(0xFF0B1116),
+  );
+
   /// كل البريستات المتاحة، بترتيب العرض.
   static const List<AppPalette> presets = <AppPalette>[
+    luxury,
     waDark,
     golden,
     waOled,
@@ -395,26 +459,27 @@ class AppPalette extends ThemeExtension<AppPalette> {
   ];
 
   static AppPalette byName(String? name) {
+    if (name == luxury.name) return luxury;
     for (final AppPalette p in presets) {
       if (p.name == name) return p;
     }
-    return waDark;
+    return luxury;
   }
 
   /// السلوتم التسعة بترتيب themes.md، مع القيم الافتراضية لأي سلوت
   /// مش متحدد في البريست.
   ChatThemeSlots get slots => ChatThemeSlots(
-    accent: accent,
-    badge: badge ?? accent,
-    link: link ?? tickRead,
-    bubbleIn: bubbleIn,
-    bubbleOut: bubbleOut,
-    wallpaper: wallpaper ?? bg,
-    doodleTint: doodleTint ??
-        (doodle ? const Color(0x0AFFFFFF) : const Color(0x00FFFFFF)),
-    surface: surface,
-    extra: extra ?? elevated,
-  );
+        accent: accent,
+        badge: badge ?? accent,
+        link: link ?? tickRead,
+        bubbleIn: bubbleIn,
+        bubbleOut: bubbleOut,
+        wallpaper: wallpaper ?? bg,
+        doodleTint: doodleTint ??
+            (doodle ? const Color(0x0AFFFFFF) : const Color(0x00FFFFFF)),
+        surface: surface,
+        extra: extra ?? elevated,
+      );
 
   /// الجسر الوحيد بين الباليت وبين الشاشات اللي بتقرا AppChatColors.
   ///
@@ -455,8 +520,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       // الهيدر مش شفاف زي الكومبوزر: في waDark الـ`bar` شفاف تمامًا
       // (بالقصد، عشان النقشة تبان ورا الكبسولة)، وتمريره للهيدر كان بيخلي
       // هيدر أي شاشة مش بتمرّر لون بيتسكرول تحته المحتوى ويعدّي من وراه.
-      topBarBg: header ??
-          ((bar != null && bar!.a == 0) ? surface : (bar ?? surface)),
+      topBarBg:
+          header ?? ((bar != null && bar!.a == 0) ? surface : (bar ?? surface)),
       inputBarBg: bar ?? surface,
       barDivider: divider,
       inputFieldBg: field ?? elevated,
@@ -508,6 +573,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? link,
     Color? wallpaper,
     Color? doodleTint,
+    bool? doodle,
+    double? doodleAlpha,
     Color? bubbleOutText,
     Color? bar,
     Color? field,
@@ -544,6 +611,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
         link: link ?? this.link,
         wallpaper: wallpaper ?? this.wallpaper,
         doodleTint: doodleTint ?? this.doodleTint,
+        // `doodle` و`doodleAlpha` كانوا ناقصين من copyWith: أي نسخة
+        // معدّلة من باليت كانت بتطفي النقش من غير ما حد يقصد.
+        doodle: doodle ?? this.doodle,
+        doodleAlpha: doodleAlpha ?? this.doodleAlpha,
         // التلاتة دول كانوا ناقصين من copyWith: أي نسخة معدّلة من باليت
         // كانت بترجّع لون النص على الفقاعة والخلفيات لـnull، فينزل النص
         // أبيض على فقاعة كريمي أو العكس.
@@ -579,18 +650,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
       tickRead: Color.lerp(tickRead, other.tickRead, t)!,
       tickSent: Color.lerp(tickSent, other.tickSent, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
-      metaOut: Color.lerp(metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
-      metaIn: Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
-      dateChip: Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
+      metaOut: Color.lerp(
+          metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
+      metaIn:
+          Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
+      dateChip:
+          Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
       dateChipText: Color.lerp(dateChipText ?? textSecondary,
           other.dateChipText ?? other.textSecondary, t),
       badge: Color.lerp(badge ?? accent, other.badge ?? other.accent, t),
       link: Color.lerp(link ?? tickRead, other.link ?? other.tickRead, t),
       wallpaper: Color.lerp(wallpaper ?? bg, other.wallpaper ?? other.bg, t),
-      doodleTint: Color.lerp(
-          doodleTint ?? const Color(0x00FFFFFF),
-          other.doodleTint ?? const Color(0x00FFFFFF),
-          t),
+      doodleTint: Color.lerp(doodleTint ?? const Color(0x00FFFFFF),
+          other.doodleTint ?? const Color(0x00FFFFFF), t),
       bubbleOutText: Color.lerp(bubbleOutText, other.bubbleOutText, t),
       bar: Color.lerp(bar, other.bar, t),
       field: Color.lerp(field, other.field, t),

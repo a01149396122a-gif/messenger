@@ -151,8 +151,7 @@ void main() {
     expect(repo.privacy.readReceipts, isTrue);
   });
 
-  testWidgets('فتح علامات القراءة تاني بيرجّع آخر ظهور لاختيارك القديم',
-      (tester) async {
+  testWidgets('قفل وفتح علامات القراءة مابيغيّرش آخر ظهور', (tester) async {
     final repo = freshRepo();
     repo.privacy = const PrivacySettings(
       lastSeen: PrivacyScope.contacts,
@@ -160,20 +159,24 @@ void main() {
     );
     await pumpPrivacy(tester, repo);
 
-    // نقفل القراءة: آخر ظهور بيتقفل.
+    // نقفل القراءة: آخر ظهور بيفضل «أصحابي» — مفيش ربط بين الإعدادين.
     await tester.tap(find.text('علامات القراءة'));
     await tester.pumpAndSettle();
-    expect(repo.privacy.lastSeen, PrivacyScope.nobody);
+    expect(repo.privacy.readReceipts, isFalse);
+    expect(repo.privacy.lastSeen, PrivacyScope.contacts,
+        reason: 'قفل القراءة مابيقفلش آخر ظهور');
 
-    // نفتحها تاني: آخر ظهور بيرجع لـ«أصحابي» زي ما كان.
+    // نفتحها تاني: القراءة بترجع، وآخر ظهور زي ما هو.
     await tester.tap(find.text('علامات القراءة'));
     await tester.pumpAndSettle();
     expect(repo.privacy.readReceipts, isTrue);
-    expect(repo.privacy.lastSeen, PrivacyScope.contacts,
-        reason: 'واتساب بيرجّع آخر ظهور للي كان مختاره قبل القفل');
+    expect(repo.privacy.lastSeen, PrivacyScope.contacts);
   });
 
-  testWidgets('الاختيار المفتكر بيفضل بعد إعادة فتح الشاشة', (tester) async {
+  // علامات القراءة وآخر ظهور **مستقلين** (`_save` في
+  // `privacy_settings_screen.dart`: الربط على طريقة واتساب اتشال لأن
+  // المستخدم كان بيلاقي «محدش» مقفولة عليه من غير ما يطلبها).
+  testWidgets('قفل علامات القراءة مابيغيّرش آخر ظهور', (tester) async {
     final repo = freshRepo();
     repo.privacy = const PrivacySettings(
       lastSeen: PrivacyScope.everyone,
@@ -182,15 +185,12 @@ void main() {
     await pumpPrivacy(tester, repo);
     await tester.tap(find.text('علامات القراءة'));
     await tester.pumpAndSettle();
-    expect(repo.privacy.lastSeen, PrivacyScope.nobody);
 
-    // شاشة جديدة (زي ما المستخدم خرج ودخل): التذكير لسه موجود.
-    await pumpPrivacy(tester, repo);
-    await tester.tap(find.text('علامات القراءة'));
-    await tester.pumpAndSettle();
-
+    expect(repo.privacy.readReceipts, isFalse);
     expect(repo.privacy.lastSeen, PrivacyScope.everyone,
-        reason: 'التذكير بيتحفظ في التخزين مش في الشاشة');
+        reason: 'قفل القراءة مابيقفلش آخر ظهور — الإعدادين مستقلين');
+    expect(repo.savedPrivacyFields, <String>{'read_receipts'},
+        reason: 'الحفظ بيبعت الحقل اللي اتغيّر بس');
   });
 
   testWidgets('لو آخر ظهور كان مقفول أصلًا، فتح القراءة مابيغيّرش حاجة',
@@ -208,5 +208,7 @@ void main() {
 
     expect(repo.privacy.lastSeen, PrivacyScope.nobody,
         reason: 'مايفتحش آخر ظهور من نفسه — ده اختيار المستخدم');
+    expect(repo.privacy.readReceipts, isTrue,
+        reason: 'التبديل التاني رجّع القراءة');
   });
 }

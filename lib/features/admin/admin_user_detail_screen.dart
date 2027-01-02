@@ -220,7 +220,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                   description: _error!,
                   isError: true,
                   actionLabel: 'حاول تاني',
-                  onAction: () => unawaited(_load()),
+                  onAction: () => _load(),
                 ),
               ),
             if (detail != null) ...<Widget>[

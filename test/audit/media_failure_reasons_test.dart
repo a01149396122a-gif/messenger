@@ -222,4 +222,55 @@ void main() {
       _verdict('صور: 403 في الواجهة', 'شغال', 'مفيش «تلف» على فشل صلاحية');
     });
   });
+
+  // العيب اللي المشغّل شافه: ١١٥ مسار ميديا مش موجود في التخزين، والعميل
+  // كان بيصنّف `400 bad_path` «شبكة» فيعرض «حاول تاني» ويطلب المسار تاني
+  // مع كل ظهور. المطلوب: بلاسهولدر «الملف مش موجود» مرة واحدة، ومفيش
+  // إعادة طلب لنفس المسار.
+  group('مسار مش موجود: بلاسهولدر ثابت من غير إعادة طلب', () {
+    test('bad_path و400 وunsupported = «مش موجود» ومش قابلين للإعادة', () {
+      expect(classifyMediaFailure('read_url_400_bad_path'),
+          MediaFailureKind.missing);
+      expect(classifyMediaFailure('read_url_400_unknown_shape'),
+          MediaFailureKind.missing);
+      expect(classifyMediaFailure('download_400'), MediaFailureKind.missing);
+      expect(classifyMediaFailure('no_such_key'), MediaFailureKind.missing);
+      expect(classifyMediaFailure('unsupported_type'), MediaFailureKind.missing);
+      expect(mediaFailureRetryable(MediaFailureKind.missing), isFalse,
+          reason: 'إعادة الطلب على مسار مش موجود وعد كاذب');
+      expect(mediaFailureLabel(MediaFailureKind.missing), contains('مش موجود'));
+      _verdict('صور: مسار مش موجود', 'شغال',
+          '400/bad_path/unsupported بقوا «مش موجود» ومش قابلين للإعادة');
+    });
+
+    testWidgets('الواجهة بتعرض «الملف مش موجود» وبتطلب المسار مرة واحدة',
+        (tester) async {
+      final _FailingStorage storage = _FailingStorage('read_url_400_bad_path');
+      final List<String> texts = await _imageFailureTexts(
+        tester,
+        'read_url_400_bad_path',
+        storage: storage,
+      );
+      expect(texts.join(' '), contains('الملف مش موجود'),
+          reason: 'المستخدم لازم يشوف «الملف مش موجود» مش «جرّب تاني»');
+      expect(texts.join(' '), isNot(contains('جرّب تاني')));
+      // أول تركيب: كاش الميديا بيجرب مرتين بنفسه (اللينك الموقّع بيموت
+      // والـ403 معناه «اطلب لينك جديد»، `media_cache.dart:_download`).
+      // ده مش إعادة طلب من الواجهة، واللي بنقيسه هنا هو اللي بعده.
+      final int first = storage.attempts;
+      expect(first, lessThanOrEqualTo(2),
+          reason: 'الواجهة طلبت المسار أكتر من مرتين في التركيب الأول');
+
+      // إعادة تركيب نفس المسار (سكرول راجع للرسالة): مفيش طلب جديد.
+      await _imageFailureTexts(
+        tester,
+        'read_url_400_bad_path',
+        storage: storage,
+      );
+      expect(storage.attempts, first,
+          reason: 'المسار المش موجود اتعاد طلبه بعد إعادة التركيب');
+      _verdict('صور: مسار مش موجود في الواجهة', 'شغال',
+          'بلاسهولدر «الملف مش موجود» وطلب واحد بس');
+    });
+  });
 }

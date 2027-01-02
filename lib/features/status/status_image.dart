@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -23,6 +25,7 @@ class StatusImage extends StatefulWidget {
     this.fit = BoxFit.contain,
     this.errorWidget,
     this.media,
+    this.onReady,
   });
 
   final String path;
@@ -31,6 +34,10 @@ class StatusImage extends StatefulWidget {
 
   /// للاختبارات: بديل بدون شبكة.
   final StatusMedia? media;
+
+  /// بيتنادى مرة واحدة أول ما أول فريم من الصورة يترسم.
+  /// العارض بيستخدمه عشان مؤقت العرض ما يمشيش والصورة لسه بتحمّل.
+  final VoidCallback? onReady;
 
   @override
   State<StatusImage> createState() => _StatusImageState();
@@ -42,6 +49,16 @@ class _StatusImageState extends State<StatusImage> {
 
   /// آخر لينك اترسم: بيفضل معروض لحد ما اللينك الجديد يوصل.
   String? _shownUrl;
+
+  bool _readyFired = false;
+
+  void _fireReady() {
+    if (_readyFired) return;
+    _readyFired = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onReady?.call();
+    });
+  }
 
   /// التنزيل التلقائي للحالات بيتحكم فيه إعداد «الحالات» في البيانات
   /// والتخزين. مقفول افتراضيًا: بنعرض زر «نزّل» بدل ما نستهلك نت من
@@ -85,6 +102,7 @@ class _StatusImageState extends State<StatusImage> {
   void didUpdateWidget(StatusImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
+      _readyFired = false;
       _load();
     }
   }
@@ -156,15 +174,19 @@ class _StatusImageState extends State<StatusImage> {
       fit: widget.fit,
       cacheWidth: cacheWidth,
       gaplessPlayback: true,
-      loadingBuilder: (context, child, progress) => progress == null
-          ? child
-          : const Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) {
+          _fireReady();
+          return child;
+        }
+        return const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
+      },
       errorBuilder: (context, error, stack) =>
           widget.errorWidget ?? StatusMediaError(onRetry: () => setState(_load)),
     );
@@ -173,6 +195,28 @@ class _StatusImageState extends State<StatusImage> {
 }
 
 /// فيديو حالة من B2: بيجيب لينك القراءة ثم يشغّله، وبيوقف لما يتقفل.
+/// صوت فيديو الحالة: ٠ على الويب (شرط التشغيل التلقائي في المتصفح) أو لما
+/// المستخدم كاتم صاحب الحالة، و١ غير كده.
+///
+/// مفصولة عن المشغل عشان الاختبار يثبت القرار من غير فيديو ولا منصة.
+@visibleForTesting
+double statusVideoVolume({required bool web, required bool muted}) =>
+    (web || muted) ? 0.0 : 1.0;
+
+/// هل الفيديو يتشغّل مكتوم؟
+///
+/// على الويب بنبدأ مكتوم (المتصفح بيمنع الصوت قبل تفاعل)، والمستخدم بيفتحه
+/// بزرار السماعة في العارض — من غير الزرار ده مكانش فيه أي طريقة يسمع
+/// حالة فيديو على الويب. على أندرويد/آيفون الصوت شغال من الأول، والكتم
+/// بس لما المستخدم كاتم صاحب الحالة.
+@visibleForTesting
+bool statusVideoMuted({
+  required bool web,
+  required bool authorMuted,
+  required bool soundOn,
+}) =>
+    authorMuted || (web && !soundOn);
+
 class StatusVideo extends StatefulWidget {
   const StatusVideo({
     super.key,
@@ -181,9 +225,19 @@ class StatusVideo extends StatefulWidget {
     this.onReady,
     this.onDuration,
     this.play = true,
+    this.muted = false,
   });
 
   final String path;
+
+  /// كتم صوت فيديو الحالة.
+  ///
+  /// كان الصوت **مكتوم على كل المنصات دايمًا** (`setVolume(0)` من غير شرط)،
+  /// فحالة فيديو بصوت كانت بتتفرج من غير صوت ومفيش أي زرار يشغّله.
+  /// الكتم دلوقتي بيحصل لحاجتين بس: (١) على الويب، لأن المتصفح بيمنع
+  /// التشغيل التلقائي بالصوت قبل أي تفاعل — والكتم هو اللي بيخلي الفيديو
+  /// يشتغل أصلًا، (٢) لما المستخدم يكون كاتم صاحب الحالة (`_authorMuted`).
+  final bool muted;
   final StatusMedia? media;
 
   /// false = فريم ثابت (مصغّر في الشريط) من غير تشغيل.
@@ -247,12 +301,20 @@ class _StatusVideoState extends State<StatusVideo> {
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     try {
       await controller.initialize();
-      await controller.setLooping(true);
+      // **مش بيلف**: العارض بيمشي على مدة الفيديو الحقيقية وبيعدّي للي بعده
+      // لما الشريط يخلص. اللوب كان بيخلي الفيديو يرجع من الأول والشريط
+      // مكمّل — يعني آخر جزء من الفيديو مبيتعرضش خالص.
+      await controller.setLooping(false);
       if (widget.play) {
-        // مكتوم قبل التشغيل: المتصفح بيمنع التشغيل التلقائي بالصوت قبل أي
-        // تفاعل، فالفيديو كان بيقف على أول فريم.
-        await controller.setVolume(0);
-        prepareVideoElementForAutoplay();
+        await controller.setVolume(statusVideoVolume(
+          web: kIsWeb,
+          muted: widget.muted,
+        ));
+        if (kIsWeb) {
+          // على الويب الكتم شرط للتشغيل التلقائي: المتصفح بيمنع الصوت قبل
+          // أي تفاعل، فالفيديو كان بيقف على أول فريم.
+          prepareVideoElementForAutoplay();
+        }
         try {
           await controller.play();
         } catch (_) {
@@ -274,17 +336,35 @@ class _StatusVideoState extends State<StatusVideo> {
     } catch (_) {
       await controller.dispose();
       if (mounted) setState(() => _failed = true);
+      // فشل الفتح = خلاص مفيش حاجة بنستناها: العارض لازم يبدأ مؤقته ويعرض
+      // رسالة الخطأ، مش يفضل واقف على سبينر للأبد.
+      widget.onReady?.call();
     }
   }
 
   @override
   void didUpdateWidget(StatusVideo oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final controller = _controller;
+    if (controller == null) return;
+    // زرار السماعة بيغيّر الكتم بعد ما الفيديو اشتغل. الصوت كان بيتظبط مرة
+    // واحدة وقت التحميل، فالزرار كان هيبان شغال ومايعملش حاجة.
+    if (widget.muted != oldWidget.muted) {
+      unawaited(() async {
+        try {
+          await controller.setVolume(statusVideoVolume(
+            web: kIsWeb,
+            muted: widget.muted,
+          ));
+          if (!widget.muted) await controller.play();
+        } catch (_) {
+          // مشغل اتقفل في النص.
+        }
+      }());
+    }
     // الضغط الطويل في العارض بيوقف الحالة: الفيديو لازم يوقف معاها،
     // وإلا شريط التقدم بيقف والفيديو بيكمّل لحد آخره.
     if (oldWidget.play == widget.play) return;
-    final controller = _controller;
-    if (controller == null) return;
     unawaited(() async {
       try {
         if (widget.play) {

@@ -29,13 +29,13 @@ class _ControlledRepository extends FakeRepository {
   int loads = 0;
 
   @override
-  Future<PrivacySettings> loadPrivacySettings() {
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false}) {
     loads++;
     final err = error;
     if (err != null) return Future<PrivacySettings>.error(err);
     final g = gate;
     if (g != null) return g.future;
-    return super.loadPrivacySettings();
+    return super.loadPrivacySettings(forceRefresh: forceRefresh);
   }
 }
 

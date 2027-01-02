@@ -20,8 +20,10 @@ void main() {
     testWidgets('اسم من غير صورة: أول حرف على لون اللوحة', (tester) async {
       await tester.pumpWidget(host(const UserAvatar(name: 'سارة', uid: 'u1', radius: 20)));
       await tester.pump();
-      expect(find.text('س'), findsOneWidget);
-      expect(find.byIcon(Icons.person), findsNothing);
+      // الشخص بلا صورة بقى أيقونة شخص زي واتساب، والحرف فضل للجروبات
+      // (`user_avatar.dart:232` — «الحرف فضل للجروبات بس»).
+      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.text('س'), findsNothing);
     });
 
     testWidgets('اسم فاضي: أيقونة بس', (tester) async {
@@ -30,7 +32,7 @@ void main() {
       expect(find.byIcon(Icons.person), findsOneWidget);
     });
 
-    testWidgets('جروب من غير صورة: حرف على لون', (tester) async {
+    testWidgets('جروب من غير صورة: أيقونة مجموعة مش حرف', (tester) async {
       await tester.pumpWidget(host(const UserAvatar(
         name: 'الشلة',
         uid: 'g1',
@@ -38,7 +40,9 @@ void main() {
         radius: 20,
       )));
       await tester.pump();
-      expect(find.text('ا'), findsOneWidget);
+      // أول حرف من «الشلة» هو «ا» — شرطة رفيعة بتبان كأن الأيقونة باظت.
+      expect(find.text('ا'), findsNothing);
+      expect(find.byIcon(Icons.groups), findsOneWidget);
     });
   });
 
@@ -56,7 +60,9 @@ void main() {
         customChild: UserAvatar(name: 'مي', uid: 'u2', radius: 20),
       )));
       await tester.pump();
-      expect(find.text('م'), findsOneWidget);
+      // الـ`customChild` هنا `UserAvatar` لشخص، فبيرسم أيقونة مش حرف.
+      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.text('م'), findsNothing);
       expect(find.text('؟'), findsNothing);
     });
   });

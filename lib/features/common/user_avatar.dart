@@ -132,6 +132,7 @@ class _UserAvatarState extends State<UserAvatar> {
     return null;
   }
 
+  /// المتجر عارف حاجة عن صاحب الصورة (ولو إنها «مفيش صورة»)؟
   bool get _storeKnows =>
       (widget.chatId != null && _store.hasChat(widget.chatId!)) ||
       (widget.uid != null && _store.hasUser(widget.uid!));
@@ -139,6 +140,15 @@ class _UserAvatarState extends State<UserAvatar> {
   Future<void> _resolve() async {
     final token = ++_loadToken;
     var path = _pathFromStore();
+    // «المتجر شايف مفيش صورة» مش إجابة أبدية: الصورة بتتغير من حساب تاني،
+    // والسوكيت ممكن يكون واقع وقت التغيير. فبنسأل السيرفر تاني — المتجر
+    // عنده كاش ٣٠ ثانية في الريبو، فمفيش نداء مع كل رسم. الإجابة بتاعة
+    // السيرفر هي اللي بتحكم: لو قال مفيش صورة، مفيش صورة (الصورة
+    // المحذوفة ما بترجعش من مسار الشاشة القديم).
+    if (path == null && _store.started && widget.uid != null) {
+      path = await _store.resolveUser(widget.uid!);
+      if (!mounted || token != _loadToken) return;
+    }
     if (path == null && !_storeKnows) {
       final uid = widget.uid;
       // مسار الصف مش تصريح عرض. في الجلسة الحية نسأل المسار الخاضع
@@ -246,15 +256,12 @@ class _UserAvatarState extends State<UserAvatar> {
         color: pair.background,
       ),
       alignment: Alignment.center,
-      child: Text(
-        AvatarPalette.initial(label),
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          color: pair.foreground,
-          fontSize: widget.radius * 0.95,
-          fontWeight: FontWeight.w600,
-          height: 1,
-        ),
+      // الجروب بياخد أيقونة مش حرف: أول حرف من اسم عربي زي «الشلة»
+      // بيطلع «ا» وهي شرطة رفيعة، فبتبان كأن الأيقونة باظت.
+      child: Icon(
+        Icons.groups,
+        size: widget.radius * 1.15,
+        color: pair.foreground,
       ),
     );
   }

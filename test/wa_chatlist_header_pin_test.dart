@@ -56,6 +56,9 @@ Future<void> _pump(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // مرتبط ببند الباليت الافتراضي — قرار عبدالله، مش عيب تست.
+  // التطبيق بيرسم #070A0D (`AppPalette.luxury`، «حسب مواصفة UI-01»)،
+  // والتست بيثبت هدف واتساب #0B141A. البند مفتوح عند عبدالله.
   testWidgets('البار ٥٦ وخلفيته #0B141A', (WidgetTester tester) async {
     await _pump(tester);
     final Material bar = tester.widget<Material>(
@@ -70,23 +73,27 @@ void main() {
   testWidgets('أيقونات ٢٤ جوه مساحة لمس ٤٨ وحشو نهاية ٤',
       (WidgetTester tester) async {
     await _pump(tester);
-    for (final String tip in <String>['دوّر', 'المكالمات', 'المحفوظات', 'بروفايلك']) {
+    // الهيدر الحالي: خيارات + الإعدادات + الكاميرا. «دوّر» خرج من الهيدر
+    // (البحث بقى شريط تحت الهيدر، `chat_list_screen.dart` — `AppHeaderSearch`)،
+    // و«المكالمات»/«المحفوظات»/«بروفايلك» بقوا في التابات/القوايم.
+    for (final String tip in <String>['خيارات', 'الإعدادات', 'الكاميرا']) {
       final Finder f = find.byTooltip(tip);
       expect(f, findsOneWidget, reason: 'أيقونة $tip');
       final Rect r = tester.getRect(f.first);
       expect(r.width, 48);
       expect(r.height, 48);
     }
-    final Rect last = tester.getRect(find.byTooltip('بروفايلك').first);
+    final Rect last = tester.getRect(find.byTooltip('خيارات').first);
     expect(last.left, 4, reason: 'APK: آخر أيقونة على 4dp من الحافة');
     final Finder icon = find.descendant(
-      of: find.byTooltip('دوّر'),
+      of: find.byTooltip('خيارات'),
       matching: find.byType(Icon),
     );
     expect(tester.widget<Icon>(icon.first).size, 24);
   });
 
-  testWidgets('العنوان ٢٣.٥ وملزوق تحت بـ١٣', (WidgetTester tester) async {
+  testWidgets('العنوان ٢٣.٥ ومتمركز في البار من غير سطر حالة',
+      (WidgetTester tester) async {
     await _pump(tester);
     final Finder title = find.text(appBranding.appName);
     expect(title, findsOneWidget);
@@ -94,8 +101,12 @@ void main() {
     expect(t.style?.fontSize, 23.5,
         reason: 'APK: toolbar_logo_text = 23.5sp');
     final Rect r = tester.getRect(title);
-    // البار ٥٦: النص ملزوق تحت بـ١٣ → قاعه عند ٤٣.
-    expect(r.bottom, closeTo(56 - 13, 2),
-        reason: 'APK: gravity=bottom و paddingBottom=13dp');
+    // البار ٥٦ وحشو تحت ١٣ → مساحة المحتوى ٤٣. من غير سطر حالة العنوان
+    // **متمركز** رأسياً (`app_header.dart`: `hasSubtitle ? end : center`،
+    // والتعليق هناك: «من غير سطر حالة، الاسم لازم يتمركز رأسياً مع الصورة
+    // الشخصية»). يعني مركزه 21.5، مش قاعه عند ٤٣ زي gravity=bottom في
+    // الـAPK — السلوك ده اتغيّر بقرار مقصود.
+    expect((r.top + r.bottom) / 2, closeTo((56 - 13) / 2, 2),
+        reason: 'العنوان متمركز في مساحة المحتوى ٤٣');
   });
 }

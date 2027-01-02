@@ -44,7 +44,7 @@ class StatusItem {
   final int? mediaWidth;
   final int? mediaHeight;
 
-  /// مدة الفيديو بالملي ثانية (0..60000، مطابق لقيد الداتابيز).
+  /// مدة الفيديو بالملي ثانية (0..90000، مطابق لقيد الداتابيز في patch_185).
   final int? durationMs;
 
   final DateTime createdAt;

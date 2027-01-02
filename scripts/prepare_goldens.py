@@ -45,7 +45,16 @@ def select_golden_tests(only: str) -> list[str]:
             raise ValueError("only لازم يكون glob داخل test/")
         candidates = sorted(glob.glob(only, recursive=True))
     else:
-        candidates = sorted(path.as_posix() for path in Path("test").rglob("*_test.dart"))
+        # **مش `*_test.dart` بس.** فيه ملفات لقطات مسمّاة `*_shots.dart`
+        # (qa_fix_shots · qa_list_shots · call_fixes_shots …) — `flutter test`
+        # بيشغّلها عادي، لكن الوركفلو ماكانش بيولّدها، فلقطاتها تفضل من شجرة
+        # قديمة والبوابة تفضل حمرا مهما ولّدنا. بنختار أي ملف `.dart` تحت
+        # `test/` فيه `matchesGoldenFile`، والفلتر ده بيتطبق تحت على الكل.
+        candidates = sorted(
+            path.as_posix()
+            for path in Path("test").rglob("*.dart")
+            if path.is_file()
+        )
 
     files: list[str] = []
     for name in candidates:

@@ -51,8 +51,10 @@ ChatSummary _group(int seconds, {String id = 'group-1', String title = 'الشل
           username: 'abdullah',
           displayName: 'عبدالله',
         ),
+        // نفس معرّف جهة الاتصال اللي الشاشة بتختارها (`u-sara`): الشاشة
+        // بتقارن المختار باللي اتحفظ، فمعرّف مختلف بيتقري «مااتضافش».
         ChatMemberInfo(
-          userId: 'friend',
+          userId: 'u-sara',
           role: ChatRole.member,
           username: 'sara',
           displayName: 'سارة',
@@ -164,7 +166,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('سارة'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('التالي (1)'));
+      await tester.tap(find.byKey(const Key('new-group-next')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'شلة الشغل');
       await tester.pumpAndSettle();

@@ -5,6 +5,19 @@ name: Android E2E (real emulator)
 
 on:
   workflow_dispatch:
+  # الإصدار بينادي الـworkflow ده ويستناه: مفيش APK من غير سيناريو حقيقي
+  # عدّى على نفس الكوميت. `ref` بيتمرر من اللي بينادي (التاج/الـSHA)،
+  # و`mode` بيتحكم في السيناريو بدل ما نعتمد على e2e/run.json.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ''
+      mode:
+        type: string
+        required: false
+        default: ''
   push:
     paths:
       - 'e2e/run.json'
@@ -21,8 +34,13 @@ jobs:
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
           import json
           cfg = json.load(open('e2e/run.json'))
-          for k in ('mode', 'ref', 'boot_variants'):
-              print("E2E_%s=%s" % (k.upper(), str(cfg.get(k, ''))))
+          # اللي بينادي الـworkflow بيغلب الملف: الإصدار لازم يبني نفس
+          # الكوميت اللي بيتنشر، مش ref من run.json.
+          ref = "${{ inputs.ref }}".strip() or str(cfg.get('ref', ''))
+          mode = "${{ inputs.mode }}".strip() or str(cfg.get('mode', ''))
+          print("E2E_REF=%s" % ref)
+          print("E2E_MODE=%s" % mode)
+          print("E2E_BOOT_VARIANTS=%s" % str(cfg.get('boot_variants', '')))
           PYEOF
 
       - name: Extra build env
@@ -52,6 +70,10 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          # نسخة واحدة لكل الـworkflows: متغيّر الريبو، والاحتياطي 3.50.3.
+          # قبل كده الملفات دي كانت `stable` من غير نسخة، فطلعت 3.50.4
+          # وقارنت لقطات مولّدة على 3.50.3 → فرق ١٠٠٪ كاذب.
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
           cache: true
 
       - name: Gradle cache
@@ -70,30 +92,27 @@ jobs:
             yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
           fi
 
-      - name: Patch ABI for emulator (CI only)
-        run: |
-          python3 - <<'PYEOF'
-          p = 'android/app/build.gradle.kts'
-          s = open(p).read()
-          if 'MESSENGER_INCLUDE_X86' in s:
-              print('project supports MESSENGER_INCLUDE_X86 already')
-          else:
-              s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
-                            'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
-              s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
-                            'excludes += listOf("lib/x86/**")')
-              open(p, 'w').write(s)
-              print('patched build.gradle.kts for x86_64 (CI only)')
-          PYEOF
-
+      # مفيش «تعديل نصي» على build.gradle.kts هنا خلاص.
+      # كان بيعمل str.replace على نص مش موجود بالحرف، فبيسكت من غير أثر،
+      # والـAPK بيطلع من غير libflutter.so — والتطبيق يكرش قبل ما يفتح.
+      # دلوقتي الخاصية بتتمرر لـGradle، والبناء نفسه بيتأكد من المحتوى.
       - name: Dependencies
         run: flutter pub get
 
       - name: Build x86_64 APK
         run: |
-          flutter build apk --release --target-platform android-x64
+          flutter build apk --release --target-platform android-x64 -PincludeX86=true
           ls -la build/app/outputs/flutter-apk/
+          echo "=== lib/ جوه الـAPK ==="
           unzip -l build/app/outputs/flutter-apk/app-release.apk | awk '{print $4}' | grep '^lib/' | cut -d/ -f1-2 | sort -u
+          # الحارس: APK من غير libflutter.so بيكرش عند الإقلاع، وكل السيناريو
+          # بيبقى بيدوس على شاشة الهوم بدل التطبيق. البناء يفشل هنا بدري
+          # بدل ما نفشل بعد ١٠ دقايق بمحاكي.
+          if ! unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -q 'lib/x86_64/libflutter.so'; then
+            echo "::error::الـAPK مش فيه lib/x86_64/libflutter.so — التطبيق مش هيفتح على المحاكي."
+            exit 1
+          fi
+          echo "libflutter.so موجود ✓"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -124,6 +143,9 @@ jobs:
           cfg = json.load(open('e2e/run.json'))
           for k in ('mode', 'email', 'peer_email', 'invite', 'video_email', 'video_user', 'boot_variants'):
               print("E2E_%s=%s" % (k.upper(), str(cfg.get(k, ''))))
+          mode = "${{ inputs.mode }}".strip()
+          if mode:
+              print("E2E_MODE=%s" % mode)
           PYEOF
 
       - name: Write secrets file
@@ -172,34 +194,76 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6
-          if [ "$E2E_MODE" = "call" ]; then
+          if [ "$E2E_MODE" = "call" ] || [ "$E2E_MODE" = "tick" ]; then
             echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e2 -k "system-images;android-34;google_apis;x86_64" -d pixel_6
           fi
           ls "$ANDROID_AVD_HOME"
 
+      - name: adb على PATH لكل الخطوات
+        # كل خطوة كانت بتصدّر PATH محليًا (`export PATH="$SDK/platform-tools:..."`)،
+        # فالخطوات اللي مش بتعمل كده — «Run scenario» و«Upload evidence»
+        # و«Logcat» — ماكانتش بتلاقي `adb` خالص: `adb: command not found`،
+        # فـ`adb devices` بترجع فاضي، والسيناريو يقول «مفيش جهاز متصل»
+        # ويطلع E2E INCONCLUSIVE. ده وقّع ٥٣٢٤٣٠١٥٦٣٠ و٥٣١٢٧٧٠٨٨٥٣
+        # و٥٣١٢٦٠٢٢١٦٨ — تلات رنّات، ولا واحد فيهم فشل تطبيق.
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+
       - name: Boot emulator
+        # سقف على الخطوة نفسها. رنّان اتعلّقوا ساعتين ونص في الخطوة دي
+        # (الـjob كله ٦٠ دقيقة، بس خطوة بلا سقف بتمسك الـrunner).
+        timeout-minutes: 12
         run: |
           set -x
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           adb start-server
-          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1024 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
           timeout 240 adb wait-for-device || { echo NO_DEVICE; tail -40 /tmp/emulator.log; exit 1; }
           for i in $(seq 1 150); do b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
+          # الذاكرة المتاحة بعد إقلاع الأول: المحاكي التاني بياخد ١٥٣٦MB،
+          # ولو الرام خلصت العملية بتتقفل بصمت (رن 52949757065: المحاكي
+          # اختفى في نص السيناريو و`adb` قال device not found).
+          free -m
 
       - name: Boot emulator 2 (call mode)
-        if: env.E2E_MODE == 'call'
+        if: env.E2E_MODE == 'call' || env.E2E_MODE == 'tick'
+        timeout-minutes: 14
         run: |
           set -x
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
-          nohup "$SDK/emulator/emulator" -avd e2e2 -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/emulator2.log 2>&1 &
+          nohup "$SDK/emulator/emulator" -avd e2e2 -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1024 -camera-back none -camera-front none > /tmp/emulator2.log 2>&1 &
           timeout 300 adb -s emulator-5556 wait-for-device || { echo NO_DEVICE2; tail -40 /tmp/emulator2.log; exit 1; }
           for i in $(seq 1 150); do b=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "device2 booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
+          free -m
+
+      # الكيبورد لازم يكون متسجل قبل أي كتابة. `input text` بتمشي على الـIME،
+      # ولو `default_input_method` = null (بيحصل على صور المحاكي في CI) مفيش
+      # حرف بيوصل: الحقل يبقى focused و`text=""`. ده وقّع رن 52830748545 من
+      # غير أي علاقة بكود التطبيق.
+      - name: تسجيل الكيبورد (IME)
+        if: always()
+        run: |
+          set -x
+          for d in emulator-5554 emulator-5556; do
+            adb -s "$d" shell ime list -a -s || true
+            ime=$(adb -s "$d" shell ime list -a -s | tr -d '\r' | grep -m1 'inputmethod.latin' || true)
+            if [ -z "$ime" ]; then
+              ime=$(adb -s "$d" shell ime list -a -s | tr -d '\r' | head -1 || true)
+            fi
+            if [ -n "$ime" ]; then
+              adb -s "$d" shell ime enable "$ime" || true
+              adb -s "$d" shell ime set "$ime" || true
+            fi
+            echo "IME $d -> $(adb -s "$d" shell settings get secure default_input_method | tr -d '\r')"
+          done
 
       # سقف على الخطوة نفسها، مش على الـjob بس. الـjob كله ٦٠ دقيقة، ولو
       # السيناريو علّق بياكلهم كلهم ويموت الـjob قبل خطوات الـ`if: always()`
@@ -218,36 +282,90 @@ jobs:
             adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
             adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
             python3 tools/e2e/call_demo.py
+          elif [ "$E2E_MODE" = "tick" ]; then
+            adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
+            adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
+            rc=0
+            python3 tools/e2e/tick_demo.py || rc=$?
+            if [ "$rc" = "2" ]; then
+              echo "::error::E2E INCONCLUSIVE — مفيش شجرة UI (المحاكي اختفى أو الـdump فشل). مش فشل تطبيق."
+            fi
+            exit "$rc"
           else
             adb install -r build/app/outputs/flutter-apk/app-release.apk
             python3 tools/e2e/android_e2e.py
           fi
 
-      # اللوج هو الدليل الوحيد لما التطبيق يقفل على المحاكي: اللقطة بتوريك
-      # سطح المكتب، مش سبب الخروج. بنسحب logcat دايمًا (مش عند الفشل بس)
-      # لأن الـcrash ممكن يحصل في نص السيناريو والتست يكمّل ويكمل بفشل تاني.
-      - name: Logcat (تشخيص الكراش)
+      # الرفع قبل اللوج: اللوج هو اللي بيعلّق (adb على جهاز مش موجود)، ولما
+      # كان بعد الرفع كان الفشل بيضيّع الأدلة كلها. الأدلة الأول، التشخيص بعدين.
+      - name: تشخيص البنية (قرص/ذاكرة/عمليات)
+        # المحاكي بيتقتل في نص السيناريو واللوج بيقف فجأة بعد Boot completed
+        # من غير كراش — يعني SIGKILL من برّه. بنطبع هنا الأدلة اللي بتفرّق
+        # بين قرص مليان وحد ذاكرة على مستوى الـcontainer.
         if: always()
         run: |
-          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
-          mkdir -p e2e-artifacts
-          adb -s emulator-5554 logcat -d -v time > e2e-artifacts/logcat-5554.txt 2>&1 || true
-          # buffer الكراش بيفضل فيه الـfatal حتى لو الـbuffer الدوري اتلف.
-          adb -s emulator-5554 logcat -d -b crash -v time > e2e-artifacts/crash-5554.txt 2>&1 || true
-          adb -s emulator-5554 shell ls -la /data/tombstones > e2e-artifacts/tombstones-5554.txt 2>&1 || true
-          adb -s emulator-5556 logcat -d -v time > e2e-artifacts/logcat-5556.txt 2>&1 || true
-          # أسطر الكراش بس في ملخص الـrun: أسرع حاجة تتقري.
-          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-5554.txt e2e-artifacts/crash-5554.txt; then
-            echo "### 🔴 كراش في اللوج (emulator-5554)" >> "$GITHUB_STEP_SUMMARY"
-            grep -A15 "FATAL EXCEPTION" e2e-artifacts/logcat-5554.txt | head -40 >> "$GITHUB_STEP_SUMMARY" || true
-          fi
-          ls -la e2e-artifacts || true
+          set +e
+          echo "== df -h =="; df -h / /tmp
+          echo "== cgroup memory =="
+          cat /sys/fs/cgroup/memory.max 2>/dev/null
+          cat /sys/fs/cgroup/memory.peak 2>/dev/null
+          cat /sys/fs/cgroup/memory.events 2>/dev/null
+          echo "== nproc =="; nproc
+          echo "== du =="
+          du -sh build 2>/dev/null
+          du -sh "$HOME/.android" 2>/dev/null
+          du -sh "$HOME/.pub-cache" 2>/dev/null
+          du -sh "$HOME/.gradle" 2>/dev/null
+          du -sh /usr/local/lib/android 2>/dev/null
+          echo "== free -m =="; free -m
+          echo "== dmesg (oom/kill) =="
+          (sudo dmesg 2>/dev/null || dmesg 2>/dev/null) | grep -iE 'oom|killed process|out of memory|no space' | tail -20
+          (sudo dmesg 2>/dev/null || dmesg 2>/dev/null) | tail -20
 
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-artifacts
+          path: e2e-artifacts/
+          retention-days: 14
+          if-no-files-found: warn
+
+      # اللوج هو الدليل الوحيد لما التطبيق يقفل على المحاكي: اللقطة بتوريك
+      # سطح المكتب، مش سبب الخروج. بنسحب logcat دايمًا (مش عند الفشل بس)
+      # لأن الـcrash ممكن يحصل في نص السيناريو والتست يكمّل ويكمل بفشل تاني.
+      - name: Logcat (تشخيص الكراش)
+        if: always()
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          mkdir -p e2e-artifacts
+          # `timeout` على كل نداء: `adb logcat -d` بيعلّق للأبد لو الجهاز ساب
+          # أو مش موجود (emulator-5556 مش بيتبني في وضع الصوت)، ووقتها الخطوة
+          # كانت بتمسك الـjob كله ومافيش log ولا artifacts بتوصل.
+          grab() { timeout 25 adb -s "$1" logcat -d $2 -v time > "e2e-artifacts/$3" 2>&1 || true; }
+          attached=$(timeout 20 adb devices 2>/dev/null || true)
+          for dev in emulator-5554 emulator-5556; do
+            if echo "$attached" | grep -q "^$dev"; then
+              grab "$dev" "" "logcat-${dev#emulator-}.txt"
+              grab "$dev" "-b crash" "crash-${dev#emulator-}.txt"
+              timeout 15 adb -s "$dev" shell ls -la /data/tombstones > "e2e-artifacts/tombstones-${dev#emulator-}.txt" 2>&1 || true
+            else
+              echo "المحاكي $dev مش متصل — مش بنسحب منه" | tee "e2e-artifacts/skip-${dev}.txt"
+            fi
+          done
+          if grep -qE "FATAL EXCEPTION|AndroidRuntime|has died|Force finishing" e2e-artifacts/logcat-*.txt e2e-artifacts/crash-*.txt 2>/dev/null; then
+            echo "### 🔴 كراش في اللوج" >> "$GITHUB_STEP_SUMMARY"
+            grep -A15 "FATAL EXCEPTION" e2e-artifacts/logcat-*.txt 2>/dev/null | head -40 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          ls -la e2e-artifacts || true
+
+      - name: Upload logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logcat
           path: e2e-artifacts/
           retention-days: 14
           if-no-files-found: warn

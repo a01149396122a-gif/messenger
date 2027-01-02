@@ -186,7 +186,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
                       description: _error!,
                       isError: true,
                       actionLabel: 'حاول تاني',
-                      onAction: () => unawaited(_load()),
+                      onAction: () => _load(),
                     )
                   : items.isEmpty
                       ? const AppEmptyState(
@@ -311,7 +311,7 @@ class _AdminAccessLogScreenState extends State<AdminAccessLogScreen> {
                     description: _error!,
                     isError: true,
                     actionLabel: 'حاول تاني',
-                    onAction: () => unawaited(_load()),
+                    onAction: () => _load(),
                   ))
             : items.isEmpty
                 ? const AppEmptyState(

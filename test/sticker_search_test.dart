@@ -53,8 +53,18 @@ void main() {
   }
 
   Future<void> search(WidgetTester tester, String text) async {
-    await tester.enterText(
-        find.byKey(const ValueKey<String>('sticker_search_field')), text);
+    // BUILD-013: صف البحث مش بيتبني قبل ما العدسة تتضغط (`_searchOpen`)،
+    // فالتست كان بيدوّر على حقل مش موجود ويفشل على الأساس. بنفتح الأول.
+    final Finder field =
+        find.byKey(const ValueKey<String>('sticker_search_field'));
+    if (field.evaluate().isEmpty) {
+      await tester
+          .tap(find.byKey(const ValueKey<String>('sticker_search_open')));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    await tester.enterText(field, text);
     await tester.pump(const Duration(milliseconds: 200));
   }
 

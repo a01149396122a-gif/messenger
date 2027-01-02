@@ -17,10 +17,12 @@ import 'data/theme_mode_service.dart';
 import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
+import 'data/db_error_sink.dart';
 import 'data/timed_http_client.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
+import 'features/maintenance/maintenance_gate.dart';
 import 'firebase_options.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
@@ -172,6 +174,9 @@ Future<bool> _bootBeforeRunApp() async {
         httpClient: supabaseClient,
       );
       _supabaseReady = true;
+      // عيون الأخطاء في القاعدة: Crashlytics بتسجّل، بس مفيش حد بيقراها من
+      // غير حساب فايربيز. الجدول ده أي حد عنده صلاحية قاعدة بيقراه.
+      DbErrorSink.install(Supabase.instance.client);
     } catch (error, stack) {
       debugPrint('[boot] supabase init failed: $error\n$stack');
       runApp(BootFailedApp(detail: '$error', onRetry: _retryBoot));
@@ -258,7 +263,10 @@ Future<bool> _bootBeforeRunApp() async {
 
 /// بيدخل التطبيق. بيتنادى من الإقلاع العادي ومن «جرّب تاني».
 void _startApp() {
-  runApp(const MessengerApp());
+  // بوابة الصيانة حوالين التطبيق كله: بتقرا `app_remote_config` مرة عند
+  // الإقلاع، وبتقفل **بس** لو الصيانة شغالة واللي قدامنا مش المالك. أي فشل
+  // قراءة (نت واقف/مفيش جلسة) بيسيب التطبيق يفتح عادي.
+  runApp(const MaintenanceGate(child: MessengerApp()));
   // أنواع تنبيهات الإشعارات مالهاش لازمة لأول إطار: مش بتتقرا غير وقت
   // عرض إشعار، والمستهلك نفسه بينادي `load()` قبل ما يستخدمها
   // (`notification_service.dart`)، فالتأجيل هنا مش بيفقد حاجة.

@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 // نفس استيراد material المستخدم في باقي الملفات (الترحيل لـmaterial_ui مش
 // جزء من الشغل ده)، فبنمنع تكرار نفس الملاحظة هنا.
 // ignore_for_file: deprecated_member_use

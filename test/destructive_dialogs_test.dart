@@ -12,15 +12,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_repository.dart';
 
 /// الخطوط موجودة؟ لو لأ، مقارنة الجولدن مالهاش معنى.
+///
+/// كان بيسأل عن `assets/fonts/IBMPlexSansArabic-400.ttf` — وده **مش موجود
+/// في الريبو خالص**، فالشرط كان false دايمًا وكل تستات الملف بتتخطى في أي
+/// مكان (CI أو جهاز). الخط الحقيقي بتاع التطبيق هو Cairo وهو في الريبو.
 bool get _fontsReady =>
-    File('assets/fonts/IBMPlexSansArabic-400.ttf').existsSync();
+    File('assets/fonts/cairo/Cairo-Regular.ttf').existsSync();
 
 Future<void> _loadAppFonts() async {
   const weights = <String>[
-    'assets/fonts/IBMPlexSansArabic-400.ttf',
-    'assets/fonts/IBMPlexSansArabic-500.ttf',
-    'assets/fonts/IBMPlexSansArabic-600.ttf',
-    'assets/fonts/IBMPlexSansArabic-700.ttf',
+    'assets/fonts/cairo/Cairo-Regular.ttf',
+    'assets/fonts/cairo/Cairo-Medium.ttf',
+    'assets/fonts/cairo/Cairo-SemiBold.ttf',
+    'assets/fonts/cairo/Cairo-Bold.ttf',
   ];
   final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
       File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
@@ -34,11 +38,14 @@ Future<void> _loadAppFonts() async {
     ));
     await iconLoader.load();
   }
-  // الخطوط مش متخزنة في الريبو: لو مش موجودة (زي بيئة CI النضيفة) بنكمّل
-  // بالخط الافتراضي بدل ما الـsetUpAll يرمي ويسقط كل التستات.
+  // الخط في الريبو دلوقتي، فمفيش سبب نتخطى بصمت: لو مش موجود، الـsetUpAll
+  // بيرمي وبنعرف على طول — بدل ما التست يعدّي على خط تاني ويقارن بكسلات
+  // مش بتاعت التطبيق.
   final available = weights.where((path) => File(path).existsSync()).toList();
-  if (available.isEmpty) return;
-  final loader = FontLoader('IBMPlexSansArabic');
+  if (available.isEmpty) {
+    throw StateError('خط Cairo مش موجود في الريبو — اللقطات مالهاش معنى');
+  }
+  final loader = FontLoader('Cairo');
   for (final path in available) {
     loader.addFont(Future<ByteData>.value(
       ByteData.view(File(path).readAsBytesSync().buffer),

@@ -179,6 +179,17 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  /// بيشيل رسالة الخطأ (وزرار «ابعت التأكيد تاني») أول ما المستخدم يعدّل
+  /// أي حقل — الرسالة بتتكلم عن محاولة قديمة، مش عن اللي بيكتبه دلوقتي.
+  void _clearErrorOnEdit() {
+    if (_error == null && !_needsConfirm) return;
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _needsConfirm = false;
+    });
+  }
+
   /// إعادة إرسال لينك تأكيد الإيميل.
   Future<void> _resendConfirm() async {
     final email = _email.text.trim();
@@ -451,7 +462,13 @@ class _SignInScreenState extends State<SignInScreen> {
                                         start: signUp ? Space.u4 : 0,
                                         end: signUp ? 0 : Space.u4,
                                       ),
-                                      child: InkWell(
+                                      // قارئ الشاشة: التابات كانت InkWell عريانة،
+                                      // فمش معلنة كأزرار ولا بتقول المختار منها إيه.
+                                      child: Semantics(
+                                        button: true,
+                                        selected: _isSignUp == signUp,
+                                        label: signUp ? 'إنشاء حساب' : 'تسجيل الدخول',
+                                        child: InkWell(
                                         borderRadius:
                                             BorderRadius.circular(Radii.r12),
                                         onTap: _busy || _isSignUp == signUp
@@ -493,7 +510,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                             ),
                                           ),
                                         ),
-                                      ),
+                                      )),
                                     ),
                                   ),
                               ],
@@ -562,6 +579,10 @@ class _SignInScreenState extends State<SignInScreen> {
                               FilteringTextInputFormatter.deny(RegExp(r'\s')),
                             ],
                             style: context.typography.body,
+                            // الخطأ اللي ظهر من محاولة فاشلة بيتشال أول ما
+                            // المستخدم يعدّل: الرسالة الحمرا وهي واقفة على حقل
+                            // اتصلّح بتخلّي المستخدم يفتكر إنه لسه غلط.
+                            onChanged: (_) => _clearErrorOnEdit(),
                             decoration: settingsFieldDecoration(
                               context,
                               labelText: 'الإيميل',
@@ -591,7 +612,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             decoration: settingsFieldDecoration(
                               context,
                               labelText: 'كلمة السر',
-                              hintText: '٦ حروف على الأقل',
+                              hintText: '٨ حروف على الأقل',
                               // زر العين 48×48 أيقونة 20.
                               suffixIcon: SizedBox(
                                 width: Sizes.touchTargetMin,
@@ -618,6 +639,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             // ما المستخدم يصلّح الحقل الأول، لأن الفاليديشن
                             // بيشتغل على الحقل اللي اتغيّر بس.
                             onChanged: (_) {
+                              _clearErrorOnEdit();
                               if (_autovalidate) {
                                 _formKey.currentState?.validate();
                               }
@@ -629,8 +651,9 @@ class _SignInScreenState extends State<SignInScreen> {
                               // المرجع، والقيد هنا كان بيمنع الطلب من
                               // الوصول للسيرفر أصلاً لحساب بكلمة سر أقدم
                               // من ٦ حروف.
-                              if (_isSignUp && (v ?? '').length < 6) {
-                                return 'كلمة السر قصيرة';
+                              if (_isSignUp && (v ?? '').length < kMinPasswordLength) {
+                                return 'كلمة السر قصيرة، خليها '
+                                    '$kMinPasswordLength حروف على الأقل';
                               }
                               return null;
                             },

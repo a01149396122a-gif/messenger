@@ -97,9 +97,24 @@ class ChatPresenceChannel implements ChatPresence {
     _channel = channel;
   }
 
+  /// إعلان حضورنا مسموح؟ بيتقفل كمان لو الطرف التاني مايشوفش حضورنا.
+  bool _announce = true;
+
+  @override
+  void setAnnounce(bool announce) {
+    if (_announce == announce) return;
+    _announce = announce;
+    if (announce) {
+      unawaited(_track());
+    } else {
+      // بنشيل وجودنا من القناة فورًا، مش بنستنى إعادة اتصال.
+      unawaited(_channel?.untrack() ?? Future<void>.value());
+    }
+  }
+
   Future<void> _track() async {
     final channel = _channel;
-    if (channel == null || _closed) return;
+    if (channel == null || _closed || !_announce) return;
     // «متصل الآن» مقفول من الإعدادات: مش بنعلن حضورنا.
     if (!presenceAnnounceAllowed()) return;
     try {

@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
@@ -69,7 +72,11 @@ void main() {
       home: ChatScreen(repository: repo, me: repo.me, chat: chat),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('دوّر في المحادثة'));
+    // البحث في الهيدر بقى من ⋮ «خيارات المحادثة» → «بحث» (التولتيب القديم
+    // «دوّر في المحادثة» اتنقل لشيت الرسايل القديم بس).
+    await tester.tap(find.byTooltip('خيارات المحادثة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بحث').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'عقد');
     await tester.pump(const Duration(milliseconds: 400));

@@ -15,7 +15,9 @@ import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'group_info_screen.dart' show atHandle;
+import 'group_invite_sheet.dart';
 import 'group_photo.dart';
+import 'group_name_screen.dart';
 
 /// أرقام شاشة «مجموعة جديدة» — كلها من layouts الـAPK.
 ///
@@ -33,6 +35,10 @@ import 'group_photo.dart';
 ///   `paddingTop = 16dp` / `paddingBottom = 12dp`.
 /// - كارت: `InfoCard` ستايل `0x7f1502b0` → حشو رأسي `4dp` (`0x7f070874`).
 abstract final class NewGroupMetrics {
+  /// دايرة «التالي» (زي FAB واتساب) وحجم السهم جوّاها.
+  static const double nextFab = 64;
+  static const double nextFabIcon = 22;
+
   static const double rowMinHeight = Sizes.listTileMinHeight;
   static const double rowAvatar = Sizes.listAvatar;
   static const double checkSize = Space.u24;
@@ -131,28 +137,85 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
 
   Future<void> _loadContacts() async {
     final loader = widget.contactsLoader;
-    if (loader == null && !await ContactsConsent.isEnabled()) {
-      // الإذن لسه ما اتطلبش: الشاشة بتفتح على البحث باليوزرنيم، وفيها
-      // زرار واضح لقراءة الدفتر. طلب الإذن جوه التحميل كان بيخلّي
-      // الشاشة واقفة على سبينر وحوار في نفس الوقت.
-      if (mounted) setState(() => _loading = false);
+    if (loader != null) {
+      List<ContactMatch> injected = const <ContactMatch>[];
+      try {
+        if (!mounted) return;
+        injected = await loader(context);
+      } catch (_) {
+        injected = const <ContactMatch>[];
+      }
+      if (!mounted) return;
+      setState(() {
+        _contacts = injected;
+        _loading = false;
+      });
       return;
     }
+
+    // ١) اللي بينهم وبيني محادثة بالفعل — محلي وفوري، وبيشتغل على الويب
+    // ومن غير إذن. قبل كده الشاشة كانت بترجع فاضية **قبل** ما تسأل خالص،
+    // فالقايمة كانت تفضل فاضية والإضافة باليوزرنيم بس.
+    List<ContactMatch> list = await _fromExistingChats();
+    if (!mounted) return;
+    setState(() {
+      _contacts = list;
+      _loading = false;
+    });
+
+    // ٢) مطابقة دفتر التليفونات (لو الإذن متاح) بتزوّد فوق القايمة من غير
+    // ما تعطّلها: الشاشة بتفتح بالأصحاب اللي عندهم محادثة على طول.
+    if (!await ContactsConsent.isEnabled()) return;
+    if (!mounted) return;
     try {
-      final list = loader != null ? await loader(context) : await _loadFromPhone();
-      if (!mounted) return;
-      setState(() {
-        _contacts = list;
-        _loading = false;
-      });
+      final ContactsDiscoveryResult result =
+          await ContactsDiscovery.instance.run(
+        repo: widget.repository,
+        uid: widget.me.id,
+      );
+      if (!mounted || result.matches.isEmpty) return;
+      setState(() => _contacts = _mergeContacts(_contacts, result.matches));
     } catch (_) {
-      if (!mounted) return;
-      // دفتر التليفونات مش متاح: الشاشة بتفضل شغالة بالبحث باليوزرنيم
-      // بدل ما تقفل الطريق على المستخدم.
-      setState(() {
-        _contacts = const <ContactMatch>[];
-        _loading = false;
-      });
+      // المطابقة فشلت: القايمة اللي ظاهرة هي اللي بتفضل.
+    }
+  }
+
+  /// دمج قايمتين من غير تكرار، واللي في [first] بيفضل في مكانه.
+  static List<ContactMatch> _mergeContacts(
+    List<ContactMatch> first,
+    List<ContactMatch> second,
+  ) {
+    final Set<String> seen = <String>{for (final c in first) c.userId};
+    return <ContactMatch>[
+      ...first,
+      for (final c in second)
+        if (seen.add(c.userId)) c,
+    ];
+  }
+
+  /// اللي بينهم وبيني محادثة بالفعل — مصدر بديل للأصحاب لما المطابقة ترجع
+  /// فاضية (ويب من غير دفتر، أو إذن التليفونات مقفول).
+  Future<List<ContactMatch>> _fromExistingChats() async {
+    try {
+      final List<ChatSummary> chats =
+          await widget.repository.loadChats(limit: 50);
+      final Set<String> seen = <String>{widget.me.id};
+      final List<ContactMatch> out = <ContactMatch>[];
+      for (final ChatSummary chat in chats) {
+        if (chat.type != ChatType.direct) continue;
+        for (final ChatMemberInfo member in chat.members) {
+          if (!seen.add(member.userId)) continue;
+          out.add(ContactMatch(
+            userId: member.userId,
+            username: member.username,
+            displayName: member.displayName,
+            contactName: member.displayName,
+          ));
+        }
+      }
+      return out;
+    } catch (_) {
+      return const <ContactMatch>[];
     }
   }
 
@@ -183,7 +246,20 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     await ContactsConsent.enable();
     if (!mounted) return;
     setState(() => _loading = true);
-    await _loadContacts();
+    // الموافقة اتاخدت: نقرا الدفتر فعلًا، مش المطابقة المحفوظة.
+    List<ContactMatch> list = const <ContactMatch>[];
+    try {
+      list = await _loadFromPhone();
+    } catch (_) {
+      list = const <ContactMatch>[];
+    }
+    if (!mounted) return;
+    if (list.isEmpty) list = await _fromExistingChats();
+    if (!mounted) return;
+    setState(() {
+      _contacts = list;
+      _loading = false;
+    });
   }
 
   /// نفس مصدر «من الأصحاب» في قايمة المحادثات: الدفتر المحفوظ الأول،
@@ -317,6 +393,25 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       // المجموعة والشات بيعرضوا «مقفولة» والرسايل بتتمسح بعد ٧ أيام.
       final created = await _loadCreated(chatId);
       if (!mounted) return;
+      // مين ما اتضافش؟ السيرفر بيشيل الأعضاء اللي إعداداتهم بتمنع الإضافة
+      // (`can_add_to_group` في patch_135) **من غير ما يقول**. المقارنة بين
+      // اللي اخترناه واللي بقى في المجموعة فعلاً هي المصدر الموثوق —
+      // من غير أي دالة جديدة على القاعدة.
+      final Set<String> actual = <String>{
+        for (final ChatMemberInfo m in (created?.members ?? const <ChatMemberInfo>[]))
+          m.userId,
+      };
+      // مفيش قايمة أعضاء (قراءة فشلت أو رجعت فاضية) = مش عارفين، مش «كله
+      // اترفض»: الشيت مش بيتفتح على شك.
+      final List<ContactMatch> rejected = created == null || actual.isEmpty
+          ? const <ContactMatch>[]
+          : _picked
+              .where((ContactMatch c) => !actual.contains(c.userId))
+              .toList(growable: false);
+      if (rejected.isNotEmpty) {
+        await _showRejected(rejected, noneAdded: actual.length <= 1, chatId: chatId);
+        if (!mounted) return;
+      }
       Navigator.of(context).pop(created ?? _localSummary(chatId, title));
     } catch (e) {
       if (!mounted) return;
@@ -331,6 +426,70 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             : (text.isEmpty ? 'مش قادر أنشئ المجموعة. جرّب تاني.' : text);
       });
     }
+  }
+
+  /// شيت «مين ما اتضافش». ما بيتقفلش بالضغط برّه ولا بالسحب: المستخدم لازم
+  /// يشوف مين ناقص، وإلا يفتكر إن المجموعة كاملة.
+  Future<void> _showRejected(
+    List<ContactMatch> rejected, {
+    required bool noneAdded,
+    required String chatId,
+  }) async {
+    final String names = _joinNames(
+      rejected.map((ContactMatch c) =>
+          c.displayName.trim().isEmpty ? c.username : c.displayName.trim()),
+    );
+    final bool? invite = await showModalBottomSheet<bool>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u16, Space.u16, Space.u16, Space.u16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text('تم إنشاء المجموعة', style: context.typography.pageTitle),
+            const SizedBox(height: Space.u12),
+            Text(
+              noneAdded
+                  ? 'تم إنشاء المجموعة بك وحدك. لم يُضَف أحد من الذين '
+                      'اخترتهم. تقدر تبعتلهم رابط دعوة من جوه المجموعة.'
+                  : 'لم يُضَف: $names — إعدادات الخصوصية عندهم لا تسمح '
+                      'بالإضافة من غير جهات اتصالهم. تقدر تبعتلهم رابط '
+                      'دعوة من جوه المجموعة.',
+              style: context.typography.body,
+            ),
+            const SizedBox(height: Space.u16),
+            AppFilledButton(
+              onPressed: () => Navigator.of(sheetContext).pop(false),
+              child: const Text('حسناً'),
+            ),
+            const SizedBox(height: Space.u8),
+            TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(true),
+              child: const Text('إرسال رابط دعوة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (invite == true && mounted) {
+      await showGroupInviteSheet(
+        context,
+        repository: widget.repository,
+        chatId: chatId,
+      );
+    }
+  }
+
+  /// «أ، ب، ج و د».
+  static String _joinNames(Iterable<String> names) {
+    final List<String> list = names.toList(growable: false);
+    if (list.length <= 1) return list.join();
+    return '${list.sublist(0, list.length - 1).join('، ')} و ${list.last}';
   }
 
   /// المجموعة زي ما هي على السيرفر دلوقتي — `null` لو القراءة نفسها فشلت
@@ -605,22 +764,57 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
     );
   }
 
+  /// زرار «التالي»: دايرة خضرا في ركن الشاشة بعدد المختارين جوّاها، زي
+  /// واتساب أندرويد — مش شريط عريض بعرض الشاشة. الرقم جوّه الدايرة بيتغير
+  /// مع كل اختيار، والدايرة رمادية ومعطّلة لحد ما يختار واحد.
   Widget _nextBar() {
+    final int picked = _picked.length;
+    final bool enabled = picked > 0;
+    final Color fill =
+        enabled ? context.colors.success : context.colors.border;
+    final Color ink =
+        enabled ? context.colors.onSuccess : context.colors.textDisabled;
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.all(Space.u16),
-        child: SizedBox(
-          width: double.infinity,
-          height: Sizes.touchTargetMin,
-          child: AppFilledButton(
-            onPressed: _picked.isEmpty
-                ? null
-                : () => setState(() {
-                      _step = _Step.name;
-                      _error = null;
-                    }),
-            child: Text('التالي (${_picked.length})'),
+        child: Align(
+          alignment: AlignmentDirectional.bottomEnd,
+          child: Semantics(
+            button: true,
+            enabled: enabled,
+            label: 'التالي',
+            child: Material(
+              color: fill,
+              shape: const CircleBorder(),
+              child: InkWell(
+                key: const Key('new-group-next'),
+                customBorder: const CircleBorder(),
+                onTap: enabled
+                    ? () => setState(() {
+                          _step = _Step.name;
+                          _error = null;
+                        })
+                    : null,
+                child: SizedBox(
+                  width: NewGroupMetrics.nextFab,
+                  height: NewGroupMetrics.nextFab,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      // السهم بيتقلب في RTL مع الاتجاه (matchTextDirection).
+                      Icon(Icons.arrow_forward_rounded,
+                          size: NewGroupMetrics.nextFabIcon, color: ink),
+                      const SizedBox(width: Space.u4),
+                      Text(
+                        '$picked',
+                        style: context.typography.button.copyWith(color: ink),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -685,7 +879,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             // الاسم اتقفل على السيرفر وقت الإنشاء؛ تعديله هنا بعد كده
             // بيدّي عنوان مش مطابق للمجموعة اللي اتفتحت.
             enabled: !_locked,
-            maxLength: 25,
+            maxLength: GroupNameScreen.maxLength,
             onChanged: (_) => setState(() => _error = null),
             decoration: const InputDecoration(
               labelText: 'اسم المجموعة',
@@ -694,9 +888,37 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
           ),
         ),
         const SizedBox(height: Space.u8),
+        // الرقم بيحسبني أنا كمان، فالقايمة لازم تعرضني — «الأعضاء (٢)»
+        // وقايمة فيها عضو واحد تناقض بيخلّي المستخدم يشك في العدّ.
         SettingsSectionLabel('الأعضاء (${_picked.length + 1})'),
         SettingsCard(
           children: <Widget>[
+            ListTile(
+              minTileHeight: NewGroupMetrics.rowMinHeight,
+              leading: UserAvatar(
+                uid: widget.me.id,
+                name: widget.me.displayName.isEmpty
+                    ? widget.me.username
+                    : widget.me.displayName,
+                radius: NewGroupMetrics.rowAvatar / 2,
+              ),
+              title: Text(
+                widget.me.displayName.isEmpty
+                    ? widget.me.username
+                    : widget.me.displayName,
+                style: context.typography.listTitle.copyWith(
+                  fontSize: NewGroupMetrics.nameTitleSize,
+                  color: context.colors.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                'أنت',
+                style: context.typography.subtitle.copyWith(
+                  fontSize: NewGroupMetrics.secondarySize,
+                  color: context.colors.textSecondary,
+                ),
+              ),
+            ),
             for (final c in _picked)
               ListTile(
                 minTileHeight: NewGroupMetrics.rowMinHeight,
@@ -740,7 +962,11 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             width: double.infinity,
             height: Sizes.touchTargetMin,
             child: AppFilledButton(
-              onPressed: _busy ? null : _create,
+              // الاسم فاضي = مفيش مجموعة. الزرار كان مفعّل (أخضر) والضغط
+              // بيرفض بخطأ — دعوة للغلط. واتساب بيقفله.
+              onPressed: _busy || (!_locked && _title.text.trim().isEmpty)
+                  ? null
+                  : _create,
               child: _busy
                   ? const SizedBox(
                       width: Space.u20,

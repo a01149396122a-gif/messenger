@@ -6,9 +6,9 @@ import 'app_palette.dart';
 /// الباليت المختارة، محفوظة على الجهاز.
 ///
 /// التطبيق كله بيقرا من هنا، فتبديل الثيم بيحصل من قيمة واحدة ومن غير
-/// إعادة تشغيل. الافتراضي بقى waDark — قيم واتساب الداكنة الحقيقية
-/// (#0B141A / #005C4B / #202C33) — بعد ما كان waOled الأسود الصافي؛
-/// الأسود الصافي فضل بريست متاح للمستخدم يختاره من الإعدادات.
+/// إعادة تشغيل. الافتراضي `luxury` — الزمردي على أسود عميق
+/// (#070A0D / #00B58E) حسب مواصفة UI-01. باقي البريستات (واتساب داكن،
+/// ذهبي، أسود صافي، إمبراطوري) متاحة للمستخدم يختارها من الإعدادات.
 class PaletteStore {
   PaletteStore._();
 
@@ -16,7 +16,7 @@ class PaletteStore {
 
   /// الباليت الحالية. أي ويدجت عايز يتبني من جديد لما تتغير يسمع هنا.
   static final ValueNotifier<AppPalette> current =
-      ValueNotifier<AppPalette>(AppPalette.waDark);
+      ValueNotifier<AppPalette>(AppPalette.luxury);
 
   static bool _loaded = false;
 
@@ -46,6 +46,6 @@ class PaletteStore {
   @visibleForTesting
   static void reset() {
     _loaded = false;
-    current.value = AppPalette.waDark;
+    current.value = AppPalette.luxury;
   }
 }

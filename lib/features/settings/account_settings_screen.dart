@@ -10,6 +10,7 @@ import '../../design/widgets/app_filled_button.dart';
 import '../../domain/models/app_user.dart';
 import '../profile/change_username_dialog.dart';
 import '../profile/delete_account_screen.dart';
+import 'new_password_dialog.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
 import '../../theme/tokens.dart';
@@ -124,7 +125,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 textAlign: TextAlign.center,
                 style: Theme.of(dialogContext).textTheme.headlineSmall,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Space.u12),
               Text(
                 'ابعت الكود ده لصاحبك. الكود بيشتغل مرة واحدة.',
                 textAlign: TextAlign.center,
@@ -154,17 +155,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
   /// تغيير كلمة السر من غير ما تسيب الشاشة (نفس مسار الاسترجاع).
   Future<void> _changePassword() async {
-    final result = await showAppDialog<String>(
-      context: context,
-      builder: (_) => const _SingleFieldDialog(
-        title: 'تغيير كلمة السر',
-        label: 'كلمة السر الجديدة',
-        obscure: true,
-      ),
-    );
+    final result = await showNewPasswordDialog(context);
     if (!mounted || result == null || result.isEmpty) return;
-    if (result.length < 6) {
-      _toast('كلمة السر قصيرة');
+    if (result.length < kMinPasswordLength) {
+      _toast('كلمة السر قصيرة، خليها $kMinPasswordLength حروف على الأقل');
       return;
     }
     setState(() => _busy = true);

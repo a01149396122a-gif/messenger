@@ -21,6 +21,9 @@ import '../../design/numerals.dart';
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
 /// الشاشة بترجع `true` لما النشر ينجح، عشان الشريط يعيد القراءة فورًا.
+/// أقصى طول لتعليق الحالة — نفس حد القاعدة (`statuses.caption_len` = ٣٠٠).
+const int kStatusCaptionMaxLength = 300;
+
 class StatusComposerScreen extends StatefulWidget {
   const StatusComposerScreen({
     super.key,
@@ -671,7 +674,11 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             ),
           ),
         ),
-        Padding(
+        // **المعاينة في وضع الصورة كانت زرار ميّت**: `_previewing` بيتقلّب
+        // بس الشجرة في وضع الصورة مكانتش بتقراه، فالزرار مبيعملش أي حاجة
+        // ظاهرة. المعاينة = الميديا لوحدها من غير أدوات التحرير.
+        if (!_previewing)
+          Padding(
           padding: const EdgeInsets.fromLTRB(
               Space.u12, Space.u8, Space.u12, Space.u12),
           child: Row(
@@ -690,7 +697,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 child: TextField(
                   controller: _caption,
                   focusNode: _captionFocus,
-                  maxLength: 140,
+                  // حد واحد مع القاعدة: عمود التعليق بيسمح ٣٠٠، والتطبيق
+                  // كان بيقصّ عند ١٤٠ — نص المستخدم كان بيتقصّ في مكان
+                  // مش المفروض يقصّ فيه.
+                  maxLength: kStatusCaptionMaxLength,
                   textInputAction: TextInputAction.newline,
                   minLines: 1,
                   maxLines: 3,

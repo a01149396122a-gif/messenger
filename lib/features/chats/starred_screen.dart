@@ -111,7 +111,9 @@ class _StarredScreenState extends State<StarredScreen> {
   Widget build(BuildContext context) {
     final items = _items;
     return Scaffold(
-      appBar: const SettingsAppBar('المحفوظات'),
+      // «الرسائل المحفوظة» — كلام عبدالله نفسه (٣١ ديسمبر)، مش اسم مخترع:
+      // «المحفوظات» في واتساب = Archived (حاجة تانية)، و«المميزة» مش كلامه.
+      appBar: const SettingsAppBar('الرسائل المحفوظة'),
       body: DesktopSettingsBody(
         child: items == null
             // هيكل تحميل بدل سبينر: الصفحة بتبان بتترتب، ومفيش قفزة في
@@ -127,7 +129,9 @@ class _StarredScreenState extends State<StarredScreen> {
                     actionLabel:
                         _error == null ? 'ارجع للمحادثات' : 'جرّب تاني',
                     onAction: _error == null
-                        ? () => Navigator.of(context).maybePop()
+                        ? () async {
+                            Navigator.of(context).maybePop();
+                          }
                         : _load,
                   )
                 : ListView.separated(

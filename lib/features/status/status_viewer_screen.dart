@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -39,6 +40,7 @@ class StatusViewerScreen extends StatefulWidget {
     this.onSaved,
     this.onNewStatus,
     this.avatarImages,
+    this.videoBuilder,
   });
 
   final List<StatusGroup> groups;
@@ -53,6 +55,13 @@ class StatusViewerScreen extends StatefulWidget {
   final DateTime Function()? now;
   final Duration textDuration;
   final Duration imageDuration;
+
+  /// بديل مشغل الفيديو في الاختبارات: بياخد الحالة ودالة «جاهز».
+  ///
+  /// المشغل الحقيقي بيبلّغ الجاهزية بعد ما يفتح. الاختبار اللي بيفتح العارض
+  /// من غير مشغل بيمرّر بديل بينادي `onReady` — العدّاد بيستنى إشارة حقيقية
+  /// زي الإنتاج، بدل ما الاختبار يفترض إن الفيديو جاهز من الأول.
+  final Widget Function(StatusItem item, VoidCallback onReady)? videoBuilder;
 
   /// بيتنادى بعد «حفظ على الجهاز» بنجاح (SnackBar عند الشاشة الأم).
   final ValueChanged<String>? onSaved;
@@ -81,6 +90,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   final Set<String> _marked = <String>{};
   bool _paused = false;
+
+  /// ميديا الحالة الحالية بانت على الشاشة؟ مؤقت العرض ما بيمشيش قبل كده:
+  /// قبل كده كان بيبدأ والصورة لسه بتحمّل، فالحالة تقفل بعد ٥ ثواني
+  /// والشاشة سودا والمستخدم مشافش حاجة.
+  bool _mediaReady = true;
   double _dragY = 0;
   bool _chromeVisible = true;
 
@@ -95,6 +109,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   /// نسبة تنزيل الحالة اللي بتتحفظ (null = الحجم الكلي مش معروف).
   final ValueNotifier<double?> _saveProgress = ValueNotifier<double?>(null);
   bool _authorMuted = false;
+
+  /// صوت فيديو الحالة على الويب. بيبدأ مقفول لأن المتصفح بيمنع التشغيل
+  /// التلقائي بالصوت، والزرار في الهيدر بيفتحه — من غيره حالة الفيديو على
+  /// الويب كانت بتتفرج من غير صوت ومفيش أي طريقة تسمعها.
+  bool _soundOn = false;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -192,8 +211,20 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (paused) {
       _progress.stop();
     } else {
-      _progress.forward();
+      _resumeProgress();
     }
+  }
+
+  /// بيكمّل المؤقت بس لو الميديا جاهزة (أو الحالة نص).
+  void _resumeProgress() {
+    if (!_paused && _mediaReady) _progress.forward();
+  }
+
+  /// أول فريم من صورة/فيديو الحالة اترسم: من هنا يبدأ العدّاد.
+  void _onMediaReady() {
+    if (!mounted || _mediaReady) return;
+    setState(() => _mediaReady = true);
+    _resumeProgress();
   }
 
   @override
@@ -218,8 +249,28 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         state == AppLifecycleState.inactive) {
       _progress.stop();
     } else if (state == AppLifecycleState.resumed && !_paused) {
-      _progress.forward();
+      _resumeProgress();
+      // الخصوصية بتتغيّر من عند صاحب الحالة وهي مفتوحة عندنا: المحتوى اللي
+      // اتقرا مرة بيفضل معروض من الذاكرة حتى لو بقى مش مسموح ليّا أشوفه.
+      // بنعيد قراءة الفيد عند الرجوع، ولو الحالة الحالية مش موجودة فيه
+      // (اتشالت أو الجمهور اتضيّق) بنقفل العارض.
+      unawaited(_revalidateVisibility());
     }
+  }
+
+  /// بتتأكد إن الحالة اللي بتتعرض دلوقتي لسه ضمن اللي مسموح ليّا أشوفه.
+  /// فشل القراءة (شبكة) مش دليل على إنها اتشالت، فبنرجع من غير ما نقفل حاجة.
+  Future<void> _revalidateVisibility() async {
+    final String itemId = _item.id;
+    final StatusFeed feed;
+    try {
+      feed = await widget.repository.loadFeed();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (feed.items.any((StatusItem i) => i.id == itemId)) return;
+    Navigator.of(context).maybePop();
   }
 
   /// آخر صاحب حالة اتقرا حالته — عشان نقلب على مجموعة تانية نقرا كتمها.
@@ -256,7 +307,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _progress.stop();
     _progress.duration = Duration(milliseconds: ms);
     _progress.value = fraction.clamp(0.0, 0.99);
-    if (!_paused) _progress.forward();
+    if (!_paused && _mediaReady) _progress.forward();
   }
 
   StatusGroup get _group => _groups[_groupIndex];
@@ -288,11 +339,19 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     }
     _markIfNeeded();
     _refreshMuteState();
+    // بنستنى الميديا تبقى جاهزة قبل ما العدّاد يمشي — صورة أو فيديو.
+    // الفيديو كان بيبدأ مؤقته وهو لسه بيفتح، فالمستخدم بيخسر أول ثانية أو
+    // اتنين من الفيديو (أو بيشوف سبينر والعدّاد بيمشي). إشارة الجاهزية
+    // بتيجي من `StatusVideo.onReady` بعد ما المشغل يتفتح، أو لما يفشل —
+    // عشان العارض ما يعلّقش لو الفيديو مش هيفتح.
+    final waitsForMedia =
+        (_item.isImage || _item.isVideo) && (_item.mediaPath ?? '').isNotEmpty;
+    _mediaReady = !waitsForMedia;
     _progress
       ..stop()
       ..duration = _itemDuration
       ..value = 0;
-    if (!_paused) _progress.forward();
+    if (!_paused && _mediaReady) _progress.forward();
   }
 
   void _markIfNeeded() {
@@ -408,7 +467,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (pause) {
       _progress.stop();
     } else {
-      _progress.forward();
+      _resumeProgress();
     }
   }
 
@@ -773,8 +832,15 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                 item: item,
                 key: ValueKey<String>(item.id),
                 paused: _paused,
+                muted: statusVideoMuted(
+                  web: kIsWeb,
+                  authorMuted: _authorMuted,
+                  soundOn: _soundOn,
+                ),
                 onVideoDuration: (duration) =>
                     _applyVideoDuration(item.id, duration),
+                onMediaReady: _onMediaReady,
+                videoBuilder: widget.videoBuilder,
               ),
               const _Scrims(),
               Positioned.fill(
@@ -812,6 +878,15 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                               onMute: _isMine ? null : _toggleMute,
                               onReport: _isMine ? null : _report,
                               muted: _authorMuted,
+                              // زرار السماعة: فيديو على الويب بس، ومش لما
+                              // المستخدم كاتم صاحب الحالة (الكتم ساعتها مقصود).
+                              onToggleSound: kIsWeb &&
+                                      item.isVideo &&
+                                      !_authorMuted
+                                  ? () =>
+                                      setState(() => _soundOn = !_soundOn)
+                                  : null,
+                              soundOn: _soundOn,
                             ),
                           ],
                         ),
@@ -878,8 +953,20 @@ class _StatusCanvas extends StatelessWidget {
     super.key,
     required this.item,
     this.paused = false,
+    this.muted = false,
     this.onVideoDuration,
+    this.onMediaReady,
+    this.videoBuilder,
   });
+
+  /// بديل مشغل الفيديو في الاختبارات (شوف `StatusViewerScreen.videoBuilder`).
+  final Widget Function(StatusItem item, VoidCallback onReady)? videoBuilder;
+
+  /// أول فريم من الميديا اترسم — العارض بيبدأ المؤقت من هنا.
+  final VoidCallback? onMediaReady;
+
+  /// كاتم صاحب الحالة: صوت الفيديو يفضل مقفول.
+  final bool muted;
 
   final StatusItem item;
 
@@ -894,13 +981,17 @@ class _StatusCanvas extends StatelessWidget {
     final t = statusTokensOf(context);
 
     if (item.isVideo && (item.mediaPath ?? '').isNotEmpty) {
+      final Widget? stub = videoBuilder?.call(item, () => onMediaReady?.call());
       return ColoredBox(
         color: t.viewerCanvas,
-        child: StatusVideo(
-          path: item.mediaPath!,
-          play: !paused,
-          onDuration: onVideoDuration,
-        ),
+        child: stub ??
+            StatusVideo(
+              path: item.mediaPath!,
+              play: !paused,
+              muted: muted,
+              onDuration: onVideoDuration,
+              onReady: onMediaReady,
+            ),
       );
     }
 
@@ -909,7 +1000,11 @@ class _StatusCanvas extends StatelessWidget {
         color: t.viewerCanvas,
         // من غير errorWidget مخصص: StatusImage بتعرض رسالة واضحة + إعادة
         // محاولة بدل الشاشة السوداء لو الصورة ما فتحتش.
-        child: StatusImage(path: item.mediaPath!, fit: BoxFit.contain),
+        child: StatusImage(
+          path: item.mediaPath!,
+          fit: BoxFit.contain,
+          onReady: onMediaReady,
+        ),
       );
     }
 
@@ -1124,6 +1219,8 @@ class _Header extends StatelessWidget {
     required this.onMute,
     required this.onReport,
     required this.muted,
+    this.onToggleSound,
+    this.soundOn = false,
   });
 
   final StatusGroup group;
@@ -1138,6 +1235,10 @@ class _Header extends StatelessWidget {
   final VoidCallback? onMute;
   final VoidCallback? onReport;
   final bool muted;
+
+  /// زرار الصوت: null = مش موجود (أندرويد، أو الحالة مش فيديو، أو كتم مقصود).
+  final VoidCallback? onToggleSound;
+  final bool soundOn;
 
   @override
   Widget build(BuildContext context) {
@@ -1230,6 +1331,24 @@ class _Header extends StatelessWidget {
                 ],
               ),
             ),
+            if (onToggleSound != null) ...<Widget>[
+              SizedBox(
+                width: Sizes.touchTargetMin,
+                height: Sizes.touchTargetMin,
+                child: IconButton(
+                  key: const Key('status-sound-toggle'),
+                  tooltip: soundOn ? 'كتم صوت الحالة' : 'تشغيل صوت الحالة',
+                  onPressed: onToggleSound,
+                  icon: Icon(
+                    soundOn
+                        ? Icons.volume_up_rounded
+                        : Icons.volume_off_rounded,
+                    color: context.colors.onMedia,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.u8),
+            ],
             if (isMine && onDelete != null) ...<Widget>[
               // مساحة اللمس على التوكن؛ الأيقونة نفسها مش بتكبر.
               SizedBox(
@@ -1389,6 +1508,11 @@ class _ViewersCapsule extends StatefulWidget {
 class _ViewersCapsuleState extends State<_ViewersCapsule> {
   int? _count;
 
+  /// القراءة فشلت (شبكة) — مختلف عن «صفر مشاهدين»: الأول «مش عارف»،
+  /// والتاني «محدش شاف». الخلط بينهم كان بيقول لصاحب الحالة إن حالته
+  /// محدش شافها وهو أصلًا مش عارف.
+  bool _failed = false;
+
   @override
   void initState() {
     super.initState();
@@ -1407,17 +1531,26 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
   }
 
   Future<void> _load() async {
-    final count = await widget.repository.viewerCount(widget.statusId);
-    if (mounted) setState(() => _count = count);
+    try {
+      final int count = await widget.repository.viewerCount(widget.statusId);
+      if (mounted) {
+        setState(() {
+          _count = count;
+          _failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final count = _count;
-    final label = statusViewersLabel(count);
+    final label = _failed ? 'مش قادر أجيب المشاهدين' : statusViewersLabel(count);
     return Center(
       child: GestureDetector(
-        onTap: widget.onTap,
+        onTap: _failed ? () => unawaited(_load()) : widget.onTap,
         child: Container(
           height: Sizes.touchTargetMin,
           constraints: const BoxConstraints(minWidth: 140),
@@ -1504,40 +1637,12 @@ class _ReplyBar extends StatelessWidget {
                 style: typo.meta.copyWith(color: c.warning),
               ),
             ),
-          if (focusNode.hasFocus && !offline)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.u8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  for (final emoji in <String>[
-                    '❤️',
-                    '😂',
-                    '😮',
-                    '😢',
-                    '🔥',
-                    '👍'
-                  ])
-                    GestureDetector(
-                      onTap: () => onSend(emoji),
-                      child: SizedBox(
-                        width: Space.u48,
-                        height: Space.u48,
-                        child: Center(
-                          child: Text(
-                            emoji,
-                            style: typo.pageTitle.copyWith(
-                              fontFamilyFallback: const <String>[
-                                'Apple Color Emoji'
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          // **صف إيموجي واحد بس في الشاشة**، وهو بتاع التفاعل
+          // (`StatusReactionBar` فوق حقل الرد). كان فيه صف تاني هنا بيظهر
+          // لما الحقل يتفوّس، ودوسة الإيموجي فيه كانت **بتبعت رسالة شات**
+          // (`onSend(emoji)`) بدل ما تسجّل تفاعل — يعني نفس الإيموجي بيعمل
+          // حاجتين مختلفين حسب هو في أنهي صف. واتساب: الإيموجي على الحالة
+          // تفاعل دايمًا.
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[

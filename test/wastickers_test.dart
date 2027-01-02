@@ -30,6 +30,22 @@ Uint8List _png({int size = 64}) {
   return bytes;
 }
 
+/// PNG بعرض/طول حقيقيين في IHDR (لاختبار تمييز الأيقونة بالمقاس).
+Uint8List _pngSized(int width, int height) {
+  final bytes = Uint8List(48);
+  bytes.setRange(0, 8, <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  bytes.setRange(12, 16, 'IHDR'.codeUnits);
+  bytes[16] = (width >> 24) & 0xFF;
+  bytes[17] = (width >> 16) & 0xFF;
+  bytes[18] = (width >> 8) & 0xFF;
+  bytes[19] = width & 0xFF;
+  bytes[20] = (height >> 24) & 0xFF;
+  bytes[21] = (height >> 16) & 0xFF;
+  bytes[22] = (height >> 8) & 0xFF;
+  bytes[23] = height & 0xFF;
+  return bytes;
+}
+
 Uint8List _jpeg({int size = 64}) {
   final bytes = Uint8List(size < 16 ? 16 : size);
   bytes.setRange(0, 3, <int>[0xFF, 0xD8, 0xFF]);
@@ -126,6 +142,31 @@ void main() {
       expect(pack.publisher, 'Someone');
       expect(pack.stickers.length, 2);
       expect(pack.stickers.first.emojis, isEmpty);
+    });
+
+    test('أيقونة اسمها icon.png بتتعرف بالمقاس مش بالاسم', () {
+      final bytes = _zip(<String, List<int>>{
+        'title.txt': utf8.encode('حزمة بأيقونة صغيرة'),
+        'author.txt': utf8.encode('منى'),
+        'icon.png': _pngSized(96, 96),
+        'a.webp': _webp(512, 512),
+        'b.webp': _webp(512, 512),
+      });
+
+      final pack = readWastickers(bytes);
+      expect(pack.trayName, 'icon.png');
+      expect(pack.stickers, hasLength(2));
+    });
+
+    test('title.txt فيه BOM: الاسم من غير حرف خفي', () {
+      final bytes = _zip(<String, List<int>>{
+        'title.txt': <int>[0xEF, 0xBB, 0xBF, ...utf8.encode('حزمة نظيفة')],
+        'author.txt': utf8.encode('منى'),
+        'tray.png': _png(),
+        'a.webp': _webp(512, 512),
+      });
+
+      expect(readWastickers(bytes).name, 'حزمة نظيفة');
     });
 
     test('الحزم اللي فيها title.txt/author.txt بتتقرا', () {
@@ -318,7 +359,9 @@ void main() {
       expectProblem(bytes, WastickersProblem.noStickers);
     });
 
-    test('حزمة متحركة مرفوضة (نطاق patch_023 ثابت بس)', () {
+    test('حزمة متحركة مقبولة: الحد بيتطبق على كل ملصق لوحده', () {
+      // قبل كده كانت كل حزمة متحركة بتترفض قبل حتى ما تتقرا ملصقاتها،
+      // وده كان بيرمي أغلب حزم السوق. الحد الصح: ٥٠٠ كيلوبايت للمتحرك.
       final bytes = _zip(<String, List<int>>{
         'manifest.json': utf8.encode(_officialManifest(animated: true)),
         'tray.webp': _webp(96, 96),
@@ -326,7 +369,8 @@ void main() {
         'apple.webp': _webp(512, 512),
         'moon.webp': _webp(512, 512),
       });
-      expectProblem(bytes, WastickersProblem.animated);
+      final pack = readWastickers(bytes);
+      expect(pack.stickers, hasLength(3));
     });
 
     test('ملف مش zip خالص', () {

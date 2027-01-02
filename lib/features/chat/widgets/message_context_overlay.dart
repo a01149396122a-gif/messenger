@@ -182,6 +182,16 @@ class MessageContextAction {
           label: 'حذف عندي',
           icon: Icons.delete_outline,
         ),
+      // «رد خاص»: زي واتساب — في الجروبات بس، وعلى رسالة حد تاني.
+      // الـhandler (`chat_screen.dart` case `idReplyPrivately`) والـ
+      // `private_to` في الـpipeline كانوا موجودين من قرار ٢٤ ديسمبر،
+      // والبند نفسه كان ناقص فالميزة مكانتش قابلة للوصول.
+      if (canReplyPrivately && !isDeleted && !isMine)
+        const MessageContextAction(
+          id: idReplyPrivately,
+          label: 'رد خاص',
+          icon: Icons.person_outline,
+        ),
       if (!isDeleted && !isMine)
         const MessageContextAction(
           id: idReport,

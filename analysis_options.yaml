@@ -3,6 +3,14 @@ analyzer:
     - build/**
     - android/**
     - web/**
+    # ملفات مولّدة: doodle_icons.g.dart لوحده كان بيحسب 712 من 1922 مشكلة
+    # (37%) وبيدفن المشاكل الحقيقية. مش بنعدّل عليها، فمش بنحاسبها في البوابة.
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    # docs/ مراجع مش كود: `docs/whatsapp-spec/curated_flutter_tokens.dart`
+    # ملف توكنز مقتبس للقراءة، ومش بيتنفّذ ولا بيتستورد. من غير الاستثناء
+    # ده بوابة المحلّل زادت ١٤٠٢ ← ١٤٠٣ (رن 52803108564) على ملف مرجعي.
+    - docs/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

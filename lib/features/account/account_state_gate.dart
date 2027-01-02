@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/settings/timeouts.dart';
 import '../../data/account_state.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
@@ -31,7 +34,31 @@ class _AccountStateGateState extends State<AccountStateGate> {
     // بعد أول إطار: فحص الحظر مش شرط لرسم القايمة، وكان بيبعت طلب في نفس
     // لحظة طلب القايمة على شبكة مشغولة. السيرفر هو اللي بيمنع المحظور من
     // أي حاجة أصلاً — دي بوابة عرض بس.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // بنستنى الجلسة الأول: `refresh()` قبل ما الجلسة تترجع بيطلع بمفتاح
+    // anon، و`my_account_state` ممنوحة لـ`authenticated` بس → 42501 →
+    // الحالة تفضل active للأبد. لو مفيش جلسة خالص (شاشة الدخول) مفيش طلب.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      // Supabase مش مهيّأ في التستات (وفيه بيئات بتفتح الشاشة قبل
+      // `Supabase.initialize`). قبل كده الوصول المباشر كان بيرمي assertion
+      // ويسقّط الشاشة كلها — بوابة الحساب كانت بتقع في ٧ تستات كانت خضرا
+      // على الأساس. مفيش عميل = مفيش فحص، وده سلوك آمن.
+      SupabaseClient? client;
+      try {
+        client = Supabase.instance.client;
+      } catch (_) {
+        return;
+      }
+      final auth = client.auth;
+      if (auth.currentSession == null) {
+        try {
+          await auth.onAuthStateChange
+              .firstWhere((AuthState e) => e.session != null)
+              .timeout(Timeouts.sessionWait);
+        } catch (_) {
+          return;
+        }
+      }
       if (mounted) unawaited(AccountStateService.instance.refresh());
     });
   }

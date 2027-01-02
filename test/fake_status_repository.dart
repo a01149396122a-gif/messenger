@@ -202,18 +202,26 @@ class FakeStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<int> viewerCount(String statusId) async =>
-      (viewersByStatus[statusId] ?? const <StatusViewer>[]).length;
+  Future<int> viewerCount(String statusId) async {
+    final Object? error = viewersError;
+    if (error != null) throw error;
+    return (viewersByStatus[statusId] ?? const <StatusViewer>[]).length;
+  }
 
   final List<String> replies = <String>[];
   final List<String> reports = <String>[];
   final Set<String> mutedAuthors = <String>{};
+
+  /// عدد نداءات `replyToStatus` — التست بيستخدمه يثبت إن دوسة الإيموجي
+  /// **مش** بتبعت رسالة.
+  int replyCalls = 0;
 
   @override
   Future<void> replyToStatus({
     required StatusItem item,
     required String text,
   }) async {
+    replyCalls++;
     replies.add(text);
   }
 

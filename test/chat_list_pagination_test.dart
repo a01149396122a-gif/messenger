@@ -91,4 +91,99 @@ void main() {
         reason: 'لازم نوصل لآخر محادثة في الحساب (١٢٠)');
     await tester.pump(const Duration(seconds: 91));
   });
+
+  /// الحساب اللي فيه ١٠ محادثات بس: الترقيم بيسأل مرة واحدة زيادة،
+  /// السيرفر بيرد فاضي، فالفوتر بيختفي ومفيش spinner بيلف ولا خطأ.
+  testWidgets('حساب صغير: طلب زيادة واحد بس والفوتر بيختفي',
+      (WidgetTester tester) async {
+    repo = FakeRepository(chats: manyChats(10));
+    repo.bootSnapshotResult = BootSnapshot(
+      chats: manyChats(10),
+      flags: <String, ChatFlags>{},
+    );
+
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    for (int i = 0; i < 6; i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+      await tester.pumpAndSettle();
+    }
+
+    final int pageCalls = repo.calls
+        .where((String c) => c.startsWith('loadChats:'))
+        .length;
+    expect(pageCalls, 1,
+        reason: 'صفحة زيادة واحدة بس بعد اللقطة، مش سلسلة طلبات');
+    expect(repo.calls, contains('loadChats:10'));
+    expect(find.byType(CircularProgressIndicator), findsNothing,
+        reason: 'الفوتر بيختفي لما مفيش صفحات تانية');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 91));
+  });
+
+  /// نفس الحساب الصغير بس النداء بيرمي (نت/صلاحيات): الفوتر بيختفي،
+  /// مفيش spinner بيلف للأبد، ومفيش خطأ بيوصل للمستخدم.
+  testWidgets('فشل نداء الترقيم: الفوتر بيختفي من غير ما يلف',
+      (WidgetTester tester) async {
+    repo = FakeRepository(chats: manyChats(10));
+    repo.bootSnapshotResult = BootSnapshot(
+      chats: manyChats(10),
+      flags: <String, ChatFlags>{},
+    );
+
+    tester.view.physicalSize = const Size(412, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // الفشل بيبدأ من نداء الترقيم نفسه، مش من تحميل الشاشة.
+    repo.loadChatsError = Exception('net down');
+
+    for (int i = 0; i < 6; i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.byType(CircularProgressIndicator), findsNothing,
+        reason: 'الفوتر مابيفضلش معلّق بعد فشل النداء');
+    final int pageCalls = repo.calls
+        .where((String c) => c.startsWith('loadChats:'))
+        .length;
+    expect(pageCalls, 1,
+        reason: 'محاولة واحدة، مش إعادة محاولة بلا نهاية مع كل تمرير');
+    expect(tester.takeException(), isNull);
+    // القايمة اللي وصلت في اللقطة لسه معروضة.
+    expect(find.byType(ListView), findsWidgets);
+    await tester.pump(const Duration(seconds: 91));
+  });
 }

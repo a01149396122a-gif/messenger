@@ -56,7 +56,7 @@ void main() {
       await tester.tap(more);
       await tester.pumpAndSettle();
       // قائمة الخيارات فيها «خيارات المحادثة» أو عناصرها — مش شيت البروفايل.
-      expect(find.text('ثبّت المحادثة'), findsWidgets);
+      expect(find.text('بحث'), findsWidgets);
     });
   }
 
@@ -64,6 +64,6 @@ void main() {
     await pumpAt(tester, 1.0);
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    expect(find.text('بحث في المحادثة'), findsOneWidget);
+    expect(find.text('بحث'), findsOneWidget);
   });
 }

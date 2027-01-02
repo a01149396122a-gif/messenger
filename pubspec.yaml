@@ -1,7 +1,7 @@
 name: messenger
 description: تطبيق مراسلة بسيط - Flutter + Supabase (مجاني، بدون كارت)
 publish_to: "none"
-version: 0.3.150+346
+version: 0.3.374+374
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -26,6 +26,11 @@ dependencies:
   flutter_image_compress: ^2.5.1
   record: ^7.2.0
   just_audio: ^0.10.6
+  # جلسة الصوت: من غير `AudioSessionConfiguration.speech()` مكالمة أو فيديو
+  # في تطبيق تاني بيوقف المشغّل والواجهة مش حاسة (الزرار بيفضل «شغّال»
+  # والصوت ساكت). و`becomingNoisyEventStream` هو اللي بيوقف التشغيل لما
+  # المستخدم يشيل السماعة — نفس سلوك واتساب.
+  audio_session: ^0.2.4
   audio_waveforms: ^3.0.1
   path_provider: ^2.1.7
   google_sign_in: ^6.2.2
@@ -52,6 +57,10 @@ dependencies:
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  # محاكي أندرويد حقيقي في CI: القيادة بـintegration_test بدل uiautomator
+  # (التطبيق Flutter بيرسم على canvas فشجرة الـuiautomator فاضية).
+  integration_test:
     sdk: flutter
   flutter_lints: ^4.0.0
   fake_async: ^1.3.3

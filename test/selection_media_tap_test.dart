@@ -10,12 +10,14 @@ void main() {
 
   test('دالة تحديد واحدة بيستخدمها النص والميديا', () {
     expect(source.contains('void _toggleSelection(ChatMessage message)'), isTrue);
-    // النص بقى يستخدمها بدل النسخة المكررة.
-    expect(source.contains(': () => _toggleSelection(message),'), isTrue);
+    // النص بقى يستخدمها بدل النسخة المكررة (النداء بقى `? () => ...`
+    // بعد ما اتشال الفرع القديم).
+    expect(source.contains('() => _toggleSelection(message)'), isTrue);
   });
 
   test('صورة: التحديد بياخد الأولوية والدوس العادي لسه بيفتح', () {
-    expect(source.contains('_selecting\n          ? _toggleSelection(message)'), isTrue);
+    // النداء على سطر واحد: `_selecting ? _toggleSelection(message) : ...`.
+    expect(source.contains('_selecting ? _toggleSelection(message)'), isTrue);
     expect(source.contains('unawaited(_showImage(path))'), isTrue,
         reason: 'الدوس العادي على الصورة لازم يفضل يفتح العارض');
   });

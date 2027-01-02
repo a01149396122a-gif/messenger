@@ -96,7 +96,9 @@ void main() {
     await _pump(tester);
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('shots/qa/filters_all_412.png'));
-    await tester.tap(find.text('غير مقروءة'));
+    // الشريحة بقت بتعرض العدد جوه نفس النص («غير مقروءة ٢»)،
+    // فـfind.text بالاسم لوحده مابيلاقيهاش.
+    await tester.tap(find.textContaining('غير مقروءة'));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('shots/qa/filters_unread_412.png'));

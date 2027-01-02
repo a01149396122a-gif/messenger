@@ -140,7 +140,9 @@ void main() {
 
     await tester.tap(find.byTooltip('مرفقات').first);
     await _settle(tester);
-    await tester.tap(find.text('المعرض'));
+    // ورقة المرفقات بقت بتسمّي النوع زي واتساب («الصور ومقاطع الفيديو»)
+    // بدل «المعرض».
+    await tester.tap(find.text('الصور ومقاطع الفيديو'));
     await _settle(tester);
     await tester.tap(find.byTooltip('إرسال'));
     for (var i = 0; i < 8; i++) {

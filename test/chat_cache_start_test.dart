@@ -16,7 +16,9 @@ import 'fake_repository.dart';
 /// «التعديلات بس»، وعمرها ما بتحمّل الصفحة الأولى — الشات يفضل فاضي للأبد.
 Widget _chatApp(FakeRepository repo) => MaterialApp(
       theme: AppTheme.dark(),
-      home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
+      // سقف الشات لازم يغطي الرسايل المحفوظة في التست (seq 5): الكاش
+      // بيفلتر أي رسالة فوق سقف الشات كأنها من حالة أحدث.
+      home: ChatScreen(repository: repo, me: repo.me, chat: directChat(seq: 5)),
     );
 
 void main() {
@@ -67,8 +69,10 @@ void main() {
     ]);
     await store.saveRevision('chat-1', 42);
 
+    // الرسالة المحفوظة seq = 5، فسقف الشات لازم يبقى 5 كمان: السقف الأقل
+    // بيفلترها كأنها من حالة أحدث، والكاش يطلع فاضي — وده مش اللي بنقيسه.
     final repo = FakeRepository(
-      chats: [directChat()],
+      chats: [directChat(seq: 5)],
       messages: {'chat-1': <ChatMessage>[]},
     );
     await tester.pumpWidget(_chatApp(repo));

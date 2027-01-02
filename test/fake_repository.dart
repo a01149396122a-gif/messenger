@@ -123,6 +123,13 @@ class FakeRepository implements ChatRepository {
   Object? loadChatsError;
 
   @override
+  /// حالة «اتوصلت» مش موجودة في الفيك: بيرجّع الصفوف زي ما هي (العلامة
+  /// تفضل ✓). تستات الرمادي بتحقن القيمة في `ChatSummary` مباشرة.
+  @override
+  Future<List<ChatSummary>> fillDeliveredSeqs(List<ChatSummary> chats) async =>
+      chats;
+
+  @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     calls.add('loadChats:$offset');
     final Object? err = loadChatsError;
@@ -545,6 +552,17 @@ class FakeRepository implements ChatRepository {
     return markChatReadResult;
   }
 
+  /// الواجهة بتقول إن `null` = المسار مش مدعوم، والـfake مش بيحاكيه —
+  /// لكن `implements` مش بيورّث الجسم الافتراضي، فمن غير الدالة دي كل
+  /// `_flushRead` بيرمي `NoSuchMethodError` و`markRead` عمره ما بيتنادى:
+  /// كل تست بيحرس علامة القراءة كان بيعدي على مسار مكسور.
+  @override
+  Future<({int applied, int seq})?> markReadWithCeiling({
+    required String chatId,
+    required int seq,
+  }) async =>
+      null;
+
   @override
   Future<int> markRead({required String chatId, required int seq}) async {
     calls.add('markRead:$seq');
@@ -634,12 +652,17 @@ class FakeRepository implements ChatRepository {
 
   final Map<String, ReactionSummary> reactions = <String, ReactionSummary>{};
 
+  /// معرّفات الرسايل اللي اتسأل عنها في كل نداء `loadReactions` — بالترتيب.
+  /// الاختبار بيقراها عشان يتأكد إن نفس الرسالة ما اتسألتش مرتين في فتح واحد.
+  final List<List<String>> reactionIdSets = <List<String>>[];
+
   @override
   Future<Map<String, ReactionSummary>> loadReactions({
     required String chatId,
     required List<String> messageIds,
   }) async {
     calls.add('loadReactions');
+    reactionIdSets.add(List<String>.from(messageIds));
     await _gate();
     return Map<String, ReactionSummary>.from(reactions);
   }
@@ -1044,6 +1067,11 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> deleteChatForMe(String chatId) async {
+    calls.add('deleteChatForMe:$chatId');
+  }
+
+  @override
   Future<void> setChatArchived(String chatId, bool archived) async {
     calls.add('setChatArchived:$chatId:$archived');
   }
@@ -1159,6 +1187,21 @@ class FakeRepository implements ChatRepository {
     return null;
   }
 
+  /// السيرفر بيرجّع من غير خطأ بس الحالة ما بتتغيّرش (عضو اتشال من جهاز
+  /// تاني، أو الدور مبقاش من صلاحيتك). الشاشة بقت بتتحقق بعد النداء،
+  /// فالـfake لازم يسلّك زي السيرفر: يغيّر الحالة فعلًا. الاختبار بيقلبها
+  /// false عشان يشوف مسار «ما نفّذش» بدل «تم».
+  bool memberChangesApply = true;
+
+  void _patchMembers(
+    String chatId,
+    List<ChatMemberInfo> Function(List<ChatMemberInfo>) update,
+  ) {
+    final int i = _chats.indexWhere((ChatSummary c) => c.id == chatId);
+    if (i < 0) return;
+    _chats[i] = _chats[i].copyWith(members: update(_chats[i].members));
+  }
+
   @override
   Future<void> setMemberRole({
     required String chatId,
@@ -1166,6 +1209,22 @@ class FakeRepository implements ChatRepository {
     required ChatRole role,
   }) async {
     calls.add('setMemberRole:$uid:${role.name}');
+    if (!memberChangesApply) return;
+    _patchMembers(
+      chatId,
+      (List<ChatMemberInfo> members) => members
+          .map((ChatMemberInfo m) => m.userId == uid
+              ? ChatMemberInfo(
+                  userId: m.userId,
+                  role: role,
+                  username: m.username,
+                  displayName: m.displayName,
+                  avatarUrl: m.avatarUrl,
+                  lastReadSeq: m.lastReadSeq,
+                )
+              : m)
+          .toList(growable: false),
+    );
   }
 
   /// بوابة اختيارية: لو اتحطت، removeMember بيستنى لحد ما تتقفل. الاختبار
@@ -1177,6 +1236,12 @@ class FakeRepository implements ChatRepository {
     calls.add('removeMember:$uid');
     final gate = removeGate;
     if (gate != null) await gate.future;
+    if (!memberChangesApply) return;
+    _patchMembers(
+      chatId,
+      (List<ChatMemberInfo> members) =>
+          members.where((ChatMemberInfo m) => m.userId != uid).toList(growable: false),
+    );
   }
 
   @override
@@ -1199,7 +1264,39 @@ class FakeRepository implements ChatRepository {
   @override
   Future<String> createGroupChat(String title, List<String> memberUids) async {
     calls.add('createGroupChat:$title');
-    return 'group-new';
+    // أعضاء ما اتحطوش في [_chats] بيسقطوا زي السيرفر (can_add_to_group).
+    final String id = 'group-new';
+    extraChats[id] = (ChatSummary(
+      id: id,
+      type: ChatType.group,
+      title: title,
+      myRole: ChatRole.owner,
+      seq: 0,
+      members: <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: me.id,
+            role: ChatRole.owner,
+            username: me.username,
+            displayName: me.displayName),
+        for (final String uid in memberUids)
+          if (uid != me.id && !rejectedMemberIds.contains(uid))
+            ChatMemberInfo(
+                userId: uid,
+                role: ChatRole.member,
+                username: uid,
+                displayName: uid),
+      ],
+    ));
+    return id;
+  }
+
+  /// أعضاء السيرفر بيرفض يضيفهم (إعدادات خصوصية) — للاختبارات.
+  final Set<String> rejectedMemberIds = <String>{};
+
+  @override
+  Future<String> createSavedChat() async {
+    calls.add('createSavedChat');
+    return 'saved-new';
   }
 
   @override
@@ -1280,8 +1377,9 @@ class FakeRepository implements ChatRepository {
   final Map<String, String?> abouts = <String, String?>{};
 
   @override
-  Future<PrivacySettings> loadPrivacySettings() async {
+  Future<PrivacySettings> loadPrivacySettings({bool forceRefresh = false}) async {
     calls.add('loadPrivacySettings');
+    if (forceRefresh) calls.add('loadPrivacySettings:force');
     return privacy;
   }
 
@@ -1306,8 +1404,16 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// بطاقة بروفايل مخصّصة لـuid. الافتراضي تحت بيرجّع 'friend' لأي حد مش
+  /// أنا — يعني يوزرنيم مش مطابق لعضو المحادثة. التست اللي بيسأل عن
+  /// اليوزرنيم الحقيقي بيحطها هنا.
+  final Map<String, ProfileCard> profileCards = <String, ProfileCard>{};
+
+  @override
   Future<ProfileCard?> profileCard(String uid) async {
     calls.add('profileCard:$uid');
+    final ProfileCard? override = profileCards[uid];
+    if (override != null) return override;
     return ProfileCard(
       id: uid,
       username: uid == me.id ? me.username : 'friend',
@@ -1446,6 +1552,12 @@ class FakeRepository implements ChatRepository {
 class FakePresence implements ChatPresence {
   FakePresence(this.chatId);
 
+  /// إعلان حضورنا — بيتقفل لما الطرف التاني مايشوفش حضورنا.
+  bool announce = true;
+
+  @override
+  void setAnnounce(bool value) => announce = value;
+
   final String chatId;
 
   final Set<String> _online = <String>{};
@@ -1491,13 +1603,16 @@ ChatSummary directChat({
   String id = 'chat-1',
   int disappearingSeconds = 0,
   DateTime? lastMessageAt,
+  // سقف الـseq اللي الشات بيعرفه: الكاش بيفلتر أي رسالة فوقه (رسالة من
+  // حالة أحدث)، فأي تست بيحط رسايل محفوظة لازم يرفع السقف لنفس الـseq.
+  int seq = 3,
 }) =>
     ChatSummary(
       id: id,
       type: ChatType.direct,
       title: '',
       myRole: ChatRole.owner,
-      seq: 3,
+      seq: seq,
       disappearingSeconds: disappearingSeconds,
       members: const [
         ChatMemberInfo(userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),

@@ -57,6 +57,18 @@ void main() {
                         now: () => now,
                         textDuration: const Duration(seconds: 5),
                         imageDuration: const Duration(seconds: 5),
+                        // المشغل الحقيقي بيبلّغ إنه جاهز بعد ما يفتح، والعدّاد
+                        // ما بيمشيش قبل كده. الاختبار بيمرّر بديل بينادي
+                        // «جاهز» في أول فريم — نفس الإشارة اللي بتيجي من
+                        // المشغل في الإنتاج، بدل ما يفترض إنه جاهز من الأول.
+                        videoBuilder: (StatusItem item, VoidCallback onReady) =>
+                            Builder(
+                          builder: (BuildContext context) {
+                            WidgetsBinding.instance
+                                .addPostFrameCallback((_) => onReady());
+                            return const SizedBox.expand();
+                          },
+                        ),
                       ),
                     ),
                   );
@@ -108,9 +120,12 @@ void main() {
     expect(find.text('التانية'), findsNothing);
   });
 
-  testWidgets('فيديو أطول من ٦٠ ثانية بيتقفل عند الحد', (tester) async {
+  // حد فيديو الحالة بقى ٩٠ ثانية (`statusVideoMaxMs = 90000` في
+  // status_tokens.dart، والمنشئ بيرفض أي فيديو أطول)، فالتست القديم اللي
+  // كان بيستنى القصّ عند ٦٠ بقى بيقيس رقم اتغيّر بقصد.
+  testWidgets('فيديو أطول من ٩٠ ثانية بيتقفل عند الحد', (tester) async {
     final repository = FakeStatusRepository();
-    // صف قديم/غريب بمدة أكبر من حد العميل: العارض بيقصّها على ٦٠ ثانية.
+    // صف قديم/غريب بمدة أكبر من حد العميل: العارض بيقصّها على ٩٠ ثانية.
     final video = fakeVideoStatus(
       id: 'b1',
       userId: 'b',
@@ -120,16 +135,18 @@ void main() {
 
     await openViewer(tester, repository, groupWith(video));
 
-    await tester.pump(const Duration(milliseconds: 61000));
+    await tester.pump(const Duration(milliseconds: 91000));
     expect(find.text('التانية'), findsOneWidget);
   });
 
   group('statusDurationLabel', () {
-    test('٦٠ ثانية تطلع دقيقة مش 0:60', () {
-      expect(statusDurationLabel(60000), '1:00');
-      expect(statusDurationLabel(61000), '1:01');
-      expect(statusDurationLabel(3000), '0:03');
-      expect(statusDurationLabel(0), '0:00');
+    // الأرقام عربية زي باقي التطبيق (`statusDurationLabel` بتمرّر على
+    // `Ar.digits`)، فالتست القديم اللي كان بيستنى `1:00` لاتيني كان غلط.
+    test('٦٠ ثانية تطلع دقيقة مش ٠:٦٠', () {
+      expect(statusDurationLabel(60000), '١:٠٠');
+      expect(statusDurationLabel(61000), '١:٠١');
+      expect(statusDurationLabel(3000), '٠:٠٣');
+      expect(statusDurationLabel(0), '٠:٠٠');
     });
   });
 

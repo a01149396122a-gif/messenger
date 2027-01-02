@@ -130,7 +130,7 @@ void main() {
     expect(find.textContaining('٦:٥٠'), findsWidgets);
   });
 
-  testWidgets('الكومبوزر على 320: الحقل مقروء والكاميرا في الشرائح',
+  testWidgets('الكومبوزر على 320: الحقل مقروء والكاميرا ظاهرة',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1.0;
@@ -174,9 +174,11 @@ void main() {
     final double fieldWidth = tester.getSize(find.byType(TextField)).width;
     expect(fieldWidth, greaterThan(80),
         reason: 'كان ~40dp فالنص بينزل حرف في سطر');
-    // الكاميرا في الكبسولة اتشالت على العرض الضيق (موجودة في شرائح
-    // المرفقات بنفس الفعل).
-    expect(find.byTooltip('كاميرا'), findsNothing);
+    // الكاميرا بقت ظاهرة على أي عرض: `chat_composer_bar.dart` بيقول
+    // «الكاميرا دايمًا ظاهرة، على أي عرض» — الاختفاء تحت عرض معيّن كان
+    // بيسيب زرار أساسي من غير بديل واضح. اللي بيمنع الرفع الغلط هو حارس
+    // الرفع نفسه، مش إخفاء الزرار.
+    expect(find.byTooltip('كاميرا'), findsOneWidget);
     expect(find.byTooltip('مرفقات'), findsOneWidget);
   });
 
@@ -184,8 +186,11 @@ void main() {
       (tester) async {
     await pumpChat(tester);
     await tester.tap(find.byTooltip('خيارات المحادثة'));
+    // `_openChatMenu` بيستنى تحميل المفضلة والقوائم قبل ما يفتح القايمة،
+    // فـ`pumpAndSettle` واحدة بترجع قبل ما القايمة تظهر.
+    await tester.pump();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تحديد رسايل'));
+    await tester.tap(find.text('تحديد الرسائل'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('٠ محدد'), findsNothing);
@@ -197,8 +202,11 @@ void main() {
   testWidgets('البحث من غير كتابة: مفيش «مفيش نتايج»', (tester) async {
     await pumpChat(tester);
     await tester.tap(find.byTooltip('خيارات المحادثة'));
+    // `_openChatMenu` بيستنى تحميل المفضلة والقوائم قبل ما يفتح القايمة،
+    // فـ`pumpAndSettle` واحدة بترجع قبل ما القايمة تظهر.
+    await tester.pump();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بحث في المحادثة'));
+    await tester.tap(find.text('بحث'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('مفيش نتايج'), findsNothing);

@@ -46,8 +46,11 @@ void main() {
     await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();
 
-    // على main الخروج بينفّذ على طول من غير ديالوج تأكيد — الاختبار
-    // بيتأكد إن الضغطة وصلت للكولباك (الديالوج موجود في فرع تاني).
+    // **الشاشة بقت بتسأل الأول** (وفيها اختيار مسح الكاش) — التست كان
+    // بيفترض خروج على الطول. بنأكد، وبعدها بنتأكد إن الكولباك وصل.
+    expect(find.text('خروج'), findsOneWidget, reason: 'الحوار بيسأل الأول');
+    await tester.tap(find.text('خروج'));
+    await tester.pumpAndSettle();
     expect(signedOut, isTrue);
   });
 }

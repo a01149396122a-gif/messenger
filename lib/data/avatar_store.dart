@@ -38,6 +38,22 @@ class AvatarStore {
 
   final Map<String, Future<String?>> _inflight = <String, Future<String?>>{};
 
+  /// المستخدمين اللي أكّدنا مسار صورتهم من السيرفر في الجلسة دي.
+  ///
+  /// مش بيتحفظ على الجهاز: ده «تحقق»، مش «معرفة». جلسة جديدة = تحقق
+  /// جديد. بيمنع كل رسمة من نداء شبكة، وفي نفس الوقت بيضمن إن المسار
+  /// المحفوظ بيتأكد مرة على الأقل كل جلسة — المسار القديم كان بيفضل
+  /// محفوظ للأبد، فالصورة اللي الشخص غيّرها ما كانتش توصل خالص.
+  final Set<String> _verifiedThisSession = <String>{};
+
+  /// سلسلة التحققات في الخلفية: واحد ورا التاني مش كلهم مع بعض، عشان
+  /// فتح القايمة ما يبقاش عشرين طلب في نفس اللحظة.
+  Future<void> _verifications = Future<void>.value();
+
+  /// آخر تحقق خلص (تست: بنستناه بدل `pump` عشوائي).
+  @visibleForTesting
+  Future<void> get verificationsDone => _verifications;
+
   ChatRepository? _repository;
   StreamSubscription<AvatarUpdate>? _sub;
   bool _started = false;
@@ -62,9 +78,11 @@ class AvatarStore {
     try {
       _sub = repository.watchAvatarUpdates().listen(
         _apply,
-        onError: (_) {
+        onError: (Object error) {
           // الـ realtime مش حرج: الصور بتظهر من البيانات العادية،
-          // والتحديث الفوري بيرجع لوحده لما القناة تعيد الاتصال.
+          // والتحديث الفوري بيرجع لوحده لما القناة تعيد الاتصال. بس
+          // السكوت التام كان بيخلّي وقوع القناة غير معروف خالص.
+          debugPrint('avatar realtime: القناة وقعت: $error');
         },
       );
     } catch (_) {
@@ -91,7 +109,18 @@ class AvatarStore {
     _userPaths.clear();
     _chatPaths.clear();
     _inflight.clear();
+    _verifiedThisSession.clear();
     _repository = null;
+    _bump();
+  }
+
+  /// التطبيق رجع للمقدمة: الصور اللي على الشاشة بتتأكد من السيرفر مرة
+  /// واحدة. الودجتس الحيّة هي اللي بتسأل بعد النبضة، فمفيش نداء لكل
+  /// الأشخاص المعروفين على الجهاز — بس اللي ظاهر قدام المستخدم.
+  void refreshOnResume() {
+    if (!_started) return;
+    if (_verifiedThisSession.isEmpty) return;
+    _verifiedThisSession.clear();
     _bump();
   }
 
@@ -113,6 +142,12 @@ class AvatarStore {
     _userPaths[uid] = path;
     _persist();
     _bump();
+    // اللينك الموقّع بيتجاب دلوقتي مش وقت أول رسم: المسار لسه واصل من
+    // الشبكة/الريل تايم، فبنستغل الفرصة ونملأ الكاش قبل ما الودجت يسأل.
+    // `unawaited` مقصودة — مسار فتح الشات ما بيستناش حاجة هنا.
+    if (path != null && path.isNotEmpty) {
+      unawaited(SignedUrlCache.instance.get(path));
+    }
   }
 
   void setChat(String chatId, String? path) {
@@ -142,7 +177,21 @@ class AvatarStore {
   /// وبنحتفظ بالنتيجة. النداءات المتزامنة بتتجمّع في نفس الـ future.
   Future<String?> resolveUser(String uid) async {
     if (uid.isEmpty) return null;
-    if (_userPaths.containsKey(uid)) return _userPaths[uid];
+    // المسار المعروف بيوقف السؤال — لكن **null مش مسار**. القيمة null
+    // معناها «آخر مرة سألنا كان مفيش صورة»، وممكن يكون الشخص حطّ صورة
+    // بعدها. اعتبارها إجابة نهائية هو اللي كان بيخلي صور الناس ما تظهرش
+    // خالص: القايمة بتتخزن على الجهاز، والشخص يحط صورة، والتطبيق يفضل
+    // يعرض الأيقونة الافتراضية للأبد من غير ما يسأل تاني.
+    final String? known = _userPaths[uid];
+    if (known != null) {
+      // المسار المعروف بيرجع فورًا (الصورة المعروضة ما تختفيش وهي بتتأكد)،
+      // ومرة واحدة في الجلسة بنسأل السيرفر في الخلفية: صورة الشخص اللي
+      // غيّرها كانت بتفضل قديمة للأبد لأن المسار محفوظ على الجهاز.
+      if (_verifiedThisSession.add(uid)) {
+        _verifications = _verifications.then((_) => _refreshUser(uid));
+      }
+      return known;
+    }
     final existing = _inflight[uid];
     if (existing != null) return existing;
     final repository = _repository;
@@ -152,13 +201,18 @@ class AvatarStore {
       try {
         final path = await repository.publicAvatarPath(uid);
         if (scope != _scope) return null;
-        // ممكن الـ realtime يكون وصل أحدث وهي في الطريق
-        if (!_userPaths.containsKey(uid)) {
+        // ممكن الـ realtime يكون وصل أحدث وهي في الطريق — فبنحترم أي مسار
+        // موجود. لكن **null المحفوظ مش مسار**: معناه «آخر مرة كان مفيش
+        // صورة»، فالسؤال اللي جاي لازم يكتب النتيجة الجديدة، وإلا الصورة
+        // الجديدة تضيع والإجابة تفضل null للأبد.
+        if (_userPaths[uid] == null) {
           _userPaths[uid] = path;
           // اللي اتعلم من الشبكة بيتحفظ زي اللي اتعلم من الداتا، عشان
           // الـreload الجاي ما يسألش تاني.
           if (path != null) _persist();
         }
+        // السؤال ده نفسه هو تحقق الجلسة: مش محتاجين واحد تاني وراه.
+        _verifiedThisSession.add(uid);
         return _userPaths[uid];
       } catch (_) {
         return null;
@@ -169,6 +223,30 @@ class AvatarStore {
       return await future;
     } finally {
       if (identical(_inflight[uid], future)) _inflight.remove(uid);
+    }
+  }
+
+  /// إعادة سؤال السيرفر عن مسار معروف، وتحديث المتجر لو اتغير.
+  ///
+  /// الإجابة اللي بتوصل هنا هي اللي بتحكم: صورة جديدة، أو صورة اتشالت
+  /// (null)، أو نفس المسار (مفيش تغيير).
+  Future<void> _refreshUser(String uid) async {
+    final repository = _repository;
+    if (repository == null) return;
+    final scope = _scope;
+    try {
+      final String? path = await repository.publicAvatarPath(uid);
+      if (scope != _scope) return;
+      if (_userPaths[uid] == path) return;
+      _userPaths[uid] = path;
+      // [_persist] بيكتب المسارات بس، فالـnull هنا بيشيل المسار القديم من
+      // التخزين بدل ما يسيبه يظهر تاني في الفتحة الجاية.
+      _persist();
+      _bump();
+    } catch (_) {
+      // فشل الشبكة مش دليل إن الصورة اتغيرت: المعروض بيفضل زي ما هو،
+      // وبنشيل علامة «اتحقق» عشان أول نداء جاي يعيد المحاولة.
+      _verifiedThisSession.remove(uid);
     }
   }
 
@@ -224,8 +302,17 @@ class AvatarStore {
   }
 
   void _persist() {
-    final String users = jsonEncode(_userPaths);
-    final String chats = jsonEncode(_chatPaths);
+    // بنحفظ المسارات بس. «مفيش صورة» مش حقيقة دائمة: لو اتخزنت، التطبيق
+    // بيفتح تاني ويلاقي null محفوظ فمايسألش السيرفر أبدًا، وصورة الشخص
+    // اللي حطها بعد كده ما تظهرش.
+    final String users = jsonEncode(<String, String>{
+      for (final MapEntry<String, String?> entry in _userPaths.entries)
+        if (entry.value != null) entry.key: entry.value!,
+    });
+    final String chats = jsonEncode(<String, String>{
+      for (final MapEntry<String, String?> entry in _chatPaths.entries)
+        if (entry.value != null) entry.key: entry.value!,
+    });
     _writeChain = _writeChain.then((_) async {
       try {
         final SharedPreferences prefs = await SharedPreferences.getInstance();

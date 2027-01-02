@@ -24,7 +24,9 @@ String roleToArabic(ChatRole role) {
     case ChatRole.owner:
       return 'مالك';
     case ChatRole.admin:
-      return 'أدمن';
+      // «مشرف» هو المصطلح الموحّد (manage_members_screen:263،
+      // admin_remote_config_tab:293). «أدمن» كانت بتظهر للمستخدم هنا بس.
+      return 'مشرف';
     case ChatRole.member:
       return 'عضو';
     case ChatRole.reader:
@@ -45,7 +47,7 @@ abstract final class ChatSendPermission {
       value == admins ? 'المشرفين فقط' : 'كل المشاركين';
 }
 
-/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوين» / «٣ أعضاء» / «١١ عضو».
+/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوان» / «٣ أعضاء» / «١١ عضو».
 ///
 /// بتفوّض لـ`Ar.membersLabel` بدل ما تكرّر الصيغة: النسخة القديمة كانت
 /// بتطلع أرقام لاتينية («5 أعضاء») وبصيغة غلط فوق العشرة («11 أعضاء»
@@ -63,6 +65,7 @@ class ChatMemberInfo {
     required this.displayName,
     this.avatarUrl,
     this.lastReadSeq = 0,
+    this.lastDeliveredSeq = 0,
     this.isBusiness = false,
     this.businessName,
     this.businessPhone,
@@ -79,6 +82,11 @@ class ChatMemberInfo {
 
   /// آخر رسالة العضو ده قرأها — منها بنعرف علامة "تمت القراءة".
   final int lastReadSeq;
+
+  /// آخر seq **وصل** لجهاز العضو. بييجي من `chat_list` بعد patch_205؛ قبل
+  /// كده القيمة ٠ والعميل بيعرض ✓ عادي. بيتحدّث على السيرفر من إيصال
+  /// التسليم (patch_063b / patch_085).
+  final int lastDeliveredSeq;
 
   /// حساب تجاري (patch_174: `profiles.is_business`).
   ///
@@ -122,6 +130,7 @@ class ChatMemberInfo {
         'display_name': displayName,
         if (avatarUrl != null) 'avatar_url': avatarUrl,
         'last_read_seq': lastReadSeq,
+        'last_delivered_seq': lastDeliveredSeq,
         if (isBusiness) 'is_business': true,
         if (businessName != null) 'business_name': businessName,
         if (businessPhone != null) 'business_phone': businessPhone,
@@ -135,6 +144,8 @@ class ChatMemberInfo {
         displayName: (map['display_name'] as String?) ?? '',
         avatarUrl: _nonEmpty(map['avatar_url']),
         lastReadSeq: (map['last_read_seq'] as num?)?.toInt() ?? 0,
+        lastDeliveredSeq:
+            (map['last_delivered_seq'] as num?)?.toInt() ?? 0,
         isBusiness: map['is_business'] == true,
         businessName: _nonEmpty(map['business_name']),
         businessPhone: _nonEmpty(map['business_phone']),
@@ -164,6 +175,7 @@ class ChatSummary {
     this.disappearingSeconds = 0,
     this.sendPermission,
     this.addPermission,
+    this.isSaved = false,
   });
 
   final String id;
@@ -184,6 +196,46 @@ class ChatSummary {
 
   /// آخر رسالة أنا قرأتها في المحادثة دي.
   final int myLastReadSeq;
+
+  /// علامة آخر رسالة بالنسبة للمستخدم [meId].
+  ///
+  /// البيانات كلها موجودة في `chat_list` من غير أي عمود جديد:
+  /// `last_sender_id` (هل آخر رسالة منّي؟)، `seq` (آخر seq في المحادثة)،
+  /// و`members[].last_read_seq` (قراءة الطرف التاني في الفردية). في الجروب
+  /// بناخد **أقل** قراءة بين الأعضاء التانيين: الرسالة بتتقري لما الكل يقراها.
+  ///
+  /// `last_delivered_seq` مش في الـview، فمفيش حالة «اتوصلت» رمادية — الحالة
+  /// دي محتاجة عمود في الـview (migration) ولسه مش مطلوبة.
+  ChatLastMessageTick lastMessageTickFor(String meId) {
+    final String? sender = lastSenderId;
+    if (sender == null || sender.isEmpty || sender != meId) {
+      return ChatLastMessageTick.none;
+    }
+    if (seq <= 0) return ChatLastMessageTick.none;
+    int? othersMin;
+    for (final ChatMemberInfo member in members) {
+      if (member.userId == meId) continue;
+      final int read = member.lastReadSeq;
+      othersMin = othersMin == null || read < othersMin ? read : othersMin;
+    }
+    if (othersMin != null && othersMin >= seq) {
+      return ChatLastMessageTick.read;
+    }
+    // ✓✓ رمادي: وصل لجهاز الطرف التاني ومحدش قراها لسه. `lastDeliveredSeq`
+    // بيبقى ٠ قبل patch_205، فالحالة دي مش هتظهر غير بعد تطبيقه.
+    int? othersDeliveredMin;
+    for (final ChatMemberInfo member in members) {
+      if (member.userId == meId) continue;
+      final int delivered = member.lastDeliveredSeq;
+      othersDeliveredMin = othersDeliveredMin == null || delivered < othersDeliveredMin
+          ? delivered
+          : othersDeliveredMin;
+    }
+    if (othersDeliveredMin != null && othersDeliveredMin >= seq) {
+      return ChatLastMessageTick.delivered;
+    }
+    return ChatLastMessageTick.sent;
+  }
 
   /// عدد غير المقروء — جاي محسوب من السيرفر (seq المحادثة ناقص آخر قراءة).
   final int unreadCount;
@@ -206,6 +258,13 @@ class ChatSummary {
   /// مين يقدر يضيف أعضاء للمجموعة: `all` أو `admins` (patch_143).
   /// `null` = العمود مش على السيرفر، فالصف بيختفي.
   final String? addPermission;
+
+  /// المحادثة دي «الرسائل المحفوظة»؟ جاي من `chats.is_saved` (patch_188).
+  ///
+  /// قبل كده كان التفريق بمقارنة العنوان (`SavedChat.isSaved`)، والعنوان
+  /// مش إشارة موثوقة: أي حد يقدر يسمي جروب «الرسائل المحفوظة».
+  /// `false` معناها إما مش محفوظات أو النسخة على السيرفر لسه من غير العمود.
+  final bool isSaved;
 
   /// الإعداد ده متاح على السيرفر؟
   bool get hasAddPermission => addPermission != null;
@@ -236,6 +295,7 @@ class ChatSummary {
   /// نسخة معدّلة من الصف من غير رجوع للسيرفر: القايمة بتحدّث
   /// «مقروء» أو «مكتوم» في مكانها بدل ما تعيد تحميل كل حاجة.
   ChatSummary copyWith({
+    List<ChatMemberInfo>? members,
     String? title,
     int? seq,
     String? lastMessageText,
@@ -251,7 +311,7 @@ class ChatSummary {
         id: id,
         type: type,
         title: title ?? this.title,
-        members: members,
+        members: members ?? this.members,
         myRole: myRole,
         seq: seq ?? this.seq,
         lastMessageText: lastMessageText ?? this.lastMessageText,
@@ -264,6 +324,7 @@ class ChatSummary {
         disappearingSeconds: disappearingSeconds ?? this.disappearingSeconds,
         sendPermission: sendPermission ?? this.sendPermission,
         addPermission: addPermission ?? this.addPermission,
+        isSaved: isSaved,
       );
 
   bool get canWrite => myRole != ChatRole.reader;
@@ -372,6 +433,7 @@ class ChatSummary {
       disappearingSeconds: (map['disappearing_seconds'] as num?)?.toInt() ?? 0,
       sendPermission: map['send_permission'] as String?,
       addPermission: map['add_permission'] as String?,
+      isSaved: map['is_saved'] == true,
     );
   }
 }
@@ -419,3 +481,10 @@ class ChatFlags {
             : null,
       );
 }
+
+/// علامة آخر رسالة في صف القايمة — زي واتساب.
+///
+/// [none]: آخر رسالة مش منّي (أو مفيش رسالة) → مفيش علامة خالص.
+/// [sent]: اتبعتت للسيرفر.
+/// [read]: الطرف التاني قراها (في الجروب: كل الأعضاء التانيين).
+enum ChatLastMessageTick { none, sent, delivered, read }

@@ -1,0 +1,83 @@
+name: Android emulator smoke (integration_test)
+
+# محاكي أندرويد حقيقي، بس القيادة بـ`integration_test` مش `uiautomator`.
+#
+# ليه: `android-e2e.yml` بيقود المحاكي بـ`uiautomator` بالنص. التطبيق
+# Flutter بيرسم على canvas، فشجرة الـuiautomator فاضية إلا لو الـsemantics
+# اتفعّلت — وكل تشغيلاته فشلت عند نفس النقطة:
+#   WARN uiautomator dump failed ×4
+#   FAIL TAP "composer" not on screen
+#   error: device 'emulator-5554' not found
+#
+# ده workflow منفصل ومش بوابة: `workflow_dispatch` بس، ومش بينادي عليه
+# حد. الهدف منه إنه يبقى أخضر ٣ مرات ورا بعض قبل ما نبني عليه أي سيناريو.
+#
+# بيشغّل تست واحد بس: التطبيق يفتح وأول فريم يرسم. من غير أي حساب أو سر.
+
+on:
+  workflow_dispatch:
+  # الـdispatch بالـAPI بيشتغل للـworkflows الموجودة على الفرع الافتراضي بس،
+  # وإحنا بنشتغل على فرع. فالتشغيل زي targeted-tests: بنكتب ملف وندفعه.
+  push:
+    paths:
+      - '.emulator-smoke.json'
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    # ٢٠ مش ١٠: القياس من تشغيل ٧ إن `assembleDebug` لوحده خد **٤٠٥ ثانية**
+    # (وكمان فشل) — يعني بناء نضيف + SDK + قلع المحاكي أطول من ١٠ دقايق،
+    # والسقف كان بيقتل قبل ما النتيجة تبان (تلات تشغيلات ضاعت كده).
+    # ٢٨ مش ٢٠ (تشغيل ٩): سقف السكربت بقى ٩٠٠ ثانية، والقلع + checkout +
+    # رفع اللوج بياخدوا الباقي. السقف ده أوسع من السكربت عمدًا عشان السكربت
+    # هو اللي يقول النتيجة (124) بدل ما الـjob يتقتل من غير لوج.
+    timeout-minutes: 28
+    env:
+      TZ: Africa/Cairo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ vars.FLUTTER_VERSION || '3.50.3' }}
+          channel: stable
+          cache: true
+
+      - name: pub get
+        run: flutter pub get
+
+      # المحاكي محتاج KVM. الرنر بيديه للمستخدم بتاع الـrunner بعد القاعدة دي.
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+
+      - name: Smoke على المحاكي
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-snapshot
+            -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/emulator_smoke.sh
+        env:
+          SMOKE_VERBOSE: '1'
+
+      - name: اللوج واللقطة
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-smoke
+          path: emulator-smoke/
+          if-no-files-found: warn

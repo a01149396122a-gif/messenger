@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/media_service.dart';
 import '../../domain/models/message.dart';
 import 'media_viewer.dart';
 import 'video_bubble.dart' show VideoPlayback;
@@ -39,6 +41,10 @@ Future<void> openVideoViewer(
               message: message,
             ),
           ],
+          // على الويب الفيديو بيتشغّل من غير resolver (المشغّل بيجيب اللينك
+          // بنفسه)، لكن التحميل والمصغّرة بيعتمدوا عليه — نفس اللي
+          // chat_screen بيعمله بالحرف.
+          resolveUrl: kIsWeb ? MediaService.instance.signedUrl : null,
           // نفس الثانية اللي وقف عندها في الفقاعة، مش من الأول.
           initialVideoPosition: position,
         ),

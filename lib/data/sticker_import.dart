@@ -1,10 +1,23 @@
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+
 import '../design/numerals.dart';
 
 /// من واتساب Help Center (https://faq.whatsapp.com/4148445205479237/?cms_platform=android
 /// وhttps://faq.whatsapp.com/1056840314992666/?cms_platform=android)، 2026-12-29.
 const int stickerRequiredSide = 512;
 const int stickerMaxBytes = 100000;
+
+/// حد الملصق المتحرك: واتساب بيسمح للمتحرك لحد ٥٠٠ كيلوبايت (والثابت
+/// ١٠٠ كيلوبايت). الرقم الواحد للحالتين كان بيرفض أغلب حزم السوق
+/// المتحركة قبل أي رفع، وهي حزم سليمة.
+const int stickerAnimatedMaxBytes = 500 * 1024;
+
+/// الحد اللي بيتطبق على الملف حسب نوعه — النوع من الـWebP نفسه، مش من
+/// اسم الملف ولا من إعداد المستخدم.
+int stickerMaxBytesFor({required bool animated}) =>
+    animated ? stickerAnimatedMaxBytes : stickerMaxBytes;
 
 /// حدود أيقونة الحزمة الثابتة من واتساب Help Center
 /// (https://faq.whatsapp.com/4148445205479237/?cms_platform=android)، 2026-12-29.
@@ -53,7 +66,8 @@ extension StickerRejectReasonText on StickerRejectReason {
         StickerRejectReason.empty => 'الملف فاضي',
         StickerRejectReason.notWebp => 'مش WebP (البصمة مش RIFF/WEBP)',
         StickerRejectReason.tooLarge =>
-          'حجم الملصق لازم يكون أقل من ١٠٠ كيلوبايت',
+          'حجم الملصق أكبر من المسموح (١٠٠ كيلوبايت للثابت، '
+              '٥٠٠ كيلوبايت للمتحرك)',
         StickerRejectReason.tooBig =>
           'مقاس الملصق لازم يكون ٥١٢×٥١٢ بكسل بالظبط',
         StickerRejectReason.unreadable => 'الملف مش مقروء',
@@ -159,7 +173,7 @@ StickerValidation validateSticker({
   if (info == null) {
     return const StickerValidation.rejected(StickerRejectReason.notWebp);
   }
-  if (size >= stickerMaxBytes) {
+  if (size >= stickerMaxBytesFor(animated: info.animated)) {
     return const StickerValidation.rejected(StickerRejectReason.tooLarge);
   }
   if (info.width != stickerRequiredSide || info.height != stickerRequiredSide) {
@@ -281,3 +295,9 @@ String importSummary({
   if (lines.isEmpty) return head;
   return '$head\n${lines.join('\n')}';
 }
+
+/// بصمة محتوى الملف (SHA-256) بصيغة hex.
+///
+/// بتُستخدم لمنع التكرار: نفس الملصق لو اتستورد مرتين (نفس المجلد أو حزمة
+/// فيها الملصق ده) بيتحسب مرة واحدة، بدل ما المستخدم يلاقي نسختين.
+String stickerContentHash(Uint8List bytes) => sha256.convert(bytes).toString();

@@ -6,6 +6,9 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/errors/failure_kind.dart';
+import '../core/errors/safe_call.dart';
+import 'offline_error.dart';
 import 'chat_repository.dart' show newClientMessageId;
 import 'status_media.dart';
 import '../domain/models/privacy_settings.dart';
@@ -369,7 +372,20 @@ class SupabaseStatusRepository implements StatusRepository {
           names[row['id'] as String] = (row['display_name'] as String?) ?? '';
         }
       }
-    } catch (_) {}
+    } catch (error) {
+      // الأسماء ناقصة مش معناها إن المشاهدين من غير أسماء: خطأ RLS أو ترحيل
+      // لسه ما اتطبقش كان بيوصل لشاشة المشاهدين كقائمة أسماء فاضية.
+      // اللي بيتبعت للتشخيص تصنيف مغلق من `failureKindOf`: مفيش معرّف ولا
+      // اسم، ولا نص الاستثناء، ولا الـstack.
+      if (!isOfflineError(error)) {
+        recordOncePerSession(
+          failureKindOf(error),
+          null,
+          stage: 'status.viewerNames',
+          ignoreOffline: false,
+        );
+      }
+    }
 
     return <StatusViewer>[
       for (final id in ids)
@@ -393,18 +409,18 @@ class SupabaseStatusRepository implements StatusRepository {
 
   @override
   Future<int> viewerCount(String statusId) async {
-    try {
-      // عدّاد على السيرفر بدل تنزيل كل صفوف المشاهدين.
-      //
-      // الحالة اللي شافها ألف واحد كانت بتنزّل ألف معرّف مستخدم لمجرد
-      // عرض رقم — نفس اللي `myBlockedCount` بيعمله في مستودع المحادثات.
-      return await _db
-          .from('status_views')
-          .count(CountOption.exact)
-          .eq('status_id', statusId);
-    } catch (_) {
-      return 0;
-    }
+    // عدّاد على السيرفر بدل تنزيل كل صفوف المشاهدين.
+    //
+    // الحالة اللي شافها ألف واحد كانت بتنزّل ألف معرّف مستخدم لمجرد
+    // عرض رقم — نفس اللي `myBlockedCount` بيعمله في مستودع المحادثات.
+    //
+    // **مفيش catch بيرجّع صفر:** الشبكة المقطوعة كانت بتتحوّل لـ«لا مشاهدات
+    // بعد» — المستخدم يفتكر إن حد ما شافش حالته وهو مش عارف أصلًا. الفشل
+    // بيطلع لفوق والكبسولة بتقول «مش قادر أجيب المشاهدين».
+    return await _db
+        .from('status_views')
+        .count(CountOption.exact)
+        .eq('status_id', statusId);
   }
 
   @override

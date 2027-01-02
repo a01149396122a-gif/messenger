@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/domain/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/chat_text_bubble.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/design_tokens.dart';
@@ -136,13 +137,13 @@ void main() {
 
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
 
-      // مدة التحول بتيجي من إعداد الحركة مش من رقم في الشاشة.
-      final switcher = tester.widget<AnimatedSwitcher>(
-        find.byType(AnimatedSwitcher),
-      );
-      final motion = Theme.of(tester.element(find.byType(AnimatedSwitcher)))
-          .extension<AppMotion>()!;
-      expect(switcher.duration, motion.fast);
+      // التحول نفسه هو اللي بنقيسه: الأيقونة بقت «إرسال» بمفتاحها.
+      // الفحص القديم كان بيدوّر على `AnimatedSwitcher` — الودجت ده اتشال
+      // من الكومبوزر، فالتست كان بيفشل بـ«No element» على تفصيلة تنفيذ
+      // مش موجودة. (قاعدة «المدة من إعداد الحركة» محروس عليها في
+      // design_lint_test.)
+      expect(find.byKey(const ValueKey<String>('send')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('mic')), findsNothing);
 
       await tester.tap(find.byIcon(Icons.send_rounded));
       await tester.pumpAndSettle();
@@ -168,10 +169,13 @@ void main() {
             )
             .first,
       );
-      // لون الزر بيتبع الباليت المختارة، مش لون الزمردي الثابت.
+      // لون الزر بيتبع الباليت المختارة (`sendBtnBg` = accent الباليت)،
+      // مش ذهبي ثابت: الذهبي كان مربوط بالأكسنت زمان، ولما الأكسنت بقى
+      // أخضر الزر بقى أخضر (`chat_composer_bar.dart`).
       expect(
         material.color,
-        tester.element(find.byIcon(Icons.mic_rounded)).colors.accentGold,
+        AppChatColors.of(tester.element(find.byIcon(Icons.mic_rounded)))
+            .sendBtnBg,
       );
       final size = tester.getSize(
         find.ancestor(
@@ -203,15 +207,15 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
+      // الكارت بقى `ChatReplyQuote` بتوكناته: الشريط والاسم بياخدوا لون
+      // التمييز للاقتباس (`quoteOutBar` للصادر)، مش `accentGold` — ده كان
+      // شكل قديم قبل توحيد ألوان الاقتباس مع الاسم.
+      final quoteCard = find.byType(ChatReplyQuote).first;
+      expect(find.byType(ChatReplyQuote), findsAtLeastNWidgets(1));
+      final quoteColor =
+          AppChatColors.of(tester.element(quoteCard)).quoteOutBar;
       // العرض من التوكن Space.u4 (4dp) — مقاس من لقطة المستخدم:
       // الشريط 11px على 1080 = 4.2dp. كان 3dp.
-      final quoteColor = tester
-          .element(find.textContaining('جامد'))
-          .colors
-          .accentGold;
-      final quoteCard = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
-      );
       final bar = find.descendant(
         of: quoteCard,
         matching: find.byWidgetPredicate(
@@ -224,7 +228,7 @@ void main() {
       final barDecoration =
           tester.widget<Container>(bar).decoration! as BoxDecoration;
       expect(barDecoration.color, quoteColor);
-      expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
+      expect(barDecoration.borderRadius, BorderRadius.circular(Corners.small));
       expect(tester.getSize(bar).width, Space.u4);
 
       // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 8 (مقاس من اللقطة).
@@ -233,19 +237,27 @@ void main() {
           );
       expect(clipped, isTrue);
 
+      // الاقتباس بيترسم بـ`Text.rich(chatTextSpan(...))`، فالستايل على
+      // الـ`textSpan` مش على `Text.style`.
+      TextStyle? spanStyle(Text t) {
+        final InlineSpan? span = t.textSpan;
+        return (span is TextSpan ? span.style : null) ?? t.style;
+      }
+
       // اسم المرسل في الاقتباس 13 عريض.
       final sender = tester
           .widgetList<Text>(find.byType(Text))
-          .firstWhere((t) => t.style?.fontSize == ChatTypography.quoteSenderSize);
-      expect(sender.style?.fontSize, ChatTypography.quoteSenderSize);
-      expect(sender.style?.fontWeight, FontWeight.w600);
+          .firstWhere(
+              (t) => spanStyle(t)?.fontSize == ChatTypography.quoteSenderSize);
+      expect(spanStyle(sender)?.fontSize, ChatTypography.quoteSenderSize);
+      expect(spanStyle(sender)?.fontWeight, FontWeight.w600);
 
       // النص المقتبس سطر واحد بس مع «…».
       final quoted = tester
           .widgetList<Text>(find.byType(Text))
           .where(
             (t) =>
-                t.style?.fontSize == ChatTypography.quoteBodySize &&
+                spanStyle(t)?.fontSize == ChatTypography.quoteBodySize &&
                 t.maxLines == 1 &&
                 t.overflow == TextOverflow.ellipsis,
           )
@@ -255,10 +267,7 @@ void main() {
       expect(quoted.first.overflow, TextOverflow.ellipsis);
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
-      final card = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
-      );
-      expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(card).dx));
+      expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(quoteCard).dx));
     });
   });
 

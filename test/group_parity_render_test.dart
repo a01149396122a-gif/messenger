@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('عمر'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي (2)'));
+    await tester.tap(find.byKey(const Key('new-group-next')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'شلة الشغل');
     await tester.pumpAndSettle();

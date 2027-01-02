@@ -269,7 +269,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'محتاج إذن الكاميرا عشان تصوّر',
           actionLabel: blocked ? 'الإعدادات' : null,
           onAction: blocked
-              ? () => PermissionService.instance.openSettings()
+              ? () async {
+                  await PermissionService.instance.openSettings();
+                }
               : null,
         );
       }
@@ -731,6 +733,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   auth: widget.auth,
                   me: widget.me,
                   onSignOut: _signOut,
+                  // البروفايل بيسأل بنفسه (وفيه خيار مسح الكاش).
+                  signOutAsksConfirmation: false,
                 ),
               ),
             ),
@@ -807,17 +811,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 onTap: _avatarBusy ? null : _avatarOptions,
                               ),
                       ),
+                      // الشارة في ركن صندوق الأفاتار مش على الصورة: الركن
+                      // برّه الدايرة دايمًا، فبينها وبين الصورة فاصل صغير
+                      // (طلب عبدالله 2026-12-31: أصغر وبرّه الصورة المدورة).
+                      // ومش سالب: `hitTest` بيرفض النقط برّه مقاس الأب،
+                      // فالجزء اللي كان بيطلع برّه الصندوق مكانش بيتضغط.
                       PositionedDirectional(
-                        bottom: -Space.u4,
-                        end: -Space.u4,
+                        bottom: 0,
+                        end: 0,
                         child: _avatarBusy
                             // نفس ألوان AvatarEditBadge: خلفية accentGold
                             // والسبينر onAccentGold. قبل كده كانت الخلفية
                             // `surface` والسبينر غامق عليها، فالشكل كان
                             // دايرة سودا فاضية بدل مؤشر شغل.
                             ? Container(
-                                width: Sizes.touchTargetMin,
-                                height: Sizes.touchTargetMin,
+                                width: AvatarEditBadge.defaultSize,
+                                height: AvatarEditBadge.defaultSize,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: context.colors.accentGold,
@@ -827,7 +836,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(Space.u12),
+                                  padding: const EdgeInsets.all(Space.u4),
                                   child: CircularProgressIndicator(
                                     strokeWidth: Sizes.focusBorderWidth,
                                     color: context.colors.onAccentGold,

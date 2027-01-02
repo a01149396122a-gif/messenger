@@ -111,9 +111,23 @@ class VoiceProgressClock {
     final DateTime now = _now();
     if (state == ProcessingState.ready) {
       _readySeen = true;
-      _anchor = real;
-      _anchorAt = now;
-      _shown = real;
+      // الموضع الحقيقي مش دايمًا بيتحرك: `position` بيرجّع آخر
+      // `updatePosition`، وعلى الويب `timeupdate` مش دوري. فلو الحالة فضلت
+      // `ready` والموضع واقف، الاستبدال المباشر بيثبّت الشريط على رقم واحد
+      // للأبد — «الشريط بيقف في النص».
+      // القاعدة: نأخد **الأكبر** من الموضع الحقيقي والساعة المحلية.
+      // الارتكاز بيتحرك بس لما الموضع يتقدّم فعلًا، وإلا الساعة كانت
+      // بتتصفّر كل نبضة وما كانتش بتزوّد حاجة.
+      if (real > _anchor || !playing) {
+        _anchor = real;
+        _anchorAt = now;
+      }
+      if (!playing) {
+        _shown = real;
+        return capped(_shown);
+      }
+      final Duration byClock = _anchor + now.difference(_anchorAt) * speed;
+      _shown = byClock > real ? byClock : real;
       return capped(_shown);
     }
     if (!playing) {

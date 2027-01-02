@@ -969,6 +969,15 @@ abstract final class Sizes {
   /// سُمك حلقة التحميل الدائرية الصغيرة.
   static const double spinnerStroke = 2;
 
+  /// أيقونات أصغر من [iconSm] المستخدمة فعلًا في الشاشات — القيمة زي ما هي
+  /// في مكانها الأصلي (صفر تغيير بصري)، الاسم بس بيوصفها.
+  ///
+  /// سهم «تحويل» صغير جوه قائمة الرسالة (chat_bubble_core): ١٣.
+  static const double iconMicro = 13;
+
+  /// علامة «+» جوه دايرة صغيرة في زر «إنشاء ملصق» (sticker_picker_sheet): ١٧.
+  static const double iconCompact = 17;
+
   /// ارتفاع صف حزمة في شيت الملصقات المطوّل.
   static const double stickerRowHeight = 52;
 
@@ -1333,7 +1342,9 @@ abstract final class Opacities {
   static const double a10 = 0.10;
   static const double a12 = 0.12;
   static const double a14 = 0.14;
+  static const double a15 = 0.15;
   static const double a16 = 0.16;
+  static const double a18 = 0.18;
 
   /// شفافية خلفية الإيموجي المختار في شريط التفاعل.
   static const double a20 = 0.20;
@@ -1346,6 +1357,9 @@ abstract final class Opacities {
   static const double a54 = 0.54;
   static const double a55 = 0.55;
   static const double a60 = 0.60;
+  static const double a70 = 0.70;
+  static const double a75 = 0.75;
+  static const double a78 = 0.78;
   static const double a80 = 0.80;
 }
 
@@ -2326,4 +2340,85 @@ abstract final class CameraMetrics {
   /// عرض كبسولة «صورة / فيديو» — نفس عرض كبسولة وضع لوحة الملصقات
   /// (`StickerPanelMetrics.modePillWidth`)، فالاثنين بيقروا بنفس الشكل.
   static const double modePillWidth = 220;
+}
+
+/// لون أيقونة فوق خلفية ملوّنة (تايل الكاميرا، دائرة اتصال، زر ملصق).
+///
+/// أبيض صريح ثابت في كل الباليتات: المقصود هو أقصى تباين على خلفية ملوّنة،
+/// مش لون واجهة بيتغيّر مع الثيم — عشان كده مش من `AppTheme`.
+abstract final class IconInk {
+  static const Color onColor = Color(0xFFFFFFFF);
+}
+
+/// توكنز تأثيرات `lib/fx`.
+///
+/// دي مش ألوان واجهة: طبقات ضوء بترسم **فوق** أي لون (شعاع لامع على شريط
+/// التقدّم، توهّج على حافة). الباليتة ما بتغطيهاش لأنها بتتغيّر مع الثيم،
+/// والضوء لازم يفضل نفس الضوء.
+abstract final class FxTokens {
+  /// شعاع اللمعان الأبيض اللي بيمشي على شريط التقدّم.
+  static const Color beam = Color(0xFFFFFFFF);
+}
+
+/// مهل عرض على الشاشة: قد إيه حاجة تفضل ظاهرة، وقد إيه نستنى قبل خطوة
+/// عرض تالية. الحركة نفسها (منحنيات ومدد انتقال) في `WaMotion`.
+abstract final class Dwell {
+  /// تأخير قصير بعد قفل لوحة قبل فتح الشاشة اللي بعدها.
+  static const Duration afterSheetClose = Duration(milliseconds: 120);
+
+  /// استنى الـlayout يستقر قبل التمرير (بعد فتح الكيبورد أو قايمة).
+  static const Duration layoutSettle = Duration(milliseconds: 320);
+
+  /// استنى رجوع منتقي الملفات في الويب.
+  static const Duration pickerReturn = Duration(milliseconds: 300);
+
+  /// مدة ظهور تلميح فوق الكومبوزر.
+  static const Duration hint = Duration(seconds: 8);
+
+  /// تجميع إشارات تغيير صف المحادثة قبل قراءته.
+  ///
+  /// كل إشارة كانت بتعمل قراءة `chat_list` لوحدها: قياس ٢ يناير على الويب
+  /// إن شات مفتوح واحد طلّع **١٠ قراءات** لقايمة المحادثة في ٦٫٥ ثانية.
+  static const Duration chatChangeCoalesce = Duration(milliseconds: 400);
+
+  /// مدة ظهور تنبيه الكاميرا.
+  static const Duration notice = Duration(milliseconds: 2500);
+
+  /// مدة ظهور رسالة خطأ إجراء.
+  static const Duration error = Duration(seconds: 6);
+
+  /// نافذة تجميع إشارات `seq` الجاية من الريالتايم: تتجمّع في نداء واحد
+  /// بدل نداء شبكة لكل رسالة.
+  static const Duration signalBatch = Duration(milliseconds: 60);
+
+  /// تأخير الشغل المؤجّل بعد أول فريم في شاشة المحادثة (المثبتة والنجوم
+  /// والأعلام والاشتراكات) عشان ما يزاحمش استعلام الرسايل.
+  static const Duration deferredWork = Duration(milliseconds: 250);
+}
+
+/// مقاسات نص بتتكتب جوه `TextStyle` مبني يدويًا (مش من `AppTypography`).
+///
+/// نفس أرقام `AppTypography.standard()` بالظبط — الاسم بالمقاس عشان السطر
+/// يفضل مقروء، والقيمة تفضل في مكان واحد.
+abstract final class FontSizes {
+  static const double s10 = 10;
+  static const double s12 = 12;
+  static const double s13 = 13;
+  static const double s14 = 14;
+  static const double s16 = 16;
+  static const double s17 = 17;
+}
+
+/// هوامش وحشوة فقاعة الرسالة — من قياس الـAPK.
+///
+/// الوارد ١٩ بداية / ١٢ نهاية، والصادر ١٢ بداية / ١٥ نهاية. الفجوة بين
+/// رسالتين من نفس المرسل ٢.٥، وبين مرسلين مختلفين ٩، والحشوة الداخلية ٤.
+abstract final class BubbleMetrics {
+  static const double incomingStart = 19;
+  static const double outgoingStart = 12;
+  static const double outgoingEnd = 15;
+  static const double incomingEnd = 12;
+  static const double sameSenderGap = 2.5;
+  static const double otherSenderGap = 9;
+  static const double innerPad = 4;
 }

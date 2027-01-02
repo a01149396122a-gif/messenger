@@ -1,17 +1,58 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/media_failure.dart';
 import '../../data/network_status.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/media_storage.dart';
 import '../../data/wall_clock.dart';
 import '../../theme/tokens.dart';
+
+/// الغلاف المشترك لفك صور العرض المحلي (أصل أو ملف) بحجم الرسم × كثافة
+/// الشاشة.
+///
+/// `Image.asset(width:, height:)` بيحدد **مكان الرسم** بس: الصورة بتتفك
+/// بحجمها الأصلي في الرام وبعدين تتصغّر. ملصق ٥١٢×٥١٢ = ~١ ميجا لكل ملصق
+/// ظاهر. `ResizeImage` بتخلّي الفك نفسه على المقاس المطلوب.
+///
+/// `policy: fit` مش `exact`: ملصق مش مربع (٥١٢×٢٥٦) ما يتفعصش مربع قبل
+/// `BoxFit.contain`. على الويب المتصفح هو اللي بيتحكم في الفك.
+ImageProvider decodedProvider(
+  ImageProvider raw, {
+  required double logicalWidth,
+  double? logicalHeight,
+  required double devicePixelRatio,
+}) {
+  if (kIsWeb) return raw;
+  final double h = logicalHeight ?? logicalWidth;
+  return ResizeImage(
+    raw,
+    width: math.max(1, (logicalWidth * devicePixelRatio).round()),
+    height: math.max(1, (h * devicePixelRatio).round()),
+    policy: ResizeImagePolicy.fit,
+  );
+}
+
+/// نفس [decodedProvider] لمسار أصل في الـAPK.
+ImageProvider assetDecoded(
+  String path, {
+  required double logicalWidth,
+  double? logicalHeight,
+  required double devicePixelRatio,
+}) =>
+    decodedProvider(
+      AssetImage(path),
+      logicalWidth: logicalWidth,
+      logicalHeight: logicalHeight,
+      devicePixelRatio: devicePixelRatio,
+    );
 
 /// بُعد فك الترميز بالبكسل الفعلي = المقاس المنطقي المعروض × كثافة الشاشة.
 ///
@@ -128,8 +169,35 @@ class CachedMediaImage extends StatefulWidget {
   @visibleForTesting
   static void debugClearWebUrls() => _CachedMediaImageState.clearWebUrls();
 
+  /// عدد محاولات جلب اللينك الموقّع (الشرح الكامل في الحالة).
+  static const int signedUrlAttempts = _CachedMediaImageState.signedUrlAttempts;
+
+  /// اللينك الموقّع مع محاولة تانية — الواجهة العامة للاختبار.
+  @visibleForTesting
+  static Future<String?> signedUrlWithRetry(
+    Future<String?> Function(String path, String? bucket) call,
+    String path,
+    String? bucket, {
+    int attempts = _CachedMediaImageState.signedUrlAttempts,
+    Duration delay = _CachedMediaImageState.signedUrlRetryDelay,
+  }) =>
+      _CachedMediaImageState.signedUrlWithRetry(
+        call,
+        path,
+        bucket,
+        attempts: attempts,
+        delay: delay,
+      );
+
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
+
+  /// مسح اللينك الموقّع المحفوظ لمسار واحد — «حاول تاني» على الويب.
+  ///
+  /// من غير المسح ده الضغط بيرجع نفس اللينك من كاش الرام، فالمستخدم بيدوس
+  /// وما بيحصلش ولا طلب شبكة (الزرار يبان ميّت).
+  static void forgetWebUrl(String path, String? bucket) =>
+      _CachedMediaImageState.forgetWebUrl(path, bucket);
 }
 
 class _CachedMediaImageState extends State<CachedMediaImage> {
@@ -165,12 +233,22 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     MediaCache.registerMemoryCache(() {
       clearWebUrls();
       clearCorrupt();
+      clearGone();
     });
   }
 
   /// بيمسح كاش اللينكات الموقّعة — مع كاش الميديا ومع تسجيل الخروج
   /// (جهاز مشترك مايفضلش فيه لينكات صور حد تاني).
   static void clearWebUrls() => _webUrls.clear();
+
+  /// مسح اللينك الموقّع المحفوظ لمسار واحد — «حاول تاني» على الويب.
+  ///
+  /// من غير المسح ده الضغط بيرجع نفس اللينك المنتهي من الكاش، فالمستخدم
+  /// بيدوس وما بيحصلش ولا طلب شبكة.
+  static void forgetWebUrl(String path, String? bucket) {
+    _CachedMediaImageState._webUrls
+        .remove(_CachedMediaImageState._webKey(path, bucket));
+  }
 
   /// مسارات اتأكدنا إن نسخة السيرفر منها تالفة.
   ///
@@ -180,14 +258,36 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
 
   static void clearCorrupt() => _corrupt.clear();
 
+  /// مسارات اتأكدنا إنها مش موجودة أو مش مدعومة (400/404/`bad_path`).
+  ///
+  /// مفيش إعادة طلب ليها في الجلسة دي: الرد واحد مش هيتغير، وكل محاولة
+  /// كانت بتعيد نفس الفشل — فالمستخدم يشوف المحاولة بتتكرر من غير فايدة.
+  static final Set<String> _gone = <String>{};
+
+  static void clearGone() => _gone.clear();
+
   /// بيمسح لينك واحد بعينه: لينك رجّع صورة مكسورة لازم ما يفضلش محفوظ
   /// ١٠ دقايق — المحاولة الجاية لازم تجيب لينك جديد.
   void _forgetWebUrl(String path, String? bucket) {
     _webUrls.remove(_webKey(path, bucket));
   }
 
+
+
   static String _webKey(String path, String? bucket) =>
       bucket == null ? path : '$bucket|$path';
+
+  /// عدد محاولات جلب اللينك الموقّع قبل ما نقول للمستخدم «تعذّر التحميل».
+  ///
+  /// العيب اللي الرقم ده بيقفله: أول ما الرسالة تظهر، `signedUrl` بترجع null
+  /// (الجلسة لسه بتترمّم، أو الـRPC لسه في السكة)، و`_load` كانت ترجّع
+  /// مصدر فاضي — وده كان بيترجم فورًا لمربع «صورة مكسورة» ~٤ ثواني قبل
+  /// اللودر والفريم. المستخدم بيشوف «التطبيق فشل» في كل رسالة ميديا.
+  /// المحاولة التانية بتخلي الحالة «بيحمّل» (لودر) لحد ما يبقى فيه فشل
+  /// حقيقي.
+  static const int signedUrlAttempts = 2;
+  static const Duration signedUrlRetryDelay =
+      Duration(milliseconds: 400); // design-lint: ok (مهلة شبكة، مش حركة)
 
   Future<String?> _webUrl(String path, String? bucket) async {
     _registerClearOnce();
@@ -196,7 +296,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     if (cached != null && !cached.expired) {
       return cached.url;
     }
-    final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
+    final String? url = await signedUrlWithRetry(_signedUrl, path, bucket);
+    if (url == null) {
+      // **السبب مش بيضيع.** `signedUrl` بترجّع null، والتصنيف في الفقاعة
+      // بيقرا `lastFailureFor(path)` — من غير التسجيل ده كان 401
+      // `not_signed_in` بيتقرا «مجهول» فالمستخدم يفضل في شات بجلسة ميتة.
+      MediaCache.instance.recordFailure(
+        path,
+        MediaService.instance.lastSignedUrlFailure ?? 'signed_url_unavailable',
+      );
+    } else {
+      MediaCache.instance.clearFailure(path);
+    }
     if (url != null) {
       // سقف قبل الإضافة: أقدم مدخل بيمشي الأول.
       while (_webUrls.length >= maxCachedWebUrls) {
@@ -213,17 +324,80 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     return url;
   }
 
+  /// اللينك الموقّع مع محاولة تانية قبل الاستسلام.
+  ///
+  /// مفصولة عن النداء نفسه عشان الاختبار يثبت السلوك (محاولة أولى فاضية ←
+  /// محاولة تانية) من غير شبكة ولا متصفح.
+  @visibleForTesting
+  static Future<String?> signedUrlWithRetry(
+    Future<String?> Function(String path, String? bucket) call,
+    String path,
+    String? bucket, {
+    int attempts = signedUrlAttempts,
+    Duration delay = signedUrlRetryDelay,
+  }) async {
+    String? url;
+    for (var attempt = 1; attempt <= attempts; attempt++) {
+      url = await call(path, bucket);
+      if (url != null && url.isNotEmpty) return url;
+      // **فشل جلسة (401 `not_signed_in`) مالوش محاولة تانية.** المحاولة
+      // التانية بعد ٤٠٠ مللي بترجع نفس الـ401 (التوكن هو هو)، فبتضاعف
+      // الطلبات الفاشلة على باقة المستخدم من غير أي فرصة نجاح. الحل مش
+      // إعادة المحاولة، الحل خروج نظيف — والطبقة اللي فوق بتعمله.
+      final String? failure = MediaService.instance.lastSignedUrlFailure;
+      if (failure != null && failure.contains('401')) return null;
+      if (attempt < attempts) await Future<void>.delayed(delay);
+    }
+    return url;
+  }
+
+  /// نداء اللينك الموقّع. `@visibleForTesting` عشان الاختبار يقدر يحقن
+  /// فشل أول محاولة ونجاح التانية من غير شبكة ولا جلسة.
+  @visibleForTesting
+  static Future<String?> Function(String path, String? bucket)? debugSignedUrl;
+
+  Future<String?> _signedUrl(String path, String? bucket) {
+    final override = debugSignedUrl;
+    if (override != null) return override(path, bucket);
+    return MediaService.instance.signedUrl(path, bucketId: bucket);
+  }
+
   // Stickers are part of the existing sticker picker, not message attachments.
   /// آخر صورة اترسمت: بتفضل على الشاشة لحد ما البديل يجهز، بدل ما
   /// تتشال وتتحمّل من الأول مع كل إعادة تحميل.
   Object? _shown;
 
+  /// تحميلات شغّالة لنفس المسار: أي طلب تاني في نفس اللحظة بيستنى نفسه.
+  ///
+  /// من غيرها «حاول تاني» كان بيعمل ٤ طلبات لدوسة واحدة: المربع اليدوي
+  /// بيتشال فيتبني ويدجت جديد ويبدأ تحميل، والفشل بيرجّعه فيبدأ تحميل
+  /// تاني — والاتنين بيطلّعوا نفس اللينك الموقّع في نفس اللحظة.
+  static final Map<String, Future<({Object? source, bool fromNetwork})>>
+      _inFlightLoads = <String, Future<({Object? source, bool fromNetwork})>>{};
+
   Future<({Object? source, bool fromNetwork})> _load({
+    bool manual = false,
+  }) {
+    final String key = '${widget.bucket}|${widget.path}|$manual';
+    final Future<({Object? source, bool fromNetwork})>? running =
+        _inFlightLoads[key];
+    if (running != null) return running;
+    final Future<({Object? source, bool fromNetwork})> future =
+        _loadOnce(manual: manual);
+    _inFlightLoads[key] = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightLoads[key], future)) _inFlightLoads.remove(key);
+    });
+  }
+
+  Future<({Object? source, bool fromNetwork})> _loadOnce({
     bool manual = false,
   }) async {
     CachedMediaImage.debugLoads++;
     final path = widget.path;
     final bucket = widget.bucket;
+    // مسار معروف إنه مش موجود: بلاسهولدر من غير أي طلب شبكة.
+    if (_gone.contains(_webKey(path, bucket))) throw const _MediaGone();
     final cache = MediaCache.instance;
     if (!manual && !widget.alwaysLoad) {
       if (!kIsWeb) {
@@ -267,6 +441,8 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _future = _load();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online || !_loadFailed || !mounted) return;
+      // ملف مش موجود مش هيرجع برجوع الشبكة — مفيش داعي نعيد الطلب.
+      if (_gone.contains(_webKey(widget.path, widget.bucket))) return;
       _reload();
     });
   }
@@ -357,6 +533,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             )),
           );
         }
+        if (snapshot.error is _MediaGone) return _failed(context);
         final loaded = snapshot.data?.source;
         if (loaded != null) {
           _shown = loaded;
@@ -400,12 +577,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     // `errorBuilder` اللي بيوصّل `onError` للفقاعة. قبل كده كان بيرجّع
     // `errorWidget` وبس، فالصورة تبان مكسورة والتك يفضل ✓ نجاح لأن
     // الشات عمره ما عرف إن العرض فشل.
-    Widget broken(BuildContext context, Object error, StackTrace? stack) {
+    Widget broken(
+      BuildContext context,
+      Object error,
+      StackTrace? stack, {
+      String? reason,
+    }) {
       final builder = widget.errorBuilder;
       if (builder != null) {
-        final String? reason =
-            MediaCache.instance.lastFailureFor(widget.path);
-        return builder(context, reason);
+        return builder(
+          context,
+          reason ?? MediaCache.instance.lastFailureFor(widget.path),
+        );
       }
       return widget.errorWidget ??
           SizedBox(
@@ -468,7 +651,19 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               // لينك مكسور ما يفضلش في الكاش: الدوس على «جرّب تاني»
               // كان بيرجّع نفس اللينك الميت.
               _forgetWebUrl(widget.path, widget.bucket);
-              return broken(context, error, stack);
+              // على الويب الصورة بتيجي بـ`Image.network`، فالصورة التالفة
+              // بتفشل هنا مش في مسار الملف. `NetworkImageLoadException`
+              // معناها الطلب نفسه فشل (شبكة/كود حالة) — أي خطأ تاني معناه
+              // البايتات وصلت والفك هو اللي وقع = الملف تلف. من غير التفرقة
+              // دي الفقاعة كانت بتقول «مش قادر أحمّل الملف» + «حاول تاني»
+              // على ملف مش هيتحمّل أبدًا (اتأكد على الويب ٢ يناير).
+              final bool bytesArrived = error is! NetworkImageLoadException;
+              return broken(
+                context,
+                error,
+                stack,
+                reason: bytesArrived ? 'corrupt' : null,
+              );
             })
         : Image(
             image: _decodedFile(context, source as File),
@@ -486,6 +681,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               // «جرّب تاني» ينزّله من جديد، لكن لو رجع تالف تاني
               // الحلقة بتقف والفقاعة بتفضل مكسورة برسالة.
               final String key = _webKey(widget.path, widget.bucket);
+              // بايتات وصلت وفكّها فشل = الملف نفسه تالف. إعادة المحاولة
+              // بتنزّل نفس التالف، فمفيش «حاول تاني» بعد المحاولة الواحدة
+              // دي: الفقاعة بتقول «الملف تلف» وخلاص. (السبب مش بيتسجّل في
+              // الكاش عن قصد: `evict` بيمسح الأسباب، والتصنيف هنا مضمون.)
               if (_corrupt.add(key)) {
                 unawaited(
                   MediaCache.instance
@@ -498,7 +697,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                   _reload();
                 }
               }
-              return broken(context, error, stack);
+              return broken(context, error, stack, reason: 'corrupt');
             },
           );
     if (widget.onTap == null) return image;
@@ -514,19 +713,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     _loadFailed = true;
     final reason = MediaCache.instance.lastFailureFor(widget.path);
     debugPrint('media image failed: ${widget.path} -> ${reason ?? 'unknown'}');
+    // المسار مش موجود/مش مدعوم: بلاسهولدر ثابت من غير «جرّب تاني».
+    // أي نوع تاني (شبكة/مجهول) بيتعاد عليه لما الشبكة ترجع.
+    final MediaFailureKind kind = classifyMediaFailure(reason);
+    final bool retryable = mediaFailureRetryable(kind);
+    if (!retryable) _gone.add(_webKey(widget.path, widget.bucket));
     final builder = widget.errorBuilder;
+    final Widget body;
     if (builder != null) {
       // الشاشة مسؤولة عن الشكل، وإحنا بنضمن إن الدوس يعيد المحاولة.
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _reload(manual: true),
-        child: builder(context, reason),
-      );
-    }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _reload(manual: true),
-      child: Stack(
+      body = builder(context, reason);
+    } else {
+      body = Stack(
         alignment: Alignment.center,
         children: <Widget>[
           widget.errorWidget ??
@@ -542,7 +740,9 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                'تعذّر التحميل — جرّب تاني',
+                retryable
+                    ? 'تعذّر التحميل — جرّب تاني'
+                    : mediaFailureLabel(kind),
                 textAlign: TextAlign.center,
                 style: context.typography.caption
                     .copyWith(color: context.colors.textSecondary),
@@ -550,7 +750,13 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             ),
           ),
         ],
-      ),
+      );
+    }
+    if (!retryable) return body;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _reload(manual: true),
+      child: body,
     );
   }
 
@@ -604,4 +810,9 @@ class _CountedFileImage extends FileImage {
 
 class _DownloadOnTap implements Exception {
   const _DownloadOnTap();
+}
+
+/// مسار معروف إنه مش موجود/مش مدعوم: بنعرض الفشل من غير طلب شبكة.
+class _MediaGone implements Exception {
+  const _MediaGone();
 }

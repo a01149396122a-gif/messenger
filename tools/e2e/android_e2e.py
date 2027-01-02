@@ -34,6 +34,7 @@ os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "log.txt"), "a", buffering=1)
 N = 0
 FAILS = []
+INCONCLUSIVE = []
 
 
 def log(*a):
@@ -51,10 +52,55 @@ def ok(where):
     log(f"RESULT PASS [{where}]")
 
 
+def inconclusive(where, why):
+    """نتيجة مش مبنية على شجرة UI موجودة — مش FAIL ومش PASS.
+
+    ليه: رن 52949757065 طبع «الكتابة ولا التسجيل ولا الملصق وصلوا» بعد ما
+    المحاكي اختفى (`error: device 'emulator-5554' not found`) و`uiautomator
+    dump failed` ٥ مرات. النتيجة دي بتخلّي حد يصلّح حاجة مش موجودة، وده أسوأ
+    من الفشل نفسه. أي نتيجة من غير شجرة = INCONCLUSIVE.
+    """
+    INCONCLUSIVE.append((where, why))
+    log(f"RESULT INCONCLUSIVE [{where}] {why}")
+
+
+def device_alive():
+    """الجهاز لسه موجود ومتصل؟ `adb get-state` بيرجّع `device`."""
+    r = adb("get-state", timeout=20)
+    return "device" in (r.stdout or "")
+
+
+def ui_or_inconclusive(tag="ui"):
+    """شجرة الـUI أو None — وبيسجل INCONCLUSIVE لو السبب فقدان الجهاز."""
+    path = ui(tag)
+    if path is None and not device_alive():
+        log("WARN الجهاز مش موجود — القياس ملوش معنى")
+    return path
+
+
 # ---------- adb ----------
+# **سيريال افتراضي لكل نداء.** مع محاكيين شغالين (mode=tick/call) أي أمر `adb`
+# من غير `-s` بيرجع `error: more than one device/emulator`، فـ`get-state`
+# بترجع فاضية و`device_alive()` تقول مفيش جهاز — والسيناريو يطلع
+# «INCONCLUSIVE: مفيش جهاز متصل» وهو متصل وشغال. الرن 53244602161 وقع كده
+# بعد ما الاتنين أقلعوا و`adb devices` كانت بتشوفهم.
+DEVICE = (os.environ.get("E2E_DEVICE") or os.environ.get("DEV_A") or "").strip()
+_BARE = ("devices", "start-server", "kill-server")
+
+
 def adb(*args, timeout=180):
+    cmd = ["adb"]
+    # **`ANDROID_SERIAL` بيغلب.** السيناريو بيبدّل الجهاز بـ`dev(serial)` اللي
+    # بيحط `ANDROID_SERIAL` في البيئة، و`adb` بيحترمه لوحده. لو حطينا `-s`
+    # كمان، كل الأوامر تروح على جهاز واحد مهما بدّلت — ده اللي حصل في
+    # 53249040812: تسجيل B اتنفّذ على A، وبعدين A لقى نفسه داخل بحساب B
+    # («ده اسمك انت») والسيناريو وقف.
+    if (not os.environ.get("ANDROID_SERIAL") and DEVICE
+            and (not args or args[0] not in _BARE)):
+        cmd += ["-s", DEVICE]
+    cmd += list(args)
     try:
-        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         log("WARN adb timeout", args)
         return subprocess.CompletedProcess(args, 1, "", "timeout")
@@ -115,6 +161,11 @@ def nodes(path):
                 "y": (y1 + y2) // 2,
                 "y1": y1,
                 "x1": x1,
+                "x2": x2,
+                "y2": y2,
+                "clickable": (n.get("clickable") or "") == "true",
+                "focused": (n.get("focused") or "") == "true",
+                "area": max(0, x2 - x1) * max(0, y2 - y1),
             }
         )
     return out
@@ -125,10 +176,19 @@ def find(ns, needle):
 
     "دخول" is a substring of "الدخول بجوجل", and picking the Google button by
     substring is how the sign-in flow ended up on a Google Accounts page.
+
+    وبين أكتر من عنصر بنفس الاسم بنختار **الزرار الحقيقي**: الأولوية
+    للعناصر القابلة للدوس، وبعدها الأكبر مساحة. شاشة الدخول فيها تاب
+    «إنشاء حساب» / «دخول» فوق وزرار «إنشاء حساب» / «دخول» تحت بنفس
+    الاسم بالحرف، و«أول تطابق» كان بيختار التاب — فالدوسة كانت بتبدّل
+    التاب بدل ما تبعت الفورم (رن 52782103919: التاب [118,568][530,694]
+    اتاختار بدل الزرار [108,1817][972,1943]).
     """
-    for n in ns:
-        if n["t"] == needle or n["d"] == needle:
-            return n
+    exact = [n for n in ns if n["t"] == needle or n["d"] == needle]
+    if exact:
+        clickable = [n for n in exact if n.get("clickable")]
+        pool = clickable or exact
+        return sorted(pool, key=lambda n: -n.get("area", 0))[0]
     for n in ns:
         if needle in n["t"] or needle in n["d"]:
             return n
@@ -165,12 +225,45 @@ def tap(needle, timeout=25, label=""):
         if n:
             shell(f"input tap {n['x']} {n['y']}")
             log(f'TAP "{needle}" @ {n["x"]},{n["y"]}')
+            global _kb_open
+            _kb_open = False
             time.sleep(1.5)
             return True
         time.sleep(1.5)
     log(f'FAIL TAP "{needle}" not on screen: {summary(nodes(ui("tapfail")))}')
     screencap("tapfail-" + (label or re.sub(r"\W+", "_", needle)[:20]))
     return False
+
+
+def wait_chat_open(timeout=30, tag="atchat"):
+    """واقفين جوه محادثة؟
+
+    الهارنس كان بيدوّر على «اكتب رسالة» — وهو نص الـhint القديم للكومبوزر.
+    الشجرة الحالية بتعرض «خيارات المحادثة» و«تسجيل صوتي» و«مرفقات»،
+    والـhint مش موجود خالص (رن 52820636348: المحادثة فتحت فعلًا بعد الدوس
+    على «ابدأ المحادثة» والدالة قالت مش فاتحة).
+    """
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui(tag))
+        for want in ("اكتب رسالة", "خيارات المحادثة", "تسجيل صوتي", "مرفقات"):
+            if find(ns, want) is not None:
+                return True
+        time.sleep(1.5)
+    return False
+
+
+def tap_start_chat(timeout=10, label="open"):
+    """زر بدء المحادثة بعد اختيار الشخص.
+
+    الاسم في التطبيق **«ابدأ المحادثة»** (21-newchat-typed.xml في رن
+    52810242270)، والهارنس كان بيدوّر على «افتح» — فالسيناريو كان بيقول
+    «مش لاقي الزرار» والمحادثة كانت جاهزة للفتح. «افتح» سايبة كاحتياط
+    لو الاسم رجع لشكله القديم.
+    """
+    if tap("ابدأ المحادثة", timeout=timeout, label=label):
+        return True
+    return tap("افتح", timeout=5, label=label)
 
 
 def tap_xy(x, y, why=""):
@@ -180,8 +273,46 @@ def tap_xy(x, y, why=""):
 
 
 def type_text(s):
-    shell("input text " + shlex.quote(s))
+    """كتابة نص في الحقل اللي عليه الفوكس — **حرف حرف**.
+
+    تاريخ المحاولات (كلها موثّقة برن):
+    - `input text 'tick e2e 123'` مرة واحدة: `input` بياخد أول كلمة بس.
+    - `%s` مكان المسافة: الحقل فضل فاضي (رن 52830748545).
+    - كلمة كلمة + KEYCODE_SPACE: **أول حرف بس اللي بيوصل**. رن 52838794663:
+      المطلوب `tick e2e 1798665338`، والحقل فيه `t` في المحاولة الأولى وفاضي
+      في التانيتين (الأدلة: 62-composer-typed0.xml فيه text="t"،
+      65/68-composer-typed1/2.xml فيهم text="").
+    - الحل: حرف حرف بفاصل صغير. الحرف الواحد هو الحالة الوحيدة المثبتة إنها
+      بتوصل، فبنبني عليها بدل ما نفترض إن الدفعة بتوصل.
+    """
+    global _kb_open
+    for ch in s:
+        if ch == " ":
+            shell("input keyevent KEYCODE_SPACE")
+        else:
+            shell("input text " + shlex.quote(ch))
+        time.sleep(0.12)
+    _kb_open = True
     time.sleep(0.6)
+
+
+def type_and_verify(s, tries=3, tag="type"):
+    """بيكتب ويتأكد إن النص ظهر فعلًا قبل ما نكمل.
+
+    الكتابة من غير تحقق بتخلي الفحص يكمل على حقل فاضي أو نص ناقص، والفشل
+    بيظهر بعدين في مكان تاني خالص.
+    """
+    for i in range(tries):
+        type_text(s)
+        time.sleep(1.5)
+        if wait_for(s, timeout=6, tag="%s-typed%d" % (tag, i)):
+            return True
+        log("type_and_verify: النص مش ظاهر (محاولة %d)" % (i + 1))
+        clear_field()
+        # إعادة الفوكس بعد المسح: ٦٠ DEL ممكن تقفل الكيبورد، والكتابة بعدها
+        # بتروح في الهوا (رن 52838794663: محاولتين كتبوا صفر حرف).
+        tap("composer", timeout=5, label="refocus")
+    return False
 
 
 def clear_field():
@@ -221,6 +352,31 @@ def fill(index, value, fields=None):
     return True
 
 
+def enter_new_chat_user(user, tag="newchat"):
+    """يكتب اسم المستخدم في شيت «إضافة شخص» وبيتأكد إن النص وصل.
+
+    الحقل مش دايماً بيظهر كـ`EditText`، و`input text` بيتوه لو الكيبورد
+    لسه ما اتصلش أو لو حوار نظام («مش دلوقتي») سرق الفوكس. الكتابة كانت
+    بتنجح في رن وتفشل في التاني (52810242270 نجحت، 52813836239 فشلت).
+
+    فبنعيد المحاولة لحد ٤ مرات، وبنقرا الشجرة قبل كل محاولة، وبنقفل حوارات
+    النظام الأول، وبنستنى الفوكس. الحكم: النص ظهر في الشجرة ولا لأ.
+    """
+    for attempt in range(4):
+        dismiss_system_dialogs()
+        f = edit_fields("%s-%d" % (tag, attempt))
+        target = next((n for n in f if n.get("focused")), None)
+        if target is None and f:
+            tap_xy(f[0]["x"], f[0]["y"], "%s-field%d" % (tag, attempt))
+            time.sleep(1.2)
+        time.sleep(1.5)
+        type_text(user)
+        time.sleep(2.0)
+        if wait_for(user, timeout=6, tag="%s-typed%d" % (tag, attempt)):
+            return
+        log("enter_new_chat_user: النص مش ظاهر (محاولة %d)" % (attempt + 1))
+
+
 def fill_all(values, tag=""):
     """Fill the visible EditTexts in order, re-reading the tree before each tap.
 
@@ -248,19 +404,71 @@ def fill_all(values, tag=""):
 
 
 def kb_shown():
+    """الكيبورد ظاهر فعلًا؟
+
+    `mInputShown` بيتأخر عن الأنيميشن وبيفضل true بعد ما الكيبورد يقفل،
+    فـhide_kb كان بيبعت BACK والتطبيق مش محتاجه → الهوم → relaunch
+    بفورم فاضي (رن 52782103919). `mImeWindowVis` بيتحدّث مع نافذة الـIME
+    نفسها: البت 0x1 = ظاهرة.
+    """
     out = shell("dumpsys input_method").stdout or ""
+    m = re.search(r"mImeWindowVis=0x([0-9a-fA-F]+)", out)
+    if m:
+        return bool(int(m.group(1), 16) & 0x1)
     return ("mInputShown=true" in out) or ("mIsInputViewShown=true" in out)
 
 
-def hide_kb():
-    """Close the keyboard only when it is actually open.
+APP_ID = "com.abdullah.messenger"
 
-    A blind BACK press pops the screen when no keyboard is up, which is how a
-    fill step can land on the previous activity.
+
+def foreground_package():
+    """اسم الباكدج اللي في المقدمة دلوقتي (أو None)."""
+    out = shell("dumpsys activity activities").stdout or ""
+    for line in out.splitlines():
+        if "mResumedActivity" in line or "topResumedActivity" in line:
+            m = re.search(r"([a-zA-Z0-9_.]+)/[a-zA-Z0-9_.]+", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def relaunch_app():
+    """يرجّع التطبيق للمقدمة بعد ما اتحرك بره."""
+    shell("monkey -p %s -c android.intent.category.LAUNCHER 1" % APP_ID)
+    time.sleep(3.0)
+
+
+_kb_open = False
+
+
+def hide_kb():
+    """يقفل الكيبورد من غير ما يقفل التطبيق.
+
+    `mInputShown` في `dumpsys input_method` بيفضل true بعد ما الكيبورد يقفل
+    فعليًا (بيتأخر عن الأنيميشن). فـBACK كان بيوصل والتطبيق مش محتاجه،
+    وبيتفسّر كـ«اخرج» → الشاشة الرئيسية. ده اللي حصل في رن 52716104482:
+    الحقول اتملّت، وبعدين التطبيق راح للهوم والتست ما لقاش زرار «دخول».
+
+    فبعد كل BACK بنتأكد مين في المقدمة، ولو التطبيق مش هو، بنرجّعه.
     """
-    if kb_shown():
-        shell("input keyevent 4")
-        time.sleep(1.0)
+    # كل الاعتماد على `dumpsys` فشل: `mInputShown` و`mImeWindowVis` الاتنين
+    # بيفضلوا true بعد ما الكيبورد يقفل، فـBACK بيروح للتطبيق → الهوم →
+    # relaunch بفورم فاضي. حصل تلات مرات (52782103919 · 52786115215 ·
+    # 52790044600) واللوج ساعتها: «hide_kb: التطبيق اتحرك بره
+    # (nexuslauncher)» بعد الملء مباشرة.
+    #
+    # فبنتبع الحالة بنفسنا: الكيبورد مفتوح بس بعد كتابة فعلية. أي
+    # hide_kb من غير كتابة قبلها مش بتبعت حاجة.
+    global _kb_open
+    if not _kb_open:
+        return
+    shell("input keyevent 4")
+    _kb_open = False
+    time.sleep(1.0)
+    fg = foreground_package()
+    if fg != APP_ID:
+        log("hide_kb: التطبيق اتحرك بره (%s) — برجّعه" % fg)
+        relaunch_app()
 
 
 def back():
@@ -268,10 +476,43 @@ def back():
     time.sleep(1.5)
 
 
+def ensure_ime():
+    """يتأكد إن فيه كيبورد مفعّل قبل أي كتابة.
+
+    `input text` بيدخل الحروف عن طريق الـIME. على محاكي CI نضيف، ممكن
+    `default_input_method` يبقى `null` — وساعتها `input text` مش بتكتب
+    حرف واحد مهما كانت الصيغة، والحقل يفضل `text=""` وهو focused.
+    ده بيفسّر فشل الكتابة في 52827996396 و52830748545 من غير أي علاقة
+    بكود التطبيق.
+    """
+    cur = (shell("settings get secure default_input_method").stdout or "").strip()
+    log("IME current:", cur or "(فاضي)")
+    if cur and cur != "null":
+        return True
+    listing = (shell("ime list -a -s").stdout or "").strip().split()
+    if not listing:
+        log("IME: مفيش كيبورد متسجل خالص")
+        return False
+    # LatinIME الأول: هو اللي بيدعم `input text` على كل الصور تقريبًا. أي
+    # IME تاني (زي voice أو clipboard) ممكن يتسجل وميكتبش حرف.
+    ime = next((i for i in listing if "inputmethod.latin" in i), listing[0])
+    shell(f"ime enable {ime}")
+    shell(f"ime set {ime}")
+    time.sleep(1.5)
+    now = (shell("settings get secure default_input_method").stdout or "").strip()
+    log("IME after set:", now or "(فاضي)", "->", ime)
+    return bool(now and now != "null")
+
+
 def launch():
+    ensure_ime()
     shell(f"am force-stop {PKG}")
     shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(6)
+    # أول تشغيل بيسأل عن إذن الإشعارات، والحوار بيغطّي شاشة الدخول. لو ما
+    # اتقفلش، البحث عن «الإيميل» بيفشل والسيناريو يقول «شاشة الدخول مش ظاهرة»
+    # وهو مش عيب تطبيق. الرن 53245877246: الجهاز B عدّى وA وقف على الحوار.
+    dismiss_system_dialogs()
 
 
 def dismiss_system_dialogs():
@@ -296,11 +537,16 @@ def composer_field():
 
 
 def tap_send():
+    """زر الإرسال/المايك في RTL على **الشمال**، مش اليمين.
+
+    كان بيدوس على `w - 60` — وفي RTL ده مكان زر الملصقات، فبدل ما يبعت
+    الرسالة كان بيفتح لوحة الملصقات (رن 52824921043: الشاشة الأخيرة كلها
+    «ملصق ١ من ١٦٠»).
+    """
     f = composer_field()
-    w, _ = screen_size()
     if not f:
         return False
-    tap_xy(w - 60, f["y"], "send")
+    tap_xy(60, f["y"], "send")
     time.sleep(1.5)
     return True
 
@@ -315,9 +561,29 @@ def tap_attach():
 
 
 def tap_fab():
+    """زر «محادثة جديدة» في القايمة.
+
+    في RTL الزر على **الشمال**، والاختيار الهندسي القديم كان بياخد يمين
+    الشاشة فوقع على تاب «الدردشات» (رن 52797863858) — الشيت مكانش بيفتح
+    والسيناريو قال «A could not open chat with B».
+    """
     ns = nodes(ui("fab"))
     w, h = screen_size()
-    cands = [n for n in ns if n["x"] > w * 0.65 and n["y"] > h * 0.65]
+    named = [
+        n
+        for n in ns
+        if (n["t"] == "محادثة جديدة" or n["d"] == "محادثة جديدة")
+        and n["y"] > h * 0.65
+    ]
+    if named:
+        n = sorted(named, key=lambda c: -c["y"])[0]
+        tap_xy(n["x"], n["y"], "fab")
+        return True
+    cands = [
+        n
+        for n in ns
+        if n["y"] > h * 0.65 and (n["x"] < w * 0.35 or n["x"] > w * 0.65)
+    ]
     if not cands:
         return False
     n = sorted(cands, key=lambda c: -c["y"])[0]
@@ -1042,7 +1308,21 @@ def make_media():
 
 
 def at_chat_list():
-    return find(nodes(ui("cl")), "دوّر على محادثة") is not None
+    """واقفين على قايمة المحادثات؟
+
+    «دوّر على محادثة» كان نص حقل البحث. اتغيّر: الشريط بقى Button بـ
+    content-desc «ابحث» (39-invite.xml في رن 52793375581). الدالة القديمة
+    كانت بترجّع False والتطبيق واقف على القايمة فعلًا — فالسيناريو بيقول
+    «التسجيل ماوصلش للقائمة» وهو وصل، والحساب اتعمل.
+
+    بنعرفها من زرار «محادثة جديدة» (FAB القايمة) ومن تاب «الدردشات»،
+    والاحتياط القديم سايبه.
+    """
+    ns = nodes(ui("cl"))
+    return (
+        find(ns, "محادثة جديدة") is not None
+        or find(ns, "دوّر على محادثة") is not None
+    )
 
 
 def redeem_invite():
@@ -1064,7 +1344,55 @@ def redeem_invite():
     return at_chat_list()
 
 
+def complete_profile_setup(username, invite, tag):
+    """يخلّص شاشة «بروفايلك» اللي بتطلع بعد التسجيل قبل القائمة.
+
+    التسجيل بيعمل صف بروفايل بـ`onboarded = false` (`tg_handle_new_user` في
+    `supabase/000a_schema.sql`)، و`app.dart` بيفتح الشاشة دي لحد ما المستخدم
+    يختار اسم مستخدم — من غير الخطوة دي السيناريو بيفضل واقف عليها ومش
+    بيوصل للقائمة.
+
+    بترجّع: `None` لو الشاشة مش موجودة (الحساب مش جديد)، `True` لو
+    اتخلّصت، و`False` لو موجودة وفشلت.
+    """
+    if not wait_for("يلا نبدأ", timeout=8, tag=tag + "-profile"):
+        return None
+    screencap(tag + "-profile-setup")
+    f = edit_fields(tag + "-profile")
+    if len(f) < 2:
+        fail(tag, "حقول شاشة البروفايل %d — المفروض ٣" % len(f))
+        return False
+    tap_xy(f[0]["x"], f[0]["y"], tag + "-profile-username")
+    clear_field()
+    type_text(username)
+    if invite:
+        hide_kb()
+        time.sleep(0.6)
+        f = edit_fields_wait(tag + "-profile", tries=3)
+        if len(f) < 2:
+            fail(tag, "حقل كود الدعوة مش موجود في شاشة البروفايل")
+            return False
+        tap_xy(f[1]["x"], f[1]["y"], tag + "-profile-invite")
+        clear_field()
+        type_text(invite)
+    hide_kb()
+    time.sleep(0.6)
+    if not tap("يلا نبدأ", timeout=10, label=tag + "-profile-save"):
+        return False
+    time.sleep(8)
+    screencap(tag + "-after-profile")
+    dismiss_system_dialogs()
+    return True
+
+
 def login_or_signup(email, password, username, name, tag):
+    # **الجلسة ممكن تكون محفوظة أصلًا.** على الصورة دي التطبيق طلع على الشات
+    # ليست مش شاشة الدخول (الرن 53247453364: الجهاز A كان داخل خلاص وطالع
+    # فيه «الرسائل المحفوظة» و«E2E Android»)، والسيناريو يقول «شاشة الدخول
+    # مش ظاهرة» وهو مش عيب — هو داخل. الدخول مش هدف في نفسه.
+    if at_chat_list():
+        ok(tag + "-already")
+        return True
     if not wait_for("الإيميل", timeout=25, tag=tag + "-signin"):
         fail(tag, "شاشة الدخول مش ظاهرة")
         return False
@@ -1090,18 +1418,44 @@ def login_or_signup(email, password, username, name, tag):
     time.sleep(2)
     f = edit_fields()
     log("signup fields:", len(f))
-    if len(f) < 4:
-        fail(tag, f"حقول التسجيل {len(f)} مش 4")
+    # فورم التسجيل في التطبيق ٥ حقول: اسمك، اسم المستخدم، الإيميل، كلمة السر،
+    # وتأكيدها (`sign_in_screen.dart` — حقل «أكد كلمة السر» بيتحقق منه الفورم،
+    # وفاضي معناه «أكد كلمة السر» والزرار مش بيكمّل). السيناريو كان بيملّي ٤
+    # بس، فالتسجيل كان بيقف على الفاليديشن من غير ما يبعت أي طلب.
+    values = [name, username, email, password]
+    if len(f) >= 5:
+        values.append(password)
+    elif len(f) < 4:
+        fail(tag, f"حقول التسجيل {len(f)} — أقل من ٤")
         screencap(tag + "-signup-fields")
         return False
-    if not fill_all([name, username, email, password], tag + "-signup"):
+    if not fill_all(values, tag + "-signup"):
         fail(tag, "ملء حقول التسجيل فشل")
         return False
     screencap(tag + "-signup-filled")
+    # الكيبورد لازم يقفل قبل الدوس: بعد ملء ٥ حقول الكيبورد مفتوح وبيغطي
+    # زرار «إنشاء حساب»، والـtap بيروح على الكيبورد مش على الزرار —
+    # فيبان إن الزرار ميّت والتسجيل بايظ، وهو مش بايظ.
+    # (مسار الدخول فوق كان بيعمل hide_kb؛ مسار التسجيل كان ناسيه.)
+    # `fill_all` قفلت الكيبورد في آخرها؛ أي hide_kb زيادة هنا بتبعت BACK
+    # على تطبيق مش محتاجه وترجّعه للهوم. بنتحقق بس إن الفورم لسه متملّي.
+    if not any(n["t"] == email for n in nodes(ui(tag + "-precreate"))):
+        fail(tag, "الفورم فضي قبل الدوس على «إنشاء حساب»")
+        screencap(tag + "-empty-form")
+        return False
     tap("إنشاء حساب", timeout=10, label=tag + "-create")
     time.sleep(10)
     screencap(tag + "-after-signup")
     dismiss_system_dialogs()
+    # الحساب الجديد بيوصل شاشة «بروفايلك» الأول (onboarded = false)، مش
+    # القائمة. لازم تتخلّص قبل redeem_invite: الشاشة دي فيها حقل
+    # «كود الدعوة» كمان، فـredeem_invite لو سبقها بيكتب الكود في حقل اسم
+    # المستخدم.
+    profile = complete_profile_setup(username, INVITE, tag)
+    if profile is False:
+        fail(tag, "شاشة البروفايل ما اتخلّصتش: "
+             + summary(nodes(ui(tag + "-stuck"))))
+        return False
     if redeem_invite():
         return True
     if at_chat_list():
@@ -1147,14 +1501,16 @@ def sc2_messages():
         if not tap_fab():
             fail(where, "زر المحادثة الجديدة مش موجود")
             return
-        tap("محادثة جديدة", timeout=12, label="newchat")
+        # «محادثة جديدة» هو **عنوان** الشيت مش زرار (View مش clickable)،
+        # فالخيار اللي بيفتح البحث هو «محادثة جديدة / باسم المستخدم».
+        tap("باسم المستخدم", timeout=12, label="newchat")
         if not wait_for("اسم المستخدم", timeout=15):
             fail(where, "شيت المحادثة الجديدة مش فتح")
             return
-        fill(0, PEER_USER)
-        hide_kb()
-        tap("افتح", timeout=10, label="open")
-        if not wait_for("اكتب رسالة", timeout=25):
+        enter_new_chat_user(PEER_USER)
+        # من غير hide_kb: الزر فوق الكيبورد، وBACK بيخلي نتيجة البحث تختفي.
+        tap_start_chat(label="open")
+        if not wait_chat_open(timeout=25):
             fail(where, "المحادثة مش فتحت")
             return
         screencap("chat-open")
@@ -1190,7 +1546,7 @@ def sc2_messages():
         hide_kb()
         screencap("group-filled")
         tap("أنشئ", timeout=10, label="creategroup")
-        if not wait_for("اكتب رسالة", timeout=25):
+        if not wait_chat_open(timeout=25):
             fail(where, "الجروب مش فتح")
             return
         screencap("group-open")
@@ -1456,6 +1812,117 @@ def stop_record(p):
         log("ffmpeg rc", r.returncode, (r.stderr or "")[-300:])
 
 
+def voice_times(tag):
+    """أوقات فقاعات الصوت الظاهرة على الشاشة (0:05 مثلاً).
+
+    مش بناخد أي `HH:MM` عشان توقيت الرسالة نفسه بيطابق النمط ده كمان —
+    بناخد الشكل اللي بيخص مدة صوتية تحت الدقيقة، وده اللي بيظهر على
+    فقاعة الرسالة الصوتية.
+    """
+    out = []
+    for n in nodes(ui(tag)):
+        blob = (n.get("t") or "") + " " + (n.get("d") or "")
+        out.extend(re.findall(r"\b0:0\d\b", blob))
+    return out
+
+
+def long_press_xy(x, y, ms=900, label=""):
+    """ضغط مطوّل على نقطة. لازم للمايك: مالوش نص ولا content-desc."""
+    shell("input swipe %d %d %d %d %d" % (x, y, x, y, ms))
+    log('LONGPRESS_XY (%d,%d) %dms %s' % (x, y, ms, label))
+    time.sleep(1.2)
+    return True
+
+
+def sc_voice():
+    """S7: إرسال رسالة صوتية، تشغيلها، والتأكد إن المؤشر بيتحرك.
+
+    عبدالله شكا إن مؤشر الصوت بيقف. التست مش بيبص على لقطة — بيقرا الوقت
+    الظاهر على الفقاعة مرتين بفارق ثانيتين وبيتأكد إنه اتغيّر. **الوقت هو
+    الدليل الوحيد إن التشغيل ماشي فعلًا**؛ لقطة الشاشة بتوريك فقاعة ساكنة
+    في الحالتين.
+    """
+    where = "S7-voice"
+    try:
+        if not back_to_chat_list():
+            fail(where, "مش راجع لقائمة المحادثات")
+            return
+        if not tap_fab():
+            fail(where, "زر المحادثة الجديدة مش موجود")
+            return
+        # «محادثة جديدة» هو **عنوان** الشيت مش زرار (View مش clickable)،
+        # فالخيار اللي بيفتح البحث هو «محادثة جديدة / باسم المستخدم».
+        tap("باسم المستخدم", timeout=12, label="newchat")
+        if not wait_for("اسم المستخدم", timeout=15):
+            fail(where, "شيت المحادثة الجديدة مش فتح")
+            return
+        enter_new_chat_user(PEER_USER)
+        # من غير hide_kb: الزر فوق الكيبورد، وBACK بيخلي نتيجة البحث تختفي.
+        tap_start_chat(label="open")
+        if not wait_chat_open(timeout=25):
+            fail(where, "المحادثة مش فتحت")
+            return
+        screencap("voice-chat-open")
+
+        # ١) تسجيل: المايك مالوش نص ولا content-desc، فبنحدده بالإحداثيات —
+        # أقصى أيقونة في يمين شريط الكتابة (نفس منطق tap_bottom_right_icon).
+        recorded = False
+        w, h = screen_size()
+        cands = [n for n in nodes(ui("voice-mic")) if n["y"] > h * 0.80 and n["x"] > w * 0.60]
+        if cands:
+            mic = sorted(cands, key=lambda c: -c["x"])[0]
+            recorded = long_press_xy(mic["x"], mic["y"], ms=5000, label="mic")
+        if not recorded:
+            # مسار بديل: شيت المرفقات.
+            if tap_attach():
+                recorded = bool(tap_any(
+                    ["تسجيل صوتي", "مقطع صوتي", "صوت"], timeout=6, label="voice-option"))
+                if recorded:
+                    time.sleep(4)
+                    if not tap_any(["إرسال", "وقف", "إنهاء"], timeout=6, label="voice-stop"):
+                        recorded = False
+        screencap("voice-after-record")
+        if not recorded:
+            fail(where, "مش عارف أبدأ التسجيل — شوف XML في e2e-artifacts")
+            return
+        time.sleep(4)
+        screencap("voice-sent")
+
+        # ٢) الفقاعة ظهرت؟
+        before = voice_times("voice-bubble")
+        if not before:
+            fail(where, "مفيش فقاعة صوتية بأي مدة ظاهرة بعد التسجيل")
+            return
+        ok(where + "/bubble")
+
+        # ٣) التشغيل: دوس على الفقاعة واقرا الوقت مرتين.
+        ns = nodes(ui("voice-tap"))
+        bubble = None
+        for n in ns:
+            blob = (n.get("t") or "") + " " + (n.get("d") or "")
+            if re.search(r"\b0:0\d\b", blob):
+                bubble = n
+                break
+        if not bubble:
+            fail(where, "مش لاقي الفقاعة أدوس عليها")
+            return
+        tap_xy(bubble["x"], bubble["y"], "voice-play")
+        time.sleep(1.2)
+        first = voice_times("voice-playing-1")
+        screencap("voice-playing-1")
+        time.sleep(2.5)
+        second = voice_times("voice-playing-2")
+        screencap("voice-playing-2")
+        log("voice times: first=%s second=%s" % (first, second))
+        if first == second:
+            fail(where, "المؤشر واقف: الوقت مااتغيّرش بين قراءتين بفارق ٢.٥ ثانية (%s)" % first)
+        else:
+            ok(where + "/playing")
+    except Exception as e:  # noqa: BLE001
+        fail(where, "استثناء: %s" % e)
+        screencap("s7-exception")
+
+
 def main():
     log("=== start", time.strftime("%F %T"), "mode", MODE, "invite", bool(INVITE))
     adb("wait-for-device", timeout=300)
@@ -1473,6 +1940,14 @@ def main():
     screencap("launch")
     rec = start_record()
     try:
+        if MODE == "voice":
+            # سيناريو الصوت لوحده: أسرع من الـdemo، فالتشغيل في الـCI يبقى
+            # دقايق مش ساعة، والبند اللي عبدالله شكا منه يبقى متحقق كل مرة.
+            if login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "voiceA"):
+                sc_voice()
+            else:
+                fail("VOICE", "login failed")
+            return
         if MODE == "demo":
             if login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "demoA"):
                 sc_demo()

@@ -224,6 +224,7 @@ class AppLockService {
 
   /// هل البصمة متاحة على الجهاز دلوقتي؟
   Future<bool> refreshBiometricAvailability() async {
+    _probeCancelled = false;
     if (kIsWeb) {
       biometricAvailable.value = false;
       return false;
@@ -246,12 +247,9 @@ class AppLockService {
       // مهلة: بلجن بيعلّق (منصة مش مدعومة أو قناة مقطوعة) مش المفروض يحبس
       // فحص الإتاحة للأبد — القفل بيفضل شغّال بالرقم السري في كل الأحوال،
       // والمستخدم كان بيشوف شاشة قفل معلّقة من غير سبب واضح.
-      final supported = await _localAuth
-          .isDeviceSupported()
-          .timeout(_biometricProbeTimeout, onTimeout: () => false);
-      final canCheck = await _localAuth
-          .canCheckBiometrics
-          .timeout(_biometricProbeTimeout, onTimeout: () => false);
+      final supported = await _probe(_localAuth.isDeviceSupported);
+      // canCheckBiometrics خاصية بترجع Future، مش دالة.
+      final canCheck = await _probe(() => _localAuth.canCheckBiometrics);
       final available = supported && canCheck;
       biometricAvailable.value = available;
       return available;
@@ -259,6 +257,51 @@ class AppLockService {
       biometricAvailable.value = false;
       return false;
     }
+  }
+
+  /// مؤقت المهلة ملكنا، مش ملك `Future.timeout`.
+  ///
+  /// السبب: `Future.timeout` بيعمل مؤقت جوّاه مفيش طريقة نلغيه. لو البلجن
+  /// ما ردّش (قناة مقطوعة أو منصة مش مدعومة) والمستخدم قفل الشاشة قبل ما
+  /// المهلة تخلص، المؤقت بيفضل حيّ بعد ما الشجرة اتشالت — «A Timer is still
+  /// pending» في التستات، ومؤقت ميت في الإنتاج. هنا بنملكه وبنلغيه.
+  Timer? _probeTimer;
+  Completer<bool>? _probeCompleter;
+  /// الشاشة اتقفلت في نص الفحص: الفحص اللي لسه بادئ ما يعملش مؤقت جديد.
+  bool _probeCancelled = false;
+
+  /// إلغاء أي مهلة فحص بصمة شغالة (الشاشة بتناديها في `dispose`).
+  void cancelPendingProbe() {
+    _probeCancelled = true;
+    _probeTimer?.cancel();
+    _probeTimer = null;
+    final Completer<bool>? pending = _probeCompleter;
+    _probeCompleter = null;
+    if (pending != null && !pending.isCompleted) pending.complete(false);
+  }
+
+  /// استدعاء بلجن البصمة بمهلة بإيدينا: بيرجع false لو ما ردّش في الوقت.
+  Future<bool> _probe(Future<bool> Function() call) {
+    if (_probeCancelled) return Future<bool>.value(false);
+    final Completer<bool> completer = Completer<bool>();
+    _probeTimer?.cancel();
+    _probeCompleter = completer;
+    _probeTimer = Timer(_biometricProbeTimeout, () {
+      if (!completer.isCompleted) completer.complete(false);
+    });
+    call().then(
+      (bool value) {
+        if (!completer.isCompleted) completer.complete(value);
+      },
+      onError: (Object _) {
+        if (!completer.isCompleted) completer.complete(false);
+      },
+    );
+    return completer.future.whenComplete(() {
+      _probeTimer?.cancel();
+      _probeTimer = null;
+      if (identical(_probeCompleter, completer)) _probeCompleter = null;
+    });
   }
 
   /// أقصى وقت نستناه لبلجن البصمة قبل ما نعتبره مش متاح.

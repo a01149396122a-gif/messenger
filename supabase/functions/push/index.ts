@@ -16,6 +16,7 @@
 // عشان الدالة ما تقعش لو مكتبة بعيدة اتغيّرت أو وقعت.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildPushTitle } from "../_shared/notification_title.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -149,35 +150,47 @@ async function sendFcm(
   inlineReply: boolean,
 ): Promise<{ token: string; ok: boolean; dead: boolean }> {
   const accessToken = await googleAccessToken();
-  // جهاز بيدعم الردّ من الإشعار: data-only. مفيش notification object خالص،
-  // فالنظام مش بيرسم حاجة لوحده والتطبيق هو اللي بيرسم الإشعار من الحمولة
-  // دي — من غير أي طلب شبكة في الخلفية، يعني مفيش تأخير ومفيش فقدان.
+  // **notification + data دايمًا، بـHIGH.** قبل كده كان data-only للأجهزة
+  // اللي بتدعم الردّ من الإشعار.
   //
-  // جهاز قديم (مش محدّث): نفس شكل اليوم بالحرف — notification + data —
-  // عشان النسخ المتسطبة تفضل تستقبل إشعارات عادية.
-  const message: Record<string, unknown> = inlineReply
-    ? {
-        token,
-        data,
-        android: { priority: "HIGH", ttl: "3600s" },
-      }
-    : {
-        token,
-        // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل في الإشعار نفسه.
-        notification: { title: "رسالة جديدة", body: "افتح التطبيق عشان تشوف الرسالة" },
-        data,
-        android: {
-          priority: "HIGH",
-          ttl: "3600s",
-          notification: {
-            // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
-            // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
-            channel_id: "messages_channel_v2",
-            // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
-            tag: "chat_" + (data.chat_id ?? ""),
-          },
-        },
-      };
+  // السبب: على أندرويد، data-only معناها إن النظام لازم يصحّي عمليتنا
+  // ويشغّل محرك Flutter عشان يرسم الإشعار. على XOS/Transsion (وأندرويد ١٥)
+  // العملية بتتجمّد أو تتقتل قبل ما المحرك يخلّص تهيئة — فالإشعار يضيع
+  // خالص. أما `notification + data` فـGoogle Play Services هي اللي بترسمه
+  // حتى لو تطبيقنا مجمّد.
+  //
+  // والأخطر: data-only بـHIGH من غير إشعار ظاهر بيخلّي جوجل تنزّل أولوية
+  // كل رسايلنا بعدها لـnormal — يعني المشكلة بتسوء لوحدها.
+  //
+  // العنوان = اسم المرسل (خصوصية: مفيش نص الرسالة على شاشة القفل).
+  // الردّ من الإشعار لسه شغال عبر `supports_inline_reply` في الـdata.
+  // العنوان من دالة مشتركة مع اختبار: نفس القاعدة اللي في التطبيق
+  // (`notification_identity.dart`). قبل كده إشعار الجروب كان اسم المرسل
+  // بس، والمستخدم مش عارف ده أنهي جروب.
+  const title = buildPushTitle({
+    senderName: data.sender_name,
+    chatTitle: data.chat_title,
+    isGroup: data.is_group,
+  });
+  const message: Record<string, unknown> = {
+    token,
+    notification: {
+      title,
+      body: "افتح التطبيق عشان تشوف الرسالة",
+    },
+    data,
+    android: {
+      priority: "HIGH",
+      ttl: "3600s",
+      notification: {
+        // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في شانل
+        // عام من غير صوت. الاسم متطابق مع MainActivity.
+        channel_id: "messages_channel_v2",
+        // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
+        tag: "chat_" + (data.chat_id ?? ""),
+      },
+    },
+  };
 
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
@@ -360,6 +373,12 @@ async function sendIncomingCall(callId: string): Promise<Response> {
     await admin.from("device_tokens").delete().in("token", dead);
   }
 
+  // مفيش هنا بلاغ تسليم: علامة ✓✓ بتاعة الرسايل، مش المكالمات. الكود اللي
+  // كان هنا كان منقول من مسار الرسايل وبيشاور على `targets` و`message`
+  // (مش موجودين في الدالة دي)، فكان بيرمي ReferenceError بعد ما الإشعار
+  // اتبعت فعلًا — يعني كل مكالمة واردة كانت الدالة بترد 500، والـoutbox
+  // بيسجّلها فشل ويتعيد إرسالها.
+
   return json({
     sent: results.filter((r) => r.ok).length,
     dead: dead.length,
@@ -414,7 +433,7 @@ Deno.serve(async (req) => {
   // 2) نتأكد إن الرسالة فعلاً في الجدول (الحقيقة من الداتابيز نفسها)
   const { data: message } = await admin
     .from("messages")
-    .select("id, chat_id, sender_id, seq, deleted_at, type, content, metadata, created_at")
+    .select("id, chat_id, sender_id, seq, deleted_at, type, content, metadata, created_at, client_msg_id")
     .eq("id", messageId)
     .maybeSingle();
 
@@ -443,7 +462,10 @@ Deno.serve(async (req) => {
     .filter((m: { muted_until: string | null }) =>
       !m.muted_until || Date.parse(m.muted_until) <= now
     )
-    .map((m: { user_id: string }) => m.user_id);
+    .map((m: { user_id: string }) => m.user_id)
+    // شبكة أمان فوق `neq("user_id", message.sender_id)`: المرسل مايستقبلش
+    // إشعار على رسالته، ولا لو الاستعلام اتغيّر بعدين بالغلط.
+    .filter((id: string) => id !== message.sender_id);
   if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
 
   const modes = new Map<string, "alert" | "silent">();
@@ -509,8 +531,9 @@ Deno.serve(async (req) => {
   }
   if (byDevice.size === 0) return json({ sent: 0 });
 
+  const targets = [...byDevice.values()].slice(0, MAX_TOKENS);
   const results = await Promise.all(
-    [...byDevice.values()].slice(0, MAX_TOKENS).map((t) =>
+    targets.map((t) =>
       sendFcm(
         t.token,
         {
@@ -523,6 +546,9 @@ Deno.serve(async (req) => {
           body: bodyText,
           seq: String(message.seq ?? ""),
           message_id: message.id,
+          // مفتاح الإرسال بتاع العميل: التطبيق بيستخدمه يمنع إشعار رسالة
+          // لسه في طابور الإرسال بتاعه.
+          ...(message.client_msg_id ? { client_msg_id: String(message.client_msg_id) } : {}),
           sent_at: sentAt,
           ...(t.inlineReply ? { supports_inline_reply: "1" } : {}),
           // فوق سقف المحادثة: تحديث صامت لنفس الإشعار + عدّاد

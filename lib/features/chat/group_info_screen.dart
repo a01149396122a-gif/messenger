@@ -5,13 +5,19 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/chat_list_cache.dart';
 import '../../data/auth_service.dart';
 import 'cached_media_image.dart';
 import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
+import '../../data/app_lock_service.dart';
+import '../../data/chat_lock_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/offline_error.dart';
 import '../../data/saved_chat.dart';
+import '../../data/user_realtime.dart';
+import 'member_action_verification.dart';
 import '../../domain/models/app_user.dart';
 import '../../domain/models/chat_summary.dart';
 import '../../domain/models/message.dart';
@@ -42,7 +48,27 @@ import '../../design/numerals.dart';
 const String _unknownGroupError =
     'مش قادر أكمّل العملية دي دلوقتي. جرّب تاني بعد شوية.';
 
+/// رسالة المشرف الوحيد. ثابتة عشان التست يتحقق على نفس النص بالحرف.
+const String soleAdminMessage = 'انت المشرف الوحيد. عيّن مشرف تاني الأول.';
+
+/// السيرفر رجّع من غير خطأ، بس الحالة ما اتغيّرتش.
+///
+/// ده اللي بيحصل لما `remove_chat_member` / `set_member_role` يتنادوا على
+/// عضو اتشال من جهاز تاني، أو على دور مبقاش ليك صلاحية تغييره: الـRPC
+/// مابيرميش استثناء. من غير الفحص ده الشاشة كانت بتقول «تم» لعملية
+/// السيرفر رفضها — أخطر شكل: المستخدم بيفتكر إنه عمل حاجة وهي ما حصلتش.
+class MemberActionNotApplied implements Exception {
+  const MemberActionNotApplied();
+  @override
+  String toString() => 'MemberActionNotApplied';
+}
+
+/// النص اللي المستخدم بيشوفه لما العملية ما تتغيّرش على السيرفر.
+const String memberActionNotAppliedMessage =
+    'السيرفر ما نفّذش العملية — القايمة اتحدّثت. جرّب تاني.';
+
 String groupActionErrorText(Object error) {
+  if (error is MemberActionNotApplied) return memberActionNotAppliedMessage;
   if (error is PostgrestException) {
     final raw = error.message.trim();
     if (raw.isNotEmpty) {
@@ -197,6 +223,7 @@ class GroupRow extends StatelessWidget {
     this.onTap,
     this.color,
     this.showChevron = true,
+    this.trailing,
   });
 
   final IconData icon;
@@ -205,6 +232,9 @@ class GroupRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
   final bool showChevron;
+
+  /// بديل الشيفرون: مفتاح تشغيل/إيقاف في الصف اللي بيغيّر قيمة.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +296,9 @@ class GroupRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (showChevron)
+              if (trailing != null)
+                trailing!
+              else if (showChevron)
                 Icon(
                   Icons.chevron_right,
                   size: GroupInfoMetrics.icon,
@@ -372,10 +404,37 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// عارضة الاسم القديم اللي كان متحفوظ في القايمة.
   late ChatSummary _chat = widget.chat;
 
+  /// «الرسائل المحفوظة» جروب بعضو واحد تقنيًا (شوف saved_chat.dart)، بس مش
+  /// مجموعة بالنسبة للمستخدم: «مغادرة المجموعة» و«إبلاغ عن المجموعة»
+  /// و«إدارة الأعضاء» وتغييرات الأعضاء مالهاش معنى في محادثة مع نفسك.
+  /// الحذف لسه متاح — هو اللي بيمسح المحفوظات.
+  bool get _saved => SavedChat.isSaved(_chat, widget.me.id);
+
   late List<ChatMemberInfo> _members = List<ChatMemberInfo>.from(
     _chat.members,
   );
   bool _busy = false;
+
+  /// إشارة تغيير المحادثة من الـrealtime (نفس المصدر اللي الشات والقايمة
+  /// بيسمعوا منه). الشاشة كانت بتقرا مرة واحدة عند الفتح، فكل حاجة
+  /// بتتغيّر من برّاها كانت بتفضل بايتة لحد ما تخرج وتدخل تاني.
+  StreamSubscription<Map<String, dynamic>>? _chatChangeSub;
+
+  /// خطأ إجراء إداري — بانر مؤقت **جوه الشاشة**.
+  ///
+  /// قبل كده كان SnackBar على `ScaffoldMessenger.of(context)`، وده مسنجر
+  /// التطبيق كله: الرسالة كانت بتفضل معروضة بعد الخروج، فوق الشات وفوق
+  /// قايمة المحادثات، ٨ ثواني ومعاها زر «جرّب تاني».
+  String? _actionError;
+  VoidCallback? _actionErrorRetry;
+  Timer? _actionErrorTimer;
+  static const Duration _actionErrorLifetime = Dwell.error;
+
+  /// قفل الدردشة وإمكانية رؤية الوسائط — كانوا في شاشة «معلومات المحادثة»
+  /// التانية بس، فلما المجموعة بقى ليها شاشة واحدة كانوا بيضيعوا.
+  bool _locked = false;
+  bool _mediaVisible = true;
+  static const String _mediaVisibleKey = 'chat_media_visible_v1';
 
   /// بحث محلي في الأعضاء (تاب الأعضاء).
   bool _searching = false;
@@ -413,11 +472,36 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
+  /// هل ميزة الوصف موجودة على السيرفر؟ (`patch_106`)
+  ///
+  /// `null` = لسه ما اتسألناش أو مش عارفين: بنعرض اللينك زي الأول.
+  /// `false` = العمود مش موجود، فالصف مابيتعرضش خالص — بدل زرار بيفشل
+  /// ويسكت. بيرجع يتعرض لوحده أول ما الباتش يتطبق.
+  bool? _descriptionAvailable;
+
   bool get _isAdmin => _chat.isAdmin;
 
   /// المالك هو الوحيد اللي يقدر يمسّ أدمن تاني (الداتابيز بترفض غير كده:
   /// `only an owner can remove an admin` / `only the owner can do that`).
   bool get _isOwner => _chat.myRole == ChatRole.owner;
+
+  /// المشرف الوحيد: أنا مشرف ومفيش مشرف تاني معايا.
+  ///
+  /// لو نزّلت نفسي أو خرجت، المجموعة تفضل بلا مشرف خالص — ومحدش يقدر
+  /// يرقّي حد تاني بعد كده. واتساب بتمنع الحركة دي وبتقول السبب، فبنمنعها
+  /// هنا **قبل** أي نداء للسيرفر بدل ما المستخدم يستنى ثم ياخد خطأ.
+  ///
+  /// «مشرف» و«مالك» الاتنين بيقدروا يديروا المجموعة، فوجود مالك كافي:
+  /// لو فيه مالك، خروج المشرف ما بيسيبش المجموعة بلا إدارة.
+  ///
+  /// `_members.isEmpty` معناها القائمة لسه ما اتحمّلتش: مش بنمنع غلط.
+  bool get _isSoleAdmin {
+    if (_chat.myRole != ChatRole.admin) return false;
+    if (_members.isEmpty) return false;
+    return !_members.any((m) =>
+        (m.role == ChatRole.admin || m.role == ChatRole.owner) &&
+        m.userId != widget.me.id);
+  }
 
   /// سقف أعضاء المجموعة: الدالة بترفض لما العدد يوصل ٥٠ (أنا + ٤٩).
   static const int maxGroupMembers = 50;
@@ -426,6 +510,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   @override
   void dispose() {
+    unawaited(_chatChangeSub?.cancel());
+    _chatChangeSub = null;
+    _actionErrorTimer?.cancel();
+    _actionErrorTimer = null;
     _memberSearch.dispose();
     _descriptionEdit.dispose();
     _memberAdd.dispose();
@@ -436,12 +524,67 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   void initState() {
     super.initState();
     unawaited(_refreshChat());
+    // الشاشة كانت بتقرا المحادثة مرة واحدة عند الفتح: الوصف والأعضاء
+    // والأدوار والعدد كلهم بيفضلوا على القديم لحد ما تخرج وتدخل تاني —
+    // الصورة بس كانت بتتحدّث لأن ليها مسار لوحدها.
+    _chatChangeSub = UserRealtime.instance.chatChanges.listen((event) {
+      final Object? id = event['chat_id'];
+      if (id is! String || id != _chat.id) return;
+      unawaited(_refreshChat());
+      if (_chat.isGroup && !_saved) unawaited(_loadDescription());
+    });
     unawaited(_loadFlags());
-    if (_chat.isGroup) unawaited(_loadDescription());
-    if (_chat.isGroup && _isAdmin) unawaited(_loadInviteState());
-    if (_chat.isGroup && _isOwner) unawaited(_loadTransferAvailability());
-    if (_chat.isGroup && _isOwner) unawaited(_loadDeleteAvailability());
+    // المحفوظات مش مجموعة: الوصف ورابط الدعوة وتسليم الملكية والحذف
+    // الجماعي مالهمش وجود فيها، فمفيش أي نداء سيرفر ليهم على الشاشة دي.
+    if (_chat.isGroup && !_saved) unawaited(_loadDescription());
+    if (_chat.isGroup && !_saved) unawaited(_loadDescriptionSupport());
+    if (_chat.isGroup && !_saved && _isAdmin) unawaited(_loadInviteState());
+    if (_chat.isGroup && !_saved && _isOwner) {
+      unawaited(_loadTransferAvailability());
+    }
+    if (_chat.isGroup && !_saved && _isOwner) unawaited(_loadDeleteAvailability());
     unawaited(_loadMediaPreview());
+    unawaited(_loadLocalSettings());
+  }
+
+  /// قفل الدردشة ورؤية الوسائط من مخازنهم المحلية.
+  Future<void> _loadLocalSettings() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await ChatLockStore.instance.load();
+      if (!mounted) return;
+      setState(() {
+        _locked = ChatLockStore.instance.contains(_chat.id);
+        _mediaVisible = prefs.getBool(_mediaVisibleKey) ?? true;
+      });
+    } catch (_) {
+      // مفيش تخزين (اختبار/منصة غريبة): القيم الافتراضية هي اللي بتتعرض.
+    }
+  }
+
+  Future<void> _setLocalBool(String key, bool value) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(key, value);
+    } catch (_) {
+      // الحفظ فشل: الشاشة اتغيّرت بالفعل، والسطر ده بيمنع انهيارها.
+    }
+  }
+
+  void _explain(String title, String body) {
+    showAppDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// بيقرا المحادثة من نفس المصدر اللي الهيدر بيقرا منه، فالشاشة بتعرض
@@ -544,6 +687,26 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
+  /// هل ميزة الوصف موجودة على السيرفر؟ (`patch_106`)
+  ///
+  /// بنسأل مرة واحدة عند فتح الشاشة، وبنفس نمط `_loadInviteState`: سؤال
+  /// وجود مش سؤال صلاحية، والفشل ما بيمنعش الشاشة — بيفضل «مش عارفين».
+  Future<void> _loadDescriptionSupport() async {
+    try {
+      final supported = await widget.repository.chatDescriptionSupported();
+      if (!mounted || supported == null) return;
+      setState(() => _descriptionAvailable = supported);
+    } catch (error, stack) {
+      if (!isOfflineError(error)) {
+        CrashReporting.record(
+          error,
+          stack,
+          reason: 'groupInfo.descriptionSupport',
+        );
+      }
+    }
+  }
+
   /// تعديل الوصف — الأدمن/المالك بس، والسيرفر بيرفض غيرهم.
   Future<void> _editDescription() async {
     _descriptionEdit.text = _description ?? '';
@@ -601,6 +764,32 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _showActionError(String text, {VoidCallback? onRetry}) {
+    if (!mounted) return;
+    _actionErrorTimer?.cancel();
+    setState(() {
+      _actionError = text;
+      _actionErrorRetry = onRetry;
+    });
+    _actionErrorTimer = Timer(_actionErrorLifetime, () {
+      if (!mounted) return;
+      setState(() {
+        _actionError = null;
+        _actionErrorRetry = null;
+      });
+    });
+  }
+
+  void _clearActionError() {
+    _actionErrorTimer?.cancel();
+    _actionErrorTimer = null;
+    if (_actionError == null) return;
+    setState(() {
+      _actionError = null;
+      _actionErrorRetry = null;
+    });
   }
 
   String _nameOf(ChatMemberInfo m) =>
@@ -723,6 +912,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _memberAction(String action, ChatMemberInfo member) async {
+    // المشرف الوحيد بينزّل نفسه: المجموعة تبقى بلا مشرف. واتساب بتمنعها
+    // وبتقول السبب، فبنمنعها قبل أي نداء للسيرفر.
+    if (member.userId == widget.me.id && _isSoleAdmin) {
+      _toast(soleAdminMessage);
+      return;
+    }
     if (action == 'transfer') {
       final sure = await showAppDialog<bool>(
         context: context,
@@ -775,6 +970,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     await _runMemberCall(action, member);
   }
 
+  /// بيثبّت الأعضاء الحاليين في كاش القايمة بعد أي تغيير دور/مالك/إزالة.
+  ///
+  /// من غيره الكاش بيفضل بأدوار قديمة، والشاشة بتفتح بيه قبل ما السيرفر
+  /// يرد — فتظهر نسختين متضادتين (مالك قديم + مالك جديد).
+  Future<void> _cacheMembers() async {
+    await ChatListCache.instance
+        .upsert(widget.me.id, _chat.copyWith(members: _members));
+  }
+
   /// تسليم الملكية: النداء للسيرفر ثم إعادة قراءة المحادثة عشان الأدوار
   /// تتحدّث من المصدر (أنا بقيت أدمن، وهو بقى المالك).
   Future<void> _transferOwnership(ChatMemberInfo member) async {
@@ -788,6 +992,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       if (!mounted) return;
       await _refreshChat();
       if (!mounted) return;
+      unawaited(_cacheMembers());
       _toast('اتسلّمت الملكية لـ ${_nameOf(member)}');
     } catch (error) {
       _toast(_errorText(error));
@@ -804,58 +1009,54 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      final ChatRole? newRole =
+          action == 'remove' ? null : roleFromString(action);
       if (action == 'remove') {
         // سطر تشخيصي: لو مفيش طلب شبكة، اللوج ده هيقول آخر خطوة وصلها.
         debugPrint(
             'memberAction: removeMember ${member.userId} في ${_chat.id}');
         await widget.repository
             .removeMember(chatId: _chat.id, uid: member.userId);
-        if (!mounted) return;
-        setState(() {
-          _members = _members
-              .where((m) => m.userId != member.userId)
-              .toList(growable: false);
-        });
       } else {
-        final role = roleFromString(action);
         await widget.repository.setMemberRole(
           chatId: _chat.id,
           uid: member.userId,
-          role: role,
+          role: newRole!,
         );
-        if (!mounted) return;
+      }
+      if (!mounted) return;
+      // **قراءة بعد التنفيذ**: الـRPC بيرجع من غير خطأ حتى لو مفيش صف
+      // اتغيّر (العضو اتشال من جهاز تاني، أو الدور بقى مش من صلاحيتك).
+      // القايمة اللي على الشاشة بايتة، فالشاشة كانت بتقول «تم» والنتيجة
+      // على السيرفر حاجة تانية خالص.
+      final ChatSummary? after = await widget.repository.loadChat(_chat.id);
+      if (!mounted) return;
+      if (after != null) {
         setState(() {
-          final index = _members.indexWhere((m) => m.userId == member.userId);
-          if (index >= 0) {
-            _members[index] = ChatMemberInfo(
-              userId: member.userId,
-              role: role,
-              username: member.username,
-              displayName: member.displayName,
-              lastReadSeq: member.lastReadSeq,
-              avatarUrl: member.avatarUrl,
-            );
-          }
+          _chat = after;
+          _members = List<ChatMemberInfo>.from(after.members);
         });
       }
+      final bool applied = after != null &&
+          memberActionApplied(
+            action: action,
+            userId: member.userId,
+            members: after.members,
+            newRole: newRole,
+          );
+      if (!applied) throw const MemberActionNotApplied();
+      // مش بنستنى الكتابة على الديسك: تحديث الكاش مش جزء من العملية،
+      // والمستخدم مش لازم يستنى الـisolate عشان يشوف «تم».
+      unawaited(_cacheMembers());
+      _clearActionError();
       _toast('تم');
     } catch (e) {
       debugPrint('memberAction($action) فشل: $e');
       if (!mounted) return;
-      final text = _errorText(e);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(text),
-            duration: const Duration(
-                seconds: 8), // design-lint: ok (مؤقت أو مهلة، مش حركة)
-            action: SnackBarAction(
-              label: 'جرّب تاني',
-              onPressed: () => _runMemberCall(action, member),
-            ),
-          ),
-        );
+      _showActionError(
+        _errorText(e),
+        onRetry: () => _runMemberCall(action, member),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -886,6 +1087,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _leaveGroup() async {
+    // المشرف الوحيد ماينفعش يخرج: المجموعة تفضل بلا مشرف.
+    if (_isSoleAdmin) {
+      _toast(soleAdminMessage);
+      return;
+    }
     // المالك بيسمّي الوارث قبل الخروج، والسيرفر بيعمل الاتنين في معاملة
     // واحدة (`leave_chat`). مفيش تسليم ملكية منفصل: لو الخروج فشل ما
     // بيحصلش تسليم أصلًا.
@@ -942,8 +1148,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final bool canLeave = !(onlyMember && _isOwner);
     // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
+      // المحفوظات مش مجموعة: العنوان «معلومات المحادثة» مش «معلومات المجموعة».
       appBar: SettingsAppBar(
-        'معلومات المجموعة',
+        _saved ? 'معلومات المحادثة' : 'معلومات المجموعة',
         actions: <Widget>[_moreMenu()],
       ),
       // عمود بعرض أقصى ومتوسّط: التابات والمحتوى كانوا بيتفردوا على عرض
@@ -952,9 +1159,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: Layout.maxWidthList),
           child: DefaultTabController(
-        length: GroupTabsMetrics.tabCount,
+        // المحفوظات مالهاش تاب «الأعضاء»: مفيش أعضاء أصلًا.
+        length: _saved ? 2 : GroupTabsMetrics.tabCount,
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => <Widget>[
+            if (_actionError != null)
+              SliverToBoxAdapter(child: _actionErrorBanner(_actionError!)),
             SliverToBoxAdapter(child: _profileHeader(title)),
             SliverPersistentHeader(
               pinned: true,
@@ -963,7 +1173,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ],
           body: TabBarView(
             children: <Widget>[
-              _membersTab(),
+              if (!_saved) _membersTab(),
               _mediaTab(),
               _settingsTab(canLeave: canLeave),
             ],
@@ -975,8 +1185,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// شريط التابات: ٣ أقسام بعرض متساوي، النص ١٤sp، والمؤشر خط أخضر
-  /// ٢٨×٢ تحت النص المختار (`GroupTabsMetrics`).
+  /// شريط التابات: ٣ أقسام بعرض متساوي (٢ في المحفوظات: مفيش أعضاء)،
+  /// النص ١٤sp، والمؤشر خط أخضر ٢٨×٢ تحت النص المختار (`GroupTabsMetrics`).
   Widget _tabStrip(BuildContext context) {
     final base = context.typography.sectionHeader.copyWith(
       fontSize: GroupTabsMetrics.tabLabelSize,
@@ -994,10 +1204,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         dividerColor: context.colors.border,
         dividerHeight: Sizes.hairlineDivider,
         splashBorderRadius: BorderRadius.zero,
-        tabs: const <Widget>[
-          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الأعضاء'),
-          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الوسائط'),
-          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الإعدادات'),
+        tabs: <Widget>[
+          if (!_saved)
+            const Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الأعضاء'),
+          const Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الوسائط'),
+          const Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الإعدادات'),
         ],
       ),
     );
@@ -1006,6 +1217,53 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// هيدر الشاشة: صورة ٨٦، الاسم ١٧sp، «مجموعة · ١٠ أعضاء» ١٤sp،
   /// بعدها الوصف أو لينك «ضيف وصف للمجموعة» الأخضر، وبعدهم دواير
   /// الوسائط/البحث ٤٤ بمسافة ٦٢ من مركز لمركز.
+  Widget _actionErrorBanner(String text) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u8,
+        Space.u16,
+        0,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u12,
+          Space.u8,
+          Space.u8,
+          Space.u8,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.danger.withValues(alpha: Opacities.a12),
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.error_outline_rounded,
+                size: Sizes.iconSm, color: context.colors.danger),
+            const SizedBox(width: Space.u8),
+            Expanded(
+              child: Text(
+                text,
+                style: context.typography.subtitle
+                    .copyWith(color: context.colors.danger),
+              ),
+            ),
+            if (_actionErrorRetry != null)
+              TextButton(
+                onPressed: () {
+                  final VoidCallback? retry = _actionErrorRetry;
+                  _clearActionError();
+                  retry?.call();
+                },
+                child: const Text('جرّب تاني'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _profileHeader(String title) {
     final description = _description?.trim();
     final hasDescription = (description ?? '').isNotEmpty;
@@ -1033,7 +1291,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ),
           const SizedBox(height: Space.u4),
           Text(
-            _chat.isGroup
+            // المحفوظات: مفيش أعضاء ولا «مجموعة» — دي محادثة مع نفسك.
+            _saved
+                ? 'أنت'
+                : _chat.isGroup
                 ? 'مجموعة · ${Ar.membersLabel(_members.length)}'
                 : atHandle(
                     _members
@@ -1049,7 +1310,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               color: context.colors.textSecondary,
             ),
           ),
-          if (_chat.isGroup) _descriptionLine(description, hasDescription),
+          if (_chat.isGroup && !_saved)
+            _descriptionLine(description, hasDescription),
           const SizedBox(height: Space.u16),
           _circles(),
         ],
@@ -1087,6 +1349,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
     // مفيش وصف: اللينك للأدمن بس — العضو مالوش حاجة يعملها هنا.
     if (!_isAdmin) return const SizedBox.shrink();
+    // الميزة مش موجودة على السيرفر: مفيش لينك بيفتح على الفشل.
+    if (_descriptionAvailable == false) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: Space.u8),
       child: InkWell(
@@ -1133,7 +1397,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         // «أي حد يقدر يضيف» إعداد حقيقي على السيرفر (`anyoneCanAdd`)،
         // وكان الحقل موجود في الموديل ومحدش بيقراه: المدخلين دول كانوا
         // على `_isAdmin` بس، فالإعداد كان ميت في الواجهة.
-        if (_isAdmin || _chat.anyoneCanAdd) ...<Widget>[
+        // المحفوظات مش مجموعة: زرار «إضافة» كان بيظهر لصاحب المحفوظات
+        // (هو owner)، ولو ضاف حد السيرفر كان بيقبله — والعضو الجديد
+        // بيشوف كل اللي الشخص حفظه لنفسه. الحماية على السيرفر في
+        // patch_188، وده نفس المنع في الواجهة.
+        if (!_saved && (_isAdmin || _chat.anyoneCanAdd)) ...<Widget>[
           const SizedBox(width: GroupTabsMetrics.circleGap),
           _CircleAction(
             icon: Icons.person_add_alt_1,
@@ -1193,7 +1461,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       padding: EdgeInsets.only(bottom: context.spacing.xxl),
       children: <Widget>[
         _membersSearchRow(),
-        if (_isAdmin || _chat.anyoneCanAdd)
+        if (!_saved && (_isAdmin || _chat.anyoneCanAdd))
           GroupCard(children: <Widget>[
             GroupRow(
               icon: Icons.person_add_alt_1,
@@ -1210,11 +1478,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               GroupMemberRow(
                 member: m,
                 isMe: m.userId == widget.me.id,
-                canManage: _canManage(m),
-                canTransfer: _canTransferOwnership &&
+                // المحفوظات: العضو الوحيد هو أنت — مفيش إدارة ولا ترقية.
+                canManage: !_saved && _canManage(m),
+                canTransfer: !_saved &&
+                    _canTransferOwnership &&
                     _isOwner &&
                     m.userId != widget.me.id,
-                canPromote: _isOwner,
+                canPromote: !_saved && _isOwner,
                 onAction: (action) => _memberAction(action, m),
               ),
           ],
@@ -1438,7 +1708,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           // «من يقدر يبعت» — إعداد على مستوى المجموعة (patch_137).
           // بيرسم بس لو العمود موجود على السيرفر **و** أنا مشرف: الصف
           // بيعرض قيمة قابلة للتغيير، وقيمة مش قادر أغيرها مش إعداد.
-          if (_chat.isGroup && _chat.hasSendPermission && _isAdmin)
+          if (_chat.isGroup && !_saved && _chat.hasSendPermission && _isAdmin)
             GroupRow(
               key: const ValueKey<String>('group_send_permission_row'),
               icon: Icons.forum_outlined,
@@ -1447,7 +1717,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               onTap: _busy ? null : _pickSendPermission,
             ),
           // «من يقدر يضيف أعضاء» — patch_143، نفس قاعدة الصف اللي فوقه.
-          if (_chat.isGroup && _chat.hasAddPermission && _isAdmin)
+          if (_chat.isGroup && !_saved && _chat.hasAddPermission && _isAdmin)
             GroupRow(
               key: const ValueKey<String>('group_add_permission_row'),
               icon: Icons.person_add_alt_outlined,
@@ -1455,6 +1725,53 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               subtitle: ChatSendPermission.label(_chat.addPermission),
               onTap: _busy ? null : _pickAddPermission,
             ),
+          GroupRow(
+            icon: _locked ? Icons.lock_outline_rounded : Icons.lock_open_outlined,
+            title: 'قفل الدردشة',
+            subtitle: 'تختفي من الشاشة الرئيسية وتتفتح بالرقم السري',
+            showChevron: false,
+            onTap: () => setState(() => _locked = !_locked),
+            trailing: Switch(
+              value: _locked,
+              onChanged: (bool v) {
+                setState(() => _locked = v);
+                unawaited(ChatLockStore.instance.setLocked(_chat.id, v));
+                if (v && !AppLockService.instance.hasPin) {
+                  _explain(
+                    'قفل الدردشة',
+                    'المحادثة هتختفي من القايمة الرئيسية، وهتلاقيها تحت '
+                        '«المحادثات المقفولة». عشان القفل يمنع حد غيرك، '
+                        'فعّل قفل التطبيق برقم سري من الإعدادات.',
+                  );
+                }
+              },
+            ),
+          ),
+          GroupRow(
+            icon: Icons.visibility_outlined,
+            title: 'إمكانية رؤية الوسائط',
+            showChevron: false,
+            onTap: () => setState(() => _mediaVisible = !_mediaVisible),
+            trailing: Switch(
+              value: _mediaVisible,
+              onChanged: (bool v) {
+                setState(() => _mediaVisible = v);
+                unawaited(_setLocalBool(_mediaVisibleKey, v));
+              },
+            ),
+          ),
+          GroupRow(
+            icon: Icons.verified_user_outlined,
+            title: 'تشفير النقل',
+            // subtitle اتشال: «إيقاف التشفير» كانت بتوحي بتحكم مفيش،
+            // والضغط بيعرض توضيح بس. نفس اللي اتعمل في chat_info_screen.
+            onTap: () => _explain(
+              'التشفير',
+              // نفس التصحيح: تشفير النقل مش طرف-لطرف.
+              'رسايل المحادثة دي متشفّرة أثناء النقل بين جهازك والسيرفر '
+                  '(TLS).',
+            ),
+          ),
           GroupRow(
             icon: Icons.timer_outlined,
             title: 'الرسائل ذاتية الاختفاء',
@@ -1468,7 +1785,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             color: context.colors.danger,
             onTap: _busy ? null : _clearChatContent,
           ),
-          GroupRow(
+          if (!_saved)
+            GroupRow(
             icon: Icons.logout_rounded,
             title: 'مغادرة المجموعة',
             subtitle: canLeave
@@ -1485,13 +1803,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             GroupRow(
               key: const ValueKey<String>('group_delete_row'),
               icon: Icons.delete_forever_outlined,
-              title: 'حذف المجموعة',
-              subtitle: 'بتتشال من عند كل الأعضاء — مفيش رجوع',
+              // المحفوظات: الحذف بيمسح رسايلك لنفسك، مش مجموعة فيها ناس.
+              title: _saved ? 'حذف المحادثة' : 'حذف المجموعة',
+              subtitle: _saved
+                  ? 'بتتشال من عندك انت بس — مفيش رجوع'
+                  : 'بتتشال من عند كل الأعضاء — مفيش رجوع',
               color: context.colors.danger,
               showChevron: false,
               onTap: _busy ? null : _deleteGroup,
             ),
-          GroupRow(
+          if (!_saved)
+            GroupRow(
             icon: Icons.flag_outlined,
             title: 'إبلاغ عن المجموعة',
             subtitle: 'بيتبعت لفريق المراجعة',
@@ -1505,14 +1827,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         // ensureVisible، وأي كارت زيادة تحت القايمة بيخلّي الصف يلزق تحت
         // شريط التابات ويلتقط اللمسة الشريط مش الزر).
         GroupCard(children: <Widget>[
-          GroupRow(
+          if (!_saved)
+            GroupRow(
             key: const ValueKey<String>('group_member_changes_row'),
             icon: Icons.history,
             title: 'عرض تغييرات الأعضاء',
             subtitle: 'مين انضم، مين خرج، ومين بقى مشرف',
             onTap: () => _openMemberChanges(),
           ),
-          if (_isAdmin)
+          if (_isAdmin && !_saved)
             GroupRow(
               key: const ValueKey<String>('group_manage_members_row'),
               icon: Icons.manage_accounts_outlined,
@@ -1809,24 +2132,24 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         }
       },
       itemBuilder: (context) => <PopupMenuEntry<String>>[
-        if (_chat.isGroup && _isAdmin)
+        if (_chat.isGroup && !_saved && _isAdmin)
           const PopupMenuItem<String>(
             value: 'name',
             child: Text('تعديل الاسم'),
           ),
-        if (_chat.isGroup && _isAdmin)
+        if (_chat.isGroup && _isAdmin && _descriptionAvailable != false)
           const PopupMenuItem<String>(
             value: 'desc',
             child: Text('تعديل الوصف'),
           ),
-        if (_chat.isGroup)
+        if (_chat.isGroup && !_saved)
           const PopupMenuItem<String>(
             value: 'similar',
             child: Text('إنشاء مجموعة مشابهة'),
           ),
         // رابط الدعوة: مشرف/مالك بس، وبيظهر بس لو الدوال موجودة على
         // السيرفر (patch_142). سيرفر قديم = مفيش بند.
-        if (_chat.isGroup && _isAdmin && _invite?.available == true)
+        if (_chat.isGroup && !_saved && _isAdmin && _invite?.available == true)
           const PopupMenuItem<String>(
             value: 'invite',
             child: Text('رابط الدعوة'),
@@ -1879,23 +2202,42 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// صورة المجموعة + كاميرا. الصورة كانت بتتعرض من غير أي وسيلة
   /// لتغييرها، مع إن الرفع والحفظ موجودين أصلًا في `chats.photo_url`.
   Widget _photoHeader(String title) {
-    final canEdit = _chat.isGroup && _isAdmin && !_busy;
+    // المحفوظات: مفيش «صورة مجموعة» تتغير — الصورة هي أيقونة المحفوظات.
+    final canEdit = _chat.isGroup && !_saved && _isAdmin && !_busy;
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
-        UserAvatar(
-          uid: null,
-          chatId: _chat.id,
-          isGroup: _chat.isGroup,
-          name: title,
-          path: _chat.photoUrl,
-          radius: GroupTabsMetrics.avatar / 2,
-          onTap: canEdit ? _changePhoto : null,
-        ),
+        if (_saved)
+          Container(
+            width: GroupTabsMetrics.avatar,
+            height: GroupTabsMetrics.avatar,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: context.colors.primary.withValues(alpha: 0.12), // design-lint: ok — نفس خلفية أيقونة المحفوظات في القايمة
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.bookmark_rounded,
+              color: context.colors.primary,
+              size: GroupTabsMetrics.avatar / 2,
+            ),
+          )
+        else
+          UserAvatar(
+            uid: null,
+            chatId: _chat.id,
+            isGroup: _chat.isGroup,
+            name: title,
+            path: _chat.photoUrl,
+            radius: GroupTabsMetrics.avatar / 2,
+            onTap: canEdit ? _changePhoto : null,
+          ),
         if (canEdit)
+          // ركن صندوق الصورة: برّه الدايرة بفاصل صغير، وجوه الحدود عشان
+          // تفضل قابلة للضغط (نفس قاعدة شارة البروفايل).
           PositionedDirectional(
-            bottom: -Space.u2,
-            end: -Space.u2,
+            bottom: 0,
+            end: 0,
             child: AvatarEditBadge(
               onTap: _changePhoto,
               ringColor: context.colors.surface,
@@ -1931,12 +2273,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// مين يقدر يتصرف في مين: المالك مش بيتشال ولا بيتنزّل، والأدمن ما
   /// يقدرش يمس أدمن تاني ولا يرقّي حد — دي قواعد الداتابيز نفسها، والشاشة
   /// ما تعرضش اختيار السيرفر هيرفضه. والمنيو بيتقفل وانت في نص عملية.
-  bool _canManage(ChatMemberInfo m) =>
-      _isAdmin &&
-      !_busy &&
-      m.userId != widget.me.id &&
-      m.role != ChatRole.owner &&
-      (_isOwner || m.role != ChatRole.admin);
+  bool _canManage(ChatMemberInfo m) {
+    if (!_isAdmin || _busy) return false;
+    if (m.role == ChatRole.owner) return false;
+    // صفّي أنا: المشرف بيشوف «إلغاء كمشرف» بس (زي واتساب). المالك مابيشوفهاش
+    // لأن دوره مختلف — تنزيله معناه تسليم الملكية، وده مساره التاني.
+    if (m.userId == widget.me.id) return !_isOwner;
+    return _isOwner || m.role != ChatRole.admin;
+  }
 
 }
 
@@ -2039,6 +2383,13 @@ class GroupMemberRow extends StatelessWidget {
                 tooltip: 'خيارات العضو',
                 onSelected: onAction,
                 itemBuilder: (_) => <PopupMenuEntry<String>>[
+                  // صفّي أنا: «إلغاء كمشرف» بس — مفيش ترقية ولا إزالة لنفسي.
+                  if (isMe)
+                    const PopupMenuItem<String>(
+                      value: 'member',
+                      child: Text('إلغاء كمشرف'),
+                    )
+                  else ...<PopupMenuEntry<String>>[
                   if (canPromote && member.role != ChatRole.admin)
                     const PopupMenuItem<String>(
                       value: 'admin',
@@ -2063,6 +2414,7 @@ class GroupMemberRow extends StatelessWidget {
                     value: 'remove',
                     child: Text('شيله من المجموعة'),
                   ),
+                  ],
                 ],
               ),
             ],
@@ -2152,11 +2504,18 @@ class _CircleAction extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Space.u4),
-        Text(
-          label,
-          style: context.typography.subtitle.copyWith(
-            fontSize: GroupTabsMetrics.circleLabelSize,
-            color: context.colors.textSecondary,
+        // الليبل نفسه كان بره مساحة اللمس: الضغط على «بحث» أو «الوسائط»
+        // أو «إضافة» من تحت الدايرة ما كانش بيعمل حاجة. المستخدم بيدوس
+        // على الكلمة، مش على الدايرة.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Text(
+            label,
+            style: context.typography.subtitle.copyWith(
+              fontSize: GroupTabsMetrics.circleLabelSize,
+              color: context.colors.textSecondary,
+            ),
           ),
         ),
       ],

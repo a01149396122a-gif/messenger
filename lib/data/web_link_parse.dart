@@ -56,9 +56,9 @@ String _withoutQueryAndFragment(String url) =>
 
 /// رابط محادثة على الويب من الدومين + الـid.
 ///
-/// **`?chat=` مش `#/chat/`:** التطبيق بيشيل الـhash من العنوان بعد الإقلاع
-/// وقبل ما شاشة القايمة تقراه — اتأكدت على النسخة المنشورة: `#/chat/<id>`
-/// بيوصل للقايمة، و`?chat=<id>` بيفتح المحادثة نفسها. والـquery بيفضل.
+/// **`?chat=` مش `#/chat/`:** الشكلين بيتقروا (`chatIdFromWebUrl`)، بس
+/// `?chat=` هو اللي التطبيق بيولّده. والاتنين بيتنضفوا من العنوان بعد الفتح
+/// (`WebLinks.consumeChat`)، فمفيش كود بيفضل يعيد نفس الفتح مع كل ريفريش.
 String webChatLink(String baseUrl, String chatId) {
   final String clean = _withoutQueryAndFragment(baseUrl);
   final String base = clean.endsWith('/') ? clean : '$clean/';

@@ -115,6 +115,8 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                     child: const Text('إضافة')),
               ],
             ));
+    // الحوار بينتظر، والشاشة ممكن تكون اتقفلت قبل ما نرجع نستخدم context.
+    if (!mounted) return;
     if (name == null || name.isEmpty) return;
     if (!_usernamePattern.hasMatch(name)) {
       ScaffoldMessenger.of(context).showSnackBar(

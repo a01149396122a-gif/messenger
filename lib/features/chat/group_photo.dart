@@ -68,9 +68,12 @@ abstract final class GroupPhoto {
     try {
       picked = await MediaService.instance.pickImage();
     } on ImageFormatUnsupported catch (e) {
+      // ممكن الشاشة تقفل وانت في المعرض؛ استخدام context ميت بيرمي.
+      if (!context.mounted) return null;
       _toast(context, e.message);
       return null;
     } catch (_) {
+      if (!context.mounted) return null;
       _toast(context, 'مش قادر أفتح المعرض');
       return null;
     }
@@ -79,6 +82,7 @@ abstract final class GroupPhoto {
     try {
       raw = await bytesOf(picked);
     } catch (_) {
+      if (!context.mounted) return null;
       _toast(context, 'مش قادر أقرا الصورة دي — جرّب صورة تانية');
       return null;
     }
@@ -90,6 +94,7 @@ abstract final class GroupPhoto {
     try {
       return await AvatarService.instance.compress(cropped);
     } on AvatarRejected catch (e) {
+      if (!context.mounted) return null;
       _toast(context, e.message);
       return null;
     }

@@ -6,6 +6,7 @@ import '../../../core/design_tokens/voice_tokens.dart';
 import '../../../core/haptics/app_haptics.dart';
 import 'audio_recorder_adapter.dart';
 import 'waveform_engine.dart';
+import '../../../core/timeouts.dart';
 
 /// حالات زرار الريكورد.
 ///
@@ -273,8 +274,14 @@ class VoiceRecordController extends ChangeNotifier {
   /// استدعيها من `WidgetsBindingObserver` عند `AppLifecycleState.paused`.
   void onAppPaused() {
     if (_disposed) return;
-    // Screen lock/backgrounding must not stop capture. Incoming-call audio
-    // interruptions are handled through the platform recorder state stream.
+    // الشاشة اتقفلت أو التطبيق راح للخلفية والإصبع لسه على الزرار: الإيماءة
+    // نفسها اتقطعت، والإصبع مش هيرجع يرفع في الوقت الصح — فلو سيبنا الحالة
+    // `holding` الصوت بيضيع. بنثبّت التسجيل زي `onPointerCancel` بالظبط.
+    //
+    // التثبيت **مش** بيوقف التسجيل: التسجيل بيكمل لحد ما المستخدم يرجع
+    // ويبعته أو يلغيه — فالشرط القديم («must not stop capture») لسه متحقق.
+    // مقاطعة صوت مكالمة جاية لسه بتتعالج من state stream بتاع المسجّل.
+    if (_state == VoiceRecordState.holding) _lockRecording();
   }
 
   // -------------------------------------------------------- دورة التسجيل
@@ -392,7 +399,7 @@ class VoiceRecordController extends ChangeNotifier {
     elapsed.value = const Duration(milliseconds: VoiceTokens.maxRecordingMs);
     _localPauseInFlight = true;
     _localPauseEventTimer?.cancel();
-    _localPauseEventTimer = Timer(const Duration(seconds: 1), () {
+      _localPauseEventTimer = Timer(Timeouts.pauseSettle, () {
       _localPauseInFlight = false;
       _localPauseEventTimer = null;
     });
@@ -429,7 +436,7 @@ class VoiceRecordController extends ChangeNotifier {
     if (pausing) {
       _localPauseInFlight = true;
       _localPauseEventTimer?.cancel();
-      _localPauseEventTimer = Timer(const Duration(seconds: 1), () {
+      _localPauseEventTimer = Timer(Timeouts.pauseSettle, () {
         _localPauseInFlight = false;
         _localPauseEventTimer = null;
       });
@@ -564,7 +571,7 @@ class VoiceRecordController extends ChangeNotifier {
   }
 
   Future<void> _listenToPlatform(int session) async {
-    await _cancelPlatformListeners();
+    _cancelPlatformListeners();
     _platformStateSub = _recorder.stateChanges.listen(
       (AudioCaptureState state) {
         if (_disposed || _session != session) return;
@@ -627,24 +634,25 @@ class VoiceRecordController extends ChangeNotifier {
     );
   }
 
-  Future<void> _cancelPlatformListeners() async {
+  /// إلغاء الاشتراكين **من غير انتظار**.
+  ///
+  /// `await subscription.cancel()` على بثّ متزامن ما بيرجعش في بيئة التست
+  /// (faketime/zone)، و`_releaseRecorder` كان مستنيه — فمسار الإلغاء كله
+  /// كان بيقف عند `canceled`، ومسار الإرسال عند `finalizing`، ونداء الخطأ
+  /// ما كانش بيوصل أبدًا. في الإنتاج الحقيقي النداء عادة بيرجع فورًا، بس
+  /// أي تعليق فيه بيسيب فقاعة الصوت عالقة على الشاشة — والتخلّص من
+  /// الاشتراكين مش محتاج انتظار أصلًا: بنفصل المراجع فورًا فمافيش حدث
+  /// جديد بيتسلّم، والإلغاء نفسه بيتنفّذ في الخلفية.
+  void _cancelPlatformListeners() {
     final StreamSubscription<AudioCaptureState>? stateSub = _platformStateSub;
     final StreamSubscription<AudioCaptureStop>? stoppedSub = _platformStoppedSub;
     _platformStateSub = null;
     _platformStoppedSub = null;
     if (stateSub != null) {
-      try {
-        await stateSub.cancel();
-      } catch (_) {
-        // نكمل إلغاء الـsubscription التاني وتحرير المسجل.
-      }
+      unawaited(stateSub.cancel().catchError((Object _) {}));
     }
     if (stoppedSub != null) {
-      try {
-        await stoppedSub.cancel();
-      } catch (_) {
-        // نكمل تحرير المسجل حتى لو القناة اترمت.
-      }
+      unawaited(stoppedSub.cancel().catchError((Object _) {}));
     }
   }
 
@@ -667,7 +675,7 @@ class VoiceRecordController extends ChangeNotifier {
   }
 
   Future<void> _releaseRecorderInternal({required bool cancel}) async {
-    await _cancelPlatformListeners();
+    _cancelPlatformListeners();
     if (cancel) await _safeCancelRecorder();
     try {
       await _recorder.dispose();

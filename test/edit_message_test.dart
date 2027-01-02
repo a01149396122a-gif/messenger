@@ -115,7 +115,7 @@ void main() {
     expect(repo.calls, contains('editMessage:m1:النص الجديد'));
     expect(find.text('النص الجديد'), findsOneWidget);
     expect(find.text('النص القديم'), findsNothing);
-    expect(find.text('معدّلة'), findsOneWidget,
+    expect(find.text('تم تعديل'), findsOneWidget,
         reason: 'المستخدم لازم يشوف إن الرسالة اتعدلت');
   });
 
@@ -133,7 +133,7 @@ void main() {
 
     expect(repo.calls.where((c) => c.startsWith('editMessage')), isEmpty);
     expect(find.text('زي ما هي'), findsOneWidget);
-    expect(find.text('معدّلة'), findsNothing);
+    expect(find.text('تم تعديل'), findsNothing);
   });
 
   testWidgets('مسح النص كله مش بيحذف الرسالة', (tester) async {

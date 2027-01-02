@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
 import '../../data/media_cache.dart';
+import '../../core/timeouts.dart';
 
 /// الويب: تنزيل الصورة.
 ///
@@ -17,7 +18,7 @@ import '../../data/media_cache.dart';
 /// الحل: بنجيب البايتس ونعمل `blob:` URL على نفس الأصل — ده بيتحمّل فعلًا.
 /// مهلة تنزيل على الويب. من غيرها طلب معلّق = العارض بيلف للأبد
 /// والمستخدم مش عارف إذا كان بينزّل ولا لأ.
-const Duration _downloadTimeout = Duration(seconds: 30);
+const Duration _downloadTimeout = Timeouts.download;
 
 /// سقف حجم التنزيل: فيديو كبير كان بيتجمّع في رام التاب لحد ما المتصفح
 /// يقع. ١٢٠ ميجا أكبر من أي ميديا في الشات.
@@ -179,6 +180,48 @@ Future<bool> shareMedia({
   // تسريب، مش عيب عرض — والمستخدم مش عارف إنه بعت لينك أصلًا.
   // الواجهة بتعرض عليه «انسخ الرابط» أو «نزّل الملف» صريح بدل ده.
   return false;
+}
+
+/// مشاركة أكتر من ملف على الويب: `navigator.share({files: [...]})`.
+///
+/// نفس قاعدة `shareMedia` بالحرف: الملف نفسه مش اللينك (لينك موقّع عمره
+/// ١٥ دقيقة، واللي بيستقبله بيفتحه بعد شوية ويلاقيه ميت). بنجيب بايتس كل
+/// عنصر، ولو واحد منهم ما جاش بترجّع `false` — واللي بينادي بيرجع للمسار
+/// القديم ومعاه رسالة، مش بيشارك نص الطقم في السكوت.
+Future<bool> shareMediaMultiple({
+  required List<String> paths,
+  required List<String> urls,
+  required List<String> fileNames,
+  String? text,
+}) async {
+  final navigator = web.window.navigator;
+  if (!navigator.has('share')) return false;
+  if (urls.length < 2) return false;
+  final List<JSAny> files = <JSAny>[];
+  for (int i = 0; i < urls.length; i++) {
+    final String url = urls[i];
+    final Uint8List? bytes = _shareBytes[url] ?? await _fetchBytes(url);
+    if (bytes == null) return false;
+    files.add(web.File(
+      <JSAny>[bytes.toJS].toJS,
+      i < fileNames.length ? fileNames[i] : 'file-$i',
+      web.FilePropertyBag(type: 'application/octet-stream'),
+    ));
+  }
+  try {
+    final data = <String, Object>{
+      'files': files.toJS,
+      if (text != null && text.isNotEmpty) 'text': text,
+    }.jsify();
+    final result = navigator.callMethod<JSAny?>('share'.toJS, data);
+    if (result.isA<JSPromise>()) {
+      await (result as JSPromise).toDart;
+    }
+    return true;
+  } catch (error) {
+    if (error.toString().contains('AbortError')) return true;
+    return false;
+  }
 }
 
 /// الويب: مشاركة نص/لينك عبر `navigator.share`، بنفس قاعدة `shareMedia`.

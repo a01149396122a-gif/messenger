@@ -62,17 +62,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
+    // **مهلة التراجع اتشالت عن قصد** (chat_screen.dart:3029-3036): كانت
+    // وعد في الذاكرة بس — المستخدم يقفل التطبيق في الست ثواني، المؤقّت
+    // يموت، والرسالة تفضل على السيرفر ومختفية من الشات. «حذف للجميع» بقى
+    // بيتنفّذ فورًا زي واتساب، ومفيش زرار تراجع.
     expect(
-      repo.calls.where((c) => c.startsWith('deleteMessage')),
-      isEmpty,
-      reason: 'الحذف اتبعت للسيرفر قبل ما مهلة التراجع تخلص',
+      repo.calls,
+      contains('deleteMessage:m1'),
+      reason: 'الحذف لازم يوصل للسيرفر من غير مهلة',
     );
-    expect(find.text('تراجع'), findsOneWidget, reason: 'مفيش زرار تراجع');
+    expect(find.text('تراجع'), findsNothing,
+        reason: 'مفيش تراجع لحذف للجميع');
 
-    // الخروج من المحادثة قبل ما الست ثواني تخلص.
+    // الخروج من المحادثة بعد النداء: مفيش استثناء ومفيش setState بعد الإغلاق.
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
-
     expect(
       repo.calls,
       contains('deleteMessage:m1'),

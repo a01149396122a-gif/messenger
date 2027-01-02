@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerDownEvent, PointerMoveEvent, PointerEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:video_player/video_player.dart';
@@ -21,6 +22,7 @@ import '../../design/numerals.dart';
 import 'sticker_editor_screen.dart';
 import 'share_service.dart';
 import '../../design/widgets/app_menu.dart';
+import '../../core/timeouts.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
 const int viewerDecodeWidth = 4096;
@@ -487,6 +489,68 @@ class _MediaViewerState extends State<MediaViewer>
   final Map<int, ({DateTime at, Offset at_})> _lastTap =
       <int, ({DateTime at, Offset at_})>{};
 
+  // ------------------------------------------------------------- pinch يدوي
+  //
+  // **المشكلة اللي كانت بتخلي التكبير بالإصبعين ميّت خالص:** الـ
+  // `InteractiveViewer` في العارض ده متقفّل عند scale ١ (`scaleEnabled:
+  // zoomed`)، عشان مايفوزش على الـPageView في الـgesture arena ويكسّر
+  // التقليب بالسحب. بس `zoomed` نفسها بتتحسب من الـscale — فإحنا بنطلب
+  // «كبر عشان تقدر تكبّر»: قفل كامل، والعربية الوحيدة اللي كانت بتكبّر
+  // هي الدبل تاب.
+  //
+  // الحل: الـ`Listener` تحت شايف **كل** الـpointers ومش بينافس في الـarena
+  // أصلًا، فبنبدأ الـpinch منه. أول ما الـscale يعدّي ١٫٠١ الـ
+  // `InteractiveViewer` بيتفتح لوحده ويكمّل هو (سحب وتكبير دقيق).
+  final Map<int, Offset> _pinch = <int, Offset>{};
+  double _pinchBaseDistance = 0;
+  double _pinchBaseScale = 1;
+  int _pinchPage = 0;
+
+  void _onPointerDownRaw(int index, PointerDownEvent event) {
+    _pinch[event.pointer] = event.localPosition;
+    if (_pinch.length < 2) return;
+    // إصبعين = pinch، مش دبل تاب. من غير السطر ده ضغطة تانية قريبة كانت
+    // بتتحسب دبل تاب وتقلب التكبير.
+    _lastTap.remove(index);
+    _pinchPage = index;
+    _pinchBaseDistance = _pinchDistance();
+    _pinchBaseScale = _controllerFor(index).value.getMaxScaleOnAxis();
+  }
+
+  void _onPointerMoveRaw(PointerMoveEvent event) {
+    if (!_pinch.containsKey(event.pointer)) return;
+    _pinch[event.pointer] = event.localPosition;
+    if (_pinch.length < 2 || _pinchBaseDistance <= 0) return;
+    final double ratio = _pinchDistance() / _pinchBaseDistance;
+    final double target = (_pinchBaseScale * ratio).clamp(1.0, 4.0);
+    final TransformationController controller = _controllerFor(_pinchPage);
+    if ((controller.value.getMaxScaleOnAxis() - target).abs() < 0.001) return;
+    // بنكبّر حوالين نص المسافة بين الصوابع — ده اللي المستخدم بيقيسه بعينه،
+    // مش حوالين ركن الصورة.
+    final Offset focal = _pinchFocal();
+    controller.value = Matrix4.identity()
+      ..translate(focal.dx, focal.dy)
+      ..scale(target)
+      ..translate(-focal.dx, -focal.dy);
+  }
+
+  void _onPointerEndRaw(PointerEvent event) {
+    _pinch.remove(event.pointer);
+    if (_pinch.length < 2) _pinchBaseDistance = 0;
+  }
+
+  double _pinchDistance() {
+    if (_pinch.length < 2) return 0;
+    final List<Offset> pts = _pinch.values.take(2).toList();
+    return (pts[0] - pts[1]).distance;
+  }
+
+  Offset _pinchFocal() {
+    final List<Offset> pts = _pinch.values.take(2).toList();
+    if (pts.length < 2) return Offset.zero;
+    return (pts[0] + pts[1]) / 2;
+  }
+
   void _onPointerDown(int index, Offset position, MediaQueryData media) {
     final now = DateTime.now();
     final last = _lastTap[index];
@@ -753,11 +817,17 @@ class _MediaViewerState extends State<MediaViewer>
                       // opaque: الدبل تاب لازم يوصل حتى لو الضغط على فراغ
                       // حوالين الصورة مش على الصورة نفسها.
                       behavior: HitTestBehavior.opaque,
-                      onPointerDown: (event) => _onPointerDown(
-                        index,
-                        event.position,
-                        MediaQuery.of(context),
-                      ),
+                      onPointerDown: (event) {
+                        _onPointerDownRaw(index, event);
+                        _onPointerDown(
+                          index,
+                          event.position,
+                          MediaQuery.of(context),
+                        );
+                      },
+                      onPointerMove: _onPointerMoveRaw,
+                      onPointerUp: _onPointerEndRaw,
+                      onPointerCancel: _onPointerEndRaw,
                       child: ValueListenableBuilder<Matrix4>(
                         valueListenable: _controllerFor(index),
                         builder: (context, matrix, _) {
@@ -1300,9 +1370,17 @@ class _MediaViewerState extends State<MediaViewer>
         end: context.spacing.md,
         bottom: context.spacing.md,
       ),
-      padding: EdgeInsets.all(context.spacing.xs),
+      // الشريط كله قرص واحد: «رد» في أوله (يمين في RTL) والإيموجي في آخره،
+      // زي الفيديو المرجعي. قبل كده كان قرص «رد» لوحده، ممدود بعرض الشريط
+      // كله بـ`Expanded` وجوّه شريط شفاف تاني، فكان بيطلع مستطيل كبير فاضي
+      // فيه كلمة صغيرة على حرفه — ده اللي عبدالله شافه وقال «شكله غلط»،
+      // ومكانش بيتصلح بحشوة ولا بـ`centerStart`.
+      padding: EdgeInsetsDirectional.only(
+        start: Space.u16,
+        end: context.spacing.xs,
+      ),
       decoration: BoxDecoration(
-        color: c.surface.withValues(alpha: 0x80 / 255),
+        color: c.card,
         borderRadius: BorderRadius.circular(Radii.r24),
       ),
       child: Column(
@@ -1313,7 +1391,7 @@ class _MediaViewerState extends State<MediaViewer>
               alignment: AlignmentDirectional.centerStart,
               child: Container(
                 key: const ValueKey<String>('viewer-my-reaction'),
-                margin: EdgeInsets.only(bottom: context.spacing.xs),
+                margin: EdgeInsets.only(top: context.spacing.xs),
                 padding: EdgeInsets.symmetric(
                   horizontal: context.spacing.sm,
                   vertical: context.spacing.xs,
@@ -1332,11 +1410,11 @@ class _MediaViewerState extends State<MediaViewer>
               // خانة كتابة فيها حرف واحد («رد» بتتقص لـ«ر»). على العرض
               // الضيق «رد» بيبقى أيقونة بنفس اللمسة ونفس الـkey.
               if (canReply)
-                _narrow(context)
-                    ? _replyPill(context)
-                    : Expanded(child: _replyPill(context)),
+                ...(_narrow(context)
+                    ? <Widget>[_replyPill(context), const Spacer()]
+                    : <Widget>[Expanded(child: _replyPill(context))]),
               if (canReact) ...<Widget>[
-                SizedBox(width: context.spacing.xs),
+                if (canReply) SizedBox(width: context.spacing.xs),
                 _emojiButton(context),
                 for (final emoji in _quickEmojis) _quickReaction(context, emoji),
               ],
@@ -1353,57 +1431,59 @@ class _MediaViewerState extends State<MediaViewer>
 
   Widget _replyPill(BuildContext context) {
     final c = context.colors;
+    final void Function(ChatMessage)? handler = widget.onReply;
+    // زي واتساب: الرد بيرجّعك للشات عشان تكتب وهو مقتبس.
+    void reply() {
+      final ChatMessage? message = _currentMessage;
+      if (message == null || handler == null) return;
+      handler(message);
+      Navigator.of(context).maybePop();
+    }
+
     if (_narrow(context)) {
       return Tooltip(
         message: 'رد',
         child: Material(
-          color: c.card,
+          color: Colors.transparent, // design-lint: ok
           shape: const CircleBorder(),
           child: InkWell(
             key: const ValueKey<String>('viewer-reply'),
             customBorder: const CircleBorder(),
-            onTap: () {
-              final ChatMessage? message = _currentMessage;
-              final void Function(ChatMessage)? handler = widget.onReply;
-              if (message == null || handler == null) return;
-              handler(message);
-              Navigator.of(context).maybePop();
-            },
+            onTap: reply,
             child: SizedBox(
               width: Sizes.touchTargetMin,
               height: Sizes.touchTargetMin,
-              child: Icon(
-                Icons.reply_rounded,
-                textDirection: TextDirection.rtl,
-                size: Sizes.iconMd,
-                color: context.colors.onMedia,
+              child: Center(
+                child: Icon(
+                  Icons.reply_rounded,
+                  textDirection: TextDirection.rtl,
+                  size: Sizes.iconMd,
+                  color: c.onMedia,
+                ),
               ),
             ),
           ),
         ),
       );
     }
-    return Material(
-      color: Colors.transparent, // design-lint: ok
-      child: InkWell(
-        key: const ValueKey<String>('viewer-reply'),
-        borderRadius: BorderRadius.circular(Radii.r24),
-        onTap: () {
-          final ChatMessage? message = _currentMessage;
-          final void Function(ChatMessage)? handler = widget.onReply;
-          if (message == null || handler == null) return;
-          handler(message);
-          // زي واتساب: الرد بيرجّعك للشات عشان تكتب وهو مقتبس.
-          Navigator.of(context).maybePop();
-        },
-        child: Container(
-          height: Sizes.touchTargetMin,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(Radii.r24),
+    return Tooltip(
+      message: 'رد',
+      child: Material(
+        color: Colors.transparent, // design-lint: ok
+        child: InkWell(
+          key: const ValueKey<String>('viewer-reply'),
+          borderRadius: BorderRadius.circular(Radii.r24),
+          onTap: reply,
+          child: Container(
+            height: Sizes.touchTargetMin,
+            // النص في أول القرص (يمين في RTL) — القرص هو الشريط نفسه دلوقتي،
+            // فمفيش صندوق فاضي حوالين الكلمة.
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'رد',
+              style: _mediaText(context).copyWith(color: c.onMediaDim),
+            ),
           ),
-          child: Text('رد', style: _mediaText(context)),
         ),
       ),
     );
@@ -1680,10 +1760,10 @@ class _MediaViewerState extends State<MediaViewer>
           setState(() => _gaveUpPaths.add(path));
           return;
         }
-        _waitTimers[path] = Timer(const Duration(milliseconds: 250), step);
+      _waitTimers[path] = Timer(Timeouts.retryBackoff, step);
       }
 
-      _waitTimers[path] = Timer(const Duration(milliseconds: 250), step);
+      _waitTimers[path] = Timer(Timeouts.retryBackoff, step);
     }
     return _spinner(context);
   }

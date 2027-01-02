@@ -243,7 +243,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         title: 'مش قادر أقرأ حالة الأذونات',
         description: 'جرّب تاني، أو افتح إعدادات النظام وحدد الإذن من هناك.',
         actionLabel: 'جرّب تاني',
-        onAction: () => unawaited(_load()),
+        onAction: () => _load(),
         isError: true,
       ),
     );

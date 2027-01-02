@@ -1,0 +1,149 @@
+name: db inspect (read-only)
+
+# فحص **قراءة بس** على القاعدة الحيّة.
+#
+# البند: الـ٤٧ دالة `SECURITY DEFINER` اللي في الريبو — موجودة فعلًا على
+# القاعدة بنفس التعريف؟ وإيه `proconfig` / `proacl` الحقيقيين؟
+# (الريبو فيه تعليقات مسحوبة من الحيّ، لكن دي لقطة وقت الكتابة مش قراءة دلوقتي.)
+#
+# الحماية: `PGOPTIONS=-c default_transaction_read_only=on` — أي محاولة كتابة
+# بتفشل في السيرفر نفسه، مش بالاتفاق. والاستعلامات `select` بس.
+#
+# مش على كل push: بيتشغّل لما الملف ده يتغيّر، أو بالطلب.
+
+on:
+  push:
+    branches: [audit/prod-readiness]
+    paths:
+      - '.github/workflows/db-inspect.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: السر موجود؟
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::السر SUPABASE_DB_URL مش موجود في الريبو."
+            exit 1
+          fi
+
+      - name: ٠-ب) حالة الحسابين في GoTrue (جلسات/بان/حذف)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select u.id, u.email, u.created_at, u.email_confirmed_at,
+                   u.banned_until, u.deleted_at, u.last_sign_in_at,
+                   (select count(*) from auth.sessions s where s.user_id = u.id) as sessions
+            from auth.users u
+            where u.id in ('23b8edb0-7c38-4347-9beb-e910b91a6386',
+                           '2bc9d3a6-b0e2-454c-8859-ed21d62586b5');"
+
+      - name: ٠) صلاحيات chat_members/chats/messages + شكل chat_list
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          echo '=== سياسات RLS ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select polrelid::regclass::text as tbl, polname,
+                   pg_get_expr(polqual, polrelid) as using_expr,
+                   pg_get_expr(polwithcheck, polrelid) as check_expr
+            from pg_policy
+            where polrelid in ('chat_members'::regclass, 'chats'::regclass,
+                               'messages'::regclass)
+            order by 1, 2;"
+          echo '=== RLS مفعّل؟ ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select relname, relrowsecurity, relforcerowsecurity
+            from pg_class
+            where relname in ('chat_members','chats','messages')
+            order by 1;"
+          echo '=== chat_list: عدد الأعضاء في المحادثات الثنائية ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select c.id, c.type, c.title,
+                   jsonb_array_length((cl.members)::jsonb) as member_count,
+                   left((cl.members)::text, 400) as members
+            from chat_list cl join chats c on c.id = cl.id
+            where c.type = 'direct' limit 5;"
+          echo '=== عدد صفوف chat_members لكل محادثة ثنائية ==='
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select cm.chat_id, count(*) as rows_in_table
+            from chat_members cm join chats c on c.id = cm.chat_id
+            where c.type = 'direct' group by 1 order by 2 desc limit 5;"
+
+      - name: ١) كل SECURITY DEFINER + proconfig + proacl
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select p.proname, p.prosecdef, p.proconfig, p.proacl
+            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.prosecdef
+            order by 1;" | tee /tmp/secdef.tsv
+          echo "عدد الدوال: $(wc -l < /tmp/secdef.tsv)"
+
+      - name: ٢) EXECUTE لـ anon / authenticated
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select p.proname, r.rolname
+            from pg_proc p
+            cross join aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+            join pg_roles r on r.oid = a.grantee
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and a.privilege_type = 'EXECUTE'
+              and r.rolname in ('anon', 'authenticated')
+            order by 1, 2;"
+
+      - name: ٣) EXECUTE للعامة (grantee = 0) — إضافة
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -A -F $'\t' -c "
+            select p.proname
+            from pg_proc p
+            cross join aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and a.privilege_type = 'EXECUTE'
+              and a.grantee = 0
+            order by 1;"
+
+      - name: ٤) رسالة 46be4c30 + العضوية + chat_list/boot_snapshot كـ246A
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -uo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          echo '=== الرسالة (46be4c30) ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select to_jsonb(m) from messages m where m.id::text like '46be4c30%';"
+          echo '=== صف الشات ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select to_jsonb(c) from chats c where c.id in (select chat_id from messages where id::text like '46be4c30%');"
+          echo '=== العضوية (كل أعضاء نفس الشات) ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select to_jsonb(cm) from chat_members cm where cm.chat_id in (select chat_id from messages where id::text like '46be4c30%');"
+          echo '=== تعريف chat_list ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select pg_get_viewdef('public.chat_list'::regclass, true);"
+          echo '=== boot_snapshot: آخر ما بيرجّعه من صفوف الشات ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select p.prosecdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='boot_snapshot';"

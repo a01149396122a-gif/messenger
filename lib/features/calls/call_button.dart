@@ -81,5 +81,21 @@ class VoiceCall {
       peerName: peerName,
       peerAvatar: peerAvatar,
     );
+    // مكالمة السيرفر رفضها ما بتفتحش شاشة (`callId` بيفضل null)، ورسالة
+    // `CallService.notices` بتوصل عن طريق `call_navigator` — واللي ممكن
+    // يكون مش نشط في اللحظة دي، فالرسالة كانت بتضيع والمستخدم يشوف زرار
+    // ميّت. بنعرضها هنا من مكان الضغط نفسه.
+    final CallUiState after = CallService.instance.state;
+    final bool opened = after.callId != null ||
+        after.phase == CallPhase.outgoing ||
+        after.phase == CallPhase.connecting ||
+        after.phase == CallPhase.active ||
+        after.phase == CallPhase.incoming;
+    if (!opened) {
+      final String text = (after.note ?? '').isNotEmpty
+          ? after.note!
+          : CallService.callUnavailableText;
+      messenger?.showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 }

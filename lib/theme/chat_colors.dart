@@ -190,6 +190,16 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     const Color darkCanvas = Color(0xFF0E1513);
     const Color darkSurface = Color(0xFF16211D);
     const Color darkQuote = Color(0xFF1B2A26);
+    // اقتباس **جوه الفقاعة الواردة** لازم يكون أفتح من الفقاعة نفسها.
+    //
+    // قبل كده كان نفس `darkQuote` في الوارد والصادر. جوه الصادر (#005C4B)
+    // كان تباينه 1.87:1 — مقبول. جوه الوارد (#202C33) كان **1.05:1** —
+    // يعني بلوك الاقتباس مش باين كسطح خالص، والفصل كله شايله الشريط
+    // الراسي. #374B56 بيطلّع 1.57:1 على الوارد (وسايبين الصادر زي ما هو).
+    //
+    // مفيش قيمة موثّقة لواتساب لبلوك الاقتباس في الداكن (design-tokens.md
+    // §9)، فده اختيارنا: أعلى تباين من غير ما البلوك يبان فاتح أوي.
+    const Color darkQuoteIn = Color(0xFF374B56);
     const Color darkInk = Color(0xFFE9EFEC);
     const Color darkMuted = Color(0xFF9BAAA5);
     const Color darkEmeraldBar = Color(0xFF4FD1A5);
@@ -212,7 +222,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       dateChipBg: isDark ? darkQuote : dateTint,
       dateChipText: isDark ? darkInk : ink,
       // بلوك الاقتباس: صبغة فاتحة جوه الفقاعة، شريط زمردي على حرف البداية.
-      quoteInBg: isDark ? darkQuote : const Color(0xFFEFF3F1),
+      quoteInBg: isDark ? darkQuoteIn : const Color(0xFFEFF3F1),
       quoteInBar: isDark ? darkEmeraldBar : emerald,
       quoteInSender: isDark ? darkEmeraldName : const Color(0xFF3F8F73),
       quoteInBody: isDark ? darkMuted : const Color(0xFF404648),

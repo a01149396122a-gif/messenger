@@ -30,6 +30,16 @@ class KeepAliveTaskHandler extends TaskHandler {
 class KeepAliveService {
   KeepAliveService._();
 
+  // **مين بيبدأها:** `NotificationService.start` (بعد الدخول، والتطبيق في
+  // المقدمة) و`didChangeAppLifecycleState` في حالة `resumed`.
+  //
+  // ممنوع تبدأ من حالة الخلفية: أندرويد 12+ بيرفض
+  // (`ForegroundServiceStartNotAllowedException`).
+  //
+  // وممنوع تتوقف عند الرجوع للمقدمة: ده اللي كان بيحصل قبل كده، والنتيجة إن
+  // الحماية الوحيدة لاستقبال الرسايل في الخلفية كانت بتتقفل كل مرة يرجع
+  // المستخدم للتطبيق — والتطبيق يفضل صامت لحد ما يتفتح تاني.
+
   static const int _serviceId = 4211;
   static bool _initialized = false;
   static bool _busy = false;

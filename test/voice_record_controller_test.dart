@@ -679,7 +679,12 @@ void main() {
       await _hold(tester, h);
 
       h.controller.onAppPaused();
-      expect(h.controller.state, VoiceRecordState.holding);
+      // **`locked` مش `holding`.** التطبيق راح للخلفية والإصبع لسه على الزرار:
+      // الإيماءة نفسها اتقطعت، ولو الحالة فضلت `holding` الإصبع مش هيرجع يرفع
+      // في الوقت الصح والصوت يضيع. التثبيت **مش** بيوقف التسجيل (نفس اللي
+      // بيعمله `onPointerCancel`)، فمضمون التست ده — «قفل الشاشة مايوقفش
+      // التسجيل» — لسه متحقق، ومقاطعة المنصة بعد كده لسه بتلغي.
+      expect(h.controller.state, VoiceRecordState.locked);
       expect(h.recorder.cancelCount, 0);
 
       h.recorder.stateController.add(AudioCaptureState.paused);

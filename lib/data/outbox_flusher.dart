@@ -9,6 +9,7 @@ import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'media_service.dart';
 import 'media_storage.dart';
+import 'message_send_rejection.dart';
 import 'offline_error.dart';
 import 'outbox.dart';
 import 'send_rate_limit.dart';
@@ -660,6 +661,18 @@ class OutboxFlusher {
               !isTokenError(e) &&
               !isOfflineError(e);
           if (serverRejection) {
+            // رفض نهائي (42501/403: مش عضو، محظور، حساب مش مفعّل):
+            // إعادة المحاولة مستحيلة النجاح، فبنعلّمها رفض دائم بسبب مفهوم
+            // من أول مرة. قبل كده كانت بتعدّ ٣ محاولات وتعلّمها فاشلة بزر
+            // «حاول تاني»، والمستخدم بيدوس على حاجة مالهاش حل.
+            final permanent = PermanentSendRejection.from(e);
+            if (permanent != null) {
+              await Outbox.instance.markPermanent(
+                item.clientMsgId,
+                permanent.reason,
+              );
+              continue;
+            }
             // رفض من السيرفر (صلاحيات، محادثة اتشالت): الاستنيا مش هتحله.
             // بعد [Outbox.maxRejections] بيبقى failed بزر "حاول تاني" بدل
             // ما يفضل يعيد كل ساعة للأبد.
