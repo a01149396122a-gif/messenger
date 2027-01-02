@@ -41,6 +41,7 @@ import 'status_privacy_signal.dart';
 import '../domain/models/profile_card.dart';
 import '../core/settings/app_settings_store.dart';
 import '../core/flags/feature_flags.dart';
+import '../theme/tokens.dart';
 
 /// التنفيذ الحقيقي على Supabase.
 ///
@@ -2215,7 +2216,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // المفتوح (الرسالة القديمة `revision` بتاعها أقل من المؤشر).
           pendingSeqs.add((signal!['seq'] as num).toInt());
           signalDebounce?.cancel();
-          signalDebounce = Timer(const Duration(milliseconds: 60), () { // design-lint: ok (تجميع إشارات، مش حركة)
+          signalDebounce = Timer(Dwell.signalBatch, () {
             final Set<int> batch = Set<int>.of(pendingSeqs);
             pendingSeqs.clear();
             unawaited(readSeqs(batch));

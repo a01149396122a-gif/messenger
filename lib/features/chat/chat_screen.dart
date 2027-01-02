@@ -11651,7 +11651,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                 container: true,
                 label: 'chatdiag rows=$_diagPainted in=$_diagRowsIn '
                     'firstFrame=${_diagFirstFrameLogged ? 1 : 0}',
-                child: const SizedBox(width: 1, height: 1),
+                child: const SizedBox(width: Space.u1, height: Space.u1),
               ),
               if (_searchMode) _searchChrome(),
               // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
