@@ -273,8 +273,14 @@ class VoiceRecordController extends ChangeNotifier {
   /// استدعيها من `WidgetsBindingObserver` عند `AppLifecycleState.paused`.
   void onAppPaused() {
     if (_disposed) return;
-    // Screen lock/backgrounding must not stop capture. Incoming-call audio
-    // interruptions are handled through the platform recorder state stream.
+    // الشاشة اتقفلت أو التطبيق راح للخلفية والإصبع لسه على الزرار: الإيماءة
+    // نفسها اتقطعت، والإصبع مش هيرجع يرفع في الوقت الصح — فلو سيبنا الحالة
+    // `holding` الصوت بيضيع. بنثبّت التسجيل زي `onPointerCancel` بالظبط.
+    //
+    // التثبيت **مش** بيوقف التسجيل: التسجيل بيكمل لحد ما المستخدم يرجع
+    // ويبعته أو يلغيه — فالشرط القديم («must not stop capture») لسه متحقق.
+    // مقاطعة صوت مكالمة جاية لسه بتتعالج من state stream بتاع المسجّل.
+    if (_state == VoiceRecordState.holding) _lockRecording();
   }
 
   // -------------------------------------------------------- دورة التسجيل

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerDownEvent, PointerMoveEvent, PointerEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:video_player/video_player.dart';
@@ -487,6 +488,68 @@ class _MediaViewerState extends State<MediaViewer>
   final Map<int, ({DateTime at, Offset at_})> _lastTap =
       <int, ({DateTime at, Offset at_})>{};
 
+  // ------------------------------------------------------------- pinch يدوي
+  //
+  // **المشكلة اللي كانت بتخلي التكبير بالإصبعين ميّت خالص:** الـ
+  // `InteractiveViewer` في العارض ده متقفّل عند scale ١ (`scaleEnabled:
+  // zoomed`)، عشان مايفوزش على الـPageView في الـgesture arena ويكسّر
+  // التقليب بالسحب. بس `zoomed` نفسها بتتحسب من الـscale — فإحنا بنطلب
+  // «كبر عشان تقدر تكبّر»: قفل كامل، والعربية الوحيدة اللي كانت بتكبّر
+  // هي الدبل تاب.
+  //
+  // الحل: الـ`Listener` تحت شايف **كل** الـpointers ومش بينافس في الـarena
+  // أصلًا، فبنبدأ الـpinch منه. أول ما الـscale يعدّي ١٫٠١ الـ
+  // `InteractiveViewer` بيتفتح لوحده ويكمّل هو (سحب وتكبير دقيق).
+  final Map<int, Offset> _pinch = <int, Offset>{};
+  double _pinchBaseDistance = 0;
+  double _pinchBaseScale = 1;
+  int _pinchPage = 0;
+
+  void _onPointerDownRaw(int index, PointerDownEvent event) {
+    _pinch[event.pointer] = event.localPosition;
+    if (_pinch.length < 2) return;
+    // إصبعين = pinch، مش دبل تاب. من غير السطر ده ضغطة تانية قريبة كانت
+    // بتتحسب دبل تاب وتقلب التكبير.
+    _lastTap.remove(index);
+    _pinchPage = index;
+    _pinchBaseDistance = _pinchDistance();
+    _pinchBaseScale = _controllerFor(index).value.getMaxScaleOnAxis();
+  }
+
+  void _onPointerMoveRaw(PointerMoveEvent event) {
+    if (!_pinch.containsKey(event.pointer)) return;
+    _pinch[event.pointer] = event.localPosition;
+    if (_pinch.length < 2 || _pinchBaseDistance <= 0) return;
+    final double ratio = _pinchDistance() / _pinchBaseDistance;
+    final double target = (_pinchBaseScale * ratio).clamp(1.0, 4.0);
+    final TransformationController controller = _controllerFor(_pinchPage);
+    if ((controller.value.getMaxScaleOnAxis() - target).abs() < 0.001) return;
+    // بنكبّر حوالين نص المسافة بين الصوابع — ده اللي المستخدم بيقيسه بعينه،
+    // مش حوالين ركن الصورة.
+    final Offset focal = _pinchFocal();
+    controller.value = Matrix4.identity()
+      ..translate(focal.dx, focal.dy)
+      ..scale(target)
+      ..translate(-focal.dx, -focal.dy);
+  }
+
+  void _onPointerEndRaw(PointerEvent event) {
+    _pinch.remove(event.pointer);
+    if (_pinch.length < 2) _pinchBaseDistance = 0;
+  }
+
+  double _pinchDistance() {
+    if (_pinch.length < 2) return 0;
+    final List<Offset> pts = _pinch.values.take(2).toList();
+    return (pts[0] - pts[1]).distance;
+  }
+
+  Offset _pinchFocal() {
+    final List<Offset> pts = _pinch.values.take(2).toList();
+    if (pts.length < 2) return Offset.zero;
+    return (pts[0] + pts[1]) / 2;
+  }
+
   void _onPointerDown(int index, Offset position, MediaQueryData media) {
     final now = DateTime.now();
     final last = _lastTap[index];
@@ -753,11 +816,17 @@ class _MediaViewerState extends State<MediaViewer>
                       // opaque: الدبل تاب لازم يوصل حتى لو الضغط على فراغ
                       // حوالين الصورة مش على الصورة نفسها.
                       behavior: HitTestBehavior.opaque,
-                      onPointerDown: (event) => _onPointerDown(
-                        index,
-                        event.position,
-                        MediaQuery.of(context),
-                      ),
+                      onPointerDown: (event) {
+                        _onPointerDownRaw(index, event);
+                        _onPointerDown(
+                          index,
+                          event.position,
+                          MediaQuery.of(context),
+                        );
+                      },
+                      onPointerMove: _onPointerMoveRaw,
+                      onPointerUp: _onPointerEndRaw,
+                      onPointerCancel: _onPointerEndRaw,
                       child: ValueListenableBuilder<Matrix4>(
                         valueListenable: _controllerFor(index),
                         builder: (context, matrix, _) {
