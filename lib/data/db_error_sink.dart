@@ -54,12 +54,16 @@ class DbErrorSink {
       report(db, details.exceptionAsString(), details.stack, 'flutter_error');
     };
 
+    // نوع `PlatformDispatcher.onError` في الـSDK بيرجّع void، فمفيش قيمة
+    // نرجّعها منه (محاولة استخدام ناتجه كانت خطأ ترجمة: use_of_void_result).
+    // بننادي اللي قبله (Crashlytics) وبنسجّل، وبعدين نرجّع false: يعني
+    // «مش أنا اللي تعاملت» — النظام يكمل مساره العادي زي ما كان.
     final void Function(Object, StackTrace)? previousPlatform =
         PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-      final bool handled = previousPlatform?.call(error, stack) ?? false;
+      previousPlatform?.call(error, stack);
       report(db, '$error', stack, 'uncaught');
-      return handled;
+      return false;
     };
   }
 
