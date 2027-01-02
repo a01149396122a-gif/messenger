@@ -1,1 +1,1 @@
-{"ref": "HEAD", "note": "composer test brace", "files": "test/status_composer_test.dart"}
+{"ref": "9c2719fe42f649002edb0771393d9d7b0947b6fc", "files": "test/session_expiry_test.dart test/media_url_batch_test.dart test/chat_list_boot_snapshot_test.dart test/boot_snapshot_auth_retry_test.dart test/token_expiry_retry_test.dart test/chat_list_pagination_test.dart"}
