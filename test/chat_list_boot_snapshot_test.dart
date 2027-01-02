@@ -2,9 +2,12 @@
 // ومن غير ما الشاشة تخسر حاجة لو الدالة مش متاحة على القاعدة.
 //
 // بيتشغل بـ: flutter test test/chat_list_boot_snapshot_test.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/chat_list_cache.dart';
 import 'package:messenger/data/chat_repository.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
@@ -35,15 +38,22 @@ ChatSummary row(int i) => ChatSummary(
       lastMessageAt: DateTime(2026, 12, 20, 4, 29),
     );
 
-Future<FakeRepository> pumpList(WidgetTester tester, {BootSnapshot? snapshot}) async {
-  SharedPreferences.setMockInitialValues(<String, Object>{});
+Future<FakeRepository> pumpList(
+  WidgetTester tester, {
+  BootSnapshot? snapshot,
+  Completer<void>? gate,
+  bool resetPrefs = true,
+}) async {
+  if (resetPrefs) SharedPreferences.setMockInitialValues(<String, Object>{});
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
   final repo = FakeRepository(
     chats: <ChatSummary>[for (var i = 1; i <= 3; i++) row(i)],
-  )..bootSnapshotResult = snapshot;
+  )
+    ..bootSnapshotResult = snapshot
+    ..bootGate = gate;
   await tester.pumpWidget(MaterialApp(
     theme: AppTheme.dark(),
     home: ChatListScreen(repository: repo, auth: AuthService(), me: repo.me),
@@ -88,6 +98,51 @@ void main() {
       expect(find.text('فريق $i'), findsOneWidget);
     }
     // مؤقت فحص إذن الإشعارات (٩٠ ثانية) بيتفضّى قبل نهاية التست.
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('مهلة اللقطة والقايمة معروضة من الكاش: مفيش رحلة تانية',
+      (tester) async {
+    // القايمة اتحفظت من فتحة سابقة، فاللي على الشاشة مش فاضي.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await ChatListCache.instance.save(
+      'me',
+      <ChatSummary>[row(1), row(2)],
+    );
+
+    final Completer<void> gate = Completer<void>();
+    final repo =
+        await pumpList(tester, gate: gate, resetPrefs: false);
+    // ١٣ ثانية: سقف اللقطة (١٢) عدّى والنداء لسه معلّق.
+    await tester.pump(const Duration(seconds: 13));
+
+    expect(repo.calls, contains('bootSnapshot'));
+    expect(
+      repo.calls.where((c) => c.startsWith('loadChats')),
+      isEmpty,
+      reason: 'القايمة معروضة — مفيش داعي لرحلتين جداد على نفس الشبكة البطينة',
+    );
+    expect(find.text('فريق 1'), findsOneWidget,
+        reason: 'الكاش هو اللي على الشاشة');
+
+    gate.complete();
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('مهلة اللقطة من غير كاش: بيرجع للمسار القديم', (tester) async {
+    final Completer<void> gate = Completer<void>();
+    final repo = await pumpList(tester, gate: gate);
+    await tester.pump(const Duration(seconds: 13));
+
+    expect(repo.calls, contains('bootSnapshot'));
+    expect(
+      repo.calls.where((c) => c.startsWith('loadChats')),
+      isNotEmpty,
+      reason: 'مفيش حاجة على الشاشة — لازم المسار القديم يشتغل',
+    );
+    expect(find.text('فريق 1'), findsOneWidget);
+
+    gate.complete();
     await tester.pump(const Duration(minutes: 2));
   });
 }

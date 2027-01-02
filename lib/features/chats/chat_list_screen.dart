@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
+import '../../core/timeouts.dart';
 import '../../data/app_lock_service.dart';
 import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
@@ -2025,13 +2026,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // أي فشل (الدالة مش مطبقة، شكل رد غير متوقع، شبكة) بيرجع للمسار
       // القديم بنفس النداءين — البوابة مش بتاخد الشاشة معاها.
       BootSnapshot? snapshot;
+      bool snapshotTimedOut = false;
       try {
         // سقف انتظار: النداء ده هو اللي بيقفل `boot_list`. معلّق من غير
-        // سقف = الشاشة تفضل على مؤشر التحميل، والقايمة من الكاش مش
-        // بتتحدّث أبدًا. بعد المهلة بنروح للمسار القديم (نداءين).
+        // سقف = الشاشة تفضل على مؤشر التحميل.
         snapshot = await widget.repository
             .bootSnapshot()
-            .timeout(const Duration(seconds: 12)); // design-lint: ok (مهلة شبكة)
+            .timeout(Timeouts.bootSnapshot);
+      } on TimeoutException {
+        // **المهلة مش زي ٤٠٣.** ٤٠٣ معناها الدالة مش مطبقة → المسار القديم
+        // هو الحل. المهلة معناها الشبكة بطيئة والنداء لسه شغال عند طبقة
+        // الشبكة (سقفها ٢٠ث)؛ الرجوع للمسار القديم كان بيبعت رحلتين
+        // جداد بياخدوا نفس الوقت على نفس الشبكة البطيئة — يعني المستخدم
+        // يستنى ١٢ ثانية وبعدها يستنى تاني، والقايمة اللي في الكاش ما
+        // تتحدّثش. لو فيه قايمة معروضة بنسيبها ونستنى التحديث الدوري
+        // أو رجوع الشبكة؛ من غير قايمة بنروح للمسار القديم زي الأول.
+        snapshot = null;
+        snapshotTimedOut = true;
+        _diag('[boot_snapshot] TIMEOUT ${Timeouts.bootSnapshot.inSeconds}s');
       } catch (e) {
         // السبب بيتسجل قبل الرجوع للمسار القديم: `catch (_)` هنا كان
         // بيخبّي ٤٠٣ على `boot_snapshot` ويسيب المسار القديم يفشل كمان
@@ -2044,6 +2056,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (snapshot != null) {
         chats = snapshot.chats.take(want).toList();
         flags = snapshot.flags;
+      } else if (snapshotTimedOut && (_chats?.isNotEmpty ?? false)) {
+        // القايمة معروضة من الكاش: مفيش رحلة تانية. الإقلاع خلص من ناحية
+        // المستخدم — اللي فاضل تحديث بيجي لوحده.
+        if (!mounted || generation != _fullLoadGeneration) return;
+        if (!_bootMarked) {
+          _bootMarked = true;
+          PerfLog.channels('list');
+          unawaited(PerfLog.mark('boot_list'));
+        }
+        setState(() => _loading = false);
+        return;
       } else {
         final results = await Future.wait<Object?>([
           widget.repository.loadChats(limit: want),

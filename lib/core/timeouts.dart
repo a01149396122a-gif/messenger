@@ -18,6 +18,15 @@ abstract final class Timeouts {
   /// أقصى انتظار لتنزيل ملف.
   static const Duration download = Duration(seconds: 30);
 
+  /// سقف انتظار لقطة الإقلاع (`boot_snapshot`) على شاشة القايمة.
+  ///
+  /// النداء ده هو اللي بيقفل أول رسم للقايمة، فمن غير سقف الشاشة تفضل على
+  /// مؤشر التحميل. بس السقف لازم يفضل **أقل** من مهلة طبقة الشبكة
+  /// (`RequestTimeouts.standard` = ٢٠ث) وإلا الشاشة تستنى أطول من اللي
+  /// الشبكة نفسها بتستناه. الرقم هنا ١٢ ثانية زي اللي كان مكتوب جوه
+  /// الشاشة بالحرف — اتنقل هنا عشان يبقى في مكان واحد مع باقي المهل.
+  static const Duration bootSnapshot = Duration(seconds: 12); // design-lint: ok (مهلة شبكة)
+
   /// أقصى انتظار لطلب عادي (تأكيد إرسال رسالة).
   static const Duration requestDefault = Duration(seconds: 10);
 
