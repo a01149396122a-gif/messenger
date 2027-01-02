@@ -1981,6 +1981,8 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     var catching = false;
     var rerun = false;
     Timer? signalDebounce;
+    /// إشارات `seq` المستنية تتجمّع في نداء واحد.
+    final Set<int> pendingSeqs = <int>{};
     Timer? pushTimer;
     /// شبكة أمان: إشارة الـrealtime ممكن تتوه (قناة ماتت، جهاز صحّى من
     /// النوم، RLS لحظة الإرسال). من غير سحب دوري، الشات المفتوح بيفضل
@@ -2164,20 +2166,29 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     /// قراءة رسالة واحدة بالـ`seq` بتاعها: بتغطي التحديثات (حذف للجميع،
     /// تعديل) اللي مزامنة `revision` بتفوتها لأن رقم الـrevision بتاع
     /// الرسالة القديمة أقل من أعلى رقم شفناه.
-    Future<void> readSeq(int seq) async {
-      if (controller.isClosed || seq <= 0) return;
+    /// نداء واحد لعدة `seq` — بدل نداء لكل رسالة.
+    ///
+    /// الإشارة اللي فيها `seq` بس كانت بتعمل `readSeq` **لكل رسالة**،
+    /// فوصول ٢ رسايل = ٢ رحلة شبكة متسلسلة، والتأخير بيزيد مع كل رسالة
+    /// (اتقاس: ١ رسالة ≈ ١.٩ث، ٢ ≈ ٤.٠ث). بقت تتجمّع في نافذة ٦٠ مللي
+    /// وتتقرا في استعلام واحد بـ`in`.
+    Future<void> readSeqs(Set<int> seqs) async {
+      final ids = seqs.where((int s) => s > 0).toList(growable: false);
+      if (controller.isClosed || ids.isEmpty) return;
       try {
         final rows = await _db
             .from('messages')
             .select(kMessageColumns)
             .eq('chat_id', chatId)
-            .eq('seq', seq)
-            .limit(1);
+            .inFilter('seq', ids)
+            .limit(ids.length);
         if (controller.isClosed) return;
         if (rows.isEmpty) return;
-        final message = ChatMessage.fromMap(rows.first);
-        if (message.chatId != chatId) return;
-        state.applyBroadcast(message);
+        for (final row in rows) {
+          final message = ChatMessage.fromMap(row);
+          if (message.chatId != chatId) continue;
+          state.applyBroadcast(message);
+        }
         pushSoon();
       } catch (_) {
         // فشل الشبكة: المزامنة الكاملة بتغطي.
@@ -2202,9 +2213,12 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // دي بالظبط بدل ما نستنى catchUp اللي بيمشي على `revision` —
           // وده اللي كان بيخلّي الحذف للجميع والتعديل ما يوصلوش للشات
           // المفتوح (الرسالة القديمة `revision` بتاعها أقل من المؤشر).
-          final int seq = (signal!['seq'] as num).toInt();
-          signalDebounce = Timer(Duration.zero, () {
-            unawaited(readSeq(seq));
+          pendingSeqs.add((signal!['seq'] as num).toInt());
+          signalDebounce?.cancel();
+          signalDebounce = Timer(const Duration(milliseconds: 60), () { // design-lint: ok (تجميع إشارات، مش حركة)
+            final Set<int> batch = Set<int>.of(pendingSeqs);
+            pendingSeqs.clear();
+            unawaited(readSeqs(batch));
           });
         case MessageSignalAction.applyInline:
         case MessageSignalAction.catchUp:
