@@ -61,7 +61,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   }
 
   /// تشخيص مؤقت: ٤ نسخ من نفس التلميح جنب بعض.
-  Widget _hintDiag() {
+  Widget _hintDiag(AppChatColors c) {
     const TextStyle base = TextStyle(fontSize: 14);
     return Container(
       color: const Color(0xFF222222),
@@ -239,7 +239,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
             // بيتفعّل بـ`?hintdiag=1` على الويب بس. الغرض: نفصل عيب
             // الخط/الاتجاه عن عيب الودجت في جولة واحدة. يتشال بعد ما
             // نعرف السبب.
-            if (Uri.base.queryParameters['hintdiag'] == '1') _hintDiag(),
+            if (Uri.base.queryParameters['hintdiag'] == '1') _hintDiag(c),
             Container(
               color: c.mediaScrimStrong,
               padding: const EdgeInsets.symmetric(
