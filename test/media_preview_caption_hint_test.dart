@@ -34,8 +34,8 @@ void main() {
     final Size size = tester.getSize(hint);
     expect(
       size.width,
-      greaterThan(60),
-      reason: 'التلميح لازم ياخد عرضه الكامل — عرض ${size.width} معناه مقصوص',
+      greaterThan(150),
+      reason: 'التلميح لازم ياخد عرضه الكامل (أكتر من ١٥٠px) — عرض ${size.width} معناه مقصوص',
     );
   });
 }
