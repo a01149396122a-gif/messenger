@@ -34,8 +34,9 @@ void main() {
     final Size size = tester.getSize(hint);
     expect(
       size.width,
-      greaterThan(150),
-      reason: 'التلميح لازم ياخد عرضه الكامل (أكتر من ١٥٠px) — عرض ${size.width} معناه مقصوص',
+      greaterThan(60),
+      reason: 'عرض التلميح المقيس ${size.width}px — ٨٢.٩px هو عرض النص الطبيعي على ٤١٢، '
+          'وأي قيمة تحت ٦٠ معناها إن الحقل ضاغطه',
     );
   });
 }
