@@ -155,6 +155,8 @@ class MediaVerifyFailed implements Exception {
           'التخزين مش راد دلوقتي — جرّب تاني بعد شوية',
         MediaVerifyFailure.notAllowed => 'مش مسموح ترفع الملف ده هنا',
         MediaVerifyFailure.tooLarge => 'الملف أكبر من الحد المسموح',
+        MediaVerifyFailure.sizeMismatch =>
+          'الملف ما اترفعش كامل — جرّب تبعته تاني',
         MediaVerifyFailure.unknown => message,
       };
 
