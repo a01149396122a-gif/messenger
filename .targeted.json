@@ -1,1 +1,1 @@
-{"ref": "9c2719fe42f649002edb0771393d9d7b0947b6fc", "files": "test/session_expiry_test.dart test/media_url_batch_test.dart test/chat_list_boot_snapshot_test.dart test/boot_snapshot_auth_retry_test.dart test/token_expiry_retry_test.dart test/chat_list_pagination_test.dart"}
+{"ref": "7837f982dc7d146567586b47454e15a9d559d1d5", "files": "test/media_url_batch_test.dart test/media_signed_url_retry_test.dart test/media_cache_test.dart test/manual_media_download_test.dart test/media_failure_reason_test.dart"}
