@@ -130,3 +130,22 @@ jobs:
               and a.privilege_type = 'EXECUTE'
               and a.grantee = 0
             order by 1;"
+
+      - name: ٤) رسالة 46be4c30 + العضوية + chat_list/boot_snapshot كـ246A
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -uo pipefail
+          export PGOPTIONS='-c default_transaction_read_only=on'
+          echo '=== الرسالة (46be4c30) ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select to_jsonb(m) from messages m where m.id::text like '46be4c30%';"
+          echo '=== صف الشات ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select to_jsonb(c) from chats c where c.id in (select chat_id from messages where id::text like '46be4c30%');"
+          echo '=== العضوية (كل أعضاء نفس الشات) ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "select to_jsonb(cm) from chat_members cm where cm.chat_id in (select chat_id from messages where id::text like '46be4c30%');"
+          echo '=== chat_list كـ246A (RLS) ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "begin; set local role authenticated; select set_config('request.jwt.claims','{\"sub\":\"2bc9d3a6-b0e2-454c-8859-ed21d62586b5\",\"role\":\"authenticated\"}',true); select to_jsonb(cl) from chat_list cl where cl.id in (select chat_id from messages where id::text like '46be4c30%'); rollback;"
+          echo '=== chat_list كـ212B (RLS) ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "begin; set local role authenticated; select set_config('request.jwt.claims','{\"sub\":\"23b8edb0-7c38-4347-9beb-e910b91a6386\",\"role\":\"authenticated\"}',true); select to_jsonb(cl) from chat_list cl where cl.id in (select chat_id from messages where id::text like '46be4c30%'); rollback;"
+          echo '=== boot_snapshot كـ246A ==='
+          psql "$SUPABASE_DB_URL" -A -F $'\t' -c "begin; set local role authenticated; select set_config('request.jwt.claims','{\"sub\":\"2bc9d3a6-b0e2-454c-8859-ed21d62586b5\",\"role\":\"authenticated\"}',true); select left(public.boot_snapshot()::text, 8000); rollback;"
