@@ -2375,6 +2375,12 @@ abstract final class Dwell {
   /// مدة ظهور تلميح فوق الكومبوزر.
   static const Duration hint = Duration(seconds: 8);
 
+  /// تجميع إشارات تغيير صف المحادثة قبل قراءته.
+  ///
+  /// كل إشارة كانت بتعمل قراءة `chat_list` لوحدها: قياس ٢ يناير على الويب
+  /// إن شات مفتوح واحد طلّع **١٠ قراءات** لقايمة المحادثة في ٦٫٥ ثانية.
+  static const Duration chatChangeCoalesce = Duration(milliseconds: 400);
+
   /// مدة ظهور تنبيه الكاميرا.
   static const Duration notice = Duration(milliseconds: 2500);
 

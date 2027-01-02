@@ -527,21 +527,41 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     _chatChangeSub = UserRealtime.instance.chatChanges.listen((event) {
       final Object? id = event['chat_id'];
       if (id is! String || id != widget.chat.id) return;
-      unawaited(_refreshLiveChat());
+      // إشارة لكل تغيير: بنجمّعها في قراءة واحدة بدل قراءة لكل إشارة
+      // (اتقاس: ١٠ قراءات لقايمة المحادثة في فتحة واحدة).
+      _liveChatDebounce?.cancel();
+      _liveChatDebounce = Timer(Dwell.chatChangeCoalesce, () {
+        _liveChatDebounce = null;
+        unawaited(_refreshLiveChat());
+      });
     });
   }
 
   @override
   void dispose() {
+    _liveChatDebounce?.cancel();
+    _liveChatDebounce = null;
     unawaited(_chatChangeSub?.cancel());
     _chatChangeSub = null;
     super.dispose();
   }
 
+  /// مؤقت تجميع إشارات تغيير صف المحادثة.
+  Timer? _liveChatDebounce;
+
+  /// قراءة صف المحادثة الشغالة — إشارتين ورا بعض بياخدوا نفس القراءة.
+  Future<void>? _liveChatFetch;
+
   /// قراءة الصف بعد إشارة التغيير. الفشل صامت: الهيدر يفضل على آخر نسخة
   /// معروفة بدل ما الشاشة ترمي أو تعرض خطأ لتحديث هيدر.
   @override
-  Future<void> _refreshLiveChat() async {
+  Future<void> _refreshLiveChat() {
+    return _liveChatFetch ??= _fetchLiveChat().whenComplete(() {
+      _liveChatFetch = null;
+    });
+  }
+
+  Future<void> _fetchLiveChat() async {
     try {
       final ChatSummary? fresh = await widget.repository.loadChat(widget.chat.id);
       if (!mounted) return;
@@ -10812,7 +10832,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // العضو، شاشة معلومات متداخلة، جهاز تاني) الكومبوزر بيتقفل برضه.
     await _verifyMembership();
     // رجعت من معلومات المجموعة: يمكن الإعداد اتغيّر من هناك.
-    unawaited(_refreshChatRow());
     unawaited(_refreshChatRow());
   }
 
