@@ -2037,6 +2037,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // ومحدش يعرف. لو الصفحة الأخيرة طلعت مليانة يبقى لسه فيه
           // تغييرات: بنطلب دورة تانية (المؤشر اتقدّم مع كل صفحة، فالدورة
           // الجاية بتكمّل من مكانه) بدل ما نقف.
+          // شبكة الأمان (seq > maxSeq) مستقلة تمامًا عن صفحات الـrevision،
+          // فبنبدأها هنا وبنستناها في الآخر: رحلة شبكة أقل على أول فتح.
+          final seqFuture = _db
+              .from('messages')
+              .select(kMessageColumns)
+              .eq('chat_id', chatId)
+              .gt('seq', state.maxSeq)
+              .order('seq', ascending: true)
+              .limit(200);
           var more = false;
           for (var page = 0; page < 10; page++) {
             final rows = await _db
@@ -2046,7 +2055,9 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                 .gt('revision', state.revCursor)
                 .order('revision', ascending: true)
                 .limit(200);
-            if (controller.isClosed) return;
+            // break مش return: لازم نستنى seqFuture اللي طلع بدري، وإلا
+            // الـfuture يفضل معلّق من غير ما حد يقرا نتيجته.
+            if (controller.isClosed) break;
             if (rows.isEmpty) {
               more = false;
               break;
@@ -2063,13 +2074,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // `revision > revCursor` بيسيب رسايل جديدة بره للأبد — والمحادثة
           // تفضل ناقصة حتى بعد ريلود كامل. بنسأل كمان عن اللي seq بتاعه أكبر
           // من أعلى seq عندنا (مؤشر (chat_id, seq)) وندمجه.
-          final seqRows = await _db
-              .from('messages')
-              .select(kMessageColumns)
-              .eq('chat_id', chatId)
-              .gt('seq', state.maxSeq)
-              .order('seq', ascending: true)
-              .limit(200);
+          final seqRows = await seqFuture;
           if (controller.isClosed) return;
           if (seqRows.isNotEmpty) {
             state.applyChanges(seqRows.map(ChatMessage.fromMap).toList());
