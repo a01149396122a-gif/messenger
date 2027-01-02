@@ -371,14 +371,12 @@ mixin _ChatBoot on _ChatBootBase {
         if (includeReactions) unawaited(_loadReactions(onlyMissing: true));
       },
     );
-    unawaited(SupabaseConnectionWarmup.onChatOpenedOrResumed());
-    // فتح شات مجموعة بعد ما خرجت منها (من إشعار، لينك، أو صف قديم في
-    // القايمة) كان بيفتح بكومبوزر شغال و`myRole` قديم من الكاش. بنسأل
-    // العضوية من أول لحظة، فالشات بيفتح مقفول لو مش عضو.
-    unawaited(_verifyMembership());
-    // ساعة السيرفر: قرارات زي نافذة «حذف للجميع» بتتحسب عليها، مش على
-    // ساعة الجهاز.
-    unawaited(widget.repository.syncServerClock());
+    // الاتنين دول كانوا بيطلعوا هنا في أول لحظة مع استعلام الرسايل،
+    // وبيساهموا في تشبّع الاتصال: قياس ٢ يناير على الويب إن استعلام
+    // الصفحة (٣٠ صف) كان بياخد ٢٬٣٤٨ مللي وسط ~٢٠ نداء بيبدأوا مع بعض،
+    // مقابل ٩٣٠ مللي لنفس الشكل لوحده. بقوا في [_startDeferredWorkNow]
+    // بعد أول صفحة.
+
     // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
     unawaited(VoiceService.instance.bindUser(widget.me.id));
     _voiceStateSub = VoiceService.instance.playerState.listen(_onVoiceState);
@@ -453,7 +451,6 @@ mixin _ChatBoot on _ChatBootBase {
       const Duration(minutes: 5), // design-lint: ok (دورة تنظيف، مش حركة)
       (_) => _pruneSignedUrls(),
     );
-    unawaited(_loadWallpaper());
     unawaited(_flushOutbox());
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
     _settleTimer = Timer(const Duration(milliseconds: 900), () {
@@ -536,6 +533,17 @@ mixin _ChatBoot on _ChatBootBase {
   }
 
   void _startDeferredWorkNow() {
+    // اللي كان بيسبق استعلام الرسايل ويتنافس معاه: العضوية، ساعة السيرفر،
+    // الخلفية، وتسخين الاتصال. كلهم مش شرط لأول رسم.
+    unawaited(SupabaseConnectionWarmup.onChatOpenedOrResumed());
+    // فتح شات مجموعة بعد ما خرجت منها (من إشعار، لينك، أو صف قديم في
+    // القايمة) كان بيفتح بكومبوزر شغال و`myRole` قديم من الكاش. بنسأل
+    // العضوية بدري، فالشات بيفتح مقفول لو مش عضو.
+    unawaited(_verifyMembership());
+    // ساعة السيرفر: قرارات زي نافذة «حذف للجميع» بتتحسب عليها، مش على
+    // ساعة الجهاز.
+    unawaited(widget.repository.syncServerClock());
+    unawaited(_loadWallpaper());
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
     _disappearingSub =
