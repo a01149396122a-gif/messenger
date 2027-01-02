@@ -77,6 +77,10 @@ void main() {
     expect(find.text('الكلمتين مش زي بعض'), findsOneWidget);
 
     // قواعد الاستخدام بتفتح وتتقفل.
+    // الزرار بقى ثابت في آخر الشاشة مش بعد سطر الموافقة، فـensureVisible
+    // على الزرار مابيوصلش للسطر؛ لازم نسكرول للسطر نفسه الأول.
+    await tester.ensureVisible(find.text('قواعد الاستخدام'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('قواعد الاستخدام'));
     await tester.pumpAndSettle();
     expect(

@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
@@ -52,34 +51,32 @@ void main() {
   ScrollPosition position(WidgetTester tester) =>
       tester.state<ScrollableState>(find.byType(Scrollable).first).position;
 
-  testWidgets('١٢٨٠×٧٢٠: الفورم بيتسكرول وزرار الإنشاء بيتبقى قابل للضغط',
+  testWidgets('١٢٨٠×٧٢٠: الزرار ثابت في آخر الشاشة والمحتوى بيتمرّر',
       (WidgetTester tester) async {
     await openSignUp(tester, size: const Size(1280, 720));
 
     expect(tester.takeException(), isNull, reason: 'مفيش overflow');
+
+    // الزرار بقى ثابت في آخر الشاشة (زي واتساب): ظاهر من غير تمرير.
+    final Rect before = tester.getRect(submitButton());
+    expect(before.bottom, lessThanOrEqualTo(720),
+        reason: 'الزرار الثابت لازم يبقى جوه الشاشة من غير تمرير');
+    expect(before.top, greaterThanOrEqualTo(0));
+
+    // والمحتوى نفسه أطول من المساحة المتاحة، فبيتمرّر عادي.
     expect(position(tester).maxScrollExtent, greaterThan(0),
         reason: 'المحتوى أطول من الشاشة، فلازم يكون فيه تمرير');
 
-    // الزرار تحت الشاشة قبل التمرير (ده اللي المستخدم شافه).
-    expect(tester.getRect(submitButton()).bottom, greaterThan(720),
-        reason: 'الزرار مش ظاهر من غير تمرير على الشاشة القصيرة');
-
-    // تمرير بعجلة الماوس — نفس المسار اللي المتصفح بيستخدمه، مش سحب.
-    final TestPointer mouse = TestPointer(1, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(
-        mouse.hover(tester.getCenter(find.byType(SingleChildScrollView))));
-    for (int i = 0; i < 6; i++) {
-      await tester.sendEventToBinding(mouse.scroll(const Offset(0, -120)));
-      await tester.pump();
-    }
+    // التمرير بيوصّل لسطر الموافقة القانوني، والزرار مايتحركش.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
     await tester.pumpAndSettle();
-
-    final Rect button = tester.getRect(submitButton());
-    expect(button.bottom, lessThanOrEqualTo(720),
-        reason: 'بعد التمرير الزرار لازم يبقى جوه الشاشة');
-    expect(button.top, greaterThanOrEqualTo(0));
     expect(find.text('قواعد الاستخدام'), findsWidgets,
         reason: 'سطر الموافقة بيوصل له بالتمرير');
+    final Rect after = tester.getRect(submitButton());
+    expect(after.bottom, lessThanOrEqualTo(720),
+        reason: 'الزرار بيفضل ثابت بعد التمرير');
+    expect(after.top, closeTo(before.top, 1),
+        reason: 'الزرار مش بيتمرّر مع المحتوى');
   });
 
   testWidgets('٣٦٠×٦٤٠: نفس الحكاية على الموبايل',

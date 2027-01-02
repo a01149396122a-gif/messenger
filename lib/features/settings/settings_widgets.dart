@@ -864,3 +864,90 @@ Future<void> showScopeSheet({
     ),
   );
 }
+
+/// حقل نص موحّد بيضبط اتجاه الكتابة والمحاذاة مع بعض.
+///
+/// المشكلة اللي بيمنعها: الحقول اللاتينية (إيميل/باسورد/اسم مستخدم) كانت
+/// معرّفة `textDirection: TextDirection.ltr` لوحدها جوه تطبيق RTL. الليبل
+/// والـhint بيترسموا باتجاه الصفحة (يمين) والمؤشر بيمشي باتجاه الحقل (شمال)،
+/// فيطلع المؤشر في أقصى الشمال والنص الإرشادي في أقصى اليمين — مسافة فاضية
+/// كبيرة والكتابة بتبدأ في حتة تانية خالص.
+///
+/// `isLatin` = المحتوى لاتيني (إيميل/باسورد/يوزرنيم): بنخلي اتجاه الحقل ltr
+/// عشان الحروف تترتب صح، و`textAlign: right` عشان المؤشر يقعد جنب الليبل
+/// والـhint على اليمين. الحقل العربي بيفضل زي ما هو (`isLatin: false`) —
+/// ممنوع نفرض عليه ltr لأنه بيكسر ترتيب النص العربي.
+class AppTextField extends StatelessWidget {
+  const AppTextField({
+    super.key,
+    required this.controller,
+    this.labelText,
+    this.hintText,
+    this.helperText,
+    this.prefixText,
+    this.suffixIcon,
+    this.isLatin = false,
+    this.obscureText = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints,
+    this.inputFormatters,
+    this.validator,
+    this.onChanged,
+    this.onFieldSubmitted,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.style,
+  });
+
+  final TextEditingController controller;
+  final String? labelText;
+  final String? hintText;
+  final String? helperText;
+  final String? prefixText;
+  final Widget? suffixIcon;
+
+  /// المحتوى لاتيني: إيميل، باسورد، اسم مستخدم… شوف الشرح فوق.
+  final bool isLatin;
+  final bool obscureText;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onFieldSubmitted;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      autofillHints: autofillHints,
+      inputFormatters: inputFormatters,
+      validator: validator,
+      onChanged: onChanged,
+      onFieldSubmitted: onFieldSubmitted,
+      autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
+      style: style ?? Theme.of(context).textTheme.bodyMedium,
+      // الاتنين مع بعض: الاتجاه بيمشي على الكتابة والمؤشر، والمحاذاة
+      // بتقعدهم في نفس ناحية الليبل.
+      textDirection: isLatin ? TextDirection.ltr : null,
+      textAlign: isLatin ? TextAlign.right : TextAlign.start,
+      decoration: settingsFieldDecoration(
+        context,
+        labelText: labelText,
+        hintText: hintText,
+        helperText: helperText,
+        prefixText: prefixText,
+        suffixIcon: suffixIcon,
+      ),
+    );
+  }
+}

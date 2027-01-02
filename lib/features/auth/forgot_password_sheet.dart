@@ -326,15 +326,13 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 ),
               ),
               SizedBox(height: context.spacing.md),
-              TextField(
+              AppTextField(
                 controller: _email,
+                // إيميل لاتيني: المؤشر والـhint في نفس الناحية.
+                isLatin: true,
                 keyboardType: TextInputType.emailAddress,
-                textDirection: TextDirection.ltr,
                 style: context.typography.body,
-                decoration: settingsFieldDecoration(
-                  context,
-                  labelText: 'الإيميل',
-                ),
+                labelText: 'الإيميل',
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
@@ -418,14 +416,11 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 ],
               ),
               SizedBox(height: context.spacing.md),
-              TextField(
+              AppTextField(
                 controller: _password,
+                isLatin: true,
                 obscureText: true,
-                textDirection: TextDirection.ltr,
-                decoration: settingsFieldDecoration(
-                  context,
-                  labelText: 'كلمة السر الجديدة',
-                ),
+                labelText: 'كلمة السر الجديدة',
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
