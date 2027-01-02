@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'media_failure.dart';
 import 'media_service.dart';
 import 'media_stalled.dart';
+import 'media_url_cache.dart';
 import 'wall_clock.dart';
 import 'put_bytes_stub.dart' if (dart.library.js_interop) 'put_bytes_web.dart';
 import 'video_media.dart';
@@ -241,6 +242,15 @@ abstract class MediaStorage {
 
   /// حذف المرفق. عند B2 ده نداء للسيرفر، مش حذف من العميل.
   Future<void> delete(String path);
+
+  /// بيمسح لينك القراءة المحفوظ للمسار، لو الطبقة دي بتكاش.
+  ///
+  /// بيتنادى لما لينك محفوظ يرجع ٤٠٣: إعادة الطلب من غير المسح بترجّع نفس
+  /// اللينك الميت. الافتراضي «مفيش كاش»، فالطبقات اللي مش بتكاش مش مضطرة
+  /// تعمل حاجة.
+  Future<void> forgetSignedUrl(String path) async {
+    // مفيش كاش في الطبقة دي.
+  }
 }
 
 /// التنفيذ الحالي: باكت Supabase.
@@ -249,10 +259,15 @@ class SupabaseMediaStorage implements MediaStorage {
     SupabaseClient? client,
     this.bucket = 'chat-media',
     this.clock = const SystemClock(),
-  }) : _client = client ?? Supabase.instance.client;
+    MediaUrlCache? urlCache,
+  })  : _client = client ?? Supabase.instance.client,
+        urlCache = urlCache ?? MediaUrlCache(storeId: 'supabase');
 
   final SupabaseClient _client;
   final String bucket;
+
+  /// كاش لينكات القراءة الموقّعة بتاعة الطبقة دي.
+  final MediaUrlCache urlCache;
 
   /// الساعة اللي وقت انتهاء اللينك بيتحسب عليها.
   final Clock clock;
@@ -297,17 +312,38 @@ class SupabaseMediaStorage implements MediaStorage {
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
+    // نفس فكرة B2: اللينك صالح ١٥ دقيقة، فإعادة استخدامه أرخص من توقيع
+    // جديد — والتوقيع على سوبابيز محلي ولسه بيتكرر مع كل عرض.
+    final MediaUrlCache cache = urlCache;
+    await cache.ensureRestored();
+    final CachedSignedUrl? cached = cache.lookup(path, now: clock.now());
+    if (cached != null) {
+      return MediaUrl(
+        url: cached.url,
+        provider: cached.provider,
+        expiresAt: cached.expiresAt,
+        clock: clock,
+      );
+    }
     try {
       final signed = await _client.storage
           .from(bucket)
           .createSignedUrl(path, readUrlLifetime.inSeconds);
       if (signed.isEmpty) return null;
-      return MediaUrl.signed(
+      final MediaUrl media = MediaUrl.signed(
         url: signed,
         provider: 'supabase',
         clock: clock,
         lifetime: readUrlLifetime,
       );
+      cache.store(
+        path,
+        url: media.url,
+        provider: media.provider,
+        expiresAt: media.expiresAt,
+        now: clock.now(),
+      );
+      return media;
     } catch (_) {
       return null;
     }
@@ -316,6 +352,11 @@ class SupabaseMediaStorage implements MediaStorage {
   @override
   Future<void> delete(String path) async {
     await _client.storage.from(bucket).remove(<String>[path]);
+  }
+
+  @override
+  Future<void> forgetSignedUrl(String path) async {
+    urlCache.remove(path);
   }
 }
 
@@ -362,8 +403,15 @@ String _randomAscii(int length) {
 }
 
 class B2MediaStorage implements MediaStorage {
-  B2MediaStorage({SupabaseClient? client, this.clock = const SystemClock()})
-      : _client = client ?? Supabase.instance.client;
+  B2MediaStorage({
+    SupabaseClient? client,
+    this.clock = const SystemClock(),
+    MediaUrlCache? urlCache,
+  })  : _client = client ?? Supabase.instance.client,
+        urlCache = urlCache ?? MediaUrlCache(storeId: 'b2');
+
+  /// كاش لينكات القراءة الموقّعة بتاعة الطبقة دي.
+  final MediaUrlCache urlCache;
 
   final SupabaseClient _client;
 
@@ -725,10 +773,24 @@ class B2MediaStorage implements MediaStorage {
           String, ({DateTime at, MediaReadFailure error, StackTrace? stack})>{};
 
   @override
-  Future<MediaUrl?> readUrl(String path) {
+  Future<MediaUrl?> readUrl(String path) async {
     // المفتاح مقصوص زي ما السيرفر بيقصّ المسار قبل ما يقارن: مسار فيه
     // مسافة زيادة كان بيبقى نداء تاني لنفس الملف.
     final key = path.trim();
+    // الكاش قبل أي حاجة: لينك لسه صالح معناه صفر نداءات — لا تجميع، ولا
+    // توقيع، ولا انتظار. ده اللي بيخلّي الدخول والخروج من الشات مابيعيدش
+    // تحميل نفس الصورة.
+    final MediaUrlCache cache = urlCache;
+    await cache.ensureRestored();
+    final CachedSignedUrl? cached = cache.lookup(key, now: clock.now());
+    if (cached != null) {
+      return MediaUrl(
+        url: cached.url,
+        provider: cached.provider,
+        expiresAt: cached.expiresAt,
+        clock: clock,
+      );
+    }
     final running = _inFlightUrls[key];
     if (running != null) return running;
     final recent = _recentFailures[key];
@@ -740,6 +802,7 @@ class B2MediaStorage implements MediaStorage {
     _inFlightUrls[key] = future;
     unawaited(future.then((MediaUrl? url) {
       _recentFailures.remove(key);
+      if (url != null) _rememberSignedUrl(key, url);
     }, onError: (Object error, StackTrace stack) {
       if (error is! MediaReadFailure) return;
       if (_recentFailures.length > 200) {
@@ -753,6 +816,18 @@ class B2MediaStorage implements MediaStorage {
     return future.whenComplete(() {
       if (identical(_inFlightUrls[key], future)) _inFlightUrls.remove(key);
     });
+  }
+
+  /// بيحفظ اللينك اللي رجع من السيرفر (مجمّع أو فردي) عشان المرة الجاية
+  /// متدفعش توقيع تاني.
+  void _rememberSignedUrl(String key, MediaUrl media) {
+    urlCache.store(
+      key,
+      url: media.url,
+      provider: media.provider,
+      expiresAt: media.expiresAt,
+      now: clock.now(),
+    );
   }
 
   /// الطلب بيدخل نافذة التجميع (٢٥ مللي) وبعدها نداء واحد لكل الدفعة.
@@ -941,22 +1016,34 @@ class B2MediaStorage implements MediaStorage {
     // الفشل بيطلع كـ[MediaReadFailure] عشان الكاش يسجّل السبب.
     final media = await readUrl(path);
     if (media == null) return null;
-    final http.Response response;
-    try {
-      // `http` مش `HttpClient`: التنزيل ده بيتنفّذ على الويب كمان،
-      // و`HttpClient` من `dart:io` بيرمي في المتصفح — فكاش الميديا كان
-      // بيعدّي على الويب من غير ما يخزّن أي حاجة أصلًا.
-      response = await http
-          .get(Uri.parse(media.url))
-          .timeout(functionTimeout);
-    } catch (_) {
-      // فشل شبكة أو مهلة: السبب لازم يوصل للكاش مش null صامت.
-      throw const MediaReadFailure('download_network');
+    http.Response response = await _downloadBytes(media.url);
+    if (response.statusCode == 403 || response.statusCode == 404) {
+      // لينك محفوظ مش مقبول: يا إما فات معاده قبل ما الساعة المحلية تحس
+      // (ساعة الجهاز اتظبطت، أو اللينك اتوقّع على ساعة تانية)، يا إما
+      // الحالة/الرسالة اللي كانت بتسمح بالقراءة اتشالت. بيتشال من الكاش
+      // ويتوقّع واحد جديد — **مرة واحدة بس**: لو الجديد كمان رجع ٤٠٣،
+      // الفشل بيطلع للمستخدم بسببه بدل loop على السيرفر.
+      urlCache.remove(path.trim());
+      final retry = await readUrl(path);
+      if (retry == null) return null;
+      response = await _downloadBytes(retry.url);
     }
     if (response.statusCode != 200) {
       throw MediaReadFailure('download_${response.statusCode}');
     }
     return response.bodyBytes;
+  }
+
+  Future<http.Response> _downloadBytes(String url) async {
+    try {
+      // `http` مش `HttpClient`: التنزيل ده بيتنفّذ على الويب كمان،
+      // و`HttpClient` من `dart:io` بيرمي في المتصفح — فكاش الميديا كان
+      // بيعدّي على الويب من غير ما يخزّن أي حاجة أصلًا.
+      return await http.get(Uri.parse(url)).timeout(functionTimeout);
+    } catch (_) {
+      // فشل شبكة أو مهلة: السبب لازم يوصل للكاش مش null صامت.
+      throw const MediaReadFailure('download_network');
+    }
   }
 
   @override
@@ -968,6 +1055,11 @@ class B2MediaStorage implements MediaStorage {
     if (response.status != 200) {
       throw StateError('media-delete failed (${response.status})');
     }
+  }
+
+  @override
+  Future<void> forgetSignedUrl(String path) async {
+    urlCache.remove(path.trim());
   }
 }
 
@@ -1103,6 +1195,22 @@ class FallbackMediaStorage implements MediaStorage {
     if (legacy != null) return legacy;
     if (primaryError != null) throw primaryError;
     return null;
+  }
+
+  @override
+  Future<void> forgetSignedUrl(String path) async {
+    // الكاش بتاع الطبقة اللي وقّعت اللينك — بنجرّب الاتنين لأن المسار
+    // نفسه هو اللي بيحدد مين وقّعه.
+    try {
+      await _primary.forgetSignedUrl(path);
+    } catch (_) {
+      // الطبقة دي مابتكاشش
+    }
+    try {
+      await _legacy.forgetSignedUrl(path);
+    } catch (_) {
+      // الطبقة دي مابتكاشش
+    }
   }
 
   @override
