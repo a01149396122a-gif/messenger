@@ -117,6 +117,10 @@ Future<void> _shoot(WidgetTester tester, GlobalKey key, String name) async {
   File('${dir.path}/call-$name.png').writeAsBytesSync(data!.buffer.asUint8List());
 }
 
+/// «إمتى» بقى فيه مسافة غير قابلة للكسر (U+00A0) بين الوقت و«ص/م» عشان
+/// العلامة ما تنزلش سطر لوحدها على ٣٦٠dp. الاختبارات بتقارن نص عادي.
+String flatWhen(String s) => s.replaceAll('\u00A0', ' ');
+
 void main() {
   // نجمة المفضلة في صف السجل بتقرا مخزن محلي — لازم mock قبل أي pump.
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
@@ -384,14 +388,15 @@ void main() {
   test('نص وقت المكالمة: النهارده / أمس / أقدم', () {
     final now = DateTime(2026, 12, 22, 10, 30);
 
-    expect(callWhenLabel(DateTime(2026, 12, 22, 9, 5), now: now),
+    expect(flatWhen(callWhenLabel(DateTime(2026, 12, 22, 9, 5), now: now)),
         Ar.clock12(DateTime(2026, 12, 22, 9, 5)));
 
-    expect(callWhenLabel(DateTime(2026, 12, 21, 22, 1), now: now),
+    expect(flatWhen(callWhenLabel(DateTime(2026, 12, 21, 22, 1), now: now)),
         'أمس ${Ar.clock12(DateTime(2026, 12, 21, 22, 1))}');
 
     // أقدم من امبارح: تاريخ + ساعة، مش «أمس».
-    final older = callWhenLabel(DateTime(2026, 12, 20, 22, 1), now: now);
+    final older =
+        flatWhen(callWhenLabel(DateTime(2026, 12, 20, 22, 1), now: now));
     expect(older.startsWith('أمس'), isFalse);
     expect(older.contains(Ar.clock12(DateTime(2026, 12, 20, 22, 1))), isTrue);
   });
@@ -399,7 +404,7 @@ void main() {
   test('نص وقت المكالمة على حدود نص الليل', () {
     // الساعة ٠٠:٠٥ يوم ٢٢: مكالمة الساعة ٢٣:٣٠ يوم ٢١ لسه «أمس».
     final now = DateTime(2026, 12, 22, 0, 5);
-    expect(callWhenLabel(DateTime(2026, 12, 21, 23, 30), now: now),
+    expect(flatWhen(callWhenLabel(DateTime(2026, 12, 21, 23, 30), now: now)),
         'أمس ${Ar.clock12(DateTime(2026, 12, 21, 23, 30))}');
   });
 }
