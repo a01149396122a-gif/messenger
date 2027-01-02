@@ -2010,15 +2010,6 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     /// مؤقت شبكة الأمان: بيتصفّر مع كل دورة، فمفيش طلبات متكررة.
     Timer? seqSafetyTimer;
 
-    /// شبكة أمان `seq`: بعد أول رسم، من غير ما تنافس الفتح.
-    void _scheduleSeqSafetyNet() {
-      seqSafetyTimer?.cancel();
-      seqSafetyTimer = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (تأجيل عمل، مش حركة)
-        seqSafetyTimer = null;
-        unawaited(_seqSafetyNet());
-      });
-    }
-
     Future<void> _seqSafetyNet() async {
       if (controller.isClosed) return;
       final int floor = state.maxSeq;
@@ -2038,6 +2029,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       } catch (_) {
         // نت أو صلاحيات — الدورة الجاية (سكرول/رسالة/إعادة اتصال)
       }
+    }
+
+    /// شبكة أمان `seq`: بعد أول رسم، من غير ما تنافس الفتح.
+    void _scheduleSeqSafetyNet() {
+      seqSafetyTimer?.cancel();
+      seqSafetyTimer = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (تأجيل عمل، مش حركة)
+        seqSafetyTimer = null;
+        unawaited(_seqSafetyNet());
+      });
     }
 
     /// يجيب اللي فات: أول مرة (آخر [limit] أو اللي بعد [afterSeq])، وبعد كل
