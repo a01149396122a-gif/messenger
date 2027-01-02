@@ -12,6 +12,7 @@ import '../../data/auth_service.dart';
 import '../../data/avatar_store.dart';
 import '../../data/chat_repository.dart';
 import '../../data/push_service.dart';
+import '../../data/remote_config_service.dart';
 import '../../data/ar_text.dart';
 import 'cache_diagnostics_tile.dart';
 import '../../domain/models/app_user.dart';
@@ -104,7 +105,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  /// رقم الدعم بيتحدد وقت البناء بـ`--dart-define=SUPPORT_PHONE`،
+  /// رقم الدعم الافتراضي بيتحدد وقت البناء بـ`--dart-define=SUPPORT_PHONE`،
   /// فاللي عايز بايلد من غير رقم بيبني بـ`--dart-define=SUPPORT_PHONE=`
   /// من غير أي تعديل كود.
   ///
@@ -113,8 +114,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// وبيظهر في سطر «حقوق التطوير والدعم» لكل مستخدم — القرار إنه يفضل
   /// أو يتشال قراره هو، مش قرار وكيل. لو الكارت فاضي، الرقم كان فاضي
   /// وقت البناء والسطرة بتختفي.
-  static const String _supportPhone =
+  static const String _defaultSupportPhone =
       String.fromEnvironment('SUPPORT_PHONE', defaultValue: '+201120269070');
+
+  /// الرقم اللي بيتعرض فعلًا: بيبدأ بالافتراضي فوق، وبيتحدّث من
+  /// `branding.support_whatsapp` في صف `app_remote_config` لما القراءة
+  /// تنجح. لو النت واقف أو القيمة فاضية بيفضل على الافتراضي.
+  String _supportPhone = _defaultSupportPhone;
 
   late String _displayName = widget.me.displayName;
   late String _username = widget.me.username;
@@ -146,6 +152,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(_load());
     unawaited(_loadAvatar());
     unawaited(_loadVersion());
+    unawaited(_loadSupportPhone());
+  }
+
+  /// رقم الدعم من السيرفر (صف `app_remote_config`). فشل القراءة مش عطل:
+  /// الرقم اللي في الكود بيفضل معروض زي الأول.
+  Future<void> _loadSupportPhone() async {
+    final RemoteConfig? config = await RemoteConfigService.instance.load();
+    if (!mounted || config == null) return;
+    final String phone = config.supportWhatsapp.trim();
+    if (phone.isEmpty || phone == _supportPhone) return;
+    setState(() => _supportPhone = phone);
   }
 
   @override

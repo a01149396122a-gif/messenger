@@ -52,6 +52,7 @@ class _FieldSpec {
     this.kind, {
     this.min,
     this.max,
+    this.wired = false,
   });
 
   final String section;
@@ -61,12 +62,22 @@ class _FieldSpec {
   final int? min;
   final int? max;
 
+  /// التطبيق بيقرا المفتاح ده فعليًا من الصف.
+  ///
+  /// اللي مش متوصّل بيظهر في اللوحة متعلّم عليه «مش متوصل»: القيمة بتتحفظ
+  /// على السيرفر وبتفضل ديكور لحد ما حد يوصلها في الكود. العلامة مقصودة
+  /// عشان المالك ما يفتكرش إن مفتاح شغّال وهو مش شغّال — والمفاتيح مايتشالش
+  /// من اللوحة.
+  final bool wired;
+
   String get path => '$section.$key';
 }
 
 const List<_FieldSpec> _specs = <_FieldSpec>[
-  _FieldSpec('maintenance', 'enabled', 'وضع الصيانة', _FieldKind.toggle),
-  _FieldSpec('maintenance', 'message_ar', 'رسالة الصيانة', _FieldKind.text),
+  _FieldSpec('maintenance', 'enabled', 'وضع الصيانة', _FieldKind.toggle,
+      wired: true),
+  _FieldSpec('maintenance', 'message_ar', 'رسالة الصيانة', _FieldKind.text,
+      wired: true),
   _FieldSpec('version_gate', 'min_build', 'أقل إصدار مسموح', _FieldKind.integer,
       min: 1, max: 100000),
   _FieldSpec('version_gate', 'latest_build', 'أحدث إصدار', _FieldKind.integer,
@@ -75,7 +86,8 @@ const List<_FieldSpec> _specs = <_FieldSpec>[
   _FieldSpec('version_gate', 'message_ar', 'رسالة التحديث', _FieldKind.text),
   _FieldSpec('branding', 'app_title', 'اسم التطبيق', _FieldKind.text),
   _FieldSpec('branding', 'developer_name', 'اسم المطوّر', _FieldKind.text),
-  _FieldSpec('branding', 'support_whatsapp', 'واتساب الدعم', _FieldKind.text),
+  _FieldSpec('branding', 'support_whatsapp', 'واتساب الدعم', _FieldKind.text,
+      wired: true),
   _FieldSpec('branding', 'accent_hex', 'اللون الأساسي', _FieldKind.hex),
   _FieldSpec('branding', 'gold_hex', 'اللون الذهبي', _FieldKind.hex),
   _FieldSpec('branding', 'hero_banner_url', 'بانر الترحيب', _FieldKind.url),
@@ -441,10 +453,17 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
     );
   }
 
+  /// سطر واحد تحت المفتاح اللي التطبيق مش بيقراه لسه.
+  Widget _notWiredHint(BuildContext context) => Text(
+        'مش متوصل — بيتحفظ على السيرفر ومحدش بيقراه في التطبيق',
+        style: context.texts.bodySmall,
+      );
+
   Widget _field(BuildContext context, _FieldSpec spec) {
     if (spec.kind == _FieldKind.toggle) {
       return SwitchListTile(
         title: Text(spec.label, style: context.texts.bodyLarge),
+        subtitle: spec.wired ? null : _notWiredHint(context),
         value: _flags[spec.path] ?? false,
         onChanged: _saving || !widget.canWrite
             ? null
@@ -470,6 +489,10 @@ class _AdminRemoteConfigTabState extends State<AdminRemoteConfigTab> {
             spec.label,
             style: context.texts.bodyLarge,
           ),
+          if (!spec.wired) ...<Widget>[
+            const SizedBox(height: Space.u4),
+            _notWiredHint(context),
+          ],
           const SizedBox(height: Space.u8),
           TextField(
             controller: controller,

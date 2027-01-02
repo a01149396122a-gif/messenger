@@ -63,3 +63,9 @@ debugOnMediaReleased    # خطّاف التست: مسار إغلاق الاتص�
 # ——— حلول «الملف مش مقروء» في استيراد الملصقات (SAF) ———
 _showUnreadableHelp     # شيت الحلول لما ملفات تتخطى في استيراد المجلد
 _skippedTotal           # عدد الملفات المتخطّية اللي بيظهر في السطر
+
+# ——— الإعدادات عن بعد: ربط app_remote_config بالتطبيق ———
+RemoteConfigService     # عميل قراءة صف app_remote_config (الصيانة ورقم الدعم)
+MaintenanceGate         # بوابة الصيانة فوق التطبيق كله في main.dart
+app_remote_config       # الجدول اللي العميل بيقرا منه
+is_app_owner            # فحص المالك اللي البوابة بتستخدمه (مايقفلش نفسه برّه)
