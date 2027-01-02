@@ -1453,7 +1453,9 @@ class _MediaViewerState extends State<MediaViewer>
         ),
       );
     }
-    return Material(
+    return Tooltip(
+      message: 'رد',
+      child: Material(
       color: Colors.transparent, // design-lint: ok
       child: InkWell(
         key: const ValueKey<String>('viewer-reply'),
@@ -1468,16 +1470,21 @@ class _MediaViewerState extends State<MediaViewer>
         },
         child: Container(
           height: Sizes.touchTargetMin,
-          alignment: Alignment.center,
-          // حشوة أفقية صريحة: من غيرها القرص بياخد عرض النص بالظبط، وأي
-          // ضغط في الشريط بيقصّ الكلمة لحرف واحد («رد» بقت «ر»).
+          // القرص بيمتد بعرض الشريط (Expanded فوقه)، فالنص لازم يقف في
+          // أوله (يمين في RTL) مش في نص صندوق فاضي ١٢٩٢px — ده اللي كان
+          // بيخلي الزر يبان كأنه حقل فاضي أو حرف ناقص.
+          alignment: AlignmentDirectional.centerStart,
           padding: const EdgeInsets.symmetric(horizontal: Space.u16),
           decoration: BoxDecoration(
             color: c.card,
             borderRadius: BorderRadius.circular(Radii.r24),
           ),
-          child: Text('رد', style: _mediaText(context)),
+          child: Text(
+            'رد',
+            style: _mediaText(context).copyWith(color: c.onMediaDim),
+          ),
         ),
+      ),
       ),
     );
   }
