@@ -58,14 +58,34 @@ bool _fullyVisible(WidgetTester tester, String text) {
 ScrollPosition _position(WidgetTester tester) =>
     tester.widget<ListView>(find.byType(ListView)).controller!.position;
 
+/// محادثة بحدّ قراءة معيّن: `readUpTo` = آخر رسالة مقروءة عندي.
+ChatSummary _chat({int readUpTo = 0, int seq = 60}) => ChatSummary(
+      id: 'chat-1',
+      type: ChatType.direct,
+      title: '',
+      myRole: ChatRole.owner,
+      seq: seq,
+      myLastReadSeq: readUpTo,
+      unreadCount: readUpTo == 0 ? 0 : seq - readUpTo,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),
+        ChatMemberInfo(userId: 'friend', role: ChatRole.member, username: 'sara', displayName: 'سارة'),
+      ],
+      lastMessageText: 'msg $seq',
+      lastMessageAt: DateTime(2026, 12, 20, 10),
+    );
+
 Future<FakeRepository> _open(
   WidgetTester tester,
   List<ChatMessage> messages, {
   StreamController<List<ChatMessage>>? live,
   int ceiling = 60,
+  ChatSummary? chat,
+  String? initialMessageId,
 }) async {
+  final ChatSummary summary = chat ?? _chat(seq: ceiling);
   final FakeRepository repo = FakeRepository(
-    chats: <ChatSummary>[directChat(seq: ceiling)],
+    chats: <ChatSummary>[summary],
     messages: <String, List<ChatMessage>>{'chat-1': messages},
   );
   repo.watchController = live;
@@ -73,7 +93,12 @@ Future<FakeRepository> _open(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    _app(ChatScreen(repository: repo, me: repo.me, chat: directChat(seq: ceiling))),
+    _app(ChatScreen(
+      repository: repo,
+      me: repo.me,
+      chat: summary,
+      initialMessageId: initialMessageId,
+    )),
   );
   await _settle(tester);
   await tester.pump(const Duration(seconds: 6));
@@ -139,5 +164,42 @@ void main() {
     expect(_position(tester).pixels, before,
         reason: 'المستخدم بيقرأ فوق: ممنوع القايمة تتزحلق');
     expect(_fullyVisible(tester, 'msg 31'), isFalse);
+  });
+
+  testWidgets('رسالة واحدة غير مقروءة: الفاصل والرسالة الجديدة ظاهرين',
+      (WidgetTester tester) async {
+    // واتساب بتحط فاصل «رسايل جديدة» فوق أول رسالة غير مقروءة. لما اللي
+    // تحت الفاصل كله بيدخل الشاشة، المستخدم لازم يشوفه — مش يقف على
+    // الفاصل والرسالة الجديدة تحت الشاشة.
+    await _open(tester, _history(20), chat: _chat(readUpTo: 19));
+    expect(_fullyVisible(tester, 'msg 20'), isTrue,
+        reason: 'رسالة واحدة غير مقروءة لازم تبان من غير scroll');
+  });
+
+  testWidgets('٢٠ غير مقروء: الفاصل عند أعلى الشاشة والرسايل تحته',
+      (WidgetTester tester) async {
+    await _open(tester, _history(40), chat: _chat(readUpTo: 20));
+    final Finder divider = find.text('رسايل جديدة');
+    expect(divider, findsOneWidget);
+    final Rect viewport = _listViewport(tester);
+    final Rect d = tester.getRect(divider);
+    expect((d.top - viewport.top).abs(), lessThan(48),
+        reason: 'الفاصل لازم يبقى عند أعلى الشاشة، مش في نصها ولا تحت');
+    expect(_fullyVisible(tester, 'msg 40'), isFalse,
+        reason: '٢٠ رسالة مش هيدخلوا الشاشة: الأحدث يفضل تحت (زي واتساب)');
+  });
+
+  testWidgets('فتح من البحث على رسالة معيّنة: الموضع مالوش علاقة بالآخر',
+      (WidgetTester tester) async {
+    await _open(
+      tester,
+      _history(40),
+      chat: _chat(readUpTo: 20),
+      initialMessageId: 'm25',
+    );
+    expect(_fullyVisible(tester, 'msg 25'), isTrue,
+        reason: 'الرسالة المطلوبة لازم تبان');
+    expect(_fullyVisible(tester, 'msg 40'), isFalse,
+        reason: 'ماينزلش للآخر لما الشات مفتوح على رسالة معيّنة');
   });
 }
