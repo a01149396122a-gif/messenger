@@ -11610,6 +11610,26 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // — شوف [_displayNow].
     final _ChatDisplay display = _displayNow();
     final List<ChatMessage> reversed = display.rows;
+    // ── تشخيص مؤقت (بيتشال بعد القياس) ──
+    _diagPainted = reversed.length;
+    if (!_diagFirstFrameLogged) {
+      _diagFirstFrameLogged = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(PerfLog.record(
+          'chat_first_frame',
+          DateTime.now().difference(_diagT0).inMilliseconds,
+        ));
+      });
+    }
+    if (!_diagPaintedLogged && reversed.isNotEmpty) {
+      _diagPaintedLogged = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(PerfLog.record(
+          'chat_rows_painted',
+          DateTime.now().difference(_diagT0).inMilliseconds,
+        ));
+      });
+    }
     // آخر رسالة قدام المستخدم: أول فتح، وأي رسالة جديدة وهو تحت.
     // (الشرح في `_keepNewestVisible`.)
     _keepNewestVisible(reversed);
@@ -11625,6 +11645,14 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           appBar: _searchMode ? null : _header(context),
           body: Column(
             children: [
+              // عدّاد تشخيصي: الفحص بيقراه من شجرة الـsemantics في أي لحظة
+              // (الماركرات نادرة، العدّاد مش نادر). مش ظاهر للمستخدم.
+              Semantics(
+                container: true,
+                label: 'chatdiag rows=$_diagPainted in=$_diagRowsIn '
+                    'firstFrame=${_diagFirstFrameLogged ? 1 : 0}',
+                child: const SizedBox(width: 1, height: 1),
+              ),
               if (_searchMode) _searchChrome(),
               // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
               const OfflineStrip(),

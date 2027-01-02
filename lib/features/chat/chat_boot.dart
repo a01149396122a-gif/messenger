@@ -27,6 +27,14 @@ abstract class _ChatBootBase extends State<ChatScreen>
   bool _accessRevoked = false;
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
   bool _atBottom = true;
+
+  // ── تشخيص مؤقت لقياس فتح الشات (بناء تشخيصي، بيتشال بعد القياس) ──
+  final DateTime _diagT0 = DateTime.now();
+  int _diagRowsIn = 0;
+  int _diagPainted = 0;
+  bool _diagFirstFrameLogged = false;
+  bool _diagRowsInLogged = false;
+  bool _diagPaintedLogged = false;
   /// الفيديو اللي الشات طلب منه يشتغل تلقائيًا (صامت) لأنه بان في الشاشة.
   String? _autoplayId;
   /// مؤقت التراجع الجماعي: الحذف بيتنفذ بعده لو المستخدم مرجعش.
@@ -1017,6 +1025,7 @@ mixin _ChatBoot on _ChatBootBase {
           // مصدر واحد يعدّ من الصفوف اللي بترسم فعلًا، فمايتعدش مرتين لو
           // نفس الرسالة وصلت من مسارين (بث + مزامنة).
           for (final m in incoming) {
+            _diagRowsIn++;
             // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
             if (m.seq > _maxSeenSeq) _fresh[m.id] = Duration.zero;
             _put(m);
@@ -1048,6 +1057,13 @@ mixin _ChatBoot on _ChatBootBase {
           _trimHeld();
           _error = null;
         });
+        if (!_diagRowsInLogged) {
+          _diagRowsInLogged = true;
+          unawaited(PerfLog.record(
+            'chat_rows_in',
+            DateTime.now().difference(_diagT0).inMilliseconds,
+          ));
+        }
         // أول صفحة وصلت: الشغل المؤجّل بيمشي دلوقتي بدل ما يستنى المهلة.
         _maybeStartDeferred();
         // زمن وصول الرسالة الواردة: من وقت إنشائها على السيرفر لحد ما
