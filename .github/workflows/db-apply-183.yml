@@ -27,7 +27,9 @@ on:
 
 jobs:
   apply-and-verify:
-    if: github.head_ref == 'audit/prod-readiness'
+    # dispatch مفيش فيه head_ref (بيبقى فاضي)، فالشرط القديم كان بيمنع أي
+    # تشغيل يدوي. الـPR لسه محصور على الفرع.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'audit/prod-readiness'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
