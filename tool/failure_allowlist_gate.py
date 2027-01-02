@@ -86,6 +86,11 @@ def load_allowlist(path: Path) -> tuple[set[tuple[str, str]], set[str]]:
             continue
         f, _, name = line.partition(SEP)
         f, name = f.strip(), name.strip()
+        # سبب السطر مكتوب بعده بعد « ## » (زي:  ## عيلة البيسلاين · بيتشال ٣ يناير).
+        # العلامة « ## » مش « # » عشان أسماء تستات فيها لون زي «#0B141A» متتقصّش.
+        # السبب بيتشال قبل المطابقة، عشان مايبقاش جزء من اسم التست.
+        if " ## " in name:
+            name = name.split(" ## ", 1)[0].strip()
         if not f:
             continue
         if name == "*":

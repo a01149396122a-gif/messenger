@@ -379,8 +379,28 @@ void main() {
     // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
     expect(repo.offsets, <int>[0, 50]);
     expect(find.text('عرض المزيد'), findsNothing);
-    await tester.scrollUntilVisible(find.textContaining('أمس\u00A010:٠١\u00A0م'), 400);
-    expect(find.textContaining('أمس\u00A010:٠١\u00A0م'), findsOneWidget);
+    // النص المتوقّع بيتحسب من نفس الدالة اللي الشاشة بترسم بيها بدل ما
+    // يتكتب بالإيد: «إمتى» فيها مسافة غير قابلة للكسر (U+00A0) وبتتغيّر
+    // مع اليوم الحالي، فأي نسخة مكتوبة بالإيد بتقع بعد نص الليل أو لما
+    // المسافة تتغيّر. الأقدم هنا = آخر مكالمة في الصفحة التانية.
+    final String oldest =
+        callWhenLabel(anchor.subtract(const Duration(minutes: 59)));
+    // بنسحب لآخر القايمة بدل `scrollUntilVisible`: لو العنصر مش موجود،
+    // الدالة بترمي «Bad state: No element» من غير ما تقول إيه اللي ظهر
+    // فعلًا. كده الفشل بيطبع النصوص اللي في الشجرة.
+    for (int i = 0; i < 40; i++) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    final List<String> rendered = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((Text t) => t.data ?? '')
+        .where((String t) => t.isNotEmpty)
+        .toList();
+    expect(rendered.where((String t) => t.contains(oldest)).length, 1,
+        reason: 'الأقدم «$oldest» مش في الشجرة. اللي ظاهر: '
+            '${rendered.join(" | ")}');
   });
 
   // نص «إمتى» بيعتمد على اليوم الحالي، فبنثبّت `now` بدل ما نستنى ساعة

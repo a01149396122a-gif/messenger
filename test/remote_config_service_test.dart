@@ -74,9 +74,20 @@ void main() {
     expect(second?.version, 7);
     expect(calls, 1, reason: 'التطبيق بيقرا الصف مرة واحدة مش كل شاشة');
 
+    // الكاش بيتكتب بـ`unawaited` في الكود (القراءة مش بتستنّى القرص —
+    // ده مقصود: الإقلاع مايتعلّقش بكتابة كاش). فالتست مايقدرش يقرا
+    // `prefs` في نفس اللحظة ويستنى القيمة موجودة؛ بيستنى الكتابة تخلص.
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    expect(prefs.getInt(RemoteConfigService.cacheVersionKey), 7);
-    expect(prefs.getString(RemoteConfigService.cachePayloadKey), isNotNull);
+    int? cachedVersion;
+    String? cachedPayload;
+    for (int i = 0; i < 50 && cachedPayload == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      cachedVersion = prefs.getInt(RemoteConfigService.cacheVersionKey);
+      cachedPayload = prefs.getString(RemoteConfigService.cachePayloadKey);
+    }
+    expect(cachedVersion, 7);
+    expect(cachedPayload, isNotNull,
+        reason: 'الكاش ماتكتبش خالص — الكتابة نفسها باظت مش التست استعجل');
   });
 
   test('فشل القراءة بيرجع آخر قيمة متكاشة (fail-open)', () async {

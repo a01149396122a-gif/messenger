@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app.dart' show ArabicCupertinoLocalizations;
 import '../../data/remote_config_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/arabic_material_localizations.dart';
@@ -174,8 +175,13 @@ class MaintenanceApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar')],
+      // الـdelegate بتاع Cupertino لازم يكون موجود: الشاشة بتعلن `ar`،
+      // وفلاتر بيبلّغ «مفيش delegate بيدعم العربية» كـerror — الشاشة كانت
+      // بتشتغل في الإصدار بس أي تست بيراقب الأخطاء كان بيفشل عليها.
+      // نفس الـdelegate اللي `MessengerApp` و`main.dart` بيستخدموه.
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         ArabicMaterialLocalizations.delegate,
+        ArabicCupertinoLocalizations.delegate,
         DefaultWidgetsLocalizations.delegate,
       ],
       theme: AppTheme.dark(),
