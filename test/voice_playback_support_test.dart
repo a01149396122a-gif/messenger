@@ -6,6 +6,7 @@
 // المخزّن بيتوحّد، والفاضي بيتستنتج من امتداد المسار، والمجهول بيتجرّب.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/voice_playback_support.dart';
+import 'package:messenger/domain/models/message.dart';
 
 void main() {
   test('النوع المخزّن بيتوحّد: باراميتر الكوديك والمرادفات', () {
@@ -53,7 +54,9 @@ void main() {
   test('الحالتين اللي في القاعدة بقوا يتجرّبوا بدل ما يترفضوا', () {
     expect(
       shouldAttemptVoicePlayback(
-          storedMime: 'audio/mpeg', path: 'chat/1/me/v.mp3'),
+        storedMime: 'audio/mpeg',
+        path: 'chat/1/me/v.mp3',
+      ),
       isTrue,
     );
     expect(
@@ -62,7 +65,9 @@ void main() {
     );
     expect(
       shouldAttemptVoicePlayback(
-          storedMime: 'application/octet-stream', path: 'chat/1/me/v.bin'),
+        storedMime: 'application/octet-stream',
+        path: 'chat/1/me/v.bin',
+      ),
       isTrue,
     );
   });
@@ -70,13 +75,17 @@ void main() {
   test('الرفض بس لما النوع والمسار يقولوا مش صوت', () {
     expect(
       shouldAttemptVoicePlayback(
-          storedMime: 'image/png', path: 'chat/1/me/x.png'),
+        storedMime: 'image/png',
+        path: 'chat/1/me/x.png',
+      ),
       isFalse,
     );
     // المسار الصوتي أقوى من نوع غلط مخزّن.
     expect(
       shouldAttemptVoicePlayback(
-          storedMime: 'image/png', path: 'chat/1/me/x.mp3'),
+        storedMime: 'image/png',
+        path: 'chat/1/me/x.mp3',
+      ),
       isTrue,
     );
     expect(shouldAttemptVoicePlayback(path: null), isFalse);
@@ -90,5 +99,43 @@ void main() {
     expect(audioExtensionForMime('audio/ogg;codecs=opus'), 'ogg');
     // النوع الفاضي بياخد امتداد الإنكودر الافتراضي بدل اسم من غير امتداد.
     expect(audioExtensionForMime(''), 'm4a');
+  });
+
+  // ٢ رسايل صوت على القاعدة اتعملهم صف من غير ملف: لازم تتعرّف كـ«ملف
+  // مش موجود» مش كـ«مش صوت»، ومتتحسبش قابلة للتشغيل.
+  test('رسالة صوت من غير media_path = ملف مش موجود', () {
+    ChatMessage voice({String? path, String? mime}) => ChatMessage(
+      id: 'm1',
+      chatId: 'chat-1',
+      seq: 1,
+      senderId: 'me',
+      content: '',
+      type: 'voice',
+      createdAt: DateTime(2026, 12, 20),
+      metadata: <String, dynamic>{
+        if (path != null) 'path': path,
+        if (mime != null) 'mime': mime,
+      },
+    );
+
+    final ChatMessage noFile = voice();
+    expect(noFile.voiceFileMissing, isTrue);
+    expect(
+      noFile.isVoicePlayable,
+      isFalse,
+      reason: 'مفيش ملف، فمفيش زرار تشغيل يعمل حاجة',
+    );
+
+    final ChatMessage normal = voice(
+      path: 'chat/1/me/v.m4a',
+      mime: 'audio/mp4',
+    );
+    expect(normal.voiceFileMissing, isFalse);
+    expect(normal.isVoicePlayable, isTrue);
+
+    // صورة اتخزنت بنوع voice: مش «ملف مش موجود» (المسار موجود) ومش صوت.
+    final ChatMessage image = voice(path: 'chat/1/me/x.png', mime: 'image/png');
+    expect(image.voiceFileMissing, isFalse);
+    expect(image.isVoicePlayable, isFalse);
   });
 }
