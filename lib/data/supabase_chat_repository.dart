@@ -2040,15 +2040,6 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           // ومحدش يعرف. لو الصفحة الأخيرة طلعت مليانة يبقى لسه فيه
           // تغييرات: بنطلب دورة تانية (المؤشر اتقدّم مع كل صفحة، فالدورة
           // الجاية بتكمّل من مكانه) بدل ما نقف.
-          // شبكة الأمان (seq > maxSeq) مستقلة تمامًا عن صفحات الـrevision،
-          // فبنبدأها هنا وبنستناها في الآخر: رحلة شبكة أقل على أول فتح.
-          final seqFuture = _db
-              .from('messages')
-              .select(kMessageColumns)
-              .eq('chat_id', chatId)
-              .gt('seq', state.maxSeq)
-              .order('seq', ascending: true)
-              .limit(200);
           var more = false;
           for (var page = 0; page < 10; page++) {
             final rows = await _db
@@ -2058,8 +2049,6 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
                 .gt('revision', state.revCursor)
                 .order('revision', ascending: true)
                 .limit(200);
-            // break مش return: لازم نستنى seqFuture اللي طلع بدري، وإلا
-            // الـfuture يفضل معلّق من غير ما حد يقرا نتيجته.
             if (controller.isClosed) break;
             if (rows.isEmpty) {
               more = false;
@@ -2070,20 +2059,20 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
             if (!more) break;
           }
           if (more) rerun = true;
-
-          // شبكة أمان ضد الاعتماد الكامل على `revision`: لو ترتيب الـrevision
-          // في الداتابيز مش متزايد مع seq (backfill قديم، أو sequence اتعاد
-          // ضبطه، أو صف اتكتب بـrevision أقل من اللي قبله)، الشرط
-          // `revision > revCursor` بيسيب رسايل جديدة بره للأبد — والمحادثة
-          // تفضل ناقصة حتى بعد ريلود كامل. بنسأل كمان عن اللي seq بتاعه أكبر
-          // من أعلى seq عندنا (مؤشر (chat_id, seq)) وندمجه.
-          final seqRows = await seqFuture;
-          if (controller.isClosed) return;
-          if (seqRows.isNotEmpty) {
-            state.applyChanges(seqRows.map(ChatMessage.fromMap).toList());
-          }
         }
         push();
+        // شبكة أمان ضد الاعتماد الكامل على `revision`: لو ترتيب الـrevision
+        // في الداتابيز مش متزايد مع seq (backfill قديم، أو sequence اتعاد
+        // ضبطه، أو صف اتكتب بـrevision أقل من اللي قبله)، الشرط
+        // `revision > revCursor` بيسيب رسايل جديدة بره للأبد — والمحادثة
+        // تفضل ناقصة حتى بعد ريلود كامل. بنسأل عن اللي seq بتاعه أكبر من
+        // أعلى seq عندنا وندمجه.
+        //
+        // **بعد** أول دفعة اترسمت، مش معاها: قياس ٢ يناير على الويب إن
+        // الاستعلام ده (تاريخ المحادثة من أوله، ١٨٩ صف) كان بينافس استعلام
+        // الفتح على الشبكة وبياخد ~٩٣٠ مللي. المستخدم مش محتاجه عشان يشوف
+        // آخر رسايل — فبيتنفّذ بعد الرسم بشوية، والنتيجة بتوصل لوحدها.
+        _scheduleSeqSafetyNet();
       } catch (e, st) {
         if (controller.isClosed) return;
         // مفيش استنتاج من كود الخطأ: RLS على SELECT بترجّع قائمة فاضية
@@ -2104,6 +2093,37 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           rerun = false;
           unawaited(catchUp());
         }
+      }
+    }
+
+    /// مؤقت شبكة الأمان: بيتصفّر مع كل دورة، فمفيش طلبات متكررة.
+    Timer? seqSafetyTimer;
+
+    /// شبكة أمان `seq`: بعد أول رسم، من غير ما تنافس الفتح.
+    void _scheduleSeqSafetyNet() {
+      seqSafetyTimer?.cancel();
+      seqSafetyTimer = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (تأجيل عمل، مش حركة)
+        seqSafetyTimer = null;
+        unawaited(_seqSafetyNet());
+      });
+    }
+
+    Future<void> _seqSafetyNet() async {
+      if (controller.isClosed) return;
+      final int floor = state.maxSeq;
+      try {
+        final List<Map<String, dynamic>> rows = await _db
+            .from('messages')
+            .select(kMessageColumns)
+            .eq('chat_id', chatId)
+            .gt('seq', floor)
+            .order('seq', ascending: true)
+            .limit(200);
+        if (controller.isClosed || rows.isEmpty) return;
+        state.applyChanges(rows.map(ChatMessage.fromMap).toList());
+        push();
+      } catch (_) {
+        // نت أو صلاحيات — الدورة الجاية (سكرول/رسالة/إعادة اتصال)
       }
     }
 
@@ -2414,6 +2434,8 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         pushTimer?.cancel();
         safetyTimer?.cancel();
         safetyTimer = null;
+        seqSafetyTimer?.cancel();
+        seqSafetyTimer = null;
         final current = channel;
         channel = null;
         // شاشة تانية ممكن تكون فتحت نفس المحادثة واشتركت قبل ما الاشتراك
