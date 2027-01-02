@@ -3,13 +3,9 @@
 -- الطلب: مين (2027-01-02) — نفس القيم اللي اتكتبت في update.json على gh-pages
 -- بالحرف: build 374 · version 0.3.374 · نفس اللينك ونفس sha256 ونفس الحجم.
 --
--- min_supported_build ما بيتغيّرش (فضل 370 زي 373) — الدالة مش بتمسّه.
--- نسخة الصف قبل التعديل بتتحفظ في _patch_214_backup عشان الـROLLBACK.
-
-begin;
-
-create table if not exists public._patch_214_backup as
-  select * from public.app_config where id = 1;
+-- min_supported_build ما بيتغيّرش (فضل 370) — publish_app_update مش بتمسّه.
+-- القيم اللي كانت قبل الترحيل (373) مكتوبة في ملف الـROLLBACK صراحةً،
+-- عشان ده ملف كتابة واحد ومفيش create table هنا.
 
 select public.publish_app_update(
   374,
@@ -37,5 +33,3 @@ begin
   end if;
   raise notice 'ok: build=% version=% size=%', r.latest_build, r.latest_version, r.download_size;
 end $$;
-
-commit;
