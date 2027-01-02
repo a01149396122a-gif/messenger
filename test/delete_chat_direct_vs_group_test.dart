@@ -80,18 +80,23 @@ void main() {
     );
   });
 
-  testWidgets('المجموعة: delete_chat زي الأصل', (tester) async {
+  testWidgets('المجموعة: من عندي بس، ومش delete_chat', (tester) async {
     final chat = groupChat();
     final repo = await _open(tester, chat);
 
     expect(find.text('حذف الدردشة؟'), findsOneWidget);
-    expect(find.textContaining('وعند الطرف التاني'), findsOneWidget);
+    // الديالوج ما بيوعدش بحذف عند الطرف التاني: أنا لسه عضو.
+    expect(find.textContaining('من عندك انت بس'), findsOneWidget);
+    expect(find.textContaining('وعند الطرف التاني'), findsNothing);
 
     await tester.tap(find.widgetWithText(TextButton, 'حذف'));
     await tester.pumpAndSettle();
 
-    expect(repo.calls, contains('deleteChat:${chat.id}'));
-    expect(repo.calls.where((String c) => c.startsWith('clearChat:')), isEmpty,
-        reason: 'المجموعة بتتحذف للجميع، مش مسح محلي');
+    expect(repo.calls, contains('deleteChatForMe:${chat.id}'));
+    expect(
+      repo.calls.where((String c) => c == 'deleteChat:${chat.id}'),
+      isEmpty,
+      reason: 'delete_chat للمالك وبيحذف للجميع — مش وظيفة البند ده',
+    );
   });
 }
