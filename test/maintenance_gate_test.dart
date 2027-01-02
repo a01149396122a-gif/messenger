@@ -26,14 +26,20 @@ void main() {
     bool? owner,
     bool fail = false,
   }) async {
-    await tester.pumpWidget(MaintenanceGate(
-      configLoader: () async {
-        if (fail) throw StateError('مفيش نت');
-        return config;
-      },
-      ownerLoader: () async => owner,
-      authChanges: Stream<void>.empty(),
-      child: app,
+    // MaintenanceGate بقت بترسم ويدجت محتاجة محليّات (كيوبيرتينو). من غير
+    // MaterialApp كانت بترمي «مفيش delegate للعربي». بنلفّها بـMaterialApp
+    // باللغة الافتراضية (إنجليزي) — النصوص عربية مكتوبة في الكود، والاتجاه
+    // متظبط في `app` نفسها، فالتست مش محتاج محليّات عربية.
+    await tester.pumpWidget(MaterialApp(
+      home: MaintenanceGate(
+        configLoader: () async {
+          if (fail) throw StateError('مفيش نت');
+          return config;
+        },
+        ownerLoader: () async => owner,
+        authChanges: Stream<void>.empty(),
+        child: app,
+      ),
     ));
     await tester.pumpAndSettle();
   }

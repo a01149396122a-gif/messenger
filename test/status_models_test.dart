@@ -232,7 +232,7 @@ void main() {
 
   group('statusViewersLabel', () {
     test('مفرد وتثنية وجمع على الصح', () {
-      expect(statusViewersLabel(1), 'مشاهد واحد');
+      expect(statusViewersLabel(1), 'مشاهدة واحدة');
       expect(statusViewersLabel(2), 'مشاهدان');
       expect(statusViewersLabel(3), '٣ مشاهدين');
       expect(statusViewersLabel(10), '١٠ مشاهدين');

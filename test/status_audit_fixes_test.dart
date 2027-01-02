@@ -216,7 +216,7 @@ void main() {
     await tester.pump();
 
     expect(repository.countedStatuses, contains('m2'));
-    expect(find.text('مشاهد واحد'), findsOneWidget);
+    expect(find.text('مشاهدة واحدة'), findsOneWidget);
     expect(find.text('٣ مشاهدين'), findsNothing);
   });
 

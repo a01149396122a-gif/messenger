@@ -61,7 +61,9 @@ void main() {
           calls.add('put');
         case '/functions/v1/media-verify':
           calls.add('verify');
-          expect(jsonDecode(body), {'path': uploadedPath});
+          // media-verify بقى بيقارن الحجم المعلَن بالحقيقي، فالعميل
+          // بيبعت `size` مع المسار (وإلا المقارنة مش ممكنة).
+          expect(jsonDecode(body), {'path': uploadedPath, 'size': 3});
           response.statusCode = verifyStatus;
           response.write(jsonEncode(verifyBody));
         default:
