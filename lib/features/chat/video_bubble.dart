@@ -17,6 +17,7 @@ import '../../design/widgets/video_surface.dart';
 import 'cached_media_image.dart';
 import 'video_viewer_launch.dart';
 import '../../design/numerals.dart';
+import '../../core/timeouts.dart';
 
 /// مشغل الفيديو النشط — واحد بس في الوقت نفسه.
 ///
@@ -139,11 +140,11 @@ class _VideoBubbleState extends State<VideoBubble>
         });
         return;
       }
-      _loadWatchdogTimer = Timer(const Duration(milliseconds: 250), step);
+      _loadWatchdogTimer = Timer(Timeouts.retryBackoff, step);
     }
 
     _loadWatchdogTimer?.cancel();
-    _loadWatchdogTimer = Timer(const Duration(milliseconds: 250), step);
+      _loadWatchdogTimer = Timer(Timeouts.retryBackoff, step);
   }
 
   VideoPlayerController? _controller;

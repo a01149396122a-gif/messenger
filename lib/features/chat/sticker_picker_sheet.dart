@@ -1827,7 +1827,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                 'إنشاء\nملصق',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: FontSizes.s10,
                   height: 1.0,
                   fontWeight: FontWeight.w600,
                   color: context.colors.textPrimary,

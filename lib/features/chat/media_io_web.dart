@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
 import '../../data/media_cache.dart';
+import '../../core/timeouts.dart';
 
 /// الويب: تنزيل الصورة.
 ///
@@ -17,7 +18,7 @@ import '../../data/media_cache.dart';
 /// الحل: بنجيب البايتس ونعمل `blob:` URL على نفس الأصل — ده بيتحمّل فعلًا.
 /// مهلة تنزيل على الويب. من غيرها طلب معلّق = العارض بيلف للأبد
 /// والمستخدم مش عارف إذا كان بينزّل ولا لأ.
-const Duration _downloadTimeout = Duration(seconds: 30);
+const Duration _downloadTimeout = Timeouts.download;
 
 /// سقف حجم التنزيل: فيديو كبير كان بيتجمّع في رام التاب لحد ما المتصفح
 /// يقع. ١٢٠ ميجا أكبر من أي ميديا في الشات.

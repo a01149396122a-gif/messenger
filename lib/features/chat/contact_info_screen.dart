@@ -17,6 +17,7 @@ import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'chat_snack.dart';
 import 'media_gallery_screen.dart';
+import '../../core/timeouts.dart';
 
 /// «معلومات جهة الاتصال» — صفحة كاملة بدل الشيت الصغير.
 ///
@@ -183,7 +184,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
     if (choice == null || !mounted) return;
     final DateTime now = DateTime.now();
     final DateTime? until = switch (choice) {
-      '8h' => now.add(const Duration(hours: 8)),
+      '8h' => now.add(Timeouts.mutePreset),
       '7d' => now.add(const Duration(days: 7)),
       'forever' => DateTime(2037),
       _ => null,

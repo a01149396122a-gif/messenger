@@ -177,6 +177,7 @@ import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 import '../../core/haptics/app_haptics.dart';
 import 'group_name_screen.dart';
+import '../../core/timeouts.dart';
 part 'chat_boot.dart';
 part 'chat_send_pipeline.dart';
 part 'chat_bubble_core.dart';
@@ -2055,7 +2056,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                 chatId: widget.chat.id,
                 clientMsgId: id,
               )
-              .timeout(const Duration(seconds: 10));
+              .timeout(Timeouts.requestDefault);
         } catch (_) {
           // خطأ شبكة أو مهلة مش إجابة: مصير الرسالة لسه **مجهول**. قبل كده
           // كل خطأ شبكة كان بيزوّد عدّاد «المرات»، وبعد ٣ كانت الرسالة
@@ -3373,7 +3374,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           _openCallHistory();
           return;
         case 'mute8':
-          await _setChatMute(DateTime.now().add(const Duration(hours: 8)));
+          await _setChatMute(DateTime.now().add(Timeouts.mutePreset));
         case 'mute7':
           await _setChatMute(DateTime.now().add(const Duration(days: 7)));
         case 'muteForever':
@@ -4688,7 +4689,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       final Duration delay = nextAttempt.difference(now);
       final Duration wait = delay.isNegative
           ? Duration.zero
-          : delay + const Duration(milliseconds: 5);
+          : delay + Timeouts.retryJitter;
       _outboxRetry = Timer(
         wait,
         () {
@@ -5886,7 +5887,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       // مرتين: الفريم اللي بعد الفتح، وكمان بعد ما أنيميشن قفل الكيبورد
       // (~٢٥٠ms) يخلص ويكون غيّر ارتفاع القايمة.
       WidgetsBinding.instance.addPostFrameCallback((_) => once());
-      unawaited(Future<void>.delayed(const Duration(milliseconds: 320), once));
+      unawaited(Future<void>.delayed(Dwell.layoutSettle, once));
     }
 
     var opened = false;
@@ -6356,7 +6357,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           children: <Widget>[
             _pendingImageFile(pending),
             // تعتيم خفيف: النسبة لازم تتقري على أي صورة، فاتحة أو غامقة.
-            ColoredBox(color: context.colors.scrim.withValues(alpha: 0.35)),
+            ColoredBox(color: context.colors.scrim.withValues(alpha: Opacities.a35)),
             Center(
               child: ValueListenableBuilder<double?>(
                 valueListenable: pending.progress,
@@ -6427,7 +6428,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             strokeWidth: 3,
             value: known ? value.clamp(0.0, 1.0) : null,
             color: context.colors.textPrimary,
-            backgroundColor: context.colors.textPrimary.withValues(alpha: 0.25),
+            backgroundColor: context.colors.textPrimary.withValues(alpha: Opacities.a25),
           ),
         ),
         const SizedBox(height: Space.u6),
@@ -6563,7 +6564,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   void _retryMedia(String messageId) {
     final DateTime now = DateTime.now();
     final DateTime? last = _mediaRetryAt[messageId];
-    if (last != null && now.difference(last) < const Duration(seconds: 1)) {
+    if (last != null && now.difference(last) < Timeouts.eventDedupe) {
       return;
     }
     _mediaRetryAt[messageId] = now;
@@ -6864,7 +6865,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             top: Space.u4,
             end: Space.u4,
             child: Material(
-              color: context.colors.scrim.withValues(alpha: 0.55),
+              color: context.colors.scrim.withValues(alpha: Opacities.a55),
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
@@ -6907,7 +6908,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                           value: known ? value.clamp(0.0, 1.0) : null,
                           color: context.colors.primary,
                           backgroundColor:
-                              context.colors.primary.withValues(alpha: 0.18),
+                              context.colors.primary.withValues(alpha: Opacities.a18),
                         ),
                         if (known)
                           Text(
@@ -7037,7 +7038,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                       color: c.quoteOutBar,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: Space.u2),
                   Text(
                     text,
                     maxLines: 1,
@@ -7094,7 +7095,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         future,
         returned.future.then<T?>(
           (_) => Future<T?>.delayed(
-            const Duration(milliseconds: 300),
+            Dwell.pickerReturn,
             () => null,
           ),
         ),
@@ -10072,7 +10073,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-            fontSize: 12,
+            fontSize: FontSizes.s12,
             color: c
                 .online), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
       ),
@@ -10241,7 +10242,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// وحجزه للأبد معناه إن آخر رسالة تفضل مقصوصة لحد ما المستخدم يقفله.
   void _armVoiceHintTimer() {
     _voiceHintTimer?.cancel();
-    _voiceHintTimer = Timer(const Duration(seconds: 8), () {
+    _voiceHintTimer = Timer(Dwell.hint, () {
       if (!mounted || !_voiceHint) return;
       unawaited(_dismissVoiceHint());
     });
@@ -11622,7 +11623,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                   child: Text(
                     _error!,
                     style: TextStyle(
-                        fontSize: 12,
+                        fontSize: FontSizes.s12,
                         color: context.colors
                             .danger), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                   ),

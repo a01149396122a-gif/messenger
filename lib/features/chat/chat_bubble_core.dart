@@ -323,12 +323,18 @@ mixin _ChatBubbleCore on _ChatBubbleCoreBase {
                               // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
                               // ignore: lines_longer_than_80_chars
                               margin: EdgeInsetsDirectional.only(
-                                  start: mine ? 12 : 19,
-                                  end: mine ? 15 : 12,
-                                  top: sameSenderGap ? 2.5 : 9,
+                                  start: mine
+                                      ? BubbleMetrics.outgoingStart
+                                      : BubbleMetrics.incomingStart,
+                                  end: mine
+                                      ? BubbleMetrics.outgoingEnd
+                                      : BubbleMetrics.incomingEnd,
+                                  top: sameSenderGap
+                                      ? BubbleMetrics.sameSenderGap
+                                      : BubbleMetrics.otherSenderGap,
                                   bottom: hasReactions
                                       ? _ChatScreenState._reactionHang
-                                      : 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15 + 27dp للتفاعل المعلّق)
+                                      : BubbleMetrics.innerPad),
                               // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
                               // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
                               // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
@@ -400,10 +406,10 @@ mixin _ChatBubbleCore on _ChatBubbleCoreBase {
                                       ? EdgeInsets.zero
                                       : message.isVoice
                                           ? const EdgeInsetsDirectional.only(
-                                              start: 4,
-                                              end: 4,
-                                              top: 4,
-                                              bottom: 4,
+                                              start: Space.u4,
+                                              end: Space.u4,
+                                              top: Space.u4,
+                                              bottom: Space.u4,
                                             )
                                           : EdgeInsetsDirectional.only(
                                               // design-lint: ok (حشوة النص من الـAPK)

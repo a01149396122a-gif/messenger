@@ -411,7 +411,7 @@ TextSpan chatTextSpan(String text, TextStyle style) {
       TextSpan(
         text: buffer.toString(),
         style: current == TextDirection.ltr
-            ? style.copyWith(fontFamily: AppFonts.family)
+            ? style.copyWith(fontFamily: AppFonts.family) // design-lint: ok (العربي بخط الشات واللاتيني بخط الواجهة — موثّق في AppFonts)
             : null,
       ),
     );
@@ -428,7 +428,10 @@ TextSpan chatTextSpan(String text, TextStyle style) {
   }
   flush();
 
-  return TextSpan(style: style.copyWith(fontFamily: rtlFamily), children: runs);
+  return TextSpan(
+      style: style.copyWith(fontFamily: rtlFamily), // design-lint: ok (نفس التقسيم: العربي بخط الشات واللاتيني بخط الواجهة)
+      children: runs,
+    );
 }
 
 /// اتجاه الحرف الواحد: RTL لحروف عبري/عربي/سرياني، LTR للاتيني/اليوناني/

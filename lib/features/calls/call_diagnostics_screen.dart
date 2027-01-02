@@ -79,7 +79,7 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                         // ارتفاع سطر صريح: من غيره كانت أرقام التاريخ بتطلع
                         // نصّها بره الحد العلوي للكارت ومتقطّعة.
                         strutStyle: const StrutStyle(
-                          fontSize: 17,
+                        fontSize: FontSizes.s17,
                           height: 1.6,
                           forceStrutHeight: true,
                         ),

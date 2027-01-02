@@ -13,6 +13,7 @@ import '../common/user_avatar.dart';
 import 'status_composer_screen.dart';
 import '../../domain/models/status.dart';
 import 'status_viewer_screen.dart';
+import '../../core/timeouts.dart';
 
 /// تبويب «التحديثات»: صفحة كاملة للحالات — حالتي، الحالات الجديدة،
 /// والشوهدت مؤخرًا. بدل الشريط الأفقي اللي كان فوق قائمة المحادثات.
@@ -23,9 +24,9 @@ class StatusPage extends StatefulWidget {
     required this.me,
     this.refreshTick = 0,
     this.now,
-    this.loadTimeout = const Duration(seconds: 15),
-    this.pollInterval = const Duration(seconds: 60),
-    this.idleTimeout = const Duration(minutes: 5),
+    this.loadTimeout = Timeouts.statusLoad,
+    this.pollInterval = Timeouts.statusPoll,
+    this.idleTimeout = Timeouts.statusIdle,
   });
 
   final StatusRepository repository;

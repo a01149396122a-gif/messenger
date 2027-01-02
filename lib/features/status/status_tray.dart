@@ -16,6 +16,7 @@ import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../common/user_avatar.dart';
 import '../../theme/tokens.dart';
+import '../../core/timeouts.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -32,7 +33,7 @@ class StatusTray extends StatefulWidget {
     this.avatarImages,
     this.header,
     this.showTitle = false,
-    this.loadTimeout = const Duration(seconds: 15),
+    this.loadTimeout = Timeouts.statusLoad,
     this.title = 'شريط الحالات',
     this.maxHeight,
   });

@@ -14,6 +14,7 @@ import '../../data/offline_error.dart';
 import '../../data/video_media.dart';
 import '../../theme/tokens.dart';
 import 'camera_controls.dart';
+import '../../core/timeouts.dart';
 
 /// كاميرا الويب: `getUserMedia` + معاينة live + التقاط صورة، أو تسجيل فيديو.
 ///
@@ -110,7 +111,7 @@ class _CameraDialogState extends State<_CameraDialog> {
   void _showNotice(String text) {
     _noticeTimer?.cancel();
     setState(() => _notice = text);
-    _noticeTimer = Timer(const Duration(milliseconds: 2500), () {
+    _noticeTimer = Timer(Dwell.notice, () {
       if (!mounted) return;
       setState(() => _notice = null);
     });
@@ -447,7 +448,7 @@ class _CameraDialogState extends State<_CameraDialog> {
           '($attempt/2, $facing): ${_errorName(error)}',
         );
         if (attempt == 1) {
-          await Future<void>.delayed(const Duration(milliseconds: 250));
+    await Future<void>.delayed(Timeouts.retryBackoff);
           if (!mounted) return null;
         }
       }

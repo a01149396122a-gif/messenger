@@ -35,7 +35,7 @@ class CacheDiagnosticsTile extends StatelessWidget {
         content: SingleChildScrollView(
           child: SelectableText(
             report,
-            style: const TextStyle(fontSize: 13, height: 1.5),
+    style: const TextStyle(fontSize: FontSizes.s13, height: 1.5),
           ),
         ),
         actions: <Widget>[

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../data/crash_reporting.dart';
 import '../../theme/tokens.dart';
 import 'camera_controls.dart';
+import '../../core/timeouts.dart';
 
 /// نتيجة التسجيل: الملف ومدة التسجيل.
 class RecordedVideo {
@@ -18,7 +19,7 @@ class RecordedVideo {
 }
 
 /// حد التسجيل — ٦٠ ثانية زي واتساب (و-٣).
-const Duration kMaxVideoRecording = Duration(seconds: 60);
+const Duration kMaxVideoRecording = Timeouts.maxVideoRecording;
 
 /// كاميرا داخل التطبيق بتسجّل فيديو: معاينة حية، ضغط مطوّل يسجّل، سحب
 /// لأعلى يقفل التسجيل، مؤقت، وحد أقصى ٦٠ ثانية.
@@ -231,7 +232,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen> {
     _startedAt = DateTime.now();
     _seconds = 0;
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+    _timer = Timer.periodic(Timeouts.recordingTick, (Timer timer) {
       if (!mounted) return;
       setState(() => _seconds++);
       if (_seconds >= kMaxVideoRecording.inSeconds) {

@@ -6,6 +6,7 @@ import '../../../core/design_tokens/voice_tokens.dart';
 import '../../../core/haptics/app_haptics.dart';
 import 'audio_recorder_adapter.dart';
 import 'waveform_engine.dart';
+import '../../../core/timeouts.dart';
 
 /// حالات زرار الريكورد.
 ///
@@ -398,7 +399,7 @@ class VoiceRecordController extends ChangeNotifier {
     elapsed.value = const Duration(milliseconds: VoiceTokens.maxRecordingMs);
     _localPauseInFlight = true;
     _localPauseEventTimer?.cancel();
-    _localPauseEventTimer = Timer(const Duration(seconds: 1), () {
+      _localPauseEventTimer = Timer(Timeouts.pauseSettle, () {
       _localPauseInFlight = false;
       _localPauseEventTimer = null;
     });
@@ -435,7 +436,7 @@ class VoiceRecordController extends ChangeNotifier {
     if (pausing) {
       _localPauseInFlight = true;
       _localPauseEventTimer?.cancel();
-      _localPauseEventTimer = Timer(const Duration(seconds: 1), () {
+      _localPauseEventTimer = Timer(Timeouts.pauseSettle, () {
         _localPauseInFlight = false;
         _localPauseEventTimer = null;
       });

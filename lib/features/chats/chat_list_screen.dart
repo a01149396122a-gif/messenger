@@ -5261,7 +5261,7 @@ class _UnreadPill extends StatelessWidget {
         textAlign: TextAlign.center,
         style: texts.labelSmall?.copyWith(
           // (ي): نص الشارة 12 جوه دايرة 20، بلون غامق على الأخضر.
-          fontSize: 12,
+                  fontSize: FontSizes.s12,
           color: muted
               ? context.colors.unreadBadgeMutedText
               : context.colors.unreadBadgeText,

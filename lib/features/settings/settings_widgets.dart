@@ -434,7 +434,7 @@ class SettingsSectionLabel extends StatelessWidget {
         // عنوان القسم في واتساب 14/600 بلون الشرح (.6) — أصغر من عنوان
         // الصف (16) عشان ما ينافسوش. كان 15/700.
         style: context.typography.sectionHeader.copyWith(
-          fontSize: 14,
+              fontSize: FontSizes.s14,
           fontWeight: FontWeight.w600,
           color: context.colors.textSecondary,
         ),

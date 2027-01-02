@@ -178,7 +178,7 @@ class _ToggleRow extends StatelessWidget {
                     Text(
                       title,
                       style: context.typography.listTitle.copyWith(
-                        fontSize: 16,
+                fontSize: FontSizes.s16,
                         color: context.colors.textPrimary,
                       ),
                     ),
@@ -186,7 +186,7 @@ class _ToggleRow extends StatelessWidget {
                     Text(
                       subtitle,
                       style: context.typography.subtitle.copyWith(
-                        fontSize: 13,
+                fontSize: FontSizes.s13,
                         height: 1.3,
                         color: context.colors.textSecondary,
                       ),
@@ -245,7 +245,7 @@ class _LinkRow extends StatelessWidget {
                   Text(
                     title,
                     style: context.typography.listTitle.copyWith(
-                      fontSize: 16,
+                fontSize: FontSizes.s16,
                       color: context.colors.textPrimary,
                     ),
                   ),
@@ -255,7 +255,7 @@ class _LinkRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.typography.subtitle.copyWith(
-                        fontSize: 13,
+                fontSize: FontSizes.s13,
                         color: context.colors.textSecondary,
                       ),
                     ),
@@ -268,7 +268,7 @@ class _LinkRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.typography.subtitle.copyWith(
-                  fontSize: 13,
+                fontSize: FontSizes.s13,
                   color: context.colors.textSecondary,
                 ),
               ),

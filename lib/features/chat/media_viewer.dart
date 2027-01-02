@@ -22,6 +22,7 @@ import '../../design/numerals.dart';
 import 'sticker_editor_screen.dart';
 import 'share_service.dart';
 import '../../design/widgets/app_menu.dart';
+import '../../core/timeouts.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
 const int viewerDecodeWidth = 4096;
@@ -1749,10 +1750,10 @@ class _MediaViewerState extends State<MediaViewer>
           setState(() => _gaveUpPaths.add(path));
           return;
         }
-        _waitTimers[path] = Timer(const Duration(milliseconds: 250), step);
+      _waitTimers[path] = Timer(Timeouts.retryBackoff, step);
       }
 
-      _waitTimers[path] = Timer(const Duration(milliseconds: 250), step);
+      _waitTimers[path] = Timer(Timeouts.retryBackoff, step);
     }
     return _spinner(context);
   }

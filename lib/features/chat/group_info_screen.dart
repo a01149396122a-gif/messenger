@@ -428,7 +428,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   String? _actionError;
   VoidCallback? _actionErrorRetry;
   Timer? _actionErrorTimer;
-  static const Duration _actionErrorLifetime = Duration(seconds: 6);
+  static const Duration _actionErrorLifetime = Dwell.error;
 
   /// قفل الدردشة وإمكانية رؤية الوسائط — كانوا في شاشة «معلومات المحادثة»
   /// التانية بس، فلما المجموعة بقى ليها شاشة واحدة كانوا بيضيعوا.

@@ -535,7 +535,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       final String uid = _repo.myUid ?? '';
       if (uid.isNotEmpty) return uid;
       if (attempt < attempts - 1) {
-        await Future<void>.delayed(const Duration(milliseconds: 120));
+    await Future<void>.delayed(Dwell.afterSheetClose);
       }
     }
     return '';

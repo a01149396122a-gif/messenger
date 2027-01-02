@@ -2359,3 +2359,52 @@ abstract final class FxTokens {
   /// شعاع اللمعان الأبيض اللي بيمشي على شريط التقدّم.
   static const Color beam = Color(0xFFFFFFFF);
 }
+
+/// مهل عرض على الشاشة: قد إيه حاجة تفضل ظاهرة، وقد إيه نستنى قبل خطوة
+/// عرض تالية. الحركة نفسها (منحنيات ومدد انتقال) في `WaMotion`.
+abstract final class Dwell {
+  /// تأخير قصير بعد قفل لوحة قبل فتح الشاشة اللي بعدها.
+  static const Duration afterSheetClose = Duration(milliseconds: 120);
+
+  /// استنى الـlayout يستقر قبل التمرير (بعد فتح الكيبورد أو قايمة).
+  static const Duration layoutSettle = Duration(milliseconds: 320);
+
+  /// استنى رجوع منتقي الملفات في الويب.
+  static const Duration pickerReturn = Duration(milliseconds: 300);
+
+  /// مدة ظهور تلميح فوق الكومبوزر.
+  static const Duration hint = Duration(seconds: 8);
+
+  /// مدة ظهور تنبيه الكاميرا.
+  static const Duration notice = Duration(milliseconds: 2500);
+
+  /// مدة ظهور رسالة خطأ إجراء.
+  static const Duration error = Duration(seconds: 6);
+}
+
+/// مقاسات نص بتتكتب جوه `TextStyle` مبني يدويًا (مش من `AppTypography`).
+///
+/// نفس أرقام `AppTypography.standard()` بالظبط — الاسم بالمقاس عشان السطر
+/// يفضل مقروء، والقيمة تفضل في مكان واحد.
+abstract final class FontSizes {
+  static const double s10 = 10;
+  static const double s12 = 12;
+  static const double s13 = 13;
+  static const double s14 = 14;
+  static const double s16 = 16;
+  static const double s17 = 17;
+}
+
+/// هوامش وحشوة فقاعة الرسالة — من قياس الـAPK.
+///
+/// الوارد ١٩ بداية / ١٢ نهاية، والصادر ١٢ بداية / ١٥ نهاية. الفجوة بين
+/// رسالتين من نفس المرسل ٢.٥، وبين مرسلين مختلفين ٩، والحشوة الداخلية ٤.
+abstract final class BubbleMetrics {
+  static const double incomingStart = 19;
+  static const double outgoingStart = 12;
+  static const double outgoingEnd = 15;
+  static const double incomingEnd = 12;
+  static const double sameSenderGap = 2.5;
+  static const double otherSenderGap = 9;
+  static const double innerPad = 4;
+}

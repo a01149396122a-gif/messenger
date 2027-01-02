@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/gif_service.dart';
 import '../../theme/tokens.dart';
+import '../../core/timeouts.dart';
 
 /// تاب GIF جوه لوحة الإيموجي/الملصقات.
 ///
@@ -58,7 +59,7 @@ class _GifPanelState extends State<GifPanel> {
     _debounce?.cancel();
     // ٤٠٠ms: البحث بنداء شبكة لكل حرف كان بيبعت طلب لكل ضغطة ويرتّب
     // النتايج على كلمة ناقصة.
-    _debounce = Timer(const Duration(milliseconds: 400), () {
+    _debounce = Timer(Timeouts.searchDebounce, () {
       if (!mounted) return;
       setState(() => _query = value);
       unawaited(_load(reset: true));

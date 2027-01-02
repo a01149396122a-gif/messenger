@@ -162,7 +162,7 @@ class _KbdChip extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 12,
+              fontSize: FontSizes.s12,
           fontWeight: FontWeight.w400,
           height: 1.2,
           color: context.colors.textPrimary,
