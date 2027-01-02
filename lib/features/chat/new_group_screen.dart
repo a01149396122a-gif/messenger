@@ -888,9 +888,37 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
           ),
         ),
         const SizedBox(height: Space.u8),
+        // الرقم بيحسبني أنا كمان، فالقايمة لازم تعرضني — «الأعضاء (٢)»
+        // وقايمة فيها عضو واحد تناقض بيخلّي المستخدم يشك في العدّ.
         SettingsSectionLabel('الأعضاء (${_picked.length + 1})'),
         SettingsCard(
           children: <Widget>[
+            ListTile(
+              minTileHeight: NewGroupMetrics.rowMinHeight,
+              leading: UserAvatar(
+                uid: widget.me.id,
+                name: widget.me.displayName.isEmpty
+                    ? widget.me.username
+                    : widget.me.displayName,
+                radius: NewGroupMetrics.rowAvatar / 2,
+              ),
+              title: Text(
+                widget.me.displayName.isEmpty
+                    ? widget.me.username
+                    : widget.me.displayName,
+                style: context.typography.listTitle.copyWith(
+                  fontSize: NewGroupMetrics.nameTitleSize,
+                  color: context.colors.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                'أنت',
+                style: context.typography.subtitle.copyWith(
+                  fontSize: NewGroupMetrics.secondarySize,
+                  color: context.colors.textSecondary,
+                ),
+              ),
+            ),
             for (final c in _picked)
               ListTile(
                 minTileHeight: NewGroupMetrics.rowMinHeight,
@@ -934,7 +962,11 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             width: double.infinity,
             height: Sizes.touchTargetMin,
             child: AppFilledButton(
-              onPressed: _busy ? null : _create,
+              // الاسم فاضي = مفيش مجموعة. الزرار كان مفعّل (أخضر) والضغط
+              // بيرفض بخطأ — دعوة للغلط. واتساب بيقفله.
+              onPressed: _busy || (!_locked && _title.text.trim().isEmpty)
+                  ? null
+                  : _create,
               child: _busy
                   ? const SizedBox(
                       width: Space.u20,
