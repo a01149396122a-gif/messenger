@@ -180,10 +180,13 @@ abstract final class Ar {
   static String callLogDuration(Duration value) {
     final total = value.inSeconds.abs();
     if (total >= 3600) return duration(value);
+    // أقل من دقيقة: «٢٢ث». الصفر العربي «٠» نقطة، فـ«٠٠:» بيبان تلات نقط
+    // والمستخدم ما بيفرّقش بينها وبين النقطتين؛ والمسافة الرقيقة قلبت
+    // الترتيب لـ«٢٢:٠» بسبب الـbidi.
+    if (total < 60) return digits('$totalث');
     final minutes = total ~/ 60;
     final ss = (total % 60).toString().padLeft(2, '0');
-    final sep = minutes == 0 ? '\u2009:' : ':';
-    return digits('$minutes$sep$ss');
+    return digits('$minutes:$ss');
   }
 
   /// مدة زي عدّاد المكالمة أو الفيديو — «٠١:٠٥» أو «١:٠٢:٠٣».

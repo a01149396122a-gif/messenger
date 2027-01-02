@@ -3689,6 +3689,13 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   Future<void> _togglePin(ChatMessage message) async {
     final already = _pinned.any((m) => m.id == message.id);
+    // الإلغاء لازم يقفل الشريط في نفس اللمسة: بنشيله من الحالة المحلية
+    // قبل الشبكة، ولو السيرفر رفض نرجّعه زي ما كان مع رسالة الخطأ.
+    final previous = _pinned;
+    if (already) {
+      _setStateBatched(
+          () => _pinned = _pinned.where((m) => m.id != message.id).toList());
+    }
     try {
       if (already) {
         await widget.repository.unpinMessage(
@@ -3704,6 +3711,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       await _loadPinned();
       if (mounted) _toast(already ? 'اتشال التثبيت' : 'اتثبتت');
     } catch (e) {
+      if (already) _setStateBatched(() => _pinned = previous);
       if (mounted) _toast(AuthService.arabicError(e));
     }
   }
