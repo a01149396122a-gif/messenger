@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -20,36 +19,6 @@ import 'video_media.dart';
 /// [provider] و [expiresAt] مش زينة: المزوّد ممكن يتغير (Supabase ← B2)
 /// واللينك بيموت. أي كود بيستخدم اللينك لازم يعرف الاتنين.
 
-/// حارس نزاهة قبل الرفع.
-///
-/// فحص ملفات في جروب واحد لقى **٢ من ٨ تالفين**: واحد ١٢ ميجا محتواه كله
-/// أصفار (الحجم صح والمحتوى فاضي) وواحد ١٨٪ أصفار في النص. الاتنين اترفعوا
-/// عادي لأن `Content-Length` كان صح — B2 استقبل بايتات فاضية ومحدش اعترض.
-///
-/// الحارس بيوقف الرفع بدل ما نخزّن تالف: عيّنة موزّعة على الملف، ولو أكتر
-/// من نص العيّنة أصفار → استثناء برسالة عربية واضحة.
-void guardMediaBytes(Uint8List bytes, String name) {
-  if (bytes.isEmpty) {
-    debugPrint('[media] رفض رفع: $name فاضي');
-    throw StateError('الملف فاضي — جرّب تختاره تاني');
-  }
-  if (bytes.length <= 1024) return;
-  final int step = (bytes.length ~/ 4096) + 1;
-  int sampled = 0;
-  int zeros = 0;
-  for (int i = 0; i < bytes.length; i += step) {
-    sampled++;
-    if (bytes[i] == 0) zeros++;
-  }
-  if (sampled == 0) return;
-  final double ratio = zeros / sampled;
-  if (ratio > 0.5) {
-    final int pct = (ratio * 100).round();
-    debugPrint('[media] رفض رفع: $name تالف — $pct% أصفار '
-        '(${bytes.length} بايت)');
-    throw StateError('الملف تالف ($pct% منه أصفار) — جرّب تختاره تاني');
-  }
-}
 
 class MediaUrl {
   const MediaUrl({
@@ -308,7 +277,6 @@ class SupabaseMediaStorage implements MediaStorage {
     final options = FileOptions(contentType: media.mime, upsert: false);
     final bytes = media.bytes;
     if (bytes != null) {
-      guardMediaBytes(bytes, media.name);
       await storage.uploadBinary(path, bytes, fileOptions: options);
     } else {
       await storage.upload(path, media.file, fileOptions: options);
@@ -516,7 +484,6 @@ class B2MediaStorage implements MediaStorage {
 
     final bytes = media.bytes;
     if (bytes != null) {
-      guardMediaBytes(bytes, media.name);
       // المتصفح بيحدد Content-Length بنفسه. ممنوع نفرضه يدويًا.
       headers.removeWhere((name, _) => name.toLowerCase() == 'content-length');
       final response = await putBytesWithProgress(
