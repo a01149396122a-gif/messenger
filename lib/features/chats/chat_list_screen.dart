@@ -2788,7 +2788,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     'مجموعة جديدة',
     'الرسائل المميزة بنجمة',
     'تحديد الدردشات',
-    'تعليم كل الدردشات كمقروءة',
+    'تمييز كل الدردشات كمقروءة',
     'قفل التطبيق',
     'تسجيل الخروج',
   ];
@@ -2836,7 +2836,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           _selectedIds.clear();
           _selectMode = true;
         });
-      case 'تعليم كل الدردشات كمقروءة':
+      case 'تمييز كل الدردشات كمقروءة':
         await _markAllRead();
       case 'قفل التطبيق':
         await _lockAppNow();

@@ -1,4 +1,4 @@
-// عطل ٢٥٣: «تعليم كل الدردشات كمقروءة» و«تمييز كمقروءة» كانوا بيقولوا إنهم نجحوا والشارة
+// عطل ٢٥٣: «تمييز كل الدردشات كمقروءة» و«تمييز كمقروءة» كانوا بيقولوا إنهم نجحوا والشارة
 // والعداد زي ما هما. السبب: الرقم اللي بيتبعت لـmark_read كان `chat.seq` من
 // نسخة القايمة، واللي بيبقى أقدم من آخر رسالة — والسيرفر بيحدّ الرقم بسقف
 // المحادثة، فالرسالة الأحدث تفضل «غير مقروءة».
@@ -122,13 +122,13 @@ void main() {
   Future<void> drainTimers(WidgetTester tester) =>
       tester.pump(const Duration(minutes: 2));
 
-  testWidgets('RPC موجود: «تعليم كل الدردشات كمقروءة» بينادي mark_chat_read وبيشيل الشارة',
+  testWidgets('RPC موجود: «تمييز كل الدردشات كمقروءة» بينادي mark_chat_read وبيشيل الشارة',
       (WidgetTester tester) async {
     final repo = await pumpList(tester)..rpcResult = 50;
 
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تعليم كل الدردشات كمقروءة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تمييز كل الدردشات كمقروءة'));
     await tester.pumpAndSettle();
 
     expect(repo.markChatReadCalls, contains('c1'),
@@ -140,13 +140,13 @@ void main() {
     await drainTimers(tester);
   });
 
-  testWidgets('RPC مش موجود: «تعليم كل الدردشات كمقروءة» بيرجع للمسار القديم برقم يغطّي آخر رسالة',
+  testWidgets('RPC مش موجود: «تمييز كل الدردشات كمقروءة» بيرجع للمسار القديم برقم يغطّي آخر رسالة',
       (WidgetTester tester) async {
     final repo = await pumpList(tester)..rpcResult = -1;
 
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تعليم كل الدردشات كمقروءة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تمييز كل الدردشات كمقروءة'));
     await tester.pumpAndSettle();
 
     expect(repo.markChatReadCalls, contains('c1'));
@@ -166,7 +166,7 @@ void main() {
 
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تعليم كل الدردشات كمقروءة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تمييز كل الدردشات كمقروءة'));
     await tester.pumpAndSettle();
 
     expect(find.text('اتعلّمت مقروءة'), findsNothing,

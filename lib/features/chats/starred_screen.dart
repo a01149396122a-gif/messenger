@@ -111,7 +111,7 @@ class _StarredScreenState extends State<StarredScreen> {
   Widget build(BuildContext context) {
     final items = _items;
     return Scaffold(
-      appBar: const SettingsAppBar('الرسائل المميزة'),
+      appBar: const SettingsAppBar('المحفوظات'),
       body: DesktopSettingsBody(
         child: items == null
             // هيكل تحميل بدل سبينر: الصفحة بتبان بتترتب، ومفيش قفزة في

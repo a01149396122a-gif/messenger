@@ -477,7 +477,7 @@ void main() {
 
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تعليم كل الدردشات كمقروءة'));
+    await tester.tap(find.text('تمييز كل الدردشات كمقروءة'));
     await tester.pumpAndSettle();
 
     // ignore: avoid_print

@@ -103,7 +103,7 @@ const List<String> _expected = <String>[
   'مجموعة جديدة',
   'الرسائل المميزة بنجمة',
   'تحديد الدردشات',
-  'تعليم كل الدردشات كمقروءة',
+  'تمييز كل الدردشات كمقروءة',
   'قفل التطبيق',
   'تسجيل الخروج',
 ];
@@ -163,14 +163,14 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('«تعليم كل الدردشات كمقروءة» بتنادي markRead لكل محادثة فيها '
+  testWidgets('«تمييز كل الدردشات كمقروءة» بتنادي markRead لكل محادثة فيها '
       'غير مقروء', (WidgetTester t) async {
     final FakeRepository repo = await _pump(t);
     expect(repo.calls.where((String c) => c.startsWith('markRead')), isEmpty,
         reason: 'مفيش markRead قبل ما ندوس');
     await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(_menuRow('تعليم كل الدردشات كمقروءة'));
+    await t.tap(_menuRow('تمييز كل الدردشات كمقروءة'));
     await t.pumpAndSettle();
     final List<String> reads =
         repo.calls.where((String c) => c.startsWith('markRead')).toList();

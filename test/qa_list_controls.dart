@@ -105,7 +105,7 @@ void main() {
       'مجموعة جديدة',
       'الرسائل المميزة بنجمة',
       'تحديد الدردشات',
-      'تعليم كل الدردشات كمقروءة',
+      'تمييز كل الدردشات كمقروءة',
       'قفل التطبيق',
       'تسجيل الخروج',
     ]) {
@@ -239,12 +239,12 @@ void main() {
     expect(repo.calls.any((String c) => c.startsWith('clearChat')), isTrue);
   });
 
-  testWidgets('H4 «تعليم كل الدردشات كمقروءة» بتعلّم المحادثات مقروءة',
+  testWidgets('H4 «تمييز كل الدردشات كمقروءة» بتعلّم المحادثات مقروءة',
       (WidgetTester tester) async {
     final repo = await _pump(tester);
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تعليم كل الدردشات كمقروءة'));
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'تمييز كل الدردشات كمقروءة'));
     await tester.pumpAndSettle();
     expect(repo.calls.any((String c) => c.startsWith('markRead')), isTrue,
         reason: 'النداء وصل للمخزن');
