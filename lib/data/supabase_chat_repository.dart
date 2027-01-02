@@ -3837,10 +3837,11 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   @override
   Future<int> myBlockedCount() async {
     // **من نفس مصدر القايمة** (`list_blocked_users`)، مش `count()` على
-    // الجدول. العدّاد كان بيرجع ٠ والقايمة فيها صف: `count()` بيعدّ صفوف
-    // RLS بيسمح للمستخدم يقراها، وسياسة `blocked_users` بتسمح بـINSERT
-    // و DELETE بس — فالمستخدم مش شايف صفوفه، والعدّاد بيكدب. الـRPC
-    // `security definer` فبيرجّع الصح، والقايمة بتقرا منه أصلاً.
+    // الجدول. السبب: مصدرين = إجابتين. `count()` على الجدول بيمر على RLS
+    // (`blocked_users` بتسمح للمستخدم يقرا صفوفه — محاكاة دور
+    // `authenticated` رجّعت صفوفه صح)، بس أي فرق مستقبلي في السياسة أو
+    // الفلترة هيخلّي العداد والقايمة يتناقضوا من غير ما حد ياخد باله.
+    // الـRPC `security definer` وبيقرا منه الشاشة، فالعداد بياخد منه كمان.
     final rows = await blockedUsers();
     return rows.length;
   }

@@ -521,6 +521,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   @override
   void initState() {
+    // أثر: الشات اللي اتبنى فعلاً — الـid والعنوان والأعضاء. «الحظر
+    // بيحظر شخص تاني» وأي عطل في «الطرف التاني» بيبدأ من هنا.
+    debugPrint('[chat] built id=${widget.chat.id} title=${widget.chat.title} '
+        'members=${widget.chat.memberIds.join(",")}');
     super.initState();
     final ChatMessage? replyTo = widget.initialReplyTo;
     if (replyTo != null) _replyingTo = replyTo;
