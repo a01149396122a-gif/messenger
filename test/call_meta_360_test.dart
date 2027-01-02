@@ -56,4 +56,22 @@ void main() {
     expect(flat(at360).contains('٣:٤٢ م'), isTrue);
     expect(flat(at360).contains('٣١/١٢'), isTrue);
   });
+
+  test('«إمتى» مفيهوش مسافة عادية — قاعدة، مش لقطة', () {
+    // على ٣٦٠dp الصف كان بيلف على ٣ سطور و«ص» تنزل لوحدها، لأن المسافة
+    // العادية بين الوقت والعلامة مكان كسر مسموح. القاعدة: النص كله
+    // مسافات غير قابلة للكسر — فأي كسر بينزل الوحدة كاملة.
+    final DateTime now = DateTime(2027, 1, 2, 16);
+    for (final DateTime at in <DateTime>[
+      DateTime(2027, 1, 2, 0, 57),
+      DateTime(2027, 1, 1, 12, 20),
+      DateTime(2026, 12, 23, 0, 0),
+    ]) {
+      final String label = callWhenLabel(at, now: now);
+      expect(label.contains(' '), isFalse,
+          reason: 'مسافة عادية = مكان كسر، والعلامة هتنزل لوحدها: «$label»');
+      expect(label.contains('\u00A0'), isTrue,
+          reason: 'لازم تبقى مسافة غير قابلة للكسر: «$label»');
+    }
+  });
 }
