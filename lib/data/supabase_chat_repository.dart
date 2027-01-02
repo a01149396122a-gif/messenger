@@ -1741,14 +1741,37 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   final Map<String, ({bool member, int clearedSeq, DateTime at})>
       _memberRowCache = <String, ({bool member, int clearedSeq, DateTime at})>{};
 
-  Future<({bool member, int clearedSeq})?> _memberRow(String chatId) async {
+  /// قراءة شغالة لنفس الصف: الاتنين بيتنادوا في نفس اللحظة وقت الفتح،
+  /// فالتخزين بعد الرد ما بيمنعش الطلب التاني. بنخزّن الـfuture نفسه.
+  final Map<String, Future<({bool member, int clearedSeq})?>> _memberRowInFlight =
+      <String, Future<({bool member, int clearedSeq})?>>{};
+
+  Future<({bool member, int clearedSeq})?> _memberRow(String chatId) {
     final me = _db.auth.currentUser?.id;
-    if (me == null) return null;
+    if (me == null) return Future<({bool member, int clearedSeq})?>.value();
     final cached = _memberRowCache[chatId];
     if (cached != null &&
         DateTime.now().difference(cached.at) < _memberRowTtl) {
-      return (member: cached.member, clearedSeq: cached.clearedSeq);
+      return Future<({bool member, int clearedSeq})?>.value(
+        (member: cached.member, clearedSeq: cached.clearedSeq),
+      );
     }
+    final running = _memberRowInFlight[chatId];
+    if (running != null) return running;
+    final future = _fetchMemberRow(chatId, me);
+    _memberRowInFlight[chatId] = future;
+    future.whenComplete(() {
+      if (identical(_memberRowInFlight[chatId], future)) {
+        _memberRowInFlight.remove(chatId);
+      }
+    });
+    return future;
+  }
+
+  Future<({bool member, int clearedSeq})?> _fetchMemberRow(
+    String chatId,
+    String me,
+  ) async {
     try {
       final row = await _db
           .from('chat_members')
