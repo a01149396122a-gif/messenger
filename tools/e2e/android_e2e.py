@@ -90,7 +90,13 @@ _BARE = ("devices", "start-server", "kill-server")
 
 def adb(*args, timeout=180):
     cmd = ["adb"]
-    if DEVICE and (not args or args[0] not in _BARE):
+    # **`ANDROID_SERIAL` بيغلب.** السيناريو بيبدّل الجهاز بـ`dev(serial)` اللي
+    # بيحط `ANDROID_SERIAL` في البيئة، و`adb` بيحترمه لوحده. لو حطينا `-s`
+    # كمان، كل الأوامر تروح على جهاز واحد مهما بدّلت — ده اللي حصل في
+    # 53249040812: تسجيل B اتنفّذ على A، وبعدين A لقى نفسه داخل بحساب B
+    # («ده اسمك انت») والسيناريو وقف.
+    if (not os.environ.get("ANDROID_SERIAL") and DEVICE
+            and (not args or args[0] not in _BARE)):
         cmd += ["-s", DEVICE]
     cmd += list(args)
     try:
