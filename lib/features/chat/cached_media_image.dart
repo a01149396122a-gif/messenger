@@ -340,6 +340,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     for (var attempt = 1; attempt <= attempts; attempt++) {
       url = await call(path, bucket);
       if (url != null && url.isNotEmpty) return url;
+      // **فشل جلسة (401 `not_signed_in`) مالوش محاولة تانية.** المحاولة
+      // التانية بعد ٤٠٠ مللي بترجع نفس الـ401 (التوكن هو هو)، فبتضاعف
+      // الطلبات الفاشلة على باقة المستخدم من غير أي فرصة نجاح. الحل مش
+      // إعادة المحاولة، الحل خروج نظيف — والطبقة اللي فوق بتعمله.
+      final String? failure = MediaService.instance.lastSignedUrlFailure;
+      if (failure != null && failure.contains('401')) return null;
       if (attempt < attempts) await Future<void>.delayed(delay);
     }
     return url;

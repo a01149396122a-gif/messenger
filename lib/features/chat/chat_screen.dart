@@ -11579,6 +11579,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // — شوف [_displayNow].
     final _ChatDisplay display = _displayNow();
     final List<ChatMessage> reversed = display.rows;
+    // آخر رسالة قدام المستخدم: أول فتح، وأي رسالة جديدة وهو تحت.
+    // (الشرح في `_keepNewestVisible`.)
+    _keepNewestVisible(reversed);
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return KeyboardShortcutScope(

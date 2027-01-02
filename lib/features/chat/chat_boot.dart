@@ -134,6 +134,11 @@ abstract class _ChatBootBase extends State<ChatScreen>
   bool _messagesRequested = false;
   /// رسايل وصلت وأنا مش في آخر القايمة — العدد اللي على زرار النزول.
   int _missedWhileAway = 0;
+  /// عدد الصفوف وأحدث seq في آخر بناء — أساس قرار «فيه جديد تحت».
+  int _pinnedRowCount = 0;
+  int _pinnedNewestSeq = 0;
+  /// فيه قفزة للقاع مستنية آخر الفريم (مرة واحدة مهما زادت الصفوف).
+  bool _pinJumpScheduled = false;
   StreamSubscription<bool>? _networkSub;
   /// آخر حالة شبكة معروفة من المتصفح (navigator.onLine).
   // الشبكة بتتغير من برّه الشاشة، فالإشارة في ValueNotifier عشان
@@ -997,15 +1002,9 @@ mixin _ChatBoot on _ChatBootBase {
         setState(() {
           // أول إصدار = أول صفحة وصلت (ولو فاضية، دي إجابة كمان).
           _firstPageArrived = true;
-          // عدّاد "وصل جديد وأنا مش تحت": بنعدّ اللي فوق آخر seq شفناه،
-          // عشان إعادة نفس الرسالة (تحديث) ما تتعدش مرتين.
-          if (!_atBottom) {
-            for (final m in incoming) {
-              if (m.senderId != widget.me.id && m.seq > _maxSeenSeq) {
-                _missedWhileAway++;
-              }
-            }
-          }
+          // عدّاد "وصل جديد وأنا مش تحت" بقى في `_keepNewestVisible`:
+          // مصدر واحد يعدّ من الصفوف اللي بترسم فعلًا، فمايتعدش مرتين لو
+          // نفس الرسالة وصلت من مسارين (بث + مزامنة).
           for (final m in incoming) {
             // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
             if (m.seq > _maxSeenSeq) _fresh[m.id] = Duration.zero;
@@ -1124,5 +1123,66 @@ mixin _ChatBoot on _ChatBootBase {
     );
     _startCatchUp();
     _startChannelHealthCheck();
+  }
+
+  /// آخر رسالة لازم تبقى قدام المستخدم بعد أي تحميل أو وصول.
+  ///
+  /// العيب اللي الفحص لقاه: المستخدم بيدوس على صف في القايمة، الشات بيفتح،
+  /// وآخر رسالة **تحت الشاشة** — لازم يعمل scroll بنفسه، فيحسب إن الرسالة
+  /// ما وصلتش أو إن التطبيق بيهنج. وكل رسالة جديدة بتوصل والشات مفتوح
+  /// كانت بتقع تحت الشاشة بنفس الشكل.
+  ///
+  /// القاعدة (زي واتساب): **واقف عند آخر الشات ⇒ تفضل عند آخر الشات.**
+  /// راجع لفوق يقرأ ⇒ **ما يتزحلقش**، والعدد على زر النزول بيزيد.
+  ///
+  /// القايمة معكوسة (`reverse: true`)، فآخر الشات = `minScrollExtent`
+  /// (صفر) مش `maxScrollExtent`.
+  void _keepNewestVisible(List<ChatMessage> rows) {
+    final int newest = rows.isEmpty ? 0 : rows.first.seq;
+    final int count = rows.length;
+    final int previousNewest = _pinnedNewestSeq;
+    final bool grew = count > _pinnedRowCount;
+    _pinnedRowCount = count;
+    _pinnedNewestSeq = newest;
+    if (!grew && newest <= previousNewest) return;
+    // أول تعبئة للشاشة: المستخدم لسه فاتح الشات، فمكانه آخر رسالة. لو
+    // الشات اتفتح على رسالة معيّنة (بحث/رد) الشاشة بتحط الموضع بنفسها
+    // في `_jumpToSeq`، فما نزاحمهاش.
+    final bool firstFill = previousNewest == 0 && newest > 0;
+    if (firstFill && widget.initialMessageId != null) return;
+    if (firstFill || _atBottom) {
+      _schedulePinToNewest();
+      return;
+    }
+    if (newest > previousNewest && previousNewest > 0) {
+      final int fresh = rows
+          .where((ChatMessage m) =>
+              m.seq > previousNewest && m.senderId != widget.me.id)
+          .length;
+      if (fresh == 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _atBottom) return;
+        setState(() => _missedWhileAway += fresh);
+      });
+    }
+  }
+
+  /// قفزة واحدة للقاع بعد الفريم، لو المستخدم لسه عند آخر الشات.
+  ///
+  /// بعد الفريم لأن القايمة بتكون اتبنت وقياسات السكرول بقت صح؛ ومرة
+  /// واحدة لأن الدفعة الواحدة ممكن تضيف عشر صفوف.
+  void _schedulePinToNewest() {
+    if (_pinJumpScheduled) return;
+    _pinJumpScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pinJumpScheduled = false;
+      if (!mounted || !_scroll.hasClients) return;
+      if (!_atBottom) return;
+      final ScrollPosition position = _scroll.positions.last;
+      if (position.pixels != position.minScrollExtent) {
+        position.jumpTo(position.minScrollExtent);
+      }
+      if (_missedWhileAway != 0) setState(() => _missedWhileAway = 0);
+    });
   }
 }
