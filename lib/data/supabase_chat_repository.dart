@@ -2010,7 +2010,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     /// يجيب اللي فات: أول مرة (آخر [limit] أو اللي بعد [afterSeq])، وبعد كل
     /// إعادة اتصال، وبعد أي فجوة في الـ seq. الحماية من التزاحم: لو اتنادى
     /// وهو شغال، بينفّذ نفسه مرة تانية بعد ما يخلص.
-    Future<void> catchUp() async {
+    /// [seqSafetyNet] بيشغّل شبكة أمان `seq` بعد الرسم.
+    ///
+    /// **مش في الفتح**: قياس ٢ يناير على الويب إن النداء ده (`seq=gt.<آخر
+    /// seq>&limit=200`) وقف **١١٬٣٥٣ مللي** ورجّع صفر صف، وكان من ١٤ طلب
+    /// بيبدأوا في نفس اللحظة — الشبكة بتتشبّع والنداء بيقف في الطابور.
+    /// الفتح مش محتاجه أصلًا: الاستعلام الأساسي بيرجّع آخر الرسايل، فأي
+    /// حاجة أحدث منه هي فيه. اللي محتاجه هو **الدورة الدورية** (٣٠ ثانية)
+    /// بعد ما الشات يبقى مفتوح، عشان تلحق أي إشارة ضاعت.
+    Future<void> catchUp({bool seqSafetyNet = false}) async {
       if (controller.isClosed) return;
       if (catching) {
         rerun = true;
@@ -2072,7 +2080,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         // الاستعلام ده (تاريخ المحادثة من أوله، ١٨٩ صف) كان بينافس استعلام
         // الفتح على الشبكة وبياخد ~٩٣٠ مللي. المستخدم مش محتاجه عشان يشوف
         // آخر رسايل — فبيتنفّذ بعد الرسم بشوية، والنتيجة بتوصل لوحدها.
-        _scheduleSeqSafetyNet();
+        if (seqSafetyNet) _scheduleSeqSafetyNet();
       } catch (e, st) {
         if (controller.isClosed) return;
         // مفيش استنتاج من كود الخطأ: RLS على SELECT بترجّع قائمة فاضية
@@ -2118,7 +2126,9 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
             .eq('chat_id', chatId)
             .gt('seq', floor)
             .order('seq', ascending: true)
-            .limit(200);
+            // السؤال «فيه أحدث؟» مش تحميل صفحة: ٥٠ صف كفاية، وأي تراكم
+            // أكبر منه بيوصل بالبث أو بالدورة اللي بعده.
+            .limit(50);
         if (controller.isClosed || rows.isEmpty) return;
         state.applyChanges(rows.map(ChatMessage.fromMap).toList());
         push();
@@ -2426,7 +2436,7 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
         safetyTimer?.cancel();
         safetyTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت مراجعة، مش حركة)
           if (controller.isClosed) return;
-          unawaited(catchUp());
+          unawaited(catchUp(seqSafetyNet: true));
         });
       },
       onCancel: () async {
