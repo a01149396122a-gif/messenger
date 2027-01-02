@@ -68,6 +68,38 @@ Future<AppChatColors> pumpList(WidgetTester tester, int otherRead) async {
   return AppChatColors.of(ctx);
 }
 
+
+/// نفس اللي `SupabaseChatRepository.fillDeliveredSeqs` بيعمله: `copyWith`
+/// بالمembers بس بعد قراءة `last_delivered_seq`. الغرض: نتأكد إن العلامة
+/// ما بتختفيش بعد الـ`setState` اللي بيحصل بعد أول فريم.
+class _DeliveredRepo extends FakeRepository {
+  _DeliveredRepo({required super.chats, required this.meId});
+
+  final String meId;
+
+  @override
+  Future<List<ChatSummary>> fillDeliveredSeqs(List<ChatSummary> chats) async {
+    return <ChatSummary>[
+      for (final ChatSummary chat in chats)
+        chat.copyWith(
+          members: <ChatMemberInfo>[
+            for (final ChatMemberInfo m in chat.members)
+              ChatMemberInfo(
+                userId: m.userId,
+                role: m.role,
+                username: m.username,
+                displayName: m.displayName,
+                lastReadSeq: m.lastReadSeq,
+                lastDeliveredSeq: 10,
+              ),
+          ],
+        ),
+    ];
+  }
+}
+
+void _extraMain() {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -82,6 +114,34 @@ void main() {
     expect(icon.color, colors.statusRead);
     // والحالة اللي كانت بتغلب: لون التطبيق الأساسي (أخضر) ممنوع هنا.
     expect(icon.color, isNot(AppTheme.dark().colorScheme.primary));
+  });
+
+
+  testWidgets('العلامة بتفضل بعد fillDeliveredSeqs (مش بتختفي بعد أول فريم)',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final FakeRepository base = FakeRepository();
+    final ChatSummary c = await chatWith(base, otherRead: 9);
+    final _DeliveredRepo repo =
+        _DeliveredRepo(chats: <ChatSummary>[c], meId: base.me.id);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: base.me,
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byIcon(Icons.done_all_rounded), findsOneWidget,
+        reason: 'العلامة اختفت بعد ما fillDeliveredSeqs رجّع القايمة');
   });
 
   testWidgets('اتوصلت بس: ✓✓ رمادي (مش أزرق)', (WidgetTester tester) async {
