@@ -218,11 +218,20 @@ class ChatMessage {
     final stored = attachmentPath;
     if (stored == null) return false;
     final mime = attachmentMime?.toLowerCase();
-    if (mime != null && mime.startsWith('audio/')) return true;
+    if (mime != null && mime.isNotEmpty && mime.startsWith('audio/')) return true;
     final clean = stored.split('?').first;
     final dot = clean.lastIndexOf('.');
-    if (dot < 0 || dot == clean.length - 1) return false;
-    return audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
+    if (dot >= 0 && dot < clean.length - 1) {
+      if (audioExtensions.contains(clean.substring(dot + 1).toLowerCase())) {
+        return true;
+      }
+    }
+    // **رسالة نوعها `voice` وليها ملف مرفوع = صوت، مهما كان الـmime.**
+    // رسايل مسجّلة بـmime فاضي أو بامتداد مش في القايمة كانت بتطلع من غير
+    // زرار تشغيل خالص، والدوس على الفقاعة مش بيعمل حاجة — يعني المستخدم
+    // شايف رسالة صوتية ومش قادر يسمعها ومش فاهم ليه. المشغّل بيقول
+    // «مش قادر أشغّلها» لو الملف مش صوت فعلًا، وده أصدق من زرار غايب.
+    return true;
   }
 
   /// طول الرسالة الصوتية بالثواني (من الـ metadata).
