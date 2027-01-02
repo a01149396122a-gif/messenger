@@ -1177,7 +1177,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // منطقة الرسايل اتغيّرت (بانر بيظهر/يختفي، كيبورد، شريط): القاع اتحرك
     // معاها، فآخر رسالة بتتقص. لو المستخدم كان واقف عند آخر الشات نرجّعه
     // للقاع؛ لو كان بيقرأ فوق ما نتلمسش.
-    if (viewportChanged && wasAtBottom) {
+    //
+    // استثناء: الشات المفتوح على رسالة معيّنة (بحث/رد) — الموضع ملك
+    // `_jumpToSeq`، وأي إعادة تثبيت بتلغي القفزة.
+    if (viewportChanged && wasAtBottom && widget.initialMessageId == null) {
       _schedulePinToNewest(force: true);
     }
     final bool atBottom = metrics.extentBefore <= 40;

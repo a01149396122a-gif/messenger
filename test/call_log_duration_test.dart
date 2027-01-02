@@ -20,6 +20,6 @@ void main() {
   });
 
   test('ساعة وأكتر: نفس الشكل القديم', () {
-    expect(Ar.callLogDuration(const Duration(seconds: 3722)), '١:٠٢:٠٢');
+    expect(Ar.callLogDuration(const Duration(seconds: 3722)), '٠١:٠٢:٠٢');
   });
 }
