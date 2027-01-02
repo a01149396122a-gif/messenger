@@ -286,7 +286,7 @@ void main() {
 
         final bg =
             tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
-        final time = tester.widget<Text>(find.textContaining('١:٠٥ ص'));
+        final time = tester.widget<Text>(find.textContaining('١:٠٥\u00A0ص'));
         final name = tester.widget<Text>(find.text('سارة'));
         expect(
           _contrast(time.style!.color!, bg),
@@ -379,8 +379,8 @@ void main() {
     // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
     expect(repo.offsets, <int>[0, 50]);
     expect(find.text('عرض المزيد'), findsNothing);
-    await tester.scrollUntilVisible(find.textContaining('أمس ١٠:٠١ م'), 400);
-    expect(find.textContaining('أمس ١٠:٠١ م'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('أمس\u00A010:٠١\u00A0م'), 400);
+    expect(find.textContaining('أمس\u00A010:٠١\u00A0م'), findsOneWidget);
   });
 
   // نص «إمتى» بيعتمد على اليوم الحالي، فبنثبّت `now` بدل ما نستنى ساعة

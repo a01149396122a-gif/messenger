@@ -54,7 +54,9 @@ void main() {
         .firstWhere((Container c) {
       final Decoration? d = c.decoration;
       return d is BoxDecoration &&
-          d.color == colors.surface.withValues(alpha: 0x80 / 255) &&
+          // القرص بقى خلفية `card` معتمة (كان `surface` بشفافية ٥٠٪ قبل
+          // ما الشريط يتحوّل لقرص واحد فيه «رد» + إيموجي).
+          d.color == colors.card &&
           d.borderRadius == BorderRadius.circular(Radii.r24);
     });
 
