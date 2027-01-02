@@ -3068,8 +3068,14 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     int cleared;
     int serverSeq;
     try {
-      cleared = await widget.repository.fetchClearedSeq(widget.chat.id);
-      serverSeq = await widget.repository.fetchChatSeq(widget.chat.id);
+      // النداءين مستقلين: بالتوالي كانوا بيستنوا بعض، يعني رحلة شبكة زيادة
+      // على أول فتح للشات. بنشغّلهم مع بعض ونستنى الاتنين.
+      final List<int> both = await Future.wait<int>(<Future<int>>[
+        widget.repository.fetchClearedSeq(widget.chat.id),
+        widget.repository.fetchChatSeq(widget.chat.id),
+      ]);
+      cleared = both[0];
+      serverSeq = both[1];
     } catch (_) {
       // شبكة: الفلتر المحلي اللي اتطبق في البداية كفاية دلوقتي.
       return;
