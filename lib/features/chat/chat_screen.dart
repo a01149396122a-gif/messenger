@@ -1234,6 +1234,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       _scheduleTopDay();
       _holdDayPill();
     }
+    // رسايل قديمة بقت على الشاشة: ردود فعلها بتتسأل دلوقتي (مرة واحدة لكل
+    // رسالة) — بدل ما نسأل عن تاريخ المحادثة كله وقت الفتح.
+    _loadReactionsSoon();
   }
 
   /// «جرّب تاني» في حالة الفشل: بنقفل القناة القديمة ونعيد التحميل من
@@ -2665,6 +2668,26 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// [onlyMissing] بيستخدم لما توصل رسالة جديدة: بنسأل عن الرسايل الجديدة
   /// بس وبنضيف النتيجة على اللي عندنا، بدل ما نعيد سؤال الشاشة كلها مع كل
   /// رسالة.
+  /// آخر كام رسالة بنسأل عن ردود فعلها في المرة الواحدة.
+  ///
+  /// قياس ٢ يناير على الويب: فتح شات فيه ١٨٩ رسالة كان بيطلع **٦ نداءات**
+  /// `message_reactions`، كل واحد ١٠٠ معرّف (URL ٤٦٢٠ حرف) و~٨٥٠ مللي،
+  /// والرد بيرجّع صف واحد. الشاشة بتفتح على آخر الشات، فآخر ٣٠ رسالة هي
+  /// اللي بتترسم فعلًا؛ الباقي بيتسأل عنه لما المستخدم يطلع فوق
+  /// ([_onScroll]) — نفس الميزة، بلا الفاتورة.
+  static const int _reactionLoadWindow = 30;
+
+  /// الرسايل اللي بنسأل عن ردود فعلها دلوقتي (آخر [_reactionLoadWindow]).
+  List<String> _reactionTargets() {
+    final List<ChatMessage> visible = _visible();
+    final int from = visible.length > _reactionLoadWindow
+        ? visible.length - _reactionLoadWindow
+        : 0;
+    return <String>[
+      for (final ChatMessage m in visible.skip(from)) m.id,
+    ];
+  }
+
   @override
   Future<void> _loadReactions({bool onlyMissing = false}) {
     final running = _reactionsLoad;
@@ -2672,9 +2695,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       // طلب شغال: بنحجز طلب واحد بعده لو اللي شغال مش مغطّي الرسايل
       // الظاهرة دلوقتي (رسالة جديدة وصلت، أو الطلب مش بيقرا الناقص بس).
       final bool covered = onlyMissing &&
-          _visible().every((m) =>
-              _reactionsLoaded.contains(m.id) ||
-              _reactionsAsking.contains(m.id));
+          _reactionTargets().every((String id) =>
+              _reactionsLoaded.contains(id) ||
+              _reactionsAsking.contains(id));
       if (!covered) {
         _reactionsQueued = true;
         if (!onlyMissing) _reactionsQueuedFull = true;
@@ -2687,8 +2710,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// بيبدأ طلب واحد، ولما يخلص بينفّذ الطلب المحجوز (لو فيه) بالرسايل
   /// اللي لسه ما اتسألناش عنها.
   Future<void> _runReactionLoad({required bool onlyMissing}) {
-    final ids = _visible()
-        .map((m) => m.id)
+    final ids = _reactionTargets()
         .where((id) => !onlyMissing || !_reactionsLoaded.contains(id))
         .toList();
     if (ids.isEmpty) return Future<void>.value();
@@ -2754,11 +2776,14 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// تظهر رسايل جديدة — وإلا الشيبس مش بتظهر غير لما تبعت رسالة.
   @override
   void _loadReactionsSoon() {
-    if (_visible().every((m) => _reactionsLoaded.contains(m.id))) return;
+    if (_reactionTargets().every((String id) => _reactionsLoaded.contains(id))) {
+      return;
+    }
     _reactionRefresh?.cancel();
     _reactionRefresh = Timer(const Duration(milliseconds: 300), () {
       // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      final missing = _visible().any((m) => !_reactionsLoaded.contains(m.id));
+      final missing =
+          _reactionTargets().any((String id) => !_reactionsLoaded.contains(id));
       if (missing) unawaited(_loadReactions(onlyMissing: true));
     });
   }

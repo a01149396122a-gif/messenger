@@ -84,6 +84,28 @@ void main() {
         reason: 'الردود اتطلبت ${repo.reactionIdSets.length} مرة في فتح واحد');
   });
 
+  testWidgets('ردود الفعل بتتسأل عن آخر ٣٠ رسالة بس', (tester) async {
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat(seq: 40)],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[for (int i = 1; i <= 40; i++) _m(i)],
+      },
+    );
+    await tester.pumpWidget(_app(repo, directChat(seq: 40)));
+    await tester.pumpAndSettle();
+
+    expect(repo.reactionIdSets, isNotEmpty, reason: 'مفيش طلب ردود فعل خالص');
+    for (final List<String> set in repo.reactionIdSets) {
+      expect(set.length, lessThanOrEqualTo(30),
+          reason: 'طلب فيه ${set.length} معرّف — الشاشة بتعرض أقل من كده');
+    }
+    final Set<String> asked =
+        repo.reactionIdSets.expand((List<String> s) => s).toSet();
+    expect(asked.length, lessThanOrEqualTo(30),
+        reason: 'اتسأل عن ${asked.length} رسالة في فتح واحد');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('الرسالة اللي بعتها مالهاش طلب ردود فعل', (tester) async {
     final repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
