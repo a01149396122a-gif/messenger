@@ -79,9 +79,22 @@ def ui_or_inconclusive(tag="ui"):
 
 
 # ---------- adb ----------
+# **سيريال افتراضي لكل نداء.** مع محاكيين شغالين (mode=tick/call) أي أمر `adb`
+# من غير `-s` بيرجع `error: more than one device/emulator`، فـ`get-state`
+# بترجع فاضية و`device_alive()` تقول مفيش جهاز — والسيناريو يطلع
+# «INCONCLUSIVE: مفيش جهاز متصل» وهو متصل وشغال. الرن 53244602161 وقع كده
+# بعد ما الاتنين أقلعوا و`adb devices` كانت بتشوفهم.
+DEVICE = (os.environ.get("E2E_DEVICE") or os.environ.get("DEV_A") or "").strip()
+_BARE = ("devices", "start-server", "kill-server")
+
+
 def adb(*args, timeout=180):
+    cmd = ["adb"]
+    if DEVICE and (not args or args[0] not in _BARE):
+        cmd += ["-s", DEVICE]
+    cmd += list(args)
     try:
-        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         log("WARN adb timeout", args)
         return subprocess.CompletedProcess(args, 1, "", "timeout")
