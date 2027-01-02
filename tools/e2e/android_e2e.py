@@ -503,6 +503,10 @@ def launch():
     shell(f"am force-stop {PKG}")
     shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(6)
+    # أول تشغيل بيسأل عن إذن الإشعارات، والحوار بيغطّي شاشة الدخول. لو ما
+    # اتقفلش، البحث عن «الإيميل» بيفشل والسيناريو يقول «شاشة الدخول مش ظاهرة»
+    # وهو مش عيب تطبيق. الرن 53245877246: الجهاز B عدّى وA وقف على الحوار.
+    dismiss_system_dialogs()
 
 
 def dismiss_system_dialogs():
