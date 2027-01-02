@@ -1150,7 +1150,11 @@ mixin _ChatBoot on _ChatBootBase {
     // في `_jumpToSeq`، فما نزاحمهاش.
     final bool firstFill = previousNewest == 0 && newest > 0;
     if (firstFill && widget.initialMessageId != null) return;
-    if (firstFill || _atBottom) {
+    if (firstFill) {
+      _schedulePinToNewest(force: true);
+      return;
+    }
+    if (_atBottom) {
       _schedulePinToNewest();
       return;
     }
@@ -1171,13 +1175,18 @@ mixin _ChatBoot on _ChatBootBase {
   ///
   /// بعد الفريم لأن القايمة بتكون اتبنت وقياسات السكرول بقت صح؛ ومرة
   /// واحدة لأن الدفعة الواحدة ممكن تضيف عشر صفوف.
-  void _schedulePinToNewest() {
+  ///
+  /// [force] للأول تعبئة بس: أول ما الشات يفتح، القايمة ممكن تكون بدأت من
+  /// مكان مش القاع (فاصل «رسايل جديدة»)، فـ`_atBottom` بيبقى false قبل ما
+  /// المستخدم يلمس أي حاجة — وده كان بيخلّي القفزة ما تحصلش أصلًا. المستخدم
+  /// لسه فاتح الشات، فمفيش «قرار إنه فوق» يحترم.
+  void _schedulePinToNewest({bool force = false}) {
     if (_pinJumpScheduled) return;
     _pinJumpScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pinJumpScheduled = false;
       if (!mounted || !_scroll.hasClients) return;
-      if (!_atBottom) return;
+      if (!force && !_atBottom) return;
       final ScrollPosition position = _scroll.positions.last;
       if (position.pixels != position.minScrollExtent) {
         position.jumpTo(position.minScrollExtent);
