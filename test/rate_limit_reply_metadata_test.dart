@@ -1,7 +1,10 @@
 // رسالة بتضرب حد السرعة لازم تحتفظ بسياقها: لقطة الرد لازم تفضل معاها في
 // الطابور، وتوصل للسيرفر لما تتبعت بعدين. فرع الـ429 كان بيحفظ الصف من
 // غير `metadata`، فالرد كان بيتبعت كرسالة عادية ويلغي الاقتباس.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/data/outbox_flusher.dart';
@@ -14,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'fake_repository.dart';
+import 'message_menu_test_utils.dart';
 
 class _MemoryStore implements OutboxStore {
   String? raw;
@@ -84,13 +88,17 @@ Future<void> pumpFrames(WidgetTester tester, [int frames = 12]) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('رد بيضرب ٤٢٩: لقطة الرد بتفضل مع الصف وتوصل للسيرفر',
-      (WidgetTester tester) async {
+  // تحضير الطابور بيتعمل في `setUp` **مش** جوه `testWidgets`: جسم
+  // `testWidgets` بيشتغل في زمن وهمي (fake async)، و`useUser` بينادي
+  // `load()` اللي بيستنى شغل حقيقي — فالـawait كان بيعمل deadlock والتست
+  // بيموت («did not complete») مش بيفشل.
+  late _RateLimitRepo repo;
+
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await Outbox.instance.useUser('me');
     Outbox.instance.useStoreForTest(_MemoryStore());
-
-    final _RateLimitRepo repo = _RateLimitRepo(
+    repo = _RateLimitRepo(
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{
         'chat-1': <ChatMessage>[
@@ -98,6 +106,10 @@ void main() {
         ],
       },
     );
+  });
+
+  testWidgets('رد بيضرب ٤٢٩: لقطة الرد بتفضل مع الصف وتوصل للسيرفر',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -120,7 +132,9 @@ void main() {
     // رد على الرسالة الأصلية.
     await tester.longPress(find.text('الرسالة الأصلية').first);
     await pumpFrames(tester);
-    await tester.tap(find.text('رد على الرسالة'));
+    // بند «رد على الرسالة» بقى أيقونة في الكبسولة بتلميح (مش نص)،
+    // فبندوّر عليه بالهيلبر المشترك: نص أو تولتيب.
+    await tester.tap(messageMenuLabel('رد على الرسالة'));
     await pumpFrames(tester);
     await tester.enterText(find.byType(TextField).last, 'ردي على الأصل');
     await pumpFrames(tester);
