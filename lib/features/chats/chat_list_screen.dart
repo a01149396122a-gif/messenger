@@ -37,6 +37,7 @@ import '../chat/sticker_import_sheet.dart';
 import '../chat/new_group_screen.dart';
 import '../settings/settings_screen.dart';
 import '../../theme/app_palette.dart';
+import '../../theme/chat_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
@@ -3670,7 +3671,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // `statusRead` هو نفس الثابت اللي الفقاعة بتقرا منه
     // (`chat_screen.dart` و`chat_bubble_core.dart`)، فمفيش رقم جديد هنا.
     final Color color =
-        read ? context.colors.statusRead : context.colors.textSecondary;
+        read ? AppChatColors.of(context).statusRead : context.colors.textSecondary;
     return Row(
       mainAxisSize: MainAxisSize.max,
       children: <Widget>[
