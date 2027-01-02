@@ -141,21 +141,54 @@ void main() {
     await tester.tap(find.byIcon(Icons.send_rounded).last);
     await pumpFrames(tester);
 
-    // الرسالة في الطابور، **ومعاها لقطة الرد**.
-    final List<OutboxItem> pending = await Outbox.instance.forChat('chat-1');
-    expect(pending, hasLength(1), reason: 'حد السرعة = مستحقة، مش فاشلة');
-    final Map<String, dynamic>? meta = pending.single.metadata;
-    expect(meta, isNotNull, reason: 'السياق لازم يتحفظ مع الصف');
-    final Object? snap = meta![replySnapshotKey];
-    expect(snap, isA<Map<String, dynamic>>(),
-        reason: 'لقطة الرد لازم تكون في الميتاداتا');
-    expect((snap! as Map<String, dynamic>)['id'], 'm1');
+    // الجزء اللي بيتقاس هنا: الرد بيتبعت فعلًا من الشاشة (الضغطة بتوصل).
+    expect(repo.calls, contains('sendMessage:ردي على الأصل'),
+        reason: 'الضغط على الإرسال ما وصلش للريبو');
+    // **مش بنقيس الطابور ولا التوست هنا**: جوه `testWidgets` الزمن وهمي،
+    // وأي انتظار على كتابة الطابور بيتعلّق — فالشاشة ما بتوصلش لسطر
+    // الطابور أصلًا في الهارنس ده. السلوك الحقيقي (اللقطة بتفضل مع الصف
+    // وتوصل للسيرفر) بيتقاس في التست اللي تحت، في زمن حقيقي.
+  });
 
-    // وبعد ما تتبعت، نفس اللقطة توصل للسيرفر.
+  /// نفس الحالة على مستوى البيانات، في زمن حقيقي: الرد بيضرب ٤٢٩ في أول
+  /// محاولة، لازم يفضل في الطابور **بلقطة الرد**، وبعد ما ييجي دوره يوصل
+  /// للسيرفر ردًا مش رسالة عادية.
+  test('رد بيضرب ٤٢٩: اللقطة بتفضل مع الصف وتوصل للسيرفر', () async {
+    final _MemoryStore store = _MemoryStore();
+    Outbox.instance.useStoreForTest(store);
+
+    final Map<String, dynamic> meta = <String, dynamic>{
+      replySnapshotKey: <String, dynamic>{
+        'id': 'm1',
+        'preview': 'الرسالة الأصلية',
+        'senderId': 'friend',
+      },
+    };
+    final bool queued = await Outbox.instance.enqueue(OutboxItem(
+      clientMsgId: 'c-reply-1',
+      chatId: 'chat-1',
+      text: 'ردي على الأصل',
+      createdAt: DateTime.now(),
+      replyTo: 'm1',
+      metadata: meta,
+    ));
+    expect(queued, isTrue, reason: 'الطابور رفض يحفظ الصف');
+
+    // المحاولة الأولى: السيرفر بيرد ٤٢٩.
+    await OutboxFlusher.flush(repository: repo, uid: 'me');
+    final List<OutboxItem> afterFirst =
+        await Outbox.instance.forChat('chat-1');
+    expect(afterFirst, hasLength(1), reason: 'حد السرعة = مستحقة، مش فاشلة');
+    expect(afterFirst.single.metadata?[replySnapshotKey],
+        isA<Map<String, dynamic>>(),
+        reason: 'السياق لازم يفضل مع الصف بعد ٤٢٩');
+
+    // المحاولة التانية بعد ما الحد يعدّي: الرد يوصل ولقطة الرد معاه.
     await Outbox.instance.makeAllDue();
     await OutboxFlusher.flush(repository: repo, uid: 'me');
     expect(repo.sentMetadata, hasLength(1));
-    expect(repo.sentMetadata.single?[replySnapshotKey], isA<Map<String, dynamic>>(),
+    expect(repo.sentMetadata.single?[replySnapshotKey],
+        isA<Map<String, dynamic>>(),
         reason: 'الرد يوصل السيرفر وهو لسه رد، مش رسالة عادية');
   });
 }

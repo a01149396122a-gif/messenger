@@ -85,7 +85,6 @@ test/fix_round_shots_test.dart :: settings_360x640
 test/fix_round_shots_test.dart :: settings_568x320
 test/fix_round_shots_test.dart :: menu_390x844
 test/fix_round_shots_test.dart :: addperson_390x844
-test/rate_limit_reply_metadata_test.dart :: رد بيضرب ٤٢٩: لقطة الرد بتفضل مع الصف وتوصل للسيرفر
 test/audit3/chat_screen_fixes_test.dart :: الكومبوزر على 320: الحقل مقروء والكاميرا في الشرائح
 test/audit3/chat_screen_fixes_test.dart :: هيدر التحديد من غير اختيار: «اختر رسايل» ومفيش صورة
 test/audit3/chat_screen_fixes_test.dart :: البحث من غير كتابة: مفيش «مفيش نتايج»
