@@ -288,7 +288,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   final Map<String, double> _measureCache = <String, double>{};
   static const int _measureCacheMax = 256;
 
-
   /// شريحة التفاعل المعلّقة: شيب صغير لازق في حرف الفقاعة السفلي —
   /// نصه العلوي جوه الفقاعة وجزء كبير منه تحت الحرف، زي واتساب.
   static const double _reactionHang = 18;
@@ -499,8 +498,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// الرسالة المردود عليها دلوقتي (لو فيه رد مفتوح).
   @override
   ChatMessage? _replyingTo;
-
-
 
   /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
   @override
@@ -1609,8 +1606,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
             limit: _catchUpPageSize,
           );
         } catch (error, stack) {
-          // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
-          // ما يملاش التقارير بنفس السطر كل ثانية.
           recordOncePerSession(error, stack, stage: 'chat.catchUp');
           return; // نت أو صلاحيات — نحاول في الدورة الجاية
         }
@@ -1675,8 +1670,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           limit: _catchUpPageSize,
         );
       } catch (error, stack) {
-        // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
-        // ما يملاش التقارير بنفس السطر كل ثانية.
         recordOncePerSession(error, stack, stage: 'chat.fillGap');
         return;
       }
@@ -4415,8 +4408,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       final value = await widget.repository.fetchCeilings(widget.chat.id);
       _applyCeilings(delivered: value.delivered, read: value.read);
     } catch (error, stack) {
-      // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
-      // ما يملاش التقارير بنفس السطر كل ثانية.
       recordOncePerSession(error, stack, stage: 'chat.refreshCeilings');
       // نت أو صلاحيات — نحاول في الدورة الجاية
     }
@@ -4576,8 +4567,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
         _trimHeld();
       });
     } catch (error, stack) {
-      // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
-      // ما يملاش التقارير بنفس السطر كل ثانية.
       recordOncePerSession(error, stack, stage: 'chat.loadOlder');
       // نتجاهل: هيحاول تاني لما يوصل لفوق
     } finally {
@@ -4612,7 +4601,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// مايك على طول، فضغطة تانية بتبدأ تسجيل صوت بالغلط بدل ما تبعت.
   bool _sendingText = false;
 
-
   Future<void> _send() async {
     // قياس الفقاعة: من اللمسة لحد ما الفقاعة تدخل الشجرة.
     final int tapAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -4629,7 +4617,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       if (mounted) setState(() => _sendingText = false);
     }
   }
-
 
   /// بتحط رسالة نصية في الطابور لما النت يكون قاطع (أو الطلب علّق).
   ///
@@ -4858,7 +4845,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       );
     }());
   }
-
 
   Future<void> _editMessage(ChatMessage message) async {
     final result = await showAppDialog<String>(
@@ -7853,7 +7839,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     return prepared.preferred;
   }
 
-
   /// PickedMedia من ناتج الضغط (الاسم والنوع بيتحددوا من الامتداد الفعلي).
   ///
   /// [CompressedVideo.originalSize] لازم يمشي مع الميديا: من غيره الميتاداتا
@@ -7912,7 +7897,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     return 'الفيديو طويل جدًا: بعد الضغط لسه $size والحد $limit. '
         'أقصى مدة تنفع حوالي ${Ar.number(allowed.inMinutes)} دقيقة — قصّ الفيديو وجرّب تاني.';
   }
-
 
   /// بتخزّن رسالة الفيديو بنوع `file`.
   ///
@@ -8421,7 +8405,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     setState(() => _markOutgoing(clientId, MessageStatus.failed));
   }
 
-
   /// نص الرسالة: التعليق لو المستخدم كتبه، وإلا الاسم الافتراضي.
   @override
   String _typedOrName(String? caption, PickedMedia media) {
@@ -8691,8 +8674,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       }
       _presence?.setAnnounce(_peerPresenceVisible); // مايشوفش حضورنا ⟹ مانبعتش وجودنا
     } catch (error, stack) {
-      // مسار متكرر: التسجيل مرة واحدة في الجلسة عشان العطل الواقف
-      // ما يملاش التقارير بنفس السطر كل ثانية.
       recordOncePerSession(error, stack, stage: 'chat.refreshPresence');
       // نت أو صلاحيات — بنسيب آخر قيمة معروفة زي ما هي
     }
@@ -9140,11 +9121,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           overlay: overlay,
           onTap: () => unawaited(_showImage(path)),
           onError: (String? reason) {
-        // **401 `not_signed_in` = الجلسة ميتة، مش ملف بايظ.**
-        // قبل كده المستخدم كان بيشوف «مش قادر أحمّل الملف» ويفضل في الشات
-        // بجلسة ملغية — كل صورة بتفشل وكل نداء بيرجع 401، ومفيش حاجة
-        // تقوله إنه محتاج يدخل تاني. الصح: خروج نظيف، و`app.dart` بيودّيه
-        // شاشة الدخول من مستمع الحالة.
         if (classifyMediaFailure(reason) == MediaFailureKind.sessionExpired) {
           _handleExpiredSession();
           return;
@@ -9599,7 +9575,6 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     }
     await _sendVoice(clip);
   }
-
 
   Future<void> _toggleVoice(ChatMessage message) async {
     final path = message.attachmentPath;
