@@ -149,6 +149,25 @@ void main() {
     }
   });
 
+  testWidgets('الأحدث بتوصل بعد أول تعبئة: بتنزل تحت الشاشة لوحدها',
+      (WidgetTester tester) async {
+    // إعادة إنتاج عيب الفحص: شات بارد، أول تعبئة ناقصة (١٩ من ٢٠)،
+    // والأحدث بتوصل على البث بعدها بـ~٢ ثانية.
+    final StreamController<List<ChatMessage>> live =
+        StreamController<List<ChatMessage>>.broadcast();
+    addTearDown(live.close);
+    await _open(tester, _history(19), live: live, ceiling: 20);
+    expect(_fullyVisible(tester, 'msg 19'), isTrue,
+        reason: 'أول تعبئة المفروض تقف على آخر رسالة موجودة');
+    live.add(_history(20));
+    await _settle(tester);
+    expect(
+      _fullyVisible(tester, 'msg 20'),
+      isTrue,
+      reason: 'الرسالة الجديدة لازم تبان تحت من غير تمرير من المستخدم',
+    );
+  });
+
   testWidgets('راجع لفوق يقرأ: الرسالة الجديدة مايتزحلقش لها',
       (WidgetTester tester) async {
     final StreamController<List<ChatMessage>> live =
