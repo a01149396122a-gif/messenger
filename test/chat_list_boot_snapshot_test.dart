@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/core/timeouts.dart';
 import 'package:messenger/data/chat_list_cache.dart';
 import 'package:messenger/data/chat_repository.dart';
 import 'package:messenger/domain/models/chat_summary.dart';
@@ -41,7 +42,7 @@ ChatSummary row(int i) => ChatSummary(
 Future<FakeRepository> pumpList(
   WidgetTester tester, {
   BootSnapshot? snapshot,
-  Completer<void>? gate,
+  Object? snapshotError,
   bool resetPrefs = true,
 }) async {
   if (resetPrefs) SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -53,7 +54,7 @@ Future<FakeRepository> pumpList(
     chats: <ChatSummary>[for (var i = 1; i <= 3; i++) row(i)],
   )
     ..bootSnapshotResult = snapshot
-    ..bootGate = gate;
+    ..bootSnapshotError = snapshotError;
   await tester.pumpWidget(MaterialApp(
     theme: AppTheme.dark(),
     home: ChatListScreen(repository: repo, auth: AuthService(), me: repo.me),
@@ -105,34 +106,35 @@ void main() {
       (tester) async {
     // القايمة اتحفظت من فتحة سابقة، فاللي على الشاشة مش فاضي.
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    await ChatListCache.instance.save(
-      'me',
-      <ChatSummary>[row(1), row(2)],
-    );
+    await ChatListCache.instance.save('me', <ChatSummary>[row(1), row(2)]);
 
-    final Completer<void> gate = Completer<void>();
-    final repo =
-        await pumpList(tester, gate: gate, resetPrefs: false);
-    // ١٣ ثانية: سقف اللقطة (١٢) عدّى والنداء لسه معلّق.
-    await tester.pump(const Duration(seconds: 13));
+    final repo = await pumpList(
+      tester,
+      snapshotError: TimeoutException('مهلة', Timeouts.bootSnapshot),
+      resetPrefs: false,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     expect(repo.calls, contains('bootSnapshot'));
     expect(
       repo.calls.where((c) => c.startsWith('loadChats')),
       isEmpty,
-      reason: 'القايمة معروضة — مفيش داعي لرحلتين جداد على نفس الشبكة البطينة',
+      reason: 'القايمة معروضة — مفيش داعي لرحلتين جداد على نفس الشبكة البطيئة',
     );
     expect(find.text('فريق 1'), findsOneWidget,
         reason: 'الكاش هو اللي على الشاشة');
 
-    gate.complete();
     await tester.pump(const Duration(minutes: 2));
   });
 
   testWidgets('مهلة اللقطة من غير كاش: بيرجع للمسار القديم', (tester) async {
-    final Completer<void> gate = Completer<void>();
-    final repo = await pumpList(tester, gate: gate);
-    await tester.pump(const Duration(seconds: 13));
+    final repo = await pumpList(
+      tester,
+      snapshotError: TimeoutException('مهلة', Timeouts.bootSnapshot),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     expect(repo.calls, contains('bootSnapshot'));
     expect(
@@ -142,7 +144,6 @@ void main() {
     );
     expect(find.text('فريق 1'), findsOneWidget);
 
-    gate.complete();
     await tester.pump(const Duration(minutes: 2));
   });
 }

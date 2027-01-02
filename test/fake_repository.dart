@@ -82,9 +82,16 @@ class FakeRepository implements ChatRepository {
   /// الشاشة مابتبعتش قراءات تانية قبل ما اللقطة توصل.
   Completer<void>? bootGate;
 
+  /// لو اتحط، `bootSnapshot` بيرمي الخطأ ده بدل ما يرجّع نتيجة:
+  /// الاختبار بيثبت بيه سلوك الشاشة عند مهلة أو فشل شبكة بالظبط،
+  /// من غير ما يستنى مؤقتات حقيقية.
+  Object? bootSnapshotError;
+
   @override
   Future<BootSnapshot?> bootSnapshot() async {
     calls.add('bootSnapshot');
+    final Object? err = bootSnapshotError;
+    if (err != null) throw err;
     final Completer<void>? g = bootGate;
     if (g != null) await g.future;
     return bootSnapshotResult;
