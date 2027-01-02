@@ -44,4 +44,32 @@ void main() {
     expect(repository.publishedImages, isEmpty);
   });
 
+  testWidgets('فيديو أكبر من الحد: الرسالة تقول «الفيديو» مش «الملف»',
+      (tester) async {
+    final repository = FakeStatusRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusComposerScreen(
+          repository: repository,
+          pickMedia: ({bool video = false}) async =>
+              throw const StatusMediaTooLarge(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('إضافة فيديو'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('الفيديو أكبر من ١٥٠ ميجا'), findsOneWidget,
+        reason: 'النوع لازم ييجي من الزرار اللي اتضغط، مش من تخمين الحد');
+    expect(repository.publishedImages, isEmpty);
+  });
+
 }

@@ -155,7 +155,6 @@ test/in_chat_search_behavior_test.dart :: يوم محدد بالتقويم: رس
 test/in_chat_search_behavior_test.dart :: السهمين بينقلوا بين النتايج والفقاعة المحددة بتتغيّر
 test/send_button_state_test.dart :: الزرار يفضل إرسال بعد الضغط، ويرجع مايك بعد ما يخلص
 test/wa_calls_shots_test.dart :: سجل المكالمات ٤١٢
-test/permissions_camera_memory_test.dart :: ملف أكبر من الحد: رسالة عربية واضحة ومن غير نشر
 test/qa_contacts_on_app_test.dart :: SHOT الدفتر: ٦ جهات — واحد من غير اسم وواحد عنده about
 test/qa_contacts_on_app_test.dart :: SHOT الدفتر وقسم «على Kokly»
 test/qa_list_filters_test.dart :: F5 صف الأرشيف بيظهر ويختفي مع الأرشفة
@@ -292,7 +291,6 @@ test/user_avatar_test.dart :: الصورة الافتراضية جروب بلا 
 test/group_parity_render_test.dart :: معلومات المجموعة — داكن 412
 test/group_parity_render_test.dart :: مجموعة جديدة — اختيار الأعضاء — داكن 412
 test/group_parity_render_test.dart :: مجموعة جديدة — الاسم — داكن 412
-test/profile_functional_audit_test.dart :: الدوس على الصورة بيفتح قايمة (معرض/كاميرا/إزالة)
 test/audit_shots_test.dart :: profile
 test/audit_shots_test.dart :: profile_username_dialog
 test/audit_shots_test.dart :: account

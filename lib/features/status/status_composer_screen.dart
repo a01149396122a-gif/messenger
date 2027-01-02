@@ -216,11 +216,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
 
   /// رسالة الحجم: الرقم بيتحسب من الحد اللي اطبق فعلًا، مش نص ثابت — قبل
   /// كده كانت الرسالة بتقول «١٠ ميجا» والحد حاجة تانية خالص.
-  static String _tooLargeMessage(int? limit) {
+  /// [kind] هو نوع اللي المستخدم اختاره فعلًا (صورة/فيديو/ملف). قبل كده
+  /// كان النوع بيتخمّن من مقارنة الحد بالحد الأقصى للصورة، فلما يختار صورة
+  /// فوق الحد برسالة الحد العام كانت بتقول «الملف أكبر من الحد» — والمستخدم
+  /// مش عارف أي ملف. النوع بييجي من المسار اللي نادى (`_pick(video:)`).
+  static String _tooLargeMessage(int? limit, {String? kind}) {
     final int bytes = limit ?? maxMediaBytes;
     final int mb = bytes ~/ (1024 * 1024);
-    final String kind = bytes == statusImageMaxBytes ? 'الصورة' : 'الملف';
-    return '$kind أكبر من ${Ar.number(mb)} ميجا';
+    final String what =
+        kind ?? (bytes == statusImageMaxBytes ? 'الصورة' : 'الملف');
+    return '$what أكبر من ${Ar.number(mb)} ميجا';
   }
 
   /// الحد الموحّد للميديا في التطبيق: ١٥٠ ميجا (قرار صاحب المشروع 2026-12-21).
@@ -243,7 +248,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         media = await picker(video: video);
       } on StatusMediaTooLarge catch (e) {
         if (!mounted) return;
-        setState(() => _error = _tooLargeMessage(e.limit));
+        setState(() => _error =
+            _tooLargeMessage(e.limit, kind: video ? 'الفيديو' : 'الصورة'));
         return;
       }
       if (media == null || !mounted) return;
@@ -261,7 +267,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       final int limit =
           media.isVideo ? maxMediaBytes : statusImageMaxBytes;
       if (media.size > limit) {
-        setState(() => _error = _tooLargeMessage(limit));
+        setState(() => _error = _tooLargeMessage(limit,
+            kind: limit == maxMediaBytes ? 'الفيديو' : 'الصورة'));
         return;
       }
       // الميتاداتا من الملف نفسه قبل أي رفع: لو المشغل فشل أو النشر حصل

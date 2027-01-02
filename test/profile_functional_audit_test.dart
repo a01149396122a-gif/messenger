@@ -42,7 +42,9 @@ void main() {
 
   testWidgets('الدوس على الصورة بيفتح قايمة (معرض/كاميرا/إزالة)', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.byIcon(Icons.camera_alt_outlined).first);
+    // الصورة نفسها هي اللي بتفتح القايمة (الأفاتار الفاضي بيرسم أيقونة
+    // شخص بـsemanticLabel «تغيير الصورة») — أيقونة الكاميرا القديمة اتشالت.
+    await tester.tap(find.bySemanticsLabel('تغيير الصورة'));
     await tester.pumpAndSettle();
     expect(find.text('من المعرض'), findsOneWidget);
     expect(find.text('من الكاميرا'), findsOneWidget);
