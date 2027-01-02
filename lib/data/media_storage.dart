@@ -676,11 +676,36 @@ class B2MediaStorage implements MediaStorage {
   @visibleForTesting
   Future<MediaUrl?> Function(String path)? debugReadUrlSingle;
 
+  /// خطّاف النداء المجمّع الحقيقي (اللي بيرمي `MediaReadFailure` عند ٤٠١).
+  @visibleForTesting
+  Future<Map<String, MediaUrl>> Function(List<String> paths)?
+      debugInvokeReadUrlChunk;
+
+  /// طلبات اللينك الشغّالة دلوقتي، لكل مسار: من لحظة الطلب لحد ما الرد
+  /// يرجع. الدفعة نفسها بتاخد ٣٠٠–٢٠٠٠ مللي، والدفعة اللي بتتبعت بتفضّي
+  /// `_pendingUrls` فورًا — فأي طلب لنفس المسار في الوقت ده كان بيفتح
+  /// دفعة تانية. دوسة «حاول تاني» واحدة كانت بتطلّع ٤ طلبات لنفس الملف:
+  /// اتنين بشكل `paths` (دفعتين) واتنين بشكل `path` (سقوط للمسار الفردي
+  /// بعد فشل الدفعة).
+  final Map<String, Future<MediaUrl?>> _inFlightUrls =
+      <String, Future<MediaUrl?>>{};
+
   @override
   Future<MediaUrl?> readUrl(String path) {
     // المفتاح مقصوص زي ما السيرفر بيقصّ المسار قبل ما يقارن: مسار فيه
     // مسافة زيادة كان بيبقى نداء تاني لنفس الملف.
     final key = path.trim();
+    final running = _inFlightUrls[key];
+    if (running != null) return running;
+    final future = _queueUrl(key);
+    _inFlightUrls[key] = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightUrls[key], future)) _inFlightUrls.remove(key);
+    });
+  }
+
+  /// الطلب بيدخل نافذة التجميع (٢٥ مللي) وبعدها نداء واحد لكل الدفعة.
+  Future<MediaUrl?> _queueUrl(String key) {
     final pending = _pendingUrls[key];
     if (pending != null) return pending.future;
     final completer = Completer<MediaUrl?>();
@@ -702,7 +727,17 @@ class B2MediaStorage implements MediaStorage {
     var resolved = const <String, MediaUrl>{};
     try {
       resolved = await _invokeReadUrls(batch.keys.toList());
-    } catch (_) {
+    } catch (error, stack) {
+      // جلسة ميتة: كل مسار في الدفعة هيرجع نفس الـ401، فالسقوط للمسار
+      // الفردي كان بيضاعف الطلبات الفاشلة بدل ما يقول للمستخدم إن جلسته
+      // خلصت. الفشل بيتوزّع على كل الـCompleters عشان مفيش فقاعة تفضل
+      // معلّقة على «بتحمّل».
+      if (error is MediaReadFailure && error.reason.startsWith('read_url_401')) {
+        for (final completer in batch.values) {
+          if (!completer.isCompleted) completer.completeError(error, stack);
+        }
+        return;
+      }
       resolved = const <String, MediaUrl>{};
     }
     try {
@@ -748,6 +783,8 @@ class B2MediaStorage implements MediaStorage {
   }
 
   Future<Map<String, MediaUrl>> _invokeReadUrlChunk(List<String> chunk) async {
+    final hook = debugInvokeReadUrlChunk;
+    if (hook != null) return hook(chunk);
     final body = <String, dynamic>{'paths': chunk};
     FunctionResponse response;
     try {
@@ -755,14 +792,27 @@ class B2MediaStorage implements MediaStorage {
           .invoke('media-read-url', body: body)
           .timeout(functionTimeout);
       if (response.status == 401) {
-        final refreshed = await _client.auth.refreshSession();
-        if (refreshed.session != null) {
+        // تجديد واحد قبل الحكم: توكن منتهي والعميل لسه ما جددّوش مش
+        // «جلسة ميتة».
+        Session? refreshed;
+        try {
+          refreshed = (await _client.auth.refreshSession()).session;
+        } catch (_) {
+          refreshed = null;
+        }
+        if (refreshed != null) {
           response = await _client.functions
               .invoke('media-read-url', body: body)
               .timeout(functionTimeout);
         }
+        if (response.status == 401) {
+          throw const MediaReadFailure('read_url_401_not_signed_in');
+        }
       }
+    } on MediaReadFailure {
+      rethrow;
     } catch (_) {
+      // شبكة أو الدالة مش منشورة: السقوط للمسار الفردي هو الصح هنا.
       return const <String, MediaUrl>{};
     }
     if (response.status != 200) return const <String, MediaUrl>{};

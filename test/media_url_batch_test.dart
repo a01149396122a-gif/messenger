@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_storage.dart';
 import 'package:messenger/data/wall_clock.dart';
@@ -136,5 +138,55 @@ void main() {
       results.map((MediaUrl? media) => media!.url).toSet(),
       sixPaths.map((String path) => 'https://cdn.example/$path').toSet(),
     );
+  });
+
+  test('طلب لنفس المسار والدفعة لسه في السكة = نفس النداء، مش دفعة تانية',
+      () async {
+    // دوسة «حاول تاني» واحدة كانت بتطلّع ٤ طلبات لنفس الملف: الفقاعة
+    // بتتبني من جديد فتبدأ تحميل، والدفعة اللي فاتت لسه مستنية الرد —
+    // فبتتفتح دفعة تانية لنفس المسار.
+    final Completer<Map<String, MediaUrl>> gate =
+        Completer<Map<String, MediaUrl>>();
+    storage.debugInvokeReadUrls = (List<String> paths) {
+      batches.add(paths);
+      return gate.future;
+    };
+    storage.debugReadUrlSingle = (String path) async {
+      singles.add(path);
+      return urlFor(path);
+    };
+
+    final Future<MediaUrl?> first = storage.readUrl('chat/c/u/a.jpg');
+    // نافذة التجميع ٢٥ مللي: بنستنى الدفعة تتبعت وتعلّق على `gate`.
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final Future<MediaUrl?> second = storage.readUrl('chat/c/u/a.jpg');
+    gate.complete(<String, MediaUrl>{'chat/c/u/a.jpg': urlFor('a')});
+
+    expect((await first)!.url, 'https://cdn.example/a');
+    expect((await second)!.url, 'https://cdn.example/a');
+    expect(batches, hasLength(1), reason: 'نداء واحد لنفس الملف، مش اتنين');
+    expect(singles, isEmpty);
+  });
+
+  test('جلسة ميتة في النداء المجمّع: مفيش سقوط للمسار الفردي', () async {
+    // ٤٠١ بعد محاولة تجديد = الجلسة ميتة، وكل مسار في الدفعة هيرجع نفس
+    // الـ401. السقوط للمسار الفردي كان بيضاعف الطلبات الفاشلة بدل ما
+    // يقول للمستخدم إن جلسته خلصت.
+    storage.debugInvokeReadUrlChunk = (List<String> paths) async {
+      batches.add(paths);
+      throw const MediaReadFailure('read_url_401_not_signed_in');
+    };
+    storage.debugReadUrlSingle = (String path) async {
+      singles.add(path);
+      return urlFor(path);
+    };
+
+    final Future<MediaUrl?> a = storage.readUrl('chat/c/u/a.jpg');
+    final Future<MediaUrl?> b = storage.readUrl('chat/c/u/b.jpg');
+
+    await expectLater(a, throwsA(isA<MediaReadFailure>()));
+    await expectLater(b, throwsA(isA<MediaReadFailure>()));
+    expect(batches, hasLength(1));
+    expect(singles, isEmpty, reason: 'مفيش طلب فردي زيادة بعد ٤٠١');
   });
 }
