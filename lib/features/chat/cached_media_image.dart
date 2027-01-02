@@ -577,12 +577,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     // `errorBuilder` اللي بيوصّل `onError` للفقاعة. قبل كده كان بيرجّع
     // `errorWidget` وبس، فالصورة تبان مكسورة والتك يفضل ✓ نجاح لأن
     // الشات عمره ما عرف إن العرض فشل.
-    Widget broken(BuildContext context, Object error, StackTrace? stack) {
+    Widget broken(
+      BuildContext context,
+      Object error,
+      StackTrace? stack, {
+      String? reason,
+    }) {
       final builder = widget.errorBuilder;
       if (builder != null) {
-        final String? reason =
-            MediaCache.instance.lastFailureFor(widget.path);
-        return builder(context, reason);
+        return builder(
+          context,
+          reason ?? MediaCache.instance.lastFailureFor(widget.path),
+        );
       }
       return widget.errorWidget ??
           SizedBox(
@@ -663,6 +669,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               // «جرّب تاني» ينزّله من جديد، لكن لو رجع تالف تاني
               // الحلقة بتقف والفقاعة بتفضل مكسورة برسالة.
               final String key = _webKey(widget.path, widget.bucket);
+              // بايتات وصلت وفكّها فشل = الملف نفسه تالف. إعادة المحاولة
+              // بتنزّل نفس التالف، فمفيش «حاول تاني» بعد المحاولة الواحدة
+              // دي: الفقاعة بتقول «الملف تلف» وخلاص. (السبب مش بيتسجّل في
+              // الكاش عن قصد: `evict` بيمسح الأسباب، والتصنيف هنا مضمون.)
               if (_corrupt.add(key)) {
                 unawaited(
                   MediaCache.instance
@@ -675,7 +685,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                   _reload();
                 }
               }
-              return broken(context, error, stack);
+              return broken(context, error, stack, reason: 'corrupt');
             },
           );
     if (widget.onTap == null) return image;
