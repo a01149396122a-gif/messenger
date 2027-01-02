@@ -188,7 +188,8 @@ void main() {
     PaletteStore.current.value = AppPalette.luxury;
   });
 
-  testWidgets('هيدر الشات بلون ورق الشات مش لون أعلى', (WidgetTester tester) async {
+  testWidgets('هيدر الشات بلون البار المقاس من واتساب (#1F2C34)',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -196,10 +197,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    // الـAPK: خلفية هيدر المحادثة = ?0x7f0409bc = نفس لون ورق الشات.
+    // **الرقم الصح مقاس من جهاز عبدالله، مش مخترع.**
+    //
+    // التست ده كان بيحرس «الهيدر = لون ورق الشات» (#0B141A) — ده كان صح على
+    // لقطة **قديمة**، والباليتة اتغيّرت ٢٧/١٢ لأرقام مقاسة من لقطات واتساب
+    // الحقيقي على جهازه: الهيدر #1F2C34 والورق #0B1014، وهما فعلًا مختلفين
+    // في واتساب ٢٠٢٦. الكود (`chat_screen.dart` → `c.topBarBg`) بيطابق
+    // واتساب؛ التست كان بيحرس رقم إحنا اللي كتبناه، فبقى يحرس الغلط.
     final chat = AppPalette.waDark.toChatColors();
     final AppHeader header =
         tester.widget<AppHeader>(find.byType(AppHeader).first);
-    expect(header.color, chat.chatBackground);
+    expect(header.color, const Color(0xFF1F2C34));
+    expect(header.color, chat.topBarBg);
   });
 }
