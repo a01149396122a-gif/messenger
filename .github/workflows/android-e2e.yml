@@ -298,6 +298,30 @@ jobs:
 
       # الرفع قبل اللوج: اللوج هو اللي بيعلّق (adb على جهاز مش موجود)، ولما
       # كان بعد الرفع كان الفشل بيضيّع الأدلة كلها. الأدلة الأول، التشخيص بعدين.
+      - name: تشخيص البنية (قرص/ذاكرة/عمليات)
+        # المحاكي بيتقتل في نص السيناريو واللوج بيقف فجأة بعد Boot completed
+        # من غير كراش — يعني SIGKILL من برّه. بنطبع هنا الأدلة اللي بتفرّق
+        # بين قرص مليان وحد ذاكرة على مستوى الـcontainer.
+        if: always()
+        run: |
+          set +e
+          echo "== df -h =="; df -h / /tmp
+          echo "== cgroup memory =="
+          cat /sys/fs/cgroup/memory.max 2>/dev/null
+          cat /sys/fs/cgroup/memory.peak 2>/dev/null
+          cat /sys/fs/cgroup/memory.events 2>/dev/null
+          echo "== nproc =="; nproc
+          echo "== du =="
+          du -sh build 2>/dev/null
+          du -sh "$HOME/.android" 2>/dev/null
+          du -sh "$HOME/.pub-cache" 2>/dev/null
+          du -sh "$HOME/.gradle" 2>/dev/null
+          du -sh /usr/local/lib/android 2>/dev/null
+          echo "== free -m =="; free -m
+          echo "== dmesg (oom/kill) =="
+          (sudo dmesg 2>/dev/null || dmesg 2>/dev/null) | grep -iE 'oom|killed process|out of memory|no space' | tail -20
+          (sudo dmesg 2>/dev/null || dmesg 2>/dev/null) | tail -20
+
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
