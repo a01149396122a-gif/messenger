@@ -1251,24 +1251,42 @@ mixin _ChatBoot on _ChatBootBase {
     position.jumpTo(
       unreadExtent.clamp(position.minScrollExtent, position.maxScrollExtent),
     );
-    // تصحيح واحد بعد ما الفاصل يتبني: التقدير من `maxScrollExtent` وقت أول
-    // بناء بيكون على محتوى لسه ما اتبنيش، فبيوقف بعيد. الفاصل بقى مبني
-    // بعد القفزة، فبنقيسه ونظبط مرة واحدة.
+    // بعد القفزة: تصحيح متدرّج لحد ما الفاصل يستقر عند أعلى الشاشة.
+    //
+    // التصحيح مقصوص بـ٦٠٪ من الشاشة لكل خطوة: القفزة الكبيرة كانت بتعدّي
+    // الفاصل فيتشال الصف من الشجرة (`currentContext` بتبقى null) وما نقدرش
+    // نقيسه تاني. خطوات صغيرة + ٤ محاولات بتوصل، والصف بيفضل مبني.
+    _settleDivider(firstUnread, 0);
+  }
+
+  void _settleDivider(int firstUnread, int attempt) {
+    if (!mounted || !_scroll.hasClients) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
+      final ScrollPosition pos = _scroll.positions.last;
       final RenderObject? divider =
           _unreadDividerKey.currentContext?.findRenderObject();
       final RenderObject? viewportObject =
           _scroll.position.context.storageContext.findRenderObject();
-      if (divider is! RenderBox || viewportObject is! RenderBox) return;
-      if (!divider.attached || !viewportObject.attached) return;
-      final double delta = divider.localToGlobal(Offset.zero).dy -
-          viewportObject.localToGlobal(Offset.zero).dy;
-      if (delta.abs() < 1) return;
-      final ScrollPosition pos = _scroll.positions.last;
-      pos.jumpTo(
-        (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent),
-      );
+      if (divider is RenderBox &&
+          viewportObject is RenderBox &&
+          divider.attached &&
+          viewportObject.attached) {
+        final double delta = divider.localToGlobal(Offset.zero).dy -
+            viewportObject.localToGlobal(Offset.zero).dy;
+        if (delta.abs() < 2 || attempt >= 4) return;
+        final double limit = pos.viewportDimension * 0.6;
+        final double step = delta.clamp(-limit, limit);
+        pos.jumpTo(
+          (pos.pixels + step).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+        );
+        _settleDivider(firstUnread, attempt + 1);
+        return;
+      }
+      // الفاصل مش مبني (بعيد): قفزة تقديرية ناحية أول رسالة غير مقروءة.
+      if (attempt >= 4) return;
+      _approximateJump(firstUnread);
+      _settleDivider(firstUnread, attempt + 1);
     });
   }
 }
