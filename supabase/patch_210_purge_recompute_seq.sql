@@ -166,4 +166,7 @@ begin
 end;
 $$;
 
+revoke all on function private.purge_expired_messages(integer) from public, anon, authenticated;
+grant execute on function private.purge_expired_messages(integer) to service_role;
+
 commit;
