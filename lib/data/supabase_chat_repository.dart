@@ -55,6 +55,10 @@ import '../theme/tokens.dart';
 /// الـview فيه أعمدة مش مستخدمة في التطبيق (زي `direct_key`)، وكل بايت
 /// زيادة في الرد بيتدفع مع كل صفحة قايمة وكل نداء. أي عمود جديد في
 /// [ChatSummary.fromMap] لازم يتضاف هنا، وإلا القيمة بترجع null.
+/// نافذة تجاهل إعادة المزامنة: إعادة اشتراك جوه الثواني دي بعد مزامنة
+/// ناجحة مش هتلاقي جديد (بتضيف نداء `revision` بيرجع صفر صف).
+const Duration _catchUpSkipWindow = Duration(seconds: 3); // design-lint: ok (نافذة تجاهل إعادة مزامنة، مش حركة)
+
 const String kChatListColumns = 'id,type,title,'
     'photo_url,members,my_role,seq,last_message_at,'
     'last_message_text,last_message_type,last_sender_id,'
@@ -1725,22 +1729,56 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
       (await fetchCeilings(chatId)).read;
 
   @override
-  Future<int> fetchClearedSeq(String chatId) async {
+  /// صف عضويتي في المحادثة — قراءة واحدة تتشارك بين [fetchClearedSeq]
+  /// و[_isMember].
+  ///
+  /// قياس ٢ يناير على الويب: الفتح كان بيطلع **نداءين** على `chat_members`
+  /// لنفس الصف (`cleared_seq` في الإقلاع، و`chat_id` في فحص العضوية).
+  /// القيمة بتتخزّن لثواني معدودة: العضوية ممكن تتغيّر (طرد)، فمش صح
+  /// نعتمد على قراءة قديمة، ومش صح نسأل مرتين في نفس الفتحة.
+  static const Duration _memberRowTtl = Duration(seconds: 20);
+
+  final Map<String, ({bool member, int clearedSeq, DateTime at})>
+      _memberRowCache = <String, ({bool member, int clearedSeq, DateTime at})>{};
+
+  Future<({bool member, int clearedSeq})?> _memberRow(String chatId) async {
     final me = _db.auth.currentUser?.id;
-    if (me == null) return 0;
+    if (me == null) return null;
+    final cached = _memberRowCache[chatId];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _memberRowTtl) {
+      return (member: cached.member, clearedSeq: cached.clearedSeq);
+    }
     try {
       final row = await _db
           .from('chat_members')
-          .select('cleared_seq')
+          .select('chat_id, cleared_seq')
           .eq('chat_id', chatId)
           .eq('user_id', me)
           .maybeSingle();
       final value = row?['cleared_seq'];
-      return value is num ? value.toInt() : 0;
+      final result = (
+        member: row != null,
+        clearedSeq: value is num ? value.toInt() : 0,
+      );
+      _memberRowCache[chatId] = (
+        member: result.member,
+        clearedSeq: result.clearedSeq,
+        at: DateTime.now(),
+      );
+      if (_memberRowCache.length > 200) _memberRowCache.clear();
+      return result;
     } catch (_) {
-      // شبكة أو صلاحيات: صفر = مفيش فلتر محلي، والسيرفر لسه بيفلتر.
-      return 0;
+      // شبكة أو صلاحيات: مش دليل على طرد، ومفيش فلتر محلي نعتمد عليه.
+      return null;
     }
+  }
+
+  @override
+  Future<int> fetchClearedSeq(String chatId) async {
+    final row = await _memberRow(chatId);
+    // null = القراءة فشلت: صفر يعني «مفيش فلتر محلي»، والسيرفر لسه بيفلتر.
+    return row?.clearedSeq ?? 0;
   }
 
   /// `chats.seq` الحقيقي: أعلى رقم رسالة موجود على السيرفر للمحادثة.
@@ -1948,18 +1986,9 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
   Future<bool> _isMember(String chatId) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) return false;
-    try {
-      final row = await _db
-          .from('chat_members')
-          .select('chat_id')
-          .eq('chat_id', chatId)
-          .eq('user_id', me)
-          .maybeSingle();
-      return row != null;
-    } catch (_) {
-      // شبكة أو صلاحيات: مش دليل على طرد، فمنقولش للمستخدم إنه اتشال
-      return true;
-    }
+    final row = await _memberRow(chatId);
+    // فشل القراءة مش دليل على طرد، فمنقولش للمستخدم إنه اتشال.
+    return row?.member ?? true;
   }
 
   Stream<List<ChatMessage>> watchMessages(
@@ -1983,6 +2012,12 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     var rerun = false;
     /// أول مرة نشترك في القناة = فتح الشات (مش إعادة اتصال).
     var firstSubscribe = true;
+    /// آخر مرة خلص فيها [catchUp] بنجاح.
+    ///
+    /// إعادة الاشتراك بتحصل بعد الفتح بلحظة (القناة بتتصل تاني)، وكل مرة
+    /// كانت بتفتح حلقة `revision` كاملة ترجع **صفر صف** — قياس ٢ يناير على
+    /// الويب: `revision=gt.…&limit=200` في ٤ من ٥ فتحات، صفر صف كل مرة.
+    DateTime? lastCatchUpAt;
     Timer? signalDebounce;
     /// إشارات `seq` المستنية تتجمّع في نداء واحد.
     final Set<int> pendingSeqs = <int>{};
@@ -2399,7 +2434,14 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
               // بيمشي على الـrevision عشان يلحق اللي فات.
               final bool first = firstSubscribe;
               firstSubscribe = false;
+              // إعادة اشتراك بعد الفتح بلحظة: مفيش حاجة ممكن تكون فاتت
+              // الاستعلام الأول، فحلقة الـrevision بترجع صفر صف على الفاضي.
+              final DateTime? done = lastCatchUpAt;
+              final bool tooSoon = done != null &&
+                  DateTime.now().difference(done) < _catchUpSkipWindow;
+              if (tooSoon) return;
               await catchUp(initial: first);
+              lastCatchUpAt = DateTime.now();
             }());
           } else if (status == RealtimeSubscribeStatus.channelError ||
               status == RealtimeSubscribeStatus.timedOut ||
