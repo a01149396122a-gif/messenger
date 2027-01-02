@@ -18,6 +18,8 @@
 -- بيحقق نفس الغرض الأمني من غير كسر العرض.
 -- ============================================================
 
+begin;
+
 -- ---------- ١) الدالة: بتمسح المحتوى مش بتعلّم بس ----------
 CREATE OR REPLACE FUNCTION public.delete_message_for_everyone(p_id uuid)
  RETURNS boolean
@@ -136,21 +138,26 @@ grant execute on function public.delete_message_for_everyone(p_id uuid) to authe
 
 -- ---------- ٢) الصفوف القديمة: تنظيف الـ٥٠ المحذوفة قبل كده ----------
 -- الدالة الجديدة بتحمي من هنا ورايح. الصفوف اللي اتحذفت قبلها لسه فيها
--- نص. ده اللي بيخلي التسريب حقيقي النهاردة مش بكرة.
+-- نص — ده اللي بيخلي التسريب حقيقي النهاردة مش بكرة.
+--
+-- **الـtrigger:** `tg_guard_message_update` بيرفض أي update على صف
+-- `deleted_at is not null` ('message already deleted') — وهو ده بالظبط
+-- اللي إحنا محتاجين نعمله. فبنعطّله حوالين التنضيف بس، جوه نفس المعاملة:
+-- لو أي حاجة رمت، المعاملة كلها بترجع والـtrigger بيرجع شغال لوحده.
+-- **مش `session_replication_role`** — ده بيعطّل كل التريجرات على كل الجداول.
+alter table public.messages disable trigger messages_guard_update;
+
 update public.messages
    set content  = '',
-       metadata = coalesce(metadata, '{}'::jsonb)
-                  - 'path' - 'thumb' - 'name' - 'size' - 'mime'
-                  - 'duration' - 'width' - 'height' - 'waveform'
-                  - 'sha256' - 'reply_snapshot'
+       metadata = '{}'::jsonb
  where deleted_at is not null
-   and (
-     content <> ''
-     or metadata ?| array['path','thumb','name','size','mime',
-                          'duration','width','height','waveform','sha256']
-   );
+   and (content <> '' or metadata <> '{}'::jsonb);
+
+alter table public.messages enable trigger messages_guard_update;
 
 -- ---------- ٣) التحقق ----------
 -- المفروض يرجّع صفر:
 --   select count(*) from public.messages
 --    where deleted_at is not null and (content <> '' or metadata ? 'path');
+
+commit;

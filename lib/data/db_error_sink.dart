@@ -54,7 +54,8 @@ class DbErrorSink {
       report(db, details.exceptionAsString(), details.stack, 'flutter_error');
     };
 
-    final ErrorCallback? previousPlatform = PlatformDispatcher.instance.onError;
+    final void Function(Object, StackTrace)? previousPlatform =
+        PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
       final bool handled = previousPlatform?.call(error, stack) ?? false;
       report(db, '$error', stack, 'uncaught');
