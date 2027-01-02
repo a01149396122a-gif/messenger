@@ -6587,6 +6587,22 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       return;
     }
     _mediaRetryAt[messageId] = now;
+    // اللينك الموقّع المنتهي وسبب الفشل بيتشالوا قبل إعادة المحاولة: من
+    // غيرهم الدوس بيرجّع نفس اللينك من كاش الرام، فمفيش طلب شبكة خالص
+    // والزرار يبان ميّت (اتقاس على المنشور: دوسة عند +٣ث و+٨ث من غير أي
+    // تغيير في الشاشة).
+    ChatMessage? target;
+    for (final ChatMessage m in _bySeq.values) {
+      if (m.id == messageId) {
+        target = m;
+        break;
+      }
+    }
+    final String? path = target?.attachmentPath;
+    if (path != null && path.isNotEmpty) {
+      CachedMediaImage.forgetWebUrl(path, null);
+      MediaCache.instance.clearFailure(path);
+    }
     setState(() {
       _mediaRetries[messageId] = (_mediaRetries[messageId] ?? 0) + 1;
       _manualMedia.remove(messageId);
