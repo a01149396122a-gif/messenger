@@ -1,1 +1,1 @@
-{"ref": "553e700d27737f57ded1cf423769c7590c9740e7", "note": "privacy test: bounded pumps", "files": "test/audit/status_privacy_revoke_test.dart test/audit/regression_all_test.dart"}
+{"ref": "58cc87bbd5cc68fa44e0b21bfac2a16a9958e154", "note": "privacy test: adaptive pump", "files": "test/audit/status_privacy_revoke_test.dart"}
