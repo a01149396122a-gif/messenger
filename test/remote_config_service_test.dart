@@ -50,6 +50,10 @@ void main() {
   test('قراءة واحدة في الجلسة، والنتيجة بتتكاش برقم نسختها', () async {
     int calls = 0;
     final RemoteConfigService service = RemoteConfigService(
+      // فحص المالك لازم يتحقن كمان: من غير حقن بينده `Supabase.instance`،
+      // وده مش initialized في التست — فالخدمة كانت بتقع وترجع للكاش،
+      // والكاش ما بيتكتبش. (الحقن موجود في الكود أصلاً؛ التست مكانش بيستخدمه.)
+      ownerLoader: () async => false,
       rowLoader: () async {
         calls++;
         return <String, Object?>{
