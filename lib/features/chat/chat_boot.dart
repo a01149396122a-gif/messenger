@@ -841,9 +841,6 @@ mixin _ChatBoot on _ChatBootBase {
           dropExpired: _starredLoaded,
           maxSeq: _seqCeiling,
         );
-    // الاستعلام ده طلع من البصمة قبل الفك؟ (بيتحسب هنا لأن
-    // `_cachedRevision` بيتصفّر تحت لو الكاش طلع فاضي.)
-    var hintUsed = false;
     _cachedRevision = await revisionFuture;
     // المخفي لازم يبقى في الذاكرة قبل أي رسالة تدخل: الكاش بيفلتر بنفسه،
     // والصفحة اللي بتيجي من السيرفر بتتفلتر في [_put].
@@ -873,7 +870,9 @@ mixin _ChatBoot on _ChatBootBase {
         hint.count > 0 &&
         hint.maxSeq > 0;
     if (hintUsable) {
-      hintUsed = true;
+      // ملاحظة: الاشتراك طلع خلاص من (0، 0) في أول [_bootInner]، فـ[_listen]
+      // بترجع فورًا هنا — البصمة ما بقتش بتغيّر بداية الاستعلام. سايبينها
+      // كمرجع للنية الأصلية ولما الاشتراك يتأجل تاني.
       _listen(afterSeq: hint.maxSeq, afterRevision: hint.revision);
     }
     // الكاش بيتفكّ على أجزاء: أحدث شاشة الأول، والباقي بيكمّل على فريمات.
