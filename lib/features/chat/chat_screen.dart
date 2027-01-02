@@ -4252,6 +4252,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     );
     if (ok != true || !mounted) return;
     HapticFeedback.heavyImpact();
+    // أثر: الشات المفتوح والـpeer اللي هيتحظر. «الحظر بيحظر شخص تاني» مش
+    // بيتشخّص من الشاشة — لازم نشوف الـid اللي بيتبعت فعلاً.
+    debugPrint('[block] chat=${widget.chat.id} other=$other blocking=$blocking');
     try {
       if (blocking) {
         await widget.repository.blockUser(other);
