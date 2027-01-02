@@ -3836,8 +3836,13 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
 
   @override
   Future<int> myBlockedCount() async {
-    final me = await _requireUid();
-    return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
+    // **من نفس مصدر القايمة** (`list_blocked_users`)، مش `count()` على
+    // الجدول. العدّاد كان بيرجع ٠ والقايمة فيها صف: `count()` بيعدّ صفوف
+    // RLS بيسمح للمستخدم يقراها، وسياسة `blocked_users` بتسمح بـINSERT
+    // و DELETE بس — فالمستخدم مش شايف صفوفه، والعدّاد بيكدب. الـRPC
+    // `security definer` فبيرجّع الصح، والقايمة بتقرا منه أصلاً.
+    final rows = await blockedUsers();
+    return rows.length;
   }
 
   @override
@@ -3864,12 +3869,15 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
           if (id is String) id,
       ];
     }
+    // **نفس مصدر القايمة والعدّاد:** `list_blocked_users` (security definer).
+    // القراءة المباشرة من `blocked_users` كانت بترجع فاضي لأن RLS مش
+    // بتسمح للمستخدم يقرا صفوفه — فالبانر والقايمة والعدّاد كانوا بيدّوا
+    // تلات إجابات مختلفة في نفس اللحظة.
     try {
-      final rows = await _db.from('blocked_users').select('blocked_id');
+      final rows = await _db.rpc('list_blocked_users');
       return <String>[
         for (final row in rows as List)
-          if ((row as Map)['blocked_id'] is String)
-            row['blocked_id'] as String,
+          if ((row as Map)['user_id'] is String) (row as Map)['user_id'] as String,
       ];
     } catch (_) {
       return <String>[];
