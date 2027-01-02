@@ -361,7 +361,30 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// تتشال وتتحمّل من الأول مع كل إعادة تحميل.
   Object? _shown;
 
+  /// تحميلات شغّالة لنفس المسار: أي طلب تاني في نفس اللحظة بيستنى نفسه.
+  ///
+  /// من غيرها «حاول تاني» كان بيعمل ٤ طلبات لدوسة واحدة: المربع اليدوي
+  /// بيتشال فيتبني ويدجت جديد ويبدأ تحميل، والفشل بيرجّعه فيبدأ تحميل
+  /// تاني — والاتنين بيطلّعوا نفس اللينك الموقّع في نفس اللحظة.
+  static final Map<String, Future<({Object? source, bool fromNetwork})>>
+      _inFlightLoads = <String, Future<({Object? source, bool fromNetwork})>>{};
+
   Future<({Object? source, bool fromNetwork})> _load({
+    bool manual = false,
+  }) {
+    final String key = '${widget.bucket}|${widget.path}|$manual';
+    final Future<({Object? source, bool fromNetwork})>? running =
+        _inFlightLoads[key];
+    if (running != null) return running;
+    final Future<({Object? source, bool fromNetwork})> future =
+        _loadOnce(manual: manual);
+    _inFlightLoads[key] = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightLoads[key], future)) _inFlightLoads.remove(key);
+    });
+  }
+
+  Future<({Object? source, bool fromNetwork})> _loadOnce({
     bool manual = false,
   }) async {
     CachedMediaImage.debugLoads++;
