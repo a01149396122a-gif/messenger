@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
+
 import 'fx_level.dart';
 
 /// شريط تقدّم بشعاع بيمشي عليه — **لشريط التسجيل الصوتي بس**.
@@ -111,7 +113,10 @@ class _LaserPainter extends CustomPainter {
       Rect.fromLTWH(0, 0, size.width, h),
       Radius.circular(h / 2),
     );
-    canvas.drawRRect(track, Paint()..color = color.withValues(alpha: 0.15));
+    canvas.drawRRect(
+      track,
+      Paint()..color = color.withValues(alpha: Opacities.a15),
+    );
 
     if (value <= 0) return;
     final double w = size.width * value;
@@ -134,7 +139,7 @@ class _LaserPainter extends CustomPainter {
         ..shader = LinearGradient(
           colors: <Color>[
             color.withValues(alpha: 0),
-            Colors.white.withValues(alpha: 0.75),
+            FxTokens.beam.withValues(alpha: Opacities.a75),
             color.withValues(alpha: 0),
           ],
         ).createShader(beam),

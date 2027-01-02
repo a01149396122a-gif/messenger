@@ -320,7 +320,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
                 child: Icon(
                   icon,
                   size: CallTokens.newCallIcon,
-                  color: Colors.white,
+                  color: IconInk.onColor,
                 ),
               ),
             ],

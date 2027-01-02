@@ -125,7 +125,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 textAlign: TextAlign.center,
                 style: Theme.of(dialogContext).textTheme.headlineSmall,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Space.u12),
               Text(
                 'ابعت الكود ده لصاحبك. الكود بيشتغل مرة واحدة.',
                 textAlign: TextAlign.center,

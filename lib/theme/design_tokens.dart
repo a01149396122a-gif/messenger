@@ -1342,7 +1342,9 @@ abstract final class Opacities {
   static const double a10 = 0.10;
   static const double a12 = 0.12;
   static const double a14 = 0.14;
+  static const double a15 = 0.15;
   static const double a16 = 0.16;
+  static const double a18 = 0.18;
 
   /// شفافية خلفية الإيموجي المختار في شريط التفاعل.
   static const double a20 = 0.20;
@@ -1355,6 +1357,9 @@ abstract final class Opacities {
   static const double a54 = 0.54;
   static const double a55 = 0.55;
   static const double a60 = 0.60;
+  static const double a70 = 0.70;
+  static const double a75 = 0.75;
+  static const double a78 = 0.78;
   static const double a80 = 0.80;
 }
 
@@ -2335,4 +2340,22 @@ abstract final class CameraMetrics {
   /// عرض كبسولة «صورة / فيديو» — نفس عرض كبسولة وضع لوحة الملصقات
   /// (`StickerPanelMetrics.modePillWidth`)، فالاثنين بيقروا بنفس الشكل.
   static const double modePillWidth = 220;
+}
+
+/// لون أيقونة فوق خلفية ملوّنة (تايل الكاميرا، دائرة اتصال، زر ملصق).
+///
+/// أبيض صريح ثابت في كل الباليتات: المقصود هو أقصى تباين على خلفية ملوّنة،
+/// مش لون واجهة بيتغيّر مع الثيم — عشان كده مش من `AppTheme`.
+abstract final class IconInk {
+  static const Color onColor = Color(0xFFFFFFFF);
+}
+
+/// توكنز تأثيرات `lib/fx`.
+///
+/// دي مش ألوان واجهة: طبقات ضوء بترسم **فوق** أي لون (شعاع لامع على شريط
+/// التقدّم، توهّج على حافة). الباليتة ما بتغطيهاش لأنها بتتغيّر مع الثيم،
+/// والضوء لازم يفضل نفس الضوء.
+abstract final class FxTokens {
+  /// شعاع اللمعان الأبيض اللي بيمشي على شريط التقدّم.
+  static const Color beam = Color(0xFFFFFFFF);
 }

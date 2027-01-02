@@ -64,7 +64,12 @@ abstract final class DocCardMetrics {
 
   /// حشوة سطر الوقت جوه البطاقة لما الوقت يبقى تحتها.
   static const EdgeInsetsDirectional metaPad =
-      EdgeInsetsDirectional.fromSTEB(8, 12, 8, 10);
+      EdgeInsetsDirectional.fromSTEB(
+        Space.u8,
+        Space.u12,
+        Space.u8,
+        Space.u10,
+      );
 }
 
 /// بطاقة مستند: معاينة بيضاء فوق، وتحتها اسم الملف وسطر البيانات.

@@ -60,7 +60,12 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                 // وأي زيادة في ارتفاع الخط كانت بتتقص من فوق.
                 clipBehavior: Clip.none,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.u12,
+                    Space.u14,
+                    Space.u12,
+                    Space.u12,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[

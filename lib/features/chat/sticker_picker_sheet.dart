@@ -94,11 +94,11 @@ abstract final class StickerPanelMetrics {
   static const double packTouchHeight = 48;
   static const double packAddBadgeSize = 16;
   static const double railActionSlot = 32;
-  static const Color panelBackground = Color(0xFF13181C);
-  static const Color selectedModeBackground = Color(0xFF1F2C34);
-  static const Color headerMuted = Color(0xFF8E9C9B);
-  static const Color modeMuted = Color(0xFF8696A0);
-  static const Color modeSelected = Color(0xFFFFFFFF);
+  static const Color panelBackground = StickerTokens.panelBackground;
+  static const Color selectedModeBackground = StickerTokens.selectedModeBackground;
+  static const Color headerMuted = StickerTokens.headerMuted;
+  static const Color modeMuted = StickerTokens.modeMuted;
+  static const Color modeSelected = StickerTokens.modeSelected;
 
   static double gridCellSide(double width) {
     final double usable =
@@ -1814,9 +1814,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                 height: Sizes.iconMd,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFF25D366),
+                  color: StickerTokens.addGreen,
                 ),
-                child: const Icon(Icons.add, size: Sizes.iconCompact, color: Colors.white),
+                child: const Icon(
+                    Icons.add,
+                    size: Sizes.iconCompact,
+                    color: IconInk.onColor,
+                  ),
               ),
               const SizedBox(height: Space.u2),
               Text(

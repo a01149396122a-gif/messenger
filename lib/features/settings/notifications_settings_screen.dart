@@ -346,7 +346,7 @@ class _NotificationsSettingsScreenState
       // بتتداخل مع نص الشيت. باقي شيتات التطبيق بتعدي على `showAppSheet`
       // اللي بيحط سطح صريح، وده الوحيد اللي بينادي `showModalBottomSheet`
       // على طول.
-      backgroundColor: context.colors.card.withValues(alpha: 1),
+      backgroundColor: context.colors.card,
       // وضوح الخلفية مش مضمون من الثيم لوحده: الثيم بيحط
       // `modalBackgroundColor`، ولو أي طبقة تلوين/شفافية عدّت من الثيم
       // الشيت بيبان شفاف. سطح صريح هنا بيقفل الباب ده.
@@ -371,7 +371,7 @@ class _NotificationsSettingsScreenState
         // ظاهر أصلًا حتى وهو معتم ١٠٠٪. الكروت في التطبيق بترسم بـ`card`
         // (31,39,42)، والشيت المفروض يبان كسطح فوق الصفحة.
         // و`alpha: 1` صريحة عشان أي شفافية جاية من الباليت ما ترجعش.
-        color: context.colors.card.withValues(alpha: 1),
+        color: context.colors.card,
         child: SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

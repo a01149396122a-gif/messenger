@@ -121,8 +121,8 @@ class AttachSheet extends StatelessWidget {
                 child: spec.camera
                     // الكاميرا أيقونة مرسومة مصمتة زي واتساب (و-٢)، مش
                     // أيقونة خط — نفس الشكل اللي في الكومبوزر.
-                    ? const CameraGlyph(size: Sizes.iconLg, color: Colors.white)
-                    : Icon(spec.icon, size: Sizes.iconLg, color: Colors.white),
+                    ? const CameraGlyph(size: Sizes.iconLg, color: IconInk.onColor)
+                    : Icon(spec.icon, size: Sizes.iconLg, color: IconInk.onColor),
               ),
               const SizedBox(height: Space.u4),
               Text(

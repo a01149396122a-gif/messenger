@@ -2,6 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
+
+/// تنعيم طور اللمعان: دالة رياضية بتحوّل تقدّم الطور لمنحنى ناعم.
+/// مش منحنى حركة (مش بيتصفّر مع مفتاح قفل الحركة)، ومالوش توكن.
+const Curve _phaseEase = Curves.easeInOut; // design-lint: ok (تنعيم طور اللمعان — دالة رياضية مش حركة)
+
 import 'fx_level.dart';
 
 /// حد «حي» حوالين عنصر — بيتنفّس لما العنصر يكون نشط.
@@ -142,7 +148,7 @@ const Duration kBreathPeriod = Duration(milliseconds: 1600);
 double sparkAlpha(double b, {bool full = true}) {
   final double phase = 2 * math.pi * b;
   // easeInOut على موجة جيبية → صعود وهبوط ناعم مش خطي.
-  final double s = Curves.easeInOut.transform(0.5 - 0.5 * math.cos(phase));
+  final double s = _phaseEase.transform(0.5 - 0.5 * math.cos(phase));
   return full ? 0.35 + 0.50 * s : 0.40 + 0.25 * s;
 }
 
@@ -150,7 +156,7 @@ double sparkAlpha(double b, {bool full = true}) {
 @visibleForTesting
 double sparkTail(double b, {bool full = true}) {
   final double s =
-      Curves.easeInOut.transform(0.5 - 0.5 * math.cos(2 * math.pi * b));
+      _phaseEase.transform(0.5 - 0.5 * math.cos(2 * math.pi * b));
   return full ? 0.10 + 0.16 * s : 0.06 + 0.08 * s;
 }
 
@@ -191,7 +197,7 @@ class _LivingBorderPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = width
-          ..color = color.withValues(alpha: 0.70),
+          ..color = color.withValues(alpha: Opacities.a70),
       );
       return;
     }
@@ -207,7 +213,7 @@ class _LivingBorderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
-        ..color = color.withValues(alpha: 0.55),
+        ..color = color.withValues(alpha: Opacities.a55),
     );
 
     final double peakA = sparkAlpha(b, full: full);

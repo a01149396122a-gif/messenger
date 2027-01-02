@@ -224,8 +224,8 @@ Widget _photoScrim(BuildContext context) => DecoratedBox(
           end: Alignment.bottomCenter,
           colors: <Color>[
             context.p.scrim.withValues(alpha: 0),
-            context.p.scrim.withValues(alpha: 0.35),
-            context.p.scrim.withValues(alpha: 0.78),
+            context.p.scrim.withValues(alpha: Opacities.a35),
+            context.p.scrim.withValues(alpha: Opacities.a78),
           ],
         ),
       ),
