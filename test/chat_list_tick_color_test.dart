@@ -1,0 +1,96 @@
+// لون علامة القايمة: لازم يكون **نفس لون الفقاعة** لما الرسالة تتقري،
+// والرمادي لما تتبعت/توصل. الباج الأصلي: `colors.primary` = أخضر #21C063
+// في القايمة، و`statusRead` = أزرق #53BDEB في الفقاعة — حالة واحدة بلونين.
+//
+// بيتشغل بـ: flutter test test/chat_list_tick_color_test.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/domain/models/chat_summary.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/chat_colors.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+Future<ChatSummary> chatWith(
+  FakeRepository repo, {
+  required int otherRead,
+}) async {
+  final String me = repo.me.id;
+  return ChatSummary(
+    id: 'c1',
+    type: ChatType.direct,
+    title: 'سارة',
+    myRole: ChatRole.member,
+    seq: 10,
+    lastSenderId: me,
+    lastMessageText: 'آخر رسالة',
+    lastMessageAt: DateTime(2026, 12, 20, 4, 29),
+    members: <ChatMemberInfo>[
+      ChatMemberInfo(
+          userId: me,
+          role: ChatRole.member,
+          username: 'me',
+          displayName: 'أنا',
+          lastReadSeq: 10),
+      ChatMemberInfo(
+          userId: 'other',
+          role: ChatRole.member,
+          username: 'other',
+          displayName: 'سارة',
+          lastReadSeq: otherRead),
+    ],
+  );
+}
+
+Future<AppChatColors> pumpList(WidgetTester tester, int otherRead) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  final FakeRepository repo = FakeRepository();
+  final ChatSummary c = await chatWith(repo, otherRead: otherRead);
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.dark(),
+    home: ChatListScreen(
+      repository: FakeRepository(chats: <ChatSummary>[c]),
+      auth: AuthService(),
+      me: repo.me,
+    ),
+  ));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 200));
+
+  final BuildContext ctx = tester.element(find.byType(ChatListScreen));
+  return AppChatColors.of(ctx);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('اتقريت: ✓✓ بلون الفقاعة (statusRead) مش لون التطبيق',
+      (WidgetTester tester) async {
+    final AppChatColors colors = await pumpList(tester, 10);
+
+    final Finder tick = find.byIcon(Icons.done_all_rounded);
+    expect(tick, findsOneWidget, reason: 'العلامة لازم تظهر لما آخر رسالة منّي');
+
+    final Icon icon = tester.widget<Icon>(tick);
+    expect(icon.color, colors.statusRead);
+    // والحالة اللي كانت بتغلب: لون التطبيق الأساسي (أخضر) ممنوع هنا.
+    expect(icon.color, isNot(AppTheme.dark().colorScheme.primary));
+  });
+
+  testWidgets('اتوصلت بس: ✓✓ رمادي (مش أزرق)', (WidgetTester tester) async {
+    final AppChatColors colors = await pumpList(tester, 9);
+
+    final Finder tick = find.byIcon(Icons.done_all_rounded);
+    expect(tick, findsOneWidget);
+    final Icon icon = tester.widget<Icon>(tick);
+    expect(icon.color, colors.secondaryText);
+    expect(icon.color, isNot(colors.statusRead));
+  });
+}
