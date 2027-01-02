@@ -1380,6 +1380,13 @@ def complete_profile_setup(username, invite, tag):
 
 
 def login_or_signup(email, password, username, name, tag):
+    # **الجلسة ممكن تكون محفوظة أصلًا.** على الصورة دي التطبيق طلع على الشات
+    # ليست مش شاشة الدخول (الرن 53247453364: الجهاز A كان داخل خلاص وطالع
+    # فيه «الرسائل المحفوظة» و«E2E Android»)، والسيناريو يقول «شاشة الدخول
+    # مش ظاهرة» وهو مش عيب — هو داخل. الدخول مش هدف في نفسه.
+    if at_chat_list():
+        ok(tag + "-already")
+        return True
     if not wait_for("الإيميل", timeout=25, tag=tag + "-signin"):
         fail(tag, "شاشة الدخول مش ظاهرة")
         return False
