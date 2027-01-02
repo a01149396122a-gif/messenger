@@ -1204,8 +1204,6 @@ mixin _ChatBoot on _ChatBootBase {
   /// اللي بتفرّق الحالتين: مسافة المحتوى الجديد (من القاع للفاصل) مقابل
   /// ارتفاع الشاشة.
   void _positionOnOpenOnce(List<ChatMessage> rows) {
-    debugPrint('[openpos] rows=${rows.length} firstUnread=$_firstUnreadSeq '
-        'done=$_openedPositioned initial=${widget.initialMessageId}');  // TEMP
     if (_openedPositioned) return;
     final int? firstUnread = _firstUnreadSeq;
     final bool hasUnread = firstUnread != null &&
@@ -1221,59 +1219,37 @@ mixin _ChatBoot on _ChatBootBase {
     }
     _openedPositioned = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _attemptPositionOnUnread(firstUnread);
+      _positionOnDivider(rows, firstUnread);
     });
   }
 
-  /// محاولة تظبيط الموضع على الفاصل. بتتكرر لحد ٤ فريمات لأن القايمة lazy:
-  /// أول فريم ممكن يكون فيه صفوف قليلة (الكاش)، والقفزة التقديرية على
-  /// extent صغير بتوقف بعيد عن الفاصل، فالفاصل ما يتبناش أبدًا.
-  void _attemptPositionOnUnread(int firstUnread, {int attempt = 0}) {
-    if (!mounted || !_scroll.hasClients) return;
+  /// الموضع على الفاصل — **بحساب**، مش بقياس ودجت.
+  ///
+  /// القياس الهندسي هنا مش موثوق: القايمة lazy، وصف الفاصل ممكن يكون مبني
+  /// أو متشال حسب الكاش، فأي قراءة لمكانه بتطلع على محتوى تاني.
+  /// الحساب من أبعاد السكرول الحقيقية مستقر: مسافة الفاصل من القاع =
+  /// عدد الصفوف الأحدث منه × متوسط ارتفاع الصف.
+  ///
+  /// لو المسافة أصغر من الشاشة → كل الجديد بيدخل شاشة واحدة → القاع
+  /// (المستخدم يشوف كل اللي وصله). لو أكبر → الفاصل عند أعلى الشاشة
+  /// والرسايل الجديدة تحته (زي واتساب).
+  void _positionOnDivider(List<ChatMessage> rows, int firstUnread) {
+    if (!mounted || !_scroll.hasClients || rows.isEmpty) return;
     final ScrollPosition position = _scroll.positions.last;
-    // المحتوى كله بيدخل الشاشة: مفيش حاجة تتظبط.
     if (position.maxScrollExtent <= 0) return;
-    debugPrint('[openpos] attempt=$attempt px=${position.pixels} '
-        'max=${position.maxScrollExtent} vp=${position.viewportDimension} '
-        'divider=${_unreadDividerKey.currentContext != null}');  // TEMP
-    if (attempt == 0 || _unreadDividerKey.currentContext == null) {
-      // قفزة تقديرية عشان صف الفاصل يدخل نطاق البناء.
-      _approximateJump(firstUnread);
+    final int newer =
+        rows.where((ChatMessage m) => m.seq >= firstUnread).length;
+    if (newer <= 0) return;
+    final double contentExtent =
+        position.maxScrollExtent + position.viewportDimension;
+    final double average = (contentExtent / rows.length).clamp(24.0, 600.0);
+    final double unreadExtent = newer * average;
+    if (unreadExtent <= position.viewportDimension) {
+      position.jumpTo(position.minScrollExtent);
+      return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final ScrollPosition pos = _scroll.positions.last;
-      if (_unreadDividerKey.currentContext == null) {
-        if (attempt < 4) {
-          _attemptPositionOnUnread(firstUnread, attempt: attempt + 1);
-        }
-        return;
-      }
-      if (pos.pixels <= pos.viewportDimension) {
-        // الجديد كله بيدخل شاشة واحدة: القاع هو اللي المستخدم متوقعه.
-        pos.jumpTo(pos.minScrollExtent);
-        return;
-      }
-      _alignDividerToTop();
-    });
-  }
-
-  /// الفاصل عند أعلى الشاشة بالظبط، فالرسايل الجديدة تبان تحته.
-  void _alignDividerToTop() {
-    final RenderObject? divider =
-        _unreadDividerKey.currentContext?.findRenderObject();
-    final RenderObject? viewportObject =
-        _scroll.position.context.storageContext.findRenderObject();
-    if (divider is! RenderBox || viewportObject is! RenderBox) return;
-    if (!divider.attached || !viewportObject.attached) return;
-    final double delta = divider.localToGlobal(Offset.zero).dy -
-        viewportObject.localToGlobal(Offset.zero).dy;
-    if (delta.abs() < 0.5) return;
-    final ScrollPosition pos = _scroll.positions.last;
-    // القايمة معكوسة: زيادة الـoffset بتقرّب الأقدم، يعني بترفع المحتوى
-    // لفوق — فالفاصل اللي تحت الحرف بيتظبط بزيادة مسافته.
-    pos.jumpTo(
-      (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+    position.jumpTo(
+      unreadExtent.clamp(position.minScrollExtent, position.maxScrollExtent),
     );
   }
 }
