@@ -1131,6 +1131,13 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                       () => _filter = CallHistoryFilter.all),
                 )
               : ListView.separated(
+                  // الزر العائم الذهبي (لوحة الأرقام) بيطفو فوق الجسم، وكان
+                  // بيغطي آخر صف في القايمة على ٣٦٠dp: آخر صف مكانش بيتشاف
+                  // ولا يتلمس. الحشو ده بيسيب مساحة بقده (الزر + هامشه)
+                  // تحت آخر صف. جوّه التاب مفيش زر عائم، فمفيش حشو.
+                  padding: EdgeInsetsDirectional.only(
+                    bottom: widget.embedded ? 0 : Sizes.fab + Space.u16,
+                  ),
                   itemCount: shown.length + (_hasMore ? 1 : 0),
                   separatorBuilder: (_, __) => const Divider(
                     height: CallTokens.historyDividerThickness,
@@ -1263,12 +1270,14 @@ String callWhenLabel(DateTime at, {DateTime? now}) {
   return '${Ar.dayMonth(at)} $hm';
 }
 
-/// نسخة مختصرة من [callWhenLabel] للشاشات الضيقة (٣٢٠): الساعة للنهارده،
-/// «أمس» للبارح، والتاريخ للأقدم — من غير ساعة.
+/// نسخة مختصرة من [callWhenLabel]: الساعة للنهارده، «أمس» للبارح،
+/// والتاريخ للأقدم — من غير ساعة.
 ///
-/// ليه: سطر النوع لازم يبقى سطر واحد مقروء، و«صادرة · ٢٤/١٢ ٢٢:٣٤» مش
-/// بيسع جنب الأيقونات والزرار على ٣٢٠، فكان الوقت بيتقصّ بـ«…». تقصير
-/// «إمتى» نفسه أحسن من تقصير النص.
+/// **مش مستخدمة في صف السجل** (بعد ما كانت بتستخدم على الشاشات الضيقة):
+/// الصف كان بيقصّر «إمتى» نفسه على ٣٦٠dp، فالوقت (٣:٤٢ م) كان بيختفي
+/// خالص — معلومة ضايعة مش مقصوصة. الصف بقى بيعرض الوقت كامل ويلف على
+/// سطر تاني ([callMetaNeedsTwoLines]). الدالة سايبة لو شاشة تانية عايزة
+/// صيغة مختصرة فعلًا.
 String callWhenCompact(DateTime at, {DateTime? now}) {
   final DateTime ref = now ?? DateTime.now();
   final DateTime today = DateTime(ref.year, ref.month, ref.day);
@@ -1277,6 +1286,28 @@ String callWhenCompact(DateTime at, {DateTime? now}) {
   if (today.difference(day).inDays == 1) return 'أمس';
   return Ar.dayMonth(at);
 }
+
+/// سطر النوع/الوقت في صف السجل محتاج سطرين؟
+///
+/// العتبة بتكبر مع حجم الخط: الخط الأكبر محتاج مساحة أوسع لنفس النص،
+/// والعتبة الثابتة كانت بتخلي الخط الكبير يفضل في وضع السطر الواحد
+/// ويقصّ الوقت بـ«…» — على ٣٦٠dp (عرض تليفون عبدالله) الوقت كان يختفي
+/// بالكامل في الحالة دي.
+bool callMetaNeedsTwoLines(double availableWidth, double textScale) {
+  final double scale = textScale <= 0 ? 1 : textScale;
+  return availableWidth < CallTokens.historyMetaNarrowWidth * scale;
+}
+
+/// نص سطر النوع/الوقت: سطر واحد بفاصل، أو سطرين (النوع فوق والوقت تحته).
+///
+/// الوقت في الحالتين هو [callWhenLabel] الكامل (تاريخ + ساعة) — مفيش نسخة
+/// بتشيل الساعة.
+String callMetaText({
+  required String label,
+  required String when,
+  required bool twoLines,
+}) =>
+    twoLines ? '$label\n$when' : '$label · $when';
 
 class _CallRow extends StatelessWidget {
   const _CallRow({
@@ -1386,22 +1417,35 @@ class _CallRow extends StatelessWidget {
                       const SizedBox(width: Space.u8),
                       Expanded(
                         // النوع المختصر («فائتة»/«صادرة»/«ألغيتها») وبعده
-                        // الوقت. على ٣٩٠ فيه سطر واحد بفاصل، وعلى ٣٢٠
-                        // المساحة جنب الأيقونات والمدة والزرار بتفضل
-                        // ~٥٢dp، فالاتنين مش بيسعوا في سطر: النوع في سطر
-                        // والوقت في السطر اللي تحته، ومن غير فاصل عشان
-                        // ما يفضلش «·» معلّق في آخر السطر.
+                        // الوقت **كامل** (تاريخ + ساعة).
+                        //
+                        // قبل كده الضيق كان بياخد نسخة مختصرة بتشيل الساعة
+                        // نفسها («٣١/١٢» بس)، والوقت كان بيضيع بدل ما يتقص —
+                        // على ٣٦٠dp (عرض تليفون عبدالله) وبخط كبير كان
+                        // السطر بيتقصّ بـ«…» والساعة تختفي. دلوقتي: سطر
+                        // واحد لو بيسع، وإلا سطرين (النوع فوق والوقت تحته)
+                        // والوقت بيلف على سطر تالت لو احتاج، فالمعلومة ما
+                        // بتضيعش.
                         child: LayoutBuilder(
                           builder: (BuildContext context, BoxConstraints box) {
-                            final bool narrow = box.maxWidth < 110;
+                            // عتبة «ضيق» بتكبر مع حجم الخط: الخط الأكبر
+                            // محتاج مساحة أوسع لنفس النص، والعتبة الثابتة
+                            // كانت بتخلي الخط الكبير يفضل في وضع السطر
+                            // الواحد ويقصّ الوقت.
+                            final double textScale =
+                                MediaQuery.textScalerOf(context).scale(1);
+                            final bool narrow = callMetaNeedsTwoLines(
+                                box.maxWidth, textScale);
                             final String label = callRowLabel(call, outgoing);
-                            final String stamp = narrow
-                                ? callWhenCompact(call.startedAt,
-                                    now: debugCallHistoryNow)
-                                : when;
                             return Text(
-                              narrow ? '$label\n$stamp' : '$label · $stamp',
-                              maxLines: narrow ? 2 : 1,
+                              callMetaText(
+                                label: label,
+                                when: when,
+                                twoLines: narrow,
+                              ),
+                              // الوقت ليه سطر كامل، ولو الخط كبير بيلف على
+                              // تاني بدل ما يتقص.
+                              maxLines: narrow ? 3 : 2,
                               softWrap: true,
                               overflow: TextOverflow.ellipsis,
                               strutStyle: StrutStyle(

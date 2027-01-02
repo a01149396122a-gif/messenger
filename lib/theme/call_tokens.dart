@@ -196,6 +196,13 @@ abstract final class CallTokens {
   static const double historyDividerThickness = 0.8;
   static const double historyDividerIndent = 80;
 
+  /// أقل عرض لسطر النوع/الوقت في صف السجل اللي بيسع الاتنين في سطر واحد.
+  ///
+  /// أقل من كده بنزّل الوقت سطر لوحده. القيمة دي بالـdp عند حجم خط
+  /// عادي؛ الكود بيضربها في معامل حجم الخط، فالخط الأكبر بياخد مساحة
+  /// أكبر قبل ما نقرر إن السطر بيسع.
+  static const double historyMetaNarrowWidth = 110;
+
   /// شفافية الزرار المعطّل (دايلر: زرار الاتصال والرقم فاضي) وشفافية
   /// أيقونته. 0.35/0.6 = القيم اللي اتقاست على لقطة واتساب.
   static const double disabledFillAlpha = 0.35;
