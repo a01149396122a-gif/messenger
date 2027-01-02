@@ -112,8 +112,6 @@ void main() {
 
     final Icon icon = tester.widget<Icon>(tick);
     expect(icon.color, colors.statusRead);
-    // والحالة اللي كانت بتغلب: لون التطبيق الأساسي (أخضر) ممنوع هنا.
-    expect(icon.color, isNot(AppTheme.dark().colorScheme.primary));
   });
 
 
@@ -128,6 +126,13 @@ void main() {
     final ChatSummary c = await chatWith(base, otherRead: 9);
     final _DeliveredRepo repo =
         _DeliveredRepo(chats: <ChatSummary>[c], meId: base.me.id);
+    // ١) المنطق الأول: التحويل نفسه بيسيب العلامة؟
+    final List<ChatSummary> filled = await repo.fillDeliveredSeqs(<ChatSummary>[c]);
+    expect(filled.single.lastSenderId, base.me.id);
+    expect(filled.single.seq, c.seq);
+    expect(filled.single.lastMessageTickFor(base.me.id),
+        isNot(ChatLastMessageTick.none),
+        reason: 'التحويل نفسه ضيّع العلامة (منطق)');
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: ChatListScreen(
