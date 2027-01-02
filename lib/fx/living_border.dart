@@ -3,12 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
+import 'fx_level.dart';
 
 /// تنعيم طور اللمعان: دالة رياضية بتحوّل تقدّم الطور لمنحنى ناعم.
 /// مش منحنى حركة (مش بيتصفّر مع مفتاح قفل الحركة)، ومالوش توكن.
 const Curve _phaseEase = Curves.easeInOut; // design-lint: ok (تنعيم طور اللمعان — دالة رياضية مش حركة)
-
-import 'fx_level.dart';
 
 /// حد «حي» حوالين عنصر — بيتنفّس لما العنصر يكون نشط.
 ///
