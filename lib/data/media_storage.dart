@@ -971,13 +971,19 @@ class FallbackMediaStorage implements MediaStorage {
       // السبب بيتحفظ، والبحث بيكمّل في الباكت القديم — الفشل بيطلع
       // للمستخدم بس لو كل المحاولات فشلت.
       primaryError = error;
-    } catch (error) {
-      // نفس قاعدة `readUrl`: «مش موجود» بس هو اللي بيجرّب الباكت القديم.
-      // شبكة قطعت أو 401 مش هيتصلحوا بطلب تاني على باكت تاني.
-      if (error is MediaReadFailure &&
-          classifyMediaFailure(error.reason) != MediaFailureKind.missing) {
-        rethrow;
-      }
+    } catch (_) {
+      // نفس قاعدة `readUrl`: أي خطأ مش معروف بيتسجّل بسبب عام، مش يتبلع.
+      primaryError = const MediaReadFailure('read_url_unknown');
+    }
+    // **نفس قاعدة `readUrl`: الاحتياطي على «مش موجود» بس.**
+    //
+    // كان فيه هنا `catch` تاني بيفحص الشرط ده، بس `on MediaReadFailure`
+    // فوق بيمسك الحالة الأول فماكانش بيتنفّذ أبدًا: 401 (جلسة باطلة) كان
+    // بينزل يجرب سوبابيز ويرجّع بايتات لو لقى الملف هناك، بدل ما يطلع
+    // `sessionExpired` للمستخدم. الفحص دلوقتي بعد الـcatchين، فبيشتغل فعلًا.
+    if (primaryError != null &&
+        classifyMediaFailure(primaryError.reason) != MediaFailureKind.missing) {
+      throw primaryError;
     }
     if (!_legacyTried.add(path)) {
       if (primaryError != null) throw primaryError;
