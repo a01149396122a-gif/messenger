@@ -110,4 +110,27 @@ void main() {
     await expectLater(
         find.byType(MaterialApp), matchesGoldenFile('shots/wa_calls_412.png'));
   });
+
+  testWidgets('سجل المكالمات ٣٦٠', (t) async {
+    // ٣٦٠dp أضيق عرض مدعوم: الحالة اللي الوقت فيها كان بيختفي.
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontFamily: 'Cairo'),
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
+      home: CallHistoryScreen(repository: _Repo(_calls())),
+    ));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await expectLater(
+        find.byType(MaterialApp), matchesGoldenFile('shots/wa_calls_360.png'));
+  });
 }
