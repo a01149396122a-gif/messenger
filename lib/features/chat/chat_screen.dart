@@ -9762,7 +9762,7 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // 400 NoSuchKey ويفضل صامت.
     if (path == null || !message.isVoicePlayable) {
       return _expiredMedia(
-        'المرفق ده مش صوت — مفيش حاجة تتشغّل',
+        message.voiceFileMissing ? 'الملف مش موجود' : 'المرفق ده مش صوت — مفيش حاجة تتشغّل',
         Icons.volume_off_outlined,
       );
     }
