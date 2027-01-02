@@ -444,6 +444,10 @@ class CallView extends StatelessWidget {
                         CallWarningBar(
                           message: 'المكالمة ممكن تفشل على شبكات مقفولة',
                         ),
+                      // اتصال تم ومفيش صوت واصل: الشاشة كانت بتفضل تقول
+                      // «جارية» والطرفين ساكتين، ومحدش يعرف السبب.
+                      if (!ended && state.audioWarning.isNotEmpty)
+                        CallWarningBar(message: state.audioWarning),
                       // الخيارين مش مربوطين بنجاح الاتصال: بيظهروا في أي مرحلة
                       // فيها مكالمة لسه مفتوحة (بيرن/بيتوصل/جارية).
                       if (!ended && state.micError.isNotEmpty) ...<Widget>[

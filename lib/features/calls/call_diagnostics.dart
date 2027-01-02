@@ -37,6 +37,7 @@ class CallDiagnostics {
     this.iceError = '',
     this.localRelayCandidates = 0,
     this.remoteCandidates = 0,
+    this.remoteAudioSilent = false,
   });
 
   final String callId;
@@ -72,6 +73,10 @@ class CallDiagnostics {
   /// وعدد مرشحات الطرف التاني (صفر = الإشارات ما وصلتش).
   final int localRelayCandidates;
   final int remoteCandidates;
+
+  /// الاتصال تم بس مفيش صوت واصل من الطرف التاني (ولا بايت داخلي).
+  /// أعلى فرق عن «الاتصال فشل»: الشاشة كانت بتقول «جارية» والاتنين ساكتين.
+  final bool remoteAudioSilent;
 
   /// عدّى على السيرفر الوسيط فعلًا؟
   bool get usedRelay =>
@@ -117,6 +122,7 @@ class CallDiagnostics {
     String? iceError,
     int? localRelayCandidates,
     int? remoteCandidates,
+    bool? remoteAudioSilent,
   }) {
     return CallDiagnostics(
       callId: callId ?? this.callId,
@@ -142,6 +148,7 @@ class CallDiagnostics {
       iceError: iceError ?? this.iceError,
       localRelayCandidates: localRelayCandidates ?? this.localRelayCandidates,
       remoteCandidates: remoteCandidates ?? this.remoteCandidates,
+      remoteAudioSilent: remoteAudioSilent ?? this.remoteAudioSilent,
     );
   }
 
@@ -169,6 +176,7 @@ class CallDiagnostics {
         'ice_error': iceError,
         'relay_local': localRelayCandidates,
         'remote_cand': remoteCandidates,
+        'remote_audio_silent': remoteAudioSilent,
       };
 
   static CallNetworkKind? _kindFromName(Object? name) {
@@ -207,6 +215,7 @@ class CallDiagnostics {
       iceError: (map['ice_error'] as String?) ?? '',
       localRelayCandidates: (map['relay_local'] as num?)?.toInt() ?? 0,
       remoteCandidates: (map['remote_cand'] as num?)?.toInt() ?? 0,
+      remoteAudioSilent: map['remote_audio_silent'] == true,
     );
   }
 

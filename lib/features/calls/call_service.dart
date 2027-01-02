@@ -12,6 +12,7 @@ import 'call_models.dart';
 import 'call_network.dart';
 import 'call_ringer.dart';
 import 'call_repository.dart';
+import '../../core/timeouts.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/peer_name_cache.dart';
 import '../../data/session_expiry.dart';
@@ -44,6 +45,7 @@ class CallUiState {
     this.canRetry = false,
     this.micError = '',
     this.turnUnavailable = false,
+    this.audioWarning = '',
     this.quality = CallQuality.unknown,
     this.closeNow = false,
   });
@@ -83,6 +85,11 @@ class CallUiState {
   /// إن المكالمة ممكن تفشل على شبكات مقفولة. مش بنعرض أي رقم كوتة.
   final bool turnUnavailable;
 
+  /// الاتصال تم بس مفيش صوت واصل من الطرف التاني (ولا بايت واحد من
+  /// `inbound-rtp` بعد المهلة). بيتعرض كتحذير صريح في شاشة المكالمة بدل ما
+  /// المستخدم يفضل مستني من غير ما يعرف السبب.
+  final String audioWarning;
+
   /// جودة المكالمة من إحصاءات WebRTC (بتظهر كمؤشر صغير وقت المكالمة).
   final CallQuality quality;
 
@@ -115,6 +122,7 @@ class CallUiState {
     bool? turnUnavailable,
     CallQuality? quality,
     String? micError,
+    String? audioWarning,
     bool? closeNow,
   }) {
     return CallUiState(
@@ -132,6 +140,7 @@ class CallUiState {
       canRetry: canRetry ?? this.canRetry,
       micError: micError ?? this.micError,
       turnUnavailable: turnUnavailable ?? this.turnUnavailable,
+      audioWarning: audioWarning ?? this.audioWarning,
       quality: quality ?? this.quality,
       closeNow: closeNow ?? this.closeNow,
     );
@@ -473,25 +482,19 @@ class CallService {
   static final CallService instance = CallService._();
 
   /// قائمة الاحتياطي: بتستخدم لو نداء ice-servers فشل (شبكة/صلاحية/دالة
-  /// مش منشورة). نفس القيم اللي كانت في الكود قبل ما الدالة تتضبط.
+  /// مش منشورة).
   ///
-  /// STUN عام من جوجل + TURN مجاني من Metered (openrelay) كخيار ثانوي.
-  ///
-  /// الـ TURN المجاني ده بيشتغل من غير حساب بس حدوده مش مضمونة وبيانات
-  /// الدخول ثابتة للكل. لو المكالمات بقت بتفشل على شبكات مقفولة (شركات،
-  /// بعض شبكات المحمول) الحل حساب Metered أو TURN خاص.
+  /// STUN عام بس. قبل كده كان فيها TURN مجاني من Metered (openrelay) ببيانات
+  /// دخول ثابتة للكل، واتقاس في `tools/relay_probe/README.md` (٢١ ديسمبر
+  /// ٢٠٢٦) إنه **مابيرجّعش ولا مرشّح relay** أصلًا (timeout مرتين، على TCP
+  /// وعلى TLS). وجوده كان بيخلي التطبيق يفتكر إن عنده سيرفر وسيط، وبيخلي
+  /// بيانات الموبايل تبدأ relay إجباري، فالنتيجة مكالمة فاشلة من غير أي تحذير
+  /// للمستخدم. STUN لوحده أصدق: المكالمة بتحاول اتصال مباشر والمستخدم بيتقال
+  /// له إن الشبكة دي ممكن تمنعها.
   static const List<Map<String, dynamic>> iceServers = <Map<String, dynamic>>[
     <String, dynamic>{'urls': 'stun:stun.l.google.com:19302'},
     <String, dynamic>{'urls': 'stun:stun1.l.google.com:19302'},
-    <String, dynamic>{
-      'urls': <String>[
-        'turn:openrelay.metered.ca:80',
-        'turn:openrelay.metered.ca:443',
-        'turn:openrelay.metered.ca:443?transport=tcp',
-      ],
-      'username': 'openrelayproject',
-      'credential': 'openrelayproject',
-    },
+    <String, dynamic>{'urls': 'stun:stun.cloudflare.com:3478'},
   ];
 
   /// كوتة TURN المجانية: ٥٠٠ ميجا في الشهر. العدّاد بيتصفّر مع أول مكالمة
@@ -611,6 +614,17 @@ class CallService {
   RTCDTMFSender? _dtmf;
   MediaStream? _localStream;
   MediaStream? _remoteStream;
+
+  /// على الويب بس: البلجن مابيشغّلش صوت الطرف التاني لوحده — الصوت بيطلع من
+  /// عنصر `<audio>` جوه `RTCVideoRenderer`، والتطبيق مكانش بيعمل واحد خالص.
+  /// على الموبايل النظام بيشغّل الصوت بنفسه، فمانعملوش هناك.
+  RTCVideoRenderer? _webRemoteAudio;
+
+  /// حراسة الصوت الواصل: المؤقت اللي بيشوف بعد ما الاتصال يتم إذا كان فيه
+  /// بايتات داخلة فعلًا، وهل اتنفذت مرة واحدة في المكالمة دي.
+  Timer? _audioWatchdogTimer;
+  bool _audioWatchdogFired = false;
+  int _remoteAudioBytes = 0;
   RealtimeChannel? _chatChannel;
   RealtimeChannel? _userChannel;
 
@@ -2480,6 +2494,7 @@ class CallService {
       // إن الصوت وصل فعلًا (وبيتقفل مع المكالمة).
       if (event.streams.isNotEmpty) {
         _remoteStream = event.streams.first;
+        _attachRemoteAudio(_remoteStream!);
       }
     };
 
@@ -2732,6 +2747,7 @@ class CallService {
       var relay = false;
       final candidateTypes = <String, String>{};
       var bytes = 0;
+      var remoteAudio = 0;
       var rtt = 0.0;
       var loss = 0.0;
       var jitter = 0.0;
@@ -2749,6 +2765,13 @@ class CallService {
           if (sent is num) bytes += sent.toInt();
           if (received is num) bytes += received.toInt();
         } else if (report.type == 'inbound-rtp') {
+          // الصوت الواصل من الطرف التاني: ده اللي بيقول إذا كان حد بيسمع
+          // حد ولا المكالمة «جارية» على الفاضي.
+          final kind = values['kind'] ?? values['mediaType'];
+          if (kind == null || kind == 'audio') {
+            final inBytes = values['bytesReceived'];
+            if (inBytes is num) remoteAudio += inBytes.toInt();
+          }
           final lost = values['packetsLost'];
           final received = values['packetsReceived'];
           if (lost is num && received is num && (lost + received) > 0) {
@@ -2774,6 +2797,7 @@ class CallService {
         }
       }
       if (relay) _relayInPlay = true;
+      _remoteAudioBytes = remoteAudio;
       _diag = _diag.copyWith(
         candidatePairType: pairLocal.isNotEmpty
             ? pairLocal
@@ -2889,16 +2913,69 @@ class CallService {
     return out;
   }
 
+  /// على الويب: توصيل صوت الطرف التاني بعنصر تشغيل حقيقي.
+  ///
+  /// البلجن على الويب مابيشغّلش الصوت لوحده زي الموبايل: بيعمل عنصر `<audio>`
+  /// جوه `RTCVideoRenderer` بس، والتطبيق مكانش بيعمل ولا واحد. يعني المكالمة
+  /// كانت بتتصل والشاشة تقول «جارية» ومحدش بيسمع حاجة.
+  void _attachRemoteAudio(MediaStream stream) {
+    if (!kIsWeb) return;
+    try {
+      final renderer = _webRemoteAudio ?? RTCVideoRenderer();
+      _webRemoteAudio = renderer;
+      unawaited(() async {
+        try {
+          await renderer.initialize();
+          renderer.srcObject = stream;
+        } catch (error) {
+          debugPrint('[call] web remote audio: $error');
+        }
+      }());
+    } catch (error) {
+      debugPrint('[call] $error');
+    }
+  }
+
+  /// حراسة الصوت الواصل: المكالمة بتوصل والشاشة بتقول «جارية» ومفيش صوت.
+  ///
+  /// ده أكثر عيب بيربك المستخدم: مفيش خطأ يظهر، فمش عارف المشكلة عنده ولا
+  /// عندنا ولا في الشبكة. بعد [Timeouts.callAudioWatchdog] بنقرا إحصاءات
+  /// الاتصال، ولو مفيش ولا بايت صوت داخل بنقول له بصراحة.
+  void _startAudioWatchdog() {
+    _audioWatchdogTimer?.cancel();
+    _audioWatchdogTimer = null;
+    if (_audioWatchdogFired) return;
+    _audioWatchdogTimer = Timer(Timeouts.callAudioWatchdog, () {
+      _audioWatchdogTimer = null;
+      unawaited(() async {
+        if (_state.phase != CallPhase.active) return;
+        await _sampleUsage();
+        if (_remoteAudioBytes > 0) return;
+        if (_state.phase != CallPhase.active) return;
+        _audioWatchdogFired = true;
+        _diag = _diag.copyWith(remoteAudioSilent: true);
+        _setState(_state.copyWith(
+          audioWarning:
+              'مفيش صوت واصل من الطرف التاني — جرّب واي فاي أو اقفل المكالمة وافتحها',
+        ));
+      }());
+    });
+  }
+
   void _markActive() {
     if (_state.phase == CallPhase.active) return;
     _diag = _diag.copyWith(iceConnectedAt: DateTime.now());
     _setState(_state.copyWith(phase: CallPhase.active, note: ''));
     // المكالمة بقت متصلة: مفيش داعي نقرا الجدول كل ثانية.
     _startStatusPolling(statusPollInterval(CallPhase.active));
-    // الصوت بيرجع للمسار الافتراضي لما الاتصال يتم: لو المستخدم اختار
-    // السماعة وهو بيتوصل، بنعيد تطبيق اختياره بدل ما الصوت يرجع للأذن
-    // من غير ما هو يعرف.
-    if (_state.speakerOn) unawaited(_applySpeakerRoute(true));
+    // المسار الصوتي بيتطبّق في الاتجاهين: السماعة لو المستخدم اختارها،
+    // وسماعة الأذن غير كده. قبل كده «مقفول» مكانش بيطبّق حاجة أصلًا، فلو
+    // مسار الجهاز فاضل على السماعة من مكالمة قديمة أو من تطبيق تاني، المكالمة
+    // تطلع عالية من غير ما حد يطلبها — والمستخدم يحسبها عيب في الصوت.
+    if (supportsSpeakerToggle) {
+      unawaited(_applySpeakerRoute(_state.speakerOn));
+    }
+    _startAudioWatchdog();
     _startHeartbeat();
     unawaited(_sampleUsage());
     _usageTimer?.cancel();
@@ -3482,9 +3559,13 @@ class CallService {
     final pc = _pc;
     final local = _localStream;
     final remote = _remoteStream;
+    final webAudio = _webRemoteAudio;
+    _audioWatchdogTimer?.cancel();
+    _audioWatchdogTimer = null;
     _pc = null;
     _localStream = null;
     _remoteStream = null;
+    _webRemoteAudio = null;
     _remoteDescriptionSet = false;
     _pendingCandidates.clear();
     if (pc != null) {
@@ -3514,6 +3595,16 @@ class CallService {
       } catch (error) {
       debugPrint('[call] $error');
     }
+    }
+    // عنصر الصوت اللي على الويب بيتشال مع المكالمة، وإلا الصوت يفضل شغال
+    // على عنصر من غير مالك بعد ما الشاشة تقفل.
+    if (webAudio != null) {
+      try {
+        webAudio.srcObject = null;
+        await webAudio.dispose();
+      } catch (error) {
+        debugPrint('[call] $error');
+      }
     }
     // جلسة الصوت ترجع لوضعها الطبيعي. من غير كده مسار الصوت بيفضل في وضع
     // المكالمة (communication) بعد ما الشاشة تقفل، والمايك يبان شغال
@@ -3575,6 +3666,8 @@ class CallService {
     _usageTimer = null;
     _mediaChoiceTimer?.cancel();
     _mediaChoiceTimer = null;
+    _audioWatchdogTimer?.cancel();
+    _audioWatchdogTimer = null;
   }
 
   /// مؤقتات الاستماع للمكالمات الجاية: بتتقفل مع `stopListening` بس، مش مع
@@ -3596,6 +3689,8 @@ class CallService {
     _usingTurn = false;
     _localCandidates.clear();
     _relayInPlay = false;
+    _audioWatchdogFired = false;
+    _remoteAudioBytes = 0;
     _diag = const CallDiagnostics();
     _iceRetries = 0;
     _localRelayCandidates = 0;

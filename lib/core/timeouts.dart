@@ -33,6 +33,11 @@ abstract final class Timeouts {
   /// نافذة منع تكرار نفس الحدث.
   static const Duration eventDedupe = Duration(seconds: 1);
 
+  /// بعد ما مكالمة صوتية تتصل: استنى قد إيه قبل ما نحكم إن مفيش صوت واصل
+  /// من الطرف التاني. أطول من أي إقلاع طبيعي للصوت، وأقصر من إن المستخدم
+  /// يفضل قاعد مستني من غير ما يعرف السبب.
+  static const Duration callAudioWatchdog = Duration(seconds: 10);
+
   /// استنى قد إيه قبل تثبيت حالة إيقاف التسجيل.
   static const Duration pauseSettle = Duration(seconds: 1);
 
