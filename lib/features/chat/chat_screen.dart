@@ -6156,6 +6156,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
 
   Future<void> _downloadManual(ChatMessage message) async {
     final String? path = message.attachmentPath;
+    // تشخيص (بيتشال بعد ما يتأكد): هل الضغطة وصلت للـhandler أصلًا؟
+    debugPrint('[media] retry tap id=${message.id} path=${path ?? '-'} '
+        'manual=${_manualMedia[message.id]?.progress != null} web=$kIsWeb');
     if (path == null || path.isEmpty) {
       setState(() => _manualMedia[message.id] = const _ManualMediaState(
             failure: VideoFailureReason.broken,
