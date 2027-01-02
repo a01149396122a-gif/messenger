@@ -900,6 +900,61 @@ class SupabaseChatRepository implements ChatRepository, BatchReceiptsRepository 
     return rows.map(ChatSummary.fromMap).toList();
   }
 
+  /// آخر seq **وصل** لجهاز كل عضو — من `chat_members` مباشرة.
+  ///
+  /// ليه: `chat_list` مش بيعرض `last_delivered_seq`، فعلامة ✓✓ الرمادية
+  /// (اتوصلت ومحدش قراها لسه) كانت مستحيلة على صف القايمة. بدل ما نغيّر
+  /// الـview على قاعدة المستخدم الحية، بنقرا الجدول نفسه: سياسة
+  /// `chat_members_select_member` (`000a_schema.sql`) بتسمح للعضو يقرا
+  /// **كل** صفوف شاتاته، مش صفه بس.
+  ///
+  /// النداء بيتبعت للشاتات اللي آخر رسالة فيها منّي بس (غير كده مفيش علامة
+  /// أصلًا)، وأي فشل — شبكة، صلاحية، عمود مش موجود — بيرجّع القايمة زي ما
+  /// هي، فالعلامة تفضل ✓ عادية ومفيش رسالة خطأ للمستخدم.
+  @override
+  Future<List<ChatSummary>> fillDeliveredSeqs(List<ChatSummary> chats) async {
+    final String? me = _db.auth.currentUser?.id;
+    if (me == null || chats.isEmpty) return chats;
+    final List<String> ids = <String>[
+      for (final ChatSummary chat in chats)
+        if (chat.lastSenderId == me) chat.id,
+    ];
+    if (ids.isEmpty) return chats;
+    try {
+      final List<dynamic> rows = await _db
+          .from('chat_members')
+          .select('chat_id,user_id,last_delivered_seq')
+          .inFilter('chat_id', ids);
+      final Map<String, Map<String, int>> delivered = <String, Map<String, int>>{};
+      for (final dynamic row in rows) {
+        if (row is! Map) continue;
+        final Object? chatId = row['chat_id'];
+        final Object? userId = row['user_id'];
+        final Object? seq = row['last_delivered_seq'];
+        if (chatId is! String || userId is! String || seq is! num) continue;
+        (delivered[chatId] ??= <String, int>{})[userId] = seq.toInt();
+      }
+      if (delivered.isEmpty) return chats;
+      return <ChatSummary>[
+        for (final ChatSummary chat in chats)
+          delivered.containsKey(chat.id)
+              ? chat.copyWith(
+                  members: <ChatMemberInfo>[
+                    for (final ChatMemberInfo m in chat.members)
+                      ChatMemberInfo.fromMap(<String, dynamic>{
+                        ...m.toMap(),
+                        'last_delivered_seq': delivered[chat.id]![m.userId] ??
+                            m.lastDeliveredSeq,
+                      }),
+                  ],
+                )
+              : chat,
+      ];
+    } catch (_) {
+      return chats;
+    }
+  }
+
   /// بيسجّل آخر صف في صفحة انتهت عند [end] عشان الصفحة اللي بعدها تكمّل
   /// منه بالـkeyset.
   void _rememberChatPage(

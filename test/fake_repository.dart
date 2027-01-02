@@ -123,6 +123,13 @@ class FakeRepository implements ChatRepository {
   Object? loadChatsError;
 
   @override
+  /// حالة «اتوصلت» مش موجودة في الفيك: بيرجّع الصفوف زي ما هي (العلامة
+  /// تفضل ✓). تستات الرمادي بتحقن القيمة في `ChatSummary` مباشرة.
+  @override
+  Future<List<ChatSummary>> fillDeliveredSeqs(List<ChatSummary> chats) async =>
+      chats;
+
+  @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     calls.add('loadChats:$offset');
     final Object? err = loadChatsError;

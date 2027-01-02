@@ -1925,6 +1925,23 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// بيجيب حالة «اتوصلت» لصفوف القايمة بعد أول رسم ويدمجها.
+  ///
+  /// أي فشل أو تحميل جديد في النص → بنسيب القايمة اللي على الشاشة زي ما
+  /// هي. العلامة تفضل ✓ عادية، مفيش رسالة خطأ.
+  Future<void> _applyDeliveredSeqs(int generation) async {
+    final List<ChatSummary>? current = _chats;
+    if (current == null || current.isEmpty) return;
+    final List<ChatSummary> filled =
+        await widget.repository.fillDeliveredSeqs(current);
+    if (!mounted || generation != _fullLoadGeneration) return;
+    if (identical(filled, current)) return;
+    setState(() {
+      _chats = filled;
+      _sortChats(filled);
+    });
+  }
+
   Future<void> _load({bool silent = false}) async {
     // نداء صامت والتحميل لسه شغال = نفس الاستعلام مرتين على السيرفر.
     // بنستنى الشغال بدل ما نبلع الطلب: إعادة الاتصال بتوصل في نص تحميل
@@ -2039,7 +2056,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
       // بعد ما القايمة ترسم: سؤال «الرسائل المحفوظة» مش داخل في أول رسم.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_ensureSavedChat(chats));
+        if (!mounted) return;
+        unawaited(_ensureSavedChat(chats));
+        // علامة ✓✓ الرمادية بعد أول فريم: القيمة مش في اللقطة، والنداء
+        // قبل الرسم كان بيضيف رحلة شبكة على مسار الإقلاع.
+        unawaited(_applyDeliveredSeqs(generation));
       });
       unawaited(_loadDrafts());
       unawaited(_syncLocalPreviews(chats));
