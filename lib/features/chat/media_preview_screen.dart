@@ -221,7 +221,12 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       // المنشور، وكل التلميحات اللي شغالة سطر واحد.
                       // بنرسمه إحنا فوق الحقل: نفس الشكل على الموبايل
                       // والويب، ومش معتمد على تخطيط الـdecorator.
+                      // passthrough: الولاد بياخدوا نفس قيود الـStack (عرض
+                      // الحقل كامل). بالوضع الافتراضي (loose) الـStack كان
+                      // بياخد عرض الـTextField الجوهري، فالتلميح اتقيس
+                      // ٨٢.٩px على شاشة ٤١٢ — أي مقصوص.
                       child: Stack(
+                        fit: StackFit.passthrough,
                         children: <Widget>[
                           TextField(
                         controller: _caption,
