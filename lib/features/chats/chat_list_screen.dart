@@ -1909,6 +1909,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// اللي فاتح التطبيق مستني محادثاته مش مستني حركة.
   bool _primedFromCacheOnce = false;
 
+  /// تشخيص مؤقت: الصفوف الحالية جاية من الكاش ولا من الشبكة؟
+  bool _rowsFromCache = false;
+
   Future<void> _primeFromCache() async {
     try {
       final cached = await ChatListCache.instance.load(widget.me.id);
@@ -1916,6 +1919,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _primedFromCacheOnce = true;
       setState(() {
         _chats = cached;
+        _rowsFromCache = true;
         _sortChats(cached);
         _loading = false;
       });
@@ -2041,6 +2045,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _dropStaleManualUnread(chats);
       setState(() {
         _chats = chats;
+        _rowsFromCache = false;
         _flags = flags;
         // `boot_snapshot` بيرجّع عدد محدود من المحادثات (مش كل الحساب)،
         // فالحكم إن «مفيش صفحات تانية» مايتاخدش منه: كان بيقفل الترقيم
@@ -2167,6 +2172,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         list.add(created);
         _sortChats(list);
         _chats = list;
+        _rowsFromCache = false;
       });
       unawaited(ChatListCache.instance.save(widget.me.id, list));
     } catch (_) {
@@ -2195,6 +2201,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           byId[row.id] = row;
         }
         _chats = byId.values.toList();
+        _rowsFromCache = false;
         // صفحة فاضية أو أقل من صفحة = خلصنا. وصفحة كلها صفوف معروفة
         // (الـoffset زحزح) = مفيش جديد، وبنقفل الترقيم بدل ما نلف على نفس
         // الصفحة للأبد.
@@ -3759,7 +3766,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       debugPrint('[tick] id=${chat.id} lastSender=${chat.lastSenderId} '
           'me=${widget.me.id} seq=${chat.seq} '
           'read=${other?.lastReadSeq} delivered=${other?.lastDeliveredSeq} '
-          'members=${chat.members.length} tick=$tick');
+          'members=${chat.members.length} fromCache=$_rowsFromCache tick=$tick');
     }
     final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
