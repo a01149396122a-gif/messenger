@@ -11582,6 +11582,8 @@ class _ChatScreenState extends _ChatBubbleCoreBase
     // آخر رسالة قدام المستخدم: أول فتح، وأي رسالة جديدة وهو تحت.
     // (الشرح في `_keepNewestVisible`.)
     _keepNewestVisible(reversed);
+    // موضع الفتح: الفاصل عند الأعلى لو الجديد أكبر من شاشة، وإلا القاع.
+    _positionOnOpenOnce(reversed);
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return KeyboardShortcutScope(
@@ -11832,7 +11834,10 @@ class _ChatScreenState extends _ChatBubbleCoreBase
                                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                                               // مقروءة، يعني فوق أول رسالة جديدة.
                                               if (showUnreadDivider)
-                                                _unreadDivider(),
+                                                KeyedSubtree(
+                                                  key: _unreadDividerKey,
+                                                  child: _unreadDivider(),
+                                                ),
                                             ],
                                           ),
                                         );

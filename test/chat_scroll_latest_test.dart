@@ -89,6 +89,8 @@ Future<FakeRepository> _open(
     messages: <String, List<ChatMessage>>{'chat-1': messages},
   );
   repo.watchController = live;
+  // البث الحقيقي بيبعت أول صفحة على نفس الستريم، فالتست بيعمل زيه.
+
   tester.view.physicalSize = const Size(412, 915);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -100,6 +102,9 @@ Future<FakeRepository> _open(
       initialMessageId: initialMessageId,
     )),
   );
+  if (live != null) {
+    live.add(messages);
+  }
   await _settle(tester);
   await tester.pump(const Duration(seconds: 6));
   await _settle(tester);

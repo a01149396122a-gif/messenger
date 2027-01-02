@@ -139,6 +139,10 @@ abstract class _ChatBootBase extends State<ChatScreen>
   int _pinnedNewestSeq = 0;
   /// فيه قفزة للقاع مستنية آخر الفريم (مرة واحدة مهما زادت الصفوف).
   bool _pinJumpScheduled = false;
+  /// موضع الفتح اتحسب خلاص (فاصل «رسايل جديدة» أو القاع).
+  bool _openedPositioned = false;
+  /// مفتاح فاصل «رسايل جديدة» — منه بنقيس مكانه عشان نحطه عند أعلى الشاشة.
+  final GlobalKey _unreadDividerKey = GlobalKey();
   StreamSubscription<bool>? _networkSub;
   /// آخر حالة شبكة معروفة من المتصفح (navigator.onLine).
   // الشبكة بتتغير من برّه الشاشة، فالإشارة في ValueNotifier عشان
@@ -1150,6 +1154,9 @@ mixin _ChatBoot on _ChatBootBase {
     // في `_jumpToSeq`، فما نزاحمهاش.
     final bool firstFill = previousNewest == 0 && newest > 0;
     if (firstFill && widget.initialMessageId != null) return;
+    // أول فتح وعندي رسايل غير مقروءة: الموضع ملك فاصل «رسايل جديدة»
+    // (`_positionOnOpenOnce`)، مش القاع.
+    if (firstFill && _firstUnreadSeq != null) return;
     if (firstFill || _atBottom) {
       _schedulePinToNewest();
       return;
@@ -1184,5 +1191,63 @@ mixin _ChatBoot on _ChatBootBase {
       }
       if (_missedWhileAway != 0) setState(() => _missedWhileAway = 0);
     });
+  }
+
+  /// موضع الفتح: فاصل «رسايل جديدة» عند أعلى الشاشة (زي واتساب)، **إلا**
+  /// لو اللي تحت الفاصل كله بيدخل الشاشة — ساعتها القاع، عشان الرسالة
+  /// الجديدة تبان.
+  ///
+  /// العيب اللي الفحص لقاه: الشات كان بيفتح والفاصل هو اللي بيحدد المكان،
+  /// والرسايل الجديدة تطلع برّه الشاشة — ٣/٣ على الباندل المنشور. القاعدة
+  /// اللي بتفرّق الحالتين: مسافة المحتوى الجديد (من القاع للفاصل) مقابل
+  /// ارتفاع الشاشة.
+  void _positionOnOpenOnce(List<ChatMessage> rows) {
+    if (_openedPositioned) return;
+    final int? firstUnread = _firstUnreadSeq;
+    final bool hasUnread = firstUnread != null &&
+        rows.any((ChatMessage m) => m.seq >= firstUnread);
+    // الشات مفتوح على رسالة معيّنة (بحث/رد): الموضع ملك `_jumpToSeq`.
+    if (!hasUnread || widget.initialMessageId != null || rows.isEmpty) {
+      _openedPositioned = true;
+      return;
+    }
+    _openedPositioned = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final ScrollPosition position = _scroll.positions.last;
+      // المحتوى كله بيدخل الشاشة: مفيش حاجة تتظبط.
+      if (position.maxScrollExtent <= 0) return;
+      // قفزة تقديرية عشان صف الفاصل يدخل نطاق البناء.
+      _approximateJump(firstUnread);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        final ScrollPosition pos = _scroll.positions.last;
+        if (pos.pixels <= pos.viewportDimension) {
+          // الجديد كله بيدخل شاشة واحدة: القاع هو اللي المستخدم متوقعه.
+          pos.jumpTo(pos.minScrollExtent);
+          return;
+        }
+        _alignDividerToTop();
+      });
+    });
+  }
+
+  /// الفاصل عند أعلى الشاشة بالظبط، فالرسايل الجديدة تبان تحته.
+  void _alignDividerToTop() {
+    final RenderObject? divider =
+        _unreadDividerKey.currentContext?.findRenderObject();
+    final RenderObject? viewportObject =
+        _scroll.position.context.storageContext.findRenderObject();
+    if (divider is! RenderBox || viewportObject is! RenderBox) return;
+    if (!divider.attached || !viewportObject.attached) return;
+    final double delta = divider.localToGlobal(Offset.zero).dy -
+        viewportObject.localToGlobal(Offset.zero).dy;
+    if (delta.abs() < 0.5) return;
+    final ScrollPosition pos = _scroll.positions.last;
+    // القايمة معكوسة: زيادة الـoffset بتقرّب الأقدم، يعني بترفع المحتوى
+    // لفوق — فالفاصل اللي تحت الحرف بيتظبط بزيادة مسافته.
+    pos.jumpTo(
+      (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+    );
   }
 }
