@@ -514,6 +514,17 @@ mixin _ChatBoot on _ChatBootBase {
 
   void _startDeferredWork() {
     _deferredStarted = true;
+    // الشغل المؤجّل (مثبتة/نجوم/أعلام/ردود/استطلاعات + اشتراكاتها) كان
+    // بيطلع كله في نفس فريم أول رسم: ~٧ نداءات و٤ اشتراكات بتزاحم استعلام
+    // الرسايل على الاتصالات وعلى المين ثريد. تأخير ٢٥٠ مللي بعد أول فريم
+    // بيسيب الأولوية للرسايل، ومفيش حاجة من دول ظاهرة للمستخدم قبل كده.
+    Timer(Dwell.deferredWork, () {
+      if (!mounted) return;
+      _startDeferredWorkNow();
+    });
+  }
+
+  void _startDeferredWorkNow() {
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
     _disappearingSub =

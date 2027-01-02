@@ -2380,6 +2380,10 @@ abstract final class Dwell {
 
   /// مدة ظهور رسالة خطأ إجراء.
   static const Duration error = Duration(seconds: 6);
+
+  /// تأخير الشغل المؤجّل بعد أول فريم في شاشة المحادثة (المثبتة والنجوم
+  /// والأعلام والاشتراكات) عشان ما يزاحمش استعلام الرسايل.
+  static const Duration deferredWork = Duration(milliseconds: 250);
 }
 
 /// مقاسات نص بتتكتب جوه `TextStyle` مبني يدويًا (مش من `AppTypography`).
