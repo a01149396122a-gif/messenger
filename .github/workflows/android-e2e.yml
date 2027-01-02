@@ -221,7 +221,7 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           adb start-server
-          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1024 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
           timeout 240 adb wait-for-device || { echo NO_DEVICE; tail -40 /tmp/emulator.log; exit 1; }
           for i in $(seq 1 150); do b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
@@ -238,7 +238,7 @@ jobs:
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
-          nohup "$SDK/emulator/emulator" -avd e2e2 -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/emulator2.log 2>&1 &
+          nohup "$SDK/emulator/emulator" -avd e2e2 -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1024 -camera-back none -camera-front none > /tmp/emulator2.log 2>&1 &
           timeout 300 adb -s emulator-5556 wait-for-device || { echo NO_DEVICE2; tail -40 /tmp/emulator2.log; exit 1; }
           for i in $(seq 1 150); do b=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "device2 booted after $((i*5))s"; break; fi; sleep 5; done
           adb devices
