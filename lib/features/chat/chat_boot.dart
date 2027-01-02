@@ -301,6 +301,8 @@ void _handleRemoved();
 void _initVoiceRecorder();
 // ignore: unused_element_parameter
 Future<void> _jumpToSeq({int? seq, String? messageId});
+  /// تقريب مكان رسالة مش مبنية (الجسم في `_ChatScreenState`).
+  void _approximateJump(int seq);
 bool _keepCached(ChatMessage? m, DateTime now);
 Future<void> _loadBlocked();
 Future<void> _loadFlags();
