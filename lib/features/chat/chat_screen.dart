@@ -1235,7 +1235,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
       _holdDayPill();
     }
     // رسايل قديمة بقت على الشاشة: ردود فعلها بتتسأل دلوقتي (مرة واحدة لكل
-    // رسالة) — بدل ما نسأل عن تاريخ المحادثة كله وقت الفتح.
+    // رسالة) — بدل ما نسأل عن تاريخ المحادثة كله وقت الفتح. النافذة بتنزل
+    // ٣٠ رسالة بس في المرة، والطلب بيتجمّع مع أي إشارة تانية.
+    _growReactionWindow();
     _loadReactionsSoon();
   }
 
@@ -2677,15 +2679,41 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// ([_onScroll]) — نفس الميزة، بلا الفاتورة.
   static const int _reactionLoadWindow = 30;
 
-  /// الرسايل اللي بنسأل عن ردود فعلها دلوقتي (آخر [_reactionLoadWindow]).
+  /// أرضية نافذة ردود الفعل: أقل seq بنسأل عنه.
+  ///
+  /// النافذة بتتثبّت أول مرة وبتنزل لتحت **بس** لما المستخدم يطلع فوق.
+  /// من غير التثبيت ده، كل صفحة رسايل قديمة بتتحمّل كانت بتزحزح «آخر ٣٠»
+  /// وتفتح طلب ردود فعل جديد — قياس ٢ يناير: ٥ نداءات في فتحة واحدة
+  /// بدل واحد.
+  int _reactionWindowFloor = 0;
+
+  /// الرسايل اللي بنسأل عن ردود فعلها دلوقتي: من الأرضية لآخر الشات.
   List<String> _reactionTargets() {
     final List<ChatMessage> visible = _visible();
-    final int from = visible.length > _reactionLoadWindow
-        ? visible.length - _reactionLoadWindow
-        : 0;
+    if (visible.isEmpty) return const <String>[];
+    if (_reactionWindowFloor == 0) {
+      final int from = visible.length > _reactionLoadWindow
+          ? visible.length - _reactionLoadWindow
+          : 0;
+      _reactionWindowFloor = visible[from].seq;
+    }
     return <String>[
-      for (final ChatMessage m in visible.skip(from)) m.id,
+      for (final ChatMessage m in visible)
+        if (m.seq >= _reactionWindowFloor) m.id,
     ];
+  }
+
+  /// المستخدم طلع فوق: النافذة بتنزل ٣٠ رسالة كمان.
+  void _growReactionWindow() {
+    if (_reactionWindowFloor == 0) return;
+    final List<ChatMessage> older = <ChatMessage>[
+      for (final ChatMessage m in _visible())
+        if (m.seq < _reactionWindowFloor) m,
+    ];
+    if (older.isEmpty) return;
+    final int from =
+        older.length > _reactionLoadWindow ? older.length - _reactionLoadWindow : 0;
+    _reactionWindowFloor = older[from].seq;
   }
 
   @override
