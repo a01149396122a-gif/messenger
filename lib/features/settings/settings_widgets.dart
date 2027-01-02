@@ -811,31 +811,25 @@ Future<void> showScopeSheet({
                 ],
               ),
             ),
+            // نفس مكوّن الراديو بتاع باقي الإعدادات (SettingsRadioTile):
+            // العلامة في `leading` جنب الليبل. قبل كده كانت `trailing`، وفي
+            // RTL دي أقصى الشمال — يعني علامة الصح بتطلع بعيدة عن الخيار
+            // المحدد بمئات البكسلات على الشاشات العريضة.
             for (final option in options)
-              Semantics(
-                selected: option == current,
-                inMutuallyExclusiveGroup: true,
-                child: ListTile(
-                  onTap: () async {
-                    // الحفظ الأول وبعدين نقفل الشيت: القفل قبل النداء كان
-                    // بيخلي فشل الحفظ يبان في الشاشة اللي ورا الشيت،
-                    // والمستخدم مش شايف إن اختياره محصلش.
-                    await onPicked(option);
-                    if (sheetContext.mounted) {
-                      Navigator.of(sheetContext).pop();
-                    }
-                  },
-                  title:
-                      Text(labelOf(option), style: sheetContext.texts.bodyLarge),
-                  subtitle: Text(
-                    descriptionOf(option),
-                    style: sheetContext.texts.bodySmall,
-                  ),
-                  trailing: option == current
-                      ? Icon(Icons.check,
-                          size: 20, color: sheetContext.colors.primary)
-                      : null,
-                ),
+              SettingsRadioTile<Object>(
+                value: option,
+                groupValue: current,
+                title: labelOf(option),
+                subtitle: descriptionOf(option),
+                onSelected: (Object picked) async {
+                  // الحفظ الأول وبعدين نقفل الشيت: القفل قبل النداء كان
+                  // بيخلي فشل الحفظ يبان في الشاشة اللي ورا الشيت،
+                  // والمستخدم مش شايف إن اختياره محصلش.
+                  await onPicked(picked);
+                  if (sheetContext.mounted) {
+                    Navigator.of(sheetContext).pop();
+                  }
+                },
               ),
             // «تم» صريح: الشيت كان بيتقفل بالاختيار بس، واللي عايز يخرج من
             // غير ما يغيّر حاجة كان بيدوّر على زرار ومش بيجيبه.
