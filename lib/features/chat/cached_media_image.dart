@@ -388,9 +388,6 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     bool manual = false,
   }) async {
     CachedMediaImage.debugLoads++;
-    debugPrint('[media] load start path=${widget.path} '
-        'gone=${_gone.contains(_webKey(widget.path, widget.bucket))} '
-        'cachedUrl=${_webUrls.containsKey(_webKey(widget.path, widget.bucket))}');
     final path = widget.path;
     final bucket = widget.bucket;
     // مسار معروف إنه مش موجود: بلاسهولدر من غير أي طلب شبكة.
