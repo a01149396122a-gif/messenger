@@ -10,5 +10,8 @@ class WebFileIntake {
 
   Stream<PickedMedia> get files => const Stream<PickedMedia>.empty();
 
+  /// غير-ويب: مفيش رفض من المتصفح.
+  Stream<String> get rejections => const Stream<String>.empty();
+
   void start() {}
 }

@@ -287,6 +287,7 @@ abstract class _ChatBootBase extends State<ChatScreen>
   Timer? _voiceTick;
   /// الويب: لصق صورة أو سحب ملف على المحادثة.
   StreamSubscription<PickedMedia>? _webFiles;
+  StreamSubscription<String>? _webRejections;
 
   // ── إعلانات الدوال اللي كود الإقلاع بيناديها (الأجساد في _ChatScreenState) ──
 void _applyCeilings({int? delivered, int? read});
@@ -433,6 +434,12 @@ mixin _ChatBoot on _ChatBootBase {
       _webFiles = intake.files.listen(
         (PickedMedia media) => unawaited(_stageIncomingShare(media)),
       );
+      // الملفات المرفوضة قبل الرفع (مبتورة أو توقيعها مش نوعها): توست
+      // بالسبب. الرفض الصامت كان بيخلي المستخدم يدوس تاني وتالت ومش عارف
+      // إيه اللي حصل.
+      _webRejections = intake.rejections.listen((String message) {
+        if (mounted) _toast(message);
+      });
       intake.start();
     }
     // المحفوظات قبل التحميل: الكاش والمخزن بيشيلوا اللي عدّى وقته، ولو
@@ -726,6 +733,7 @@ mixin _ChatBoot on _ChatBootBase {
     _outboxRetryGeneration++;
     unawaited(_networkSub?.cancel());
     unawaited(_webFiles?.cancel());
+    unawaited(_webRejections?.cancel());
     unawaited(_reconnectSub?.cancel());
     _tickTimer?.cancel();
     _typingSweep?.cancel();
