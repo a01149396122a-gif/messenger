@@ -7607,6 +7607,25 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// على كل رسالة — نفس اللي واتساب بيعمله لما تعلّم على كذا صورة.
   Future<void> _sendPickedBatch(List<PickedMedia> items) async {
     if (items.isEmpty) return;
+    // **الملف اللي فوق السقف كان بيختفي بصمت:** لا فقاعة، لا رسالة، لا خطأ.
+    // (١٥٫٩ ميجا في الفحص — اتبعت مرتين ومحدش شاف حاجة.) بنفلتره هنا قبل
+    // أي مسار وبنتكلم مرة واحدة بعدد الملفات وأكبر سقف مسموح.
+    final List<PickedMedia> over = items
+        .where((PickedMedia m) =>
+            m.size >
+            MediaService.limitFor(mime: m.mime, isVideo: m.isVideo))
+        .toList();
+    if (over.isNotEmpty) {
+      final int limitMb =
+          (MediaService.limitFor(mime: over.first.mime, isVideo: over.first.isVideo) /
+                  (1024 * 1024))
+              .floor();
+      _toast(over.length == 1
+          ? 'الملف أكبر من الحد ($limitMb ميجا) — مش هينفع يتبعت. اختار ملف أصغر.'
+          : '${Ar.number(over.length)} ملفات أكبر من الحد ($limitMb ميجا) — اتخطّوا.');
+      items = items.where((PickedMedia m) => !over.contains(m)).toList();
+      if (items.isEmpty) return;
+    }
     if (items.length == 1) {
       final PickedMedia one = items.single;
       if (one.isImage) {
