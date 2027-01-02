@@ -823,6 +823,9 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   bool _reactionsQueued = false;
   bool _reactionsQueuedFull = false;
 
+  @override
+  void _markReactionsLoaded(String id) => _reactionsLoaded.add(id);
+
   /// استطلاعات الرسايل المعروضة: message_id → استطلاع (patch_172).
   @override
   Map<String, Poll> _polls = <String, Poll>{};

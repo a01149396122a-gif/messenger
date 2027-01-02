@@ -83,4 +83,31 @@ void main() {
     expect(repo.reactionIdSets.length, lessThanOrEqualTo(2),
         reason: 'الردود اتطلبت ${repo.reactionIdSets.length} مرة في فتح واحد');
   });
+
+  testWidgets('الرسالة اللي بعتها مالهاش طلب ردود فعل', (tester) async {
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[_m(1)],
+      },
+    );
+    await tester.pumpWidget(_app(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    final int before = repo.reactionIdSets.length;
+    expect(before, greaterThan(0), reason: 'الفتح نفسه ما طلبش ردود فعل');
+
+    await tester.enterText(find.byType(TextField).first, 'جديدة');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls.where((String c) => c.startsWith('sendMessage:')).length, 1,
+        reason: 'الإرسال نفسه ما اتنفذش');
+    expect(repo.reactionIdSets.length, before,
+        reason: 'رسالة جديدة مالهاش ردود فعل، فمفيش طلب يتعمل عنها');
+    expect(tester.takeException(), isNull);
+  });
 }

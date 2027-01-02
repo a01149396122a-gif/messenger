@@ -102,6 +102,11 @@ mixin _ChatSendPipeline on State<ChatScreen> {
   Map<String, dynamic>? _replyMetadata(String? replyTo);
   ChatMessage? get _replyingTo;
   set _replyingTo(ChatMessage? value);
+  /// رسالة لسه اتبعتت مني: مفيش ردود فعل عليها، فمش بنسأل عنها.
+  ///
+  /// من غيرها كل رسالة بتتبعت كانت بتفتح طلب `message_reactions` (شغل ما
+  /// بعد الإرسال + صدى البث) والرد بيرجع فاضي دايمًا.
+  void _markReactionsLoaded(String id);
   void _schedulePostSendHousekeeping({
     bool includeRead = true,
     bool includeReactions = true,
@@ -306,6 +311,8 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
         _bySeq[sent.seq] = sent;
       });
+      // رسالة جديدة مالهاش ردود فعل: بنعلّمها مقروءة الطلب من غير نداء.
+      _markReactionsLoaded(sent.id);
       // `sent` مش nullable هنا (لو كان null كنا رجعنا فوق)، فمفيش شرط.
       unawaited(PerfLog.record(
         'send_ack',
@@ -877,6 +884,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         _replyingTo = null;
       });
       if (sent != null) {
+        _markReactionsLoaded(sent.id);
         _schedulePostSendHousekeeping(
           includeRead: false,
           includeReactions: false,
@@ -1040,6 +1048,7 @@ mixin _ChatSendPipeline on State<ChatScreen> {
         _replyingTo = null;
       });
       if (sent != null) {
+        _markReactionsLoaded(sent.id);
         _schedulePostSendHousekeeping(
           includeRead: false,
           includeReactions: false,
