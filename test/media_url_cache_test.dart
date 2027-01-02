@@ -281,9 +281,16 @@ void main() {
         expiresAt: _start.add(const Duration(minutes: 15)),
         now: _start,
       );
+      // الهامش مقصود: اللينك بيتساب قبل ما يموت (٩٠٪ من عمره أو العمر ناقص
+      // دقيقة، الأقل). عمر ١٥ دقيقة → آخر استخدام عند ١٣.٥ دقيقة، مش ١٤.
+      expect(
+        cache.lookup('a', now: _start.add(const Duration(minutes: 13))),
+        isNotNull,
+      );
       expect(
         cache.lookup('a', now: _start.add(const Duration(minutes: 14))),
-        isNotNull,
+        isNull,
+        reason: 'جوّه الهامش — اللينك مايتسلمش وهو قرب يموت',
       );
       expect(
         cache.lookup('a', now: _start.add(const Duration(minutes: 15))),
