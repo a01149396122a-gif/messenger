@@ -1204,6 +1204,8 @@ mixin _ChatBoot on _ChatBootBase {
   /// اللي بتفرّق الحالتين: مسافة المحتوى الجديد (من القاع للفاصل) مقابل
   /// ارتفاع الشاشة.
   void _positionOnOpenOnce(List<ChatMessage> rows) {
+    debugPrint('[openpos] rows=${rows.length} firstUnread=$_firstUnreadSeq '
+        'done=$_openedPositioned initial=${widget.initialMessageId}');  // TEMP
     if (_openedPositioned) return;
     final int? firstUnread = _firstUnreadSeq;
     final bool hasUnread = firstUnread != null &&
@@ -1231,6 +1233,9 @@ mixin _ChatBoot on _ChatBootBase {
     final ScrollPosition position = _scroll.positions.last;
     // المحتوى كله بيدخل الشاشة: مفيش حاجة تتظبط.
     if (position.maxScrollExtent <= 0) return;
+    debugPrint('[openpos] attempt=$attempt px=${position.pixels} '
+        'max=${position.maxScrollExtent} vp=${position.viewportDimension} '
+        'divider=${_unreadDividerKey.currentContext != null}');  // TEMP
     if (attempt == 0 || _unreadDividerKey.currentContext == null) {
       // قفزة تقديرية عشان صف الفاصل يدخل نطاق البناء.
       _approximateJump(firstUnread);
