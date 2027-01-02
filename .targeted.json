@@ -1,1 +1,1 @@
-{"ref": "HEAD", "note": "composer test brace", "files": "test/status_composer_test.dart"}
+{"ref": "8605751bd5ad3ab335c3337c920d980d28299267", "note": "pinch + voice v2", "files": "test/media_viewer_pinch_test.dart test/media_viewer_test.dart test/media_drag_dismiss_test.dart test/voice_record_controller_test.dart"}
