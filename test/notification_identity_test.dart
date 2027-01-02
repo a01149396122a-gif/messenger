@@ -1,5 +1,5 @@
 import 'package:messenger/data/notifications/notification_identity.dart';
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// قواعد عنوان الإشعار ومنع إشعار رسايل المستخدم نفسه.
 ///
