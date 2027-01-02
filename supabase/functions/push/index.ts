@@ -17,6 +17,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildPushTitle } from "../_shared/notification_title.ts";
+import { pushRecipients } from "../_shared/push_recipients.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -457,15 +458,12 @@ Deno.serve(async (req) => {
     .eq("chat_id", message.chat_id)
     .neq("user_id", message.sender_id);
 
-  // الكاتم المحادثة: مفيش إشعار ليه، لكن الرسالة عادية في الشات
-  const memberIds = (members ?? [])
-    .filter((m: { muted_until: string | null }) =>
-      !m.muted_until || Date.parse(m.muted_until) <= now
-    )
-    .map((m: { user_id: string }) => m.user_id)
-    // شبكة أمان فوق `neq("user_id", message.sender_id)`: المرسل مايستقبلش
-    // إشعار على رسالته، ولا لو الاستعلام اتغيّر بعدين بالغلط.
-    .filter((id: string) => id !== message.sender_id);
+  // الكاتم المحادثة: مفيش إشعار ليه، لكن الرسالة عادية في الشات.
+  //
+  // القاعدة (المرسل مايستقبلش إشعار على رسالته، والمكتوم مايوصلهوش) بقت في
+  // `_shared/push_recipients.ts` ومختبرة في `push_recipients_test.ts` — عيب
+  // «إشعارات بتوصل لرسايلي أنا» (عبدالله، ٣٠ ديسمبر) بقى ليه تست مش تعليق.
+  const memberIds = pushRecipients(members, message.sender_id, now);
   if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
 
   const modes = new Map<string, "alert" | "silent">();
