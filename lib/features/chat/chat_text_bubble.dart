@@ -465,11 +465,13 @@ class ChatReactionChips extends StatelessWidget {
     required this.onLongPress,
   });
 
-  /// قطر الشريحة.
-  static const double diameter = 24;
+  /// قطر الشريحة — **مقاس من لقطتين حقيقيتين لواتساب** (76px على 1080
+  /// = 29dp على شاشة 412dp). كان اتغيّر لـ24 من غير سبب مكتوب، والقاعدة
+  /// عند عبدالله: مطابقة واتساب في المقاسات. الاختبار بيحرس الرقم ده.
+  static const double diameter = 29;
 
-  /// حلقة رفيعة بلون خلفية الشات حوالين الشريحة.
-  static const double ring = 1;
+  /// حلقة رفيعة بلون خلفية الشات حوالين الشريحة (6px على 1080 = 2.5dp).
+  static const double ring = 2.5;
 
   /// المسافة بين شرايح متعددة.
   static const double gap = 4;
