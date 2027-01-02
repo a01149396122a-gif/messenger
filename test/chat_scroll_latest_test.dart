@@ -126,8 +126,9 @@ void main() {
     addTearDown(live.close);
     await _open(tester, _history(30), live: live);
 
-    // القايمة معكوسة: السحب لتحت بيبعد عن آخر الشات (يفتح الأقدم).
-    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    // القايمة معكوسة، فالسحب مش مضمون في تست: بنحرّك الموضع مباشرة
+    // (نفس اللي بيحصل لما المستخدم يعمل scroll ويسيب).
+    _position(tester).jumpTo(300);
     await _settle(tester);
     final double before = _position(tester).pixels;
     expect(before, greaterThan(0), reason: 'لازم يكون بعد عن آخر الشات');
