@@ -168,6 +168,35 @@ void main() {
     );
   });
 
+  testWidgets('نسخة أقدم من نفس الرسالة ما بتكتبش فوق الأحدث',
+      (WidgetTester tester) async {
+    // الشبكة بترجع قبل الكاش/البث المتأخر: صف أحدث بـrevision أعلى لازم
+    // يفضل، وأي نسخة أقدم توصل بعده بتتجاهل.
+    final StreamController<List<ChatMessage>> live =
+        StreamController<List<ChatMessage>>.broadcast();
+    addTearDown(live.close);
+    await _open(tester, _history(20), live: live, ceiling: 20);
+    final List<ChatMessage> base = _history(19);
+    ChatMessage at(int revision, String content) => ChatMessage(
+          id: 'm20',
+          chatId: 'chat-1',
+          seq: 20,
+          senderId: 'friend',
+          content: content,
+          revision: revision,
+          createdAt: DateTime(2026, 12, 20, 10, 20),
+        );
+    live.add(<ChatMessage>[...base, at(9, 'جديد')]);
+    await _settle(tester);
+    expect(find.text('جديد'), findsOneWidget);
+    // نسخة أقدم بترجع متأخرة (كاش/إيكو): ممنوع تمسح الأحدث.
+    live.add(<ChatMessage>[...base, at(2, 'قديم')]);
+    await _settle(tester);
+    expect(find.text('قديم'), findsNothing,
+        reason: 'نسخة أقدم ما بتمسحش نسخة أحدث');
+    expect(find.text('جديد'), findsOneWidget);
+  });
+
   testWidgets('راجع لفوق يقرأ: الرسالة الجديدة مايتزحلقش لها',
       (WidgetTester tester) async {
     final StreamController<List<ChatMessage>> live =
