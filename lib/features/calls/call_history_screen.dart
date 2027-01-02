@@ -1265,10 +1265,18 @@ String callWhenLabel(DateTime at, {DateTime? now}) {
   final DateTime today = DateTime(ref.year, ref.month, ref.day);
   final DateTime day = DateTime(at.year, at.month, at.day);
   final String hm = Ar.clock12(at);
-  if (day == today) return hm;
-  if (today.difference(day).inDays == 1) return 'أمس $hm';
-  return '${Ar.dayMonth(at)} $hm';
+  if (day == today) return _noWrap(hm);
+  if (today.difference(day).inDays == 1) return _noWrap('أمس $hm');
+  return _noWrap('${Ar.dayMonth(at)} $hm');
 }
+
+/// مسافة غير قابلة للكسر (U+00A0) جوه «إمتى».
+///
+/// على ٣٦٠dp الصف كان بيلف على ٣ سطور: «٢٤/١٢ ١٢:٥٧» على سطر، و«ص»
+/// لوحده على سطر تحته — لأن المسافة العادية بين الوقت والعلامة مكان
+/// كسر مسموح. النص واحد ما بيتغيّرش، بس مابيتكسّرش في نصّه: بينزل سطر
+/// كامل لو ما لقاش مكان.
+String _noWrap(String s) => s.replaceAll(' ', '\u00A0');
 
 /// نسخة مختصرة من [callWhenLabel]: الساعة للنهارده، «أمس» للبارح،
 /// والتاريخ للأقدم — من غير ساعة.

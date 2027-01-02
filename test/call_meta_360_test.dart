@@ -7,6 +7,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';
 
+
+/// «إمتى» بقى فيه مسافة غير قابلة للكسر بين الوقت و«ص/م» عشان العلامة
+/// ما تنزلش سطر لوحدها على ٣٦٠dp. الاختبارات بتقارن نص عادي، فبنفكّها هنا.
+String flat(String s) => s.replaceAll('\u00A0', ' ');
+
 void main() {
   // العرض المتاح لسطر النوع/الوقت جوه الصف بعد الأفاتار والأيقونات والمدة
   // وأزرار النجمة والاتصال: ~٨٨dp على ٣٦٠ و~١١٨dp على ٣٩٠ (نفس الأرقام
@@ -35,8 +40,8 @@ void main() {
     expect(twoLines, 'مرفوضة\n$when');
     expect(oneLine, 'مرفوضة · $when');
     // الساعة نفسها — اللي كانت بتضيع في النسخة المختصرة — في الحالتين.
-    expect(twoLines.contains('٣:٤٢ م'), isTrue);
-    expect(oneLine.contains('٣:٤٢ م'), isTrue);
+    expect(flat(twoLines).contains('٣:٤٢ م'), isTrue);
+    expect(flat(oneLine).contains('٣:٤٢ م'), isTrue);
   });
 
   test('صف السجل ما بيستخدمش النسخة اللي بتشيل الساعة', () {
@@ -48,7 +53,7 @@ void main() {
           now: DateTime(2027, 1, 2, 16)),
       twoLines: true,
     );
-    expect(at360.contains('٣:٤٢ م'), isTrue);
-    expect(at360.contains('٣١/١٢'), isTrue);
+    expect(flat(at360).contains('٣:٤٢ م'), isTrue);
+    expect(flat(at360).contains('٣١/١٢'), isTrue);
   });
 }
