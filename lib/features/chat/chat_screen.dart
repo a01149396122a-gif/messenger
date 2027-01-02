@@ -812,6 +812,17 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// الاستعلام مع كل رسالة جديدة بتوصل.
   final Set<String> _reactionsLoaded = <String>{};
 
+  /// طلب ردود فعل شغال دلوقتي، والرسايل اللي بيسأل عنها.
+  ///
+  /// طلب تاني بيوصل وهو شغال ما بيفتحش طلب معاه على نفس الاتصال: بيتحوّل
+  /// لطلب واحد بعده، وبالرسايل اللي محدش سأل عنها بس. قبل كده كل صفحة
+  /// رسايل جديدة كانت بتفتح طلب بيسأل عن الشاشة كلها تاني، والاتنين
+  /// بيشتغلوا في نفس الوقت على نفس الاتصال.
+  Future<void>? _reactionsLoad;
+  Set<String> _reactionsAsking = <String>{};
+  bool _reactionsQueued = false;
+  bool _reactionsQueuedFull = false;
+
   /// استطلاعات الرسايل المعروضة: message_id → استطلاع (patch_172).
   @override
   Map<String, Poll> _polls = <String, Poll>{};
@@ -2652,12 +2663,52 @@ class _ChatScreenState extends _ChatBubbleCoreBase
   /// بس وبنضيف النتيجة على اللي عندنا، بدل ما نعيد سؤال الشاشة كلها مع كل
   /// رسالة.
   @override
-  Future<void> _loadReactions({bool onlyMissing = false}) async {
+  Future<void> _loadReactions({bool onlyMissing = false}) {
+    final running = _reactionsLoad;
+    if (running != null) {
+      // طلب شغال: بنحجز طلب واحد بعده لو اللي شغال مش مغطّي الرسايل
+      // الظاهرة دلوقتي (رسالة جديدة وصلت، أو الطلب مش بيقرا الناقص بس).
+      final bool covered = onlyMissing &&
+          _visible().every((m) =>
+              _reactionsLoaded.contains(m.id) ||
+              _reactionsAsking.contains(m.id));
+      if (!covered) {
+        _reactionsQueued = true;
+        if (!onlyMissing) _reactionsQueuedFull = true;
+      }
+      return running;
+    }
+    return _runReactionLoad(onlyMissing: onlyMissing);
+  }
+
+  /// بيبدأ طلب واحد، ولما يخلص بينفّذ الطلب المحجوز (لو فيه) بالرسايل
+  /// اللي لسه ما اتسألناش عنها.
+  Future<void> _runReactionLoad({required bool onlyMissing}) {
     final ids = _visible()
         .map((m) => m.id)
         .where((id) => !onlyMissing || !_reactionsLoaded.contains(id))
         .toList();
-    if (ids.isEmpty) return;
+    if (ids.isEmpty) return Future<void>.value();
+    final future = _fetchReactions(ids, onlyMissing: onlyMissing);
+    _reactionsLoad = future;
+    _reactionsAsking = ids.toSet();
+    return future.whenComplete(() {
+      if (identical(_reactionsLoad, future)) {
+        _reactionsLoad = null;
+        _reactionsAsking = <String>{};
+      }
+      if (!_reactionsQueued) return;
+      final bool full = _reactionsQueuedFull;
+      _reactionsQueued = false;
+      _reactionsQueuedFull = false;
+      unawaited(_loadReactions(onlyMissing: !full));
+    });
+  }
+
+  Future<void> _fetchReactions(
+    List<String> ids, {
+    required bool onlyMissing,
+  }) async {
     // أرقام الإصدار بتتاخد **قبل** الطلب: الرد ده بيمثل اللحظة دي. أي
     // رسالة اتغيّرت بعد كده (ضغطة أو تحديث تاني) شكلها المحلي أحدث منه،
     // فمش بنكتبه فوقها — حتى لو الطابور كان خلص وقت ما الرد وصل.
