@@ -61,6 +61,11 @@ jobs:
       contents: read
       actions: read
     steps:
+      # محتاجين الشجرة والتاريخ عشان نحسب الـdiff التراكمي مقابل main.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: الكوميت ده عدّى test.yml؟
         env:
           TOKEN: ${{ github.token }}
@@ -84,6 +89,64 @@ jobs:
             echo "::error::مفيش رن أخضر لـtest.yml على الكوميت ${SHA}. مفيش APK من كوميت مش متفحص — شغّل test.yml عليه واستنى ينجح."
             exit 1
           fi
+
+          # ===== بصمة البوابة: الرن ده شغّل تستات فعلًا؟ =====
+          #
+          # «رن أخضر» مكانش دليل. كوميت بيلمس وركفلو بس بياخد أخضر بـtest
+          # واحد (أو بصفر)، و`fast_tests.py` بيدّي `targeted` بـtest واحد
+          # لما الـdiff مالوش كود. النتيجة: ٣٧٤ و٣٧٥ اتنشروا ورن ناجح على
+          # شجرتهم شغّل **تست واحد** — والـ٨١٥ عمرهم ما اشتغلوا.
+          #
+          # البوابة بقت تقرا `test-gate.json` من رن الـtest.yml الناجح،
+          # وتحسب المطلوب بنفسها من الـdiff التراكمي مقابل main.
+          GATE=""
+          for rid in $(jq -r '[.workflow_runs[] | select(.conclusion=="success")] | sort_by(.created_at) | reverse | .[].id' /tmp/runs.json); do
+            aid=$(curl -s -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github+json" \
+                    "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${rid}/artifacts" \
+                  | jq -r '.artifacts[]? | select(.name=="test-gate") | .id' | head -1)
+            [ -z "$aid" ] && continue
+            if curl -fsSL -H "Authorization: Bearer ${TOKEN}" \
+                 "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${aid}/zip" -o /tmp/gate.zip; then
+              rm -rf /tmp/gate && mkdir -p /tmp/gate && unzip -o -q /tmp/gate.zip -d /tmp/gate
+              GATE="$(cat /tmp/gate/test-gate.json 2>/dev/null || true)"
+              [ -n "$GATE" ] && break
+            fi
+          done
+          if [ -z "$GATE" ]; then
+            echo "::error::الرن الناجح لـtest.yml على ${SHA} مفيهوش بصمة بوابة (test-gate). يعني الرن ده من قبل إصلاح البوابة أو التستات ما اشتغلتش. شغّل test.yml تاني على الكوميت."
+            exit 1
+          fi
+          phase=$(echo "$GATE" | jq -r '.phase // "not_run"')
+          mode=$(echo "$GATE" | jq -r '.mode // "none"')
+          ran=$(echo "$GATE" | jq -r '.tests_run // 0')
+          echo "بصمة البوابة: phase=${phase} mode=${mode} tests_run=${ran}"
+
+          # المطلوب: اللي fast_tests.py بيطلبه للـdiff التراكمي مقابل main.
+          git fetch -q origin main || true
+          base="$(git merge-base origin/main HEAD || true)"
+          if [ -z "$base" ]; then
+            echo "::error::مش قادر أحسب merge-base مع main — البوابة بتفشل مقفولة."
+            exit 1
+          fi
+          python3 tool/fast_tests.py --base "$base" --head HEAD \
+            --out /tmp/req.txt --mode-out /tmp/reqmode.txt
+          required="$(grep -c . /tmp/req.txt || true)"
+          reqmode="$(cat /tmp/reqmode.txt)"
+          echo "المطلوب للكوميت ده: mode=${reqmode} · ${required} تست"
+
+          if [ "$phase" != "ran" ]; then
+            echo "::error::الرن الناجح على ${SHA} مشغّلش التستات (phase=${phase}). analyze بيقع قبل التستات = «مشغّلش»، مش «أخضر»."
+            exit 1
+          fi
+          if [ "$reqmode" = "all" ] && [ "$mode" != "all" ]; then
+            echo "::error::الكوميت ده محتاج السويت الكاملة (mode=all) والرن الناجح شغّل ${mode} (${ran} تست). الإصدار مش هيعدّي على فحص ناقص."
+            exit 1
+          fi
+          if [ "$mode" != "all" ] && [ "$ran" -lt "$required" ]; then
+            echo "::error::الرن الناجح شغّل ${ran} تست والمطلوب ${required}. الإصدار مش هيعدّي على فحص ناقص."
+            exit 1
+          fi
+          echo "البوابة تمام: ${ran} تست في وضع ${mode} (المطلوب ${required}/${reqmode})."
   apk:
     needs: [e2e, preflight]
     if: always() && needs.preflight.result == 'success'

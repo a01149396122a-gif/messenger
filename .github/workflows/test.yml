@@ -261,6 +261,35 @@ jobs:
         if: steps.pick.outputs.n == '0'
         run: echo "الـdiff ملمسش lib/ ولا test/ — مفيش تست لازم. (السبب مطبوع فوق.)"
 
+      # بصمة البوابة: الوضع + عدد التستات اللي اشتغلت فعلًا.
+      #
+      # ليه: «رن أخضر» مكانش بيعني إن التستات اشتغلت. كوميت بيلمس وركفلو
+      # بس بياخد أخضر بـtest واحد، و`android-release` كان بيقبل الأخضر ده
+      # كتصريح إصدار. الملف ده هو اللي بيحوّل «أخضر» لرقم يتسأل عليه.
+      - name: بصمة البوابة (mode + عدد التستات)
+        if: always()
+        run: |
+          set -euo pipefail
+          mode="$(cat /tmp/mode.txt 2>/dev/null || echo none)"
+          files="$(grep -c . /tmp/fast_tests.txt 2>/dev/null || echo 0)"
+          if [ -f /tmp/fast.log ]; then
+            passed="$(grep -oE '\+[0-9]+' /tmp/fast.log | tail -1 | tr -d '+' || true)"
+            phase="ran"
+          else
+            passed=0
+            phase="not_run"
+          fi
+          printf '{"phase":"%s","mode":"%s","files":%s,"tests_run":%s}\n' \
+            "$phase" "$mode" "$files" "${passed:-0}" > test-gate.json
+          echo "mode=$mode · files=$files · tests_run=${passed:-0} · phase=$phase" >> "$GITHUB_STEP_SUMMARY"
+          cat test-gate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-gate
+          path: test-gate.json
+          retention-days: 14
+
   # ============================================================
   # السويت الكاملة: لما الوضع all (تغيير عام) أو PR/ليلي/تشغيل يدوي.
   # مجموعة مستقلة بلا إلغاء تلقائي: لازم الرن الكامل يكتمل للمقارنة.
@@ -321,6 +350,28 @@ jobs:
             --log /tmp/suite.log \
             --allowlist .github/test_failures_allowlist.txt \
             --prune-out "$RUNNER_TEMP/allowlist-pruned.txt"
+
+      - name: بصمة البوابة (mode + عدد التستات)
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -f /tmp/suite.log ]; then
+            passed="$(grep -oE '\+[0-9]+' /tmp/suite.log | tail -1 | tr -d '+' || true)"
+            phase="ran"
+          else
+            passed=0
+            phase="not_run"
+          fi
+          printf '{"phase":"%s","mode":"all","files":0,"tests_run":%s}\n' \
+            "$phase" "${passed:-0}" > test-gate.json
+          echo "mode=all · tests_run=${passed:-0} · phase=$phase" >> "$GITHUB_STEP_SUMMARY"
+          cat test-gate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-gate
+          path: test-gate.json
+          retention-days: 14
 
       - name: القايمة المنقّاة (لو فيه حالات اتحلّت)
         if: always()
