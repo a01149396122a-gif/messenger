@@ -2267,10 +2267,13 @@ class CallService {
     try {
       final s = await navigator.mediaDevices
           .getUserMedia(<String, dynamic>{
+            // معالجة الصوت زي واتساب: إزالة الضوضاء ورفع الصوت تلقائيًا
+            // شغالين. كانوا مقفولين، والنتيجة عند الطرف التاني صوت واطي
+            // وفيه دوشة (أغلب شكوى «الصوت فيه مشكلة»).
             'audio': <String, dynamic>{
               'echoCancellation': true,
-              'noiseSuppression': false,
-              'autoGainControl': false,
+              'noiseSuppression': true,
+              'autoGainControl': true,
             },
             'video': false,
           })
@@ -2359,10 +2362,12 @@ class CallService {
       try {
         micStream = await navigator.mediaDevices
             .getUserMedia(<String, dynamic>{
+              // نفس إعدادات _acquireMic: المعالجة شغالة عشان الصوت يوصل
+              // واضح وبعلو ثابت، مش واطي وفيه دوشة.
               'audio': <String, dynamic>{
                 'echoCancellation': true,
-                'noiseSuppression': false,
-                'autoGainControl': false,
+                'noiseSuppression': true,
+                'autoGainControl': true,
               },
               'video': false,
             })
