@@ -325,6 +325,9 @@ void _onVoiceState(PlayerState state);
 void _pruneExpired();
 void _pruneSignedUrls();
 void _put(ChatMessage message);
+
+/// نفس [_put] بس بيسيب النسخة الأحدث لو الموجودة في المخزن أحدث.
+void _putUnlessNewer(ChatMessage message);
 Future<void> _refreshCeilings();
 Future<void> _refreshChatRow();
 
