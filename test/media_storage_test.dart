@@ -53,6 +53,11 @@ class _FakeStorage implements MediaStorage {
   Future<void> delete(String path) async {
     calls.add('delete');
   }
+
+  /// الطبقة دي مش بتكاش لينكات، فمفيش حاجة تتشال. (الواجهة بقت بتسأل
+  /// الطبقة تنسى لينك محفوظ لما يرجع ٤٠٣ — الفيك ده مش بيكاش.)
+  @override
+  Future<void> forgetSignedUrl(String path) async {}
 }
 
 void main() {

@@ -91,6 +91,12 @@ class _CountingStorage implements MediaStorage {
   @override
   Future<void> delete(String path) async {}
 
+  /// الطبقة دي مش بتكاش لينكات، فمفيش حاجة تتشال. (الواجهة بقت بتسأل
+  /// الطبقة تنسى لينك محفوظ لما يرجع ٤٠٣ — الفيك ده مش بيكاش.)
+  @override
+  Future<void> forgetSignedUrl(String path) async {}
+
+
   @override
   Future<String> upload({
     required String chatId,
