@@ -201,11 +201,31 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen> {
     });
   }
 
+  /// تبديل العدسة: خلفية ↔ أمامية.
+  ///
+  /// لو العدسة التانية مش راضية تفتح (مشغولة من تطبيق تاني، أو الجهاز
+  /// بيسيب الأولى بعد لحظة)، بنرجع العدسة اللي كانت والمعاينة ترجع حية.
+  /// قبل كده كان `_index` بيفضل على العدسة اللي فشلت، فالمعاينة تروح
+  /// لشاشة خطأ والزرار يبان كأنه «باظ» — وده اللي عبدالله بلّغ عنه:
+  /// «الزرار مش شغال». شاشة الخطأ فضلت احتياط أخير لو حتى القديمة مش
+  /// راضية تفتح. والزرار نفسه مبيختفيش في أي حالة.
   Future<void> _switchCamera() async {
     if (_busy || _recording || _cameras.length < 2) return;
+    final int previous = _index;
     setState(() => _busy = true);
     _index = (_index + 1) % _cameras.length;
     await _openCurrent();
+    if (!mounted) return;
+    if (_controller == null) {
+      _index = previous;
+      await _openCurrent();
+      if (!mounted) return;
+      if (_controller != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('مش قادر أبدّل الكاميرا')),
+        );
+      }
+    }
     if (!mounted) return;
     setState(() => _busy = false);
   }

@@ -285,9 +285,9 @@ const Map<String, String> _ratchetKeys = <String, String>{
 // ٣٨٧: +١ في ٢ يناير — `supabase_chat_repository.dart` (شبكة أمان seq بعد
 // أول رسم): `Timer(Duration(milliseconds: 300))` لتأجيل عمل، مش حركة ولا
 // قيمة تصميم، فمالهاش توكن.
-// ٣٨٨: +١ في ٢ يناير — نافذة تجاهل إعادة المزامنة في
-// `supabase_chat_repository.dart` (إعادة اشتراك بعد مزامنة ناجحة).
-const int _markerBudget = 388;
+// ٣٩٠: +٢ في ٢ يناير — إصلاحات الإشعارات (قناة الصوت + تأخير البث)،
+// و+١ قبلهما لنافذة تجاهل إعادة المزامنة في `supabase_chat_repository.dart`.
+const int _markerBudget = 390;
 
 const List<String> _exemptions = <String>[
   'Colors.transparent', // مش لون، ده «من غير خلفية»
