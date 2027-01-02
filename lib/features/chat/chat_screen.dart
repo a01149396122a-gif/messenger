@@ -1722,7 +1722,12 @@ class _ChatScreenState extends _ChatBubbleCoreBase
           ceiling = 0;
         }
       }
-      for (var attempt = 0; ceiling > applied && attempt < 2; attempt++) {
+      // صفر صفوف اتطبقت = مفيش حاجة هتتطبق، فالـretry هيكون نداء فاضي
+      // (اتقاس: نداءين زيادة ~١.٣ ثانية على فتح واحد). الشرط محافظ على
+      // إعادة المحاولة لما يكون فيه تقدم فعلًا.
+      for (var attempt = 0;
+          applied > 0 && ceiling > applied && attempt < 2;
+          attempt++) {
         final int again = await widget.repository
             .markRead(chatId: widget.chat.id, seq: ceiling);
         if (again <= applied) break;
